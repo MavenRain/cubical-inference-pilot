@@ -1,0 +1,50 @@
+import "delivery-proof.lang" (appears)
+import "loan-proof.lang" (roleCode)
+import "roles.lang" (Order)
+import "coherence.lang" (loanSteps, Triangle, Scope, Edge, ab, bc, ac, Relay, Decision, Objection, threeViews, loanTrip, shortcut, triangleFor, withRelay)
+import "coherence-proof.lang" (deliveryProgram, loanProgram, labelSteps, deliveryWords)
+import "coherence-rzk.lang" (roleClosure, loanDiagram, deliveryDiagram)
+import "coherence-field.lang" (fieldProgram, fieldClosure)
+import "checking.lang" (objectOf, fieldAt, strField, asObject, Source, every)
+import "alignment-proof.lang" (alignmentLoan, alignmentDelivery, names2, names3)
+import "permutation.lang" (Triple)
+import "inference.lang" (Loan)
+import "delivery-inference.lang" (Delivery)
+import "field-record.lang" (Record)
+import "field-match.lang" (reason, blocked)
+import "field-output.lang" (fieldSummary)
+import "field-types.lang" (Reference)
+import "field-policy.lang" (Transfer, transferReference, trackingA, receiptA, parcelIssue, missing)
+import "align-input.lang" (readRecord)
+import "output.lang" (Format, moduleText, loanModules, deliveryModules, seal, writeResult, Output, lineOutput, statusCode)
+
+def RouteFields : Type 0 := List (Prod Text Json)
+def participantsOnly : RouteFields := [pair "scope" (jsonText "participant-roles"), pair "eventIdentity" (jsonText "unestablished")]
+def provenance : Reference -> Text := either (fun (_ : Text) => "unestablished") (fun (_ : Text) => "supplied")
+def fieldDetails : Reference -> Json -> RouteFields := fun (ref : Reference) (f : Json) => ([pair "scope" (fieldAt f "scope"), pair "eventIdentity" (jsonText (provenance ref)), pair "field" (fieldAt f "field"), pair "value" (fieldAt f "value"), pair "index" (fieldAt f "index")])
+def describe : Json -> Json -> Triple Source -> RouteFields -> Json := fun (edge mid : Json) (w : Triple Source) (extra : RouteFields) => objectOf (fold (fun (x : Prod Text Json) (xs : RouteFields) => cons x xs) extra [pair "schema" (jsonText "cubical-coherence-v1"), pair "status" (jsonText "checked"), pair "frame" (fieldAt edge "frame"), pair "from" (fieldAt edge "from"), pair "through" mid, pair "to" (fieldAt edge "to"), pair "roles" (fieldAt edge "roles"), pair "via" (jsonArray [jsonText (first w), jsonText (first (second w))]), pair "direct" (fieldAt edge "code"), pair "pathP" (jsonText "coherence"), pair "checker" (jsonText "errand")])
+def loanReport : Triple Loan -> Json := fun (v : Triple Loan) => describe (first (alignmentLoan (shortcut Loan v))) (names2 (second (first (second v)))) (labelSteps Order roleCode (loanSteps v)) participantsOnly
+def transferDetails : Triple Delivery -> Transfer -> RouteFields := fun (v : Triple Delivery) (t : Transfer) => fieldDetails (transferReference t) (fieldSummary (shortcut Delivery v) t)
+def deliveryReport : Triple Delivery -> Option Relay -> Json := fun (v : Triple Delivery) (t : Option Relay) => describe (first (alignmentDelivery (shortcut Delivery v))) (names3 (second (first (second v)))) (deliveryWords v) (option participantsOnly (fun (r : Relay) => transferDetails v (second (second r))) t)
+def report : Triangle -> Json := either loanReport (fun (v : Prod (Triple Delivery) (Option Relay)) => deliveryReport (first v) (second v))
+def edgeName : Edge -> Text := either (fun (_ : Unit) => "AB") (either (fun (_ : Unit) => "BC") (fun (_ : Unit) => "AC"))
+def denial : Objection -> Output := fun (e : Objection) => pair (first (lineOutput (objectOf [pair "status" (jsonText "abstained"), pair "leg" (jsonText (edgeName (first e))), pair "reason" (jsonText (reason (second e)))]))) (statusCode (reason (second e)))
+
+def rolesReportLaw : Path (Prod Json Json) (pair (fieldAt (report (inl loanTrip)) "via") (fieldAt (report (inr (pair threeViews none))) "via")) (pair (asObject "[\"S\",\"S\"]") (asObject "[\"bac\",\"bca\"]")) := refl
+def reportFieldLaw : Path (List Text) [strField (report (withRelay trackingA)) "value", strField (report (withRelay receiptA)) "value", strField (report (withRelay receiptA)) "direct", strField (report (inr (pair threeViews none))) "value", strField (report (inr (pair threeViews none))) "eventIdentity", strField (report (withRelay trackingA)) "eventIdentity", strField (report (withRelay receiptA)) "eventIdentity"] ["T-17", "R-28", "cba", "", "unestablished", "unestablished", "supplied"] := refl
+def refusalLaw : Path Output (denial (pair bc (blocked (parcelIssue missing)))) (pair "\{\"leg\":\"BC\",\"reason\":\"missing-parcel\",\"status\":\"abstained\"}\n" (exitCodeOf 2)) := refl
+
+def DeliveryRoute : Type 0 := Prod (Triple Delivery) (Option Relay)
+def program : Triangle -> Source := either loanProgram (fun (v : DeliveryRoute) => option (deliveryProgram (first v)) (fieldProgram (first v)) (second v))
+def dedekind : Triangle -> Source -> Source := fun (t : Triangle) (surface : Source) => either (fun (v : Triple Loan) => loanDiagram v surface roleClosure) (fun (v : DeliveryRoute) => deliveryDiagram (first v) surface (option roleClosure fieldClosure (second v))) t
+
+def frameModules : Triangle -> (Source -> Script ExitCode) -> Script ExitCode := either (fun (_ : Triple Loan) => loanModules) (fun (v : DeliveryRoute) (k : Source -> Script ExitCode) => deliveryModules (fun (frame : Source) => option (k frame) (fun (_ : Relay) => moduleText b"field-types.lang" (fun (types : Source) => k "{frame}\n{types}")) (second v)))
+def presentProof : Format -> Triangle -> Source -> Script ExitCode := fun (fmt : Format) (t : Triangle) (frame : Source) => either (fun (_ : Sum Unit Unit) => seal fmt frame (pair (report t) (program t)) "") (fun (_ : Sum Unit Unit) => moduleText b"square.rzk.in" (fun (surface : Source) => seal fmt frame (pair (report t) (program t)) (dedekind t surface))) fmt
+def proveTriangle : Format -> Triangle -> Script ExitCode := fun (fmt : Format) (t : Triangle) => frameModules t (fun (frame : Source) => moduleText b"square.lang" (fun (square : Source) => presentProof fmt t "{frame}\n{square}"))
+def completeTriangle : Format -> Decision -> Script ExitCode := fun (fmt : Format) => resultCase Objection Triangle (Script ExitCode) (fun (e : Objection) => writeResult (denial e)) (proveTriangle fmt)
+def threeFiles : Scope -> Format -> Triple Text -> Script ExitCode := fun (scope : Scope) (fmt : Format) (paths : Triple Text) => readRecord (first paths) (fun (a : Record) => readRecord (first (second paths)) (fun (b : Record) => readRecord (second (second paths)) (fun (c : Record) => completeTriangle fmt (triangleFor scope a b c))))
+
+def materialLaw : Path (List Bool) [appears "def coherence : PathP" (program (inl loanTrip)), appears "def indexPanel : PathP" (program (withRelay receiptA)), appears "def indexPanel : PathP" (program (inr (pair threeViews none))), appears "#define role-square" (dedekind (withRelay trackingA) "#define role-square"), appears "TrackingAt (index-panel j i)" (dedekind (withRelay trackingA) "#define role-square"), appears "#define coherence" (dedekind (inl loanTrip) "#define role-square")] [true, true, false, true, true, true] := refl
+def rejectionDetailLaw : Path (Triple Text) (pair (edgeName ab) (pair (edgeName bc) (edgeName ac))) (pair "AB" (pair "BC" "AC")) := refl
+
+def provenanceLaw : (v : Text) -> Path (Prod Text Text) (pair (provenance (inl v)) (provenance (inr v))) (pair "unestablished" "supplied") := fun (v : Text) => refl

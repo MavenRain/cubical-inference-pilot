@@ -1,0 +1,43 @@
+import "coherence.lang" (loanSteps, deliverySteps, shortcut, threeViews, loanTrip)
+import "permutation.lang" (Triple, Permutation, inverse3)
+import "roles.lang" (Order)
+import "inference.lang" (Loan)
+import "delivery-inference.lang" (Delivery)
+import "loan-proof.lang" (orderWord, sourcePair)
+import "delivery-proof.lang" (sourceRow, appears)
+import "delivery-circuit.lang" (controlName)
+import "alignment-proof.lang" (alignmentLoan, deliverySquare, deliveryAgreement)
+import "checking.lang" (Source)
+
+def labelSteps : (C : Type 0) -> (C -> Source) -> Triple C -> Triple Source := fun (C : Type 0) (tag : C -> Source) (p : Triple C) => pair (tag (first p)) (pair (tag (first (second p))) (tag (second (second p))))
+def deliveryWords : Triple Delivery -> Triple Source := fun (v : Triple Delivery) => labelSteps Permutation controlName (deliverySteps v)
+def loanWords : Triple Loan -> Triple Source := fun (v : Triple Loan) => labelSteps Order orderWord (loanSteps v)
+
+-- Each vertex has its own literal. The lower edge is evaluated through
+-- both of its restrictions, including the AB move on every source slot.
+def maps : Source -> Source -> Source -> Source -> Source := fun (slot p q r : Source) => "def Slot : Type 0 := {slot}\ndef firstStep : Slot -> Slot := {p}\ndef fromB : Equiv Slot Slot := {q}\ndef fromA : Equiv Slot Slot := {r}\n"
+def panelType : Source := "PathP (fun (j : I) => PathP (fun (i : I) => slotPanel @ j @ i -> PersonName) original (rightSide @ j)) lower upper"
+def panel : Source := "def slotPanel : PathP (fun (j : I) => Path Type 0 Slot (glueLine Slot fromB @ j)) (viaBase Slot fromA fromB) (glueLine Slot fromA) := slotSquare Slot fromA fromB\ndef original : Slot -> PersonName := fun (s : Slot) => target (witness fromA s)\ndef middle : Slot -> PersonName := fun (s : Slot) => target (witness fromB s)\ndef lower : PathP (fun (i : I) => viaBase Slot fromA fromB @ i -> PersonName) original middle := spanCarry Slot fromA fromB PersonName target\ndef rightSide : PathP (fun (j : I) => glueLine Slot fromB @ j -> PersonName) middle target := fieldAlong Slot fromB PersonName target\ndef upper : PathP (fun (i : I) => glueLine Slot fromA @ i -> PersonName) original target := fieldAlong Slot fromA PersonName target\ndef roleSquare : {panelType} := sectionSquare Slot fromA fromB PersonName target\n"
+def actionLaw : Source -> Source := fun (split : Source) => "def Acts : (V : Type 0) -> (Slot -> V) -> Slot -> Type 0 := fun (V : Type 0) (z : Slot -> V) (s : Slot) => Path V ((spanCarry Slot fromA fromB V z @ i0) s) ((spanCarry Slot fromA fromB V z @ i1) (firstStep s))\ndef composition : (V : Type 0) -> (z : Slot -> V) -> (s : Slot) -> Acts V z s := fun (V : Type 0) (z : Slot -> V) => {split}\n"
+def corners : Source -> Source -> Source -> Source -> Source := fun (row observe mid roles : Source) => "def view : (Slot -> PersonName) -> {row} := {observe}\ndef atB : {row} := {mid}\ndef vertices : Path (Prod (Prod {row} {row}) (Prod {row} {row})) (pair (pair (view (roleSquare @ i0 @ i0)) (view (roleSquare @ i0 @ i1))) (pair (view (roleSquare @ i1 @ i0)) (view (roleSquare @ i1 @ i1)))) (pair (pair (first observed) atB) observed) := refl\ndef middleRoles : Path {row} ({roles}) shared := refl\n"
+-- Check the inverse on the three slots of this edge. Specializing the
+-- fiber proof keeps the whole square small enough for the native checker.
+def specific : Source -> Permutation -> Source := fun (name : Source) (p : Permutation) => "def {name}Back : (s : Position) -> Path Position (destination {controlName p} (destination {controlName (inverse3 p)} s)) s := byPosition (fun (s : Position) => Path Position (destination {controlName p} (destination {controlName (inverse3 p)} s)) s) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)\ndef {name}Center : Center Position (destination {controlName p}) := fun (s : Position) => pack (destination {controlName (inverse3 p)} s) ({name}Back s)\ndef {name} : Equiv Slot Slot := fromCenter Position (destination {controlName p}) {name}Center (byPosition (AtRefl Position (destination {controlName p}) {name}Center) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl))\n"
+def deliveryMaps : Triple Permutation -> Source := fun (w : Triple Permutation) => "def Slot : Type 0 := Position\ndef firstStep : Slot -> Slot := destination {controlName (first w)}\n{specific "fromB" (first (second w))}{specific "fromA" (second (second w))}def fromBoth : Path (Prod (Position -> Position) (Position -> Position)) (pair (witness fromA) (witness fromB)) (pair (witness (slotEquiv {controlName (second (second w))})) (witness (slotEquiv {controlName (first (second w))}))) := refl\n"
+def directLine : Triple Delivery -> Source := fun (v : Triple Delivery) => "{deliverySquare (shortcut Delivery v)}\ndef PersonName : Type 0 := Text\ndef Roster : Type 0 := Triple PersonName\n{deliveryMaps (deliverySteps v)}def slotMap : Path Type 0 Position Position := glueLine Position fromA\ndef target : Position -> PersonName := pick3 PersonName {sourceRow (second (second (second v)))}\ndef event : PathP (fun (i : I) => slotMap @ i -> PersonName) (fun (s : Position) => target (destination {second (second (deliveryWords v))} s)) target := fieldAlong Position fromA PersonName target\n\n{deliveryAgreement (shortcut Delivery v)}"
+def deliveryPanel : Triple Delivery -> Source := fun (v : Triple Delivery) => "{directLine v}\n{actionLaw "byPosition (Acts V z) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)"}\n{panel}\n{corners "Roster" "columns PersonName" (sourceRow (second (first (second v)))) "place PersonName {controlName (first (first (second v)))} atB"}"
+def orderEquiv : Order -> Source := either (fun (_ : Unit) => "unitMap Order") (fun (_ : Unit) => "flipEquiv")
+def loanMaps : Triple Order -> Source := fun (w : Triple Order) => maps "Order" "roleAt {orderWord (first w)}" (orderEquiv (first (second w))) (orderEquiv (second (second w)))
+def loanPanel : Triple Loan -> Source := fun (v : Triple Loan) => "{loanMaps (loanSteps v)}\n{actionLaw "elim (Acts V z) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)"}\n{panel}\n{corners "Participants" "fun (f : Names) => pair (f direct) (f reverse)" (sourcePair (second (first (second v)))) "reindex PersonName {orderWord (first (first (second v)))} atB"}"
+def roleFiller : Source := "def coherence : {panelType} := roleSquare\n"
+def loanProgram : Triple Loan -> Source := fun (v : Triple Loan) => "{second (alignmentLoan (shortcut Loan v))}\n{loanPanel v}\n{roleFiller}"
+def deliveryProgram : Triple Delivery -> Source := fun (v : Triple Delivery) => "{deliveryPanel v}\n{roleFiller}"
+
+def moveTextLaw : Path (Prod (Triple Source) (Triple Source)) (pair (deliveryWords threeViews) (loanWords loanTrip)) (pair (pair "bac" (pair "bca" "cba")) (pair "reverse" (pair "reverse" "direct"))) := refl
+def deliveryPanelLaw : Path (List Bool) [appears "destination bac" (deliveryPanel threeViews), appears "slotEquiv bca" (deliveryPanel threeViews), appears "slotEquiv cba" (deliveryPanel threeViews), appears "def composition :" (deliveryPanel threeViews), appears "def roleSquare : PathP" (deliveryPanel threeViews), appears "def vertices : Path" (deliveryPanel threeViews)] [true, true, true, true, true, true] := refl
+
+def loanSample : Source := loanProgram loanTrip
+def deliverySample : Source := deliveryProgram threeViews
+def loanPanelLaw : Path (List Bool) [appears "def firstStep : Slot -> Slot := roleAt reverse" loanSample, appears "def fromB : Equiv Slot Slot := flipEquiv" loanSample, appears "def fromA : Equiv Slot Slot := unitMap Order" loanSample, appears "def coherence : PathP" loanSample, appears "def coherence : PathP" deliverySample] [true, true, true, true, true] := refl
+
+def specificEquivalencesLaw : Path (List Bool) [appears "def fromBBack : (s : Position) -> Path Position (destination bca (destination cab s)) s" deliverySample, appears "def fromABack : (s : Position) -> Path Position (destination cba (destination cba s)) s" deliverySample, appears "def fromBoth : Path (Prod (Position -> Position) (Position -> Position))" deliverySample, appears "(pair (witness (slotEquiv cba)) (witness (slotEquiv bca)))" deliverySample, appears "def slotMap : Path Type 0 Position Position := glueLine Position fromA" deliverySample] [true, true, true, true, true] := refl

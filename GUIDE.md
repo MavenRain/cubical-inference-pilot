@@ -194,6 +194,88 @@ langc run field-tests.lang dual
 
 The first suite runs offline with Errand. The second requires Rzk. The [tests](field-tests.lang) change the key, time, status and payload in generated proofs, check malformed values at both endpoints, and exercise refusal paths through the real CLI.
 
+## Higher-dimensional coherence
+
+Suppose we have three records A, B and C. We can align A with C directly, or align A with B and then B with C. The question is whether the second route preserves the same roles and, when requested, the same indexed value. Run these commands from the repository root. They read saved records and leave them unchanged.
+
+```sh
+langc run pathc.lang cohere examples/borrower-first.json examples/lender-first.json examples/borrower-first.json
+langc run pathc.lang cohereReceipt examples/fields/book.json examples/fields/via.json examples/fields/same-delivery.json
+langc run pathc.lang cohereTracking examples/fields/book.json examples/fields/later-delivery.json examples/fields/same-delivery.json
+```
+
+The loan swaps the two people twice. The direct move is the identity, `F`. In the receipt example, the records describe one completed delivery in three orders.
+
+| Vertex | Names in mention order | Receipt supplied |
+|---|---|---|
+| [A](examples/fields/book.json) | Paz, Nora, Theo | `R-28` |
+| [B](examples/fields/via.json) | Nora, Paz, Theo | absent |
+| [C](examples/fields/same-delivery.json) | Theo, Nora, Paz | absent |
+
+Moving each name to its position in B gives `bac`. The step from B to C is `bca`. Applied in that order they give `cba`, exactly the move computed from A and C alone. Reversing these two steps would give `acb`.
+
+```text
+               AC (direct)
+          A ----------------> C
+          ^                   ^
+    fixed |                   | BC
+          |                   |
+          A ----------------> B
+                    AB
+```
+
+The [decision procedure](coherence.lang) checks all three pairs. With a field selected, A must supply its value. After checking AB, the program carries just that value into a private copy of B. BC uses B's own evidence and the carried value. The direct check AC uses the original records. Conflicting values at B or C block the transfer. A missing key cannot be filled from a neighbor.
+
+Replace B with another delivery of the same parcel. The tracking command above succeeds with `T-17`. The following receipt request exits 2 with empty stdout and reports `leg` `AB` and `reason` `occurrence-mismatch` on stderr. A valid direct transfer cannot rescue the detour.
+
+```sh
+langc run pathc.lang cohereReceipt examples/fields/book.json examples/fields/later-delivery.json examples/fields/same-delivery.json
+```
+
+### Inspect a square
+
+The default `cubical-coherence-v1` result gives the three orders (`from`, `through`, `to`), canonical `roles`, two `via` codes, the `direct` code and the name of the checked `PathP`, `coherence`. The field commands add `field`, `value` and `index`. Only a receipt result reports `eventIdentity` as `supplied`. Role alignment and tracking leave it `unestablished`.
+
+```sh
+langc run pathc.lang cohereReceipt examples/fields/book.json examples/fields/via.json examples/fields/same-delivery.json --source
+langc run pathc.lang cohereReceipt examples/fields/book.json examples/fields/via.json examples/fields/same-delivery.json --rzk
+langc run pathc.lang cohereReceipt examples/fields/book.json examples/fields/via.json examples/fields/same-delivery.json --bundle
+rzk typecheck --json examples/fields/coherence.rzk
+```
+
+All three commands accept the same output options. The default and `--source` require Errand. The latter prints a self-contained program. With `--rzk` or `--bundle` the CLI also requires Rzk. The first prints the Dedekind witness. The second returns `cubical-coherence-bundle-v1` with `coherence`, `errand`, `rzk` and `checkedBy`. If Rzk is unavailable, these two options exit 4 with no partial output.
+
+In [Errand](square.lang), `i` runs left to right and `j` bottom to top. The slot types at A and B use their respective equivalences into the common C coordinates. The lower edge uses this common frame. The [generated proof](coherence-proof.lang) checks that its action agrees with AB for every slot and every field on C. The right edge uses BC and the top uses AC. A second `PathP` carries a section over the entire square. Its four corner observations must agree with the supplied names.
+
+In the [Dedekind witness](examples/fields/coherence.rzk), `composition` checks the two actions on an arbitrary tuple. The family `Panel` over `II` by `II` retains the original tuple and displays the required values on the boundary. The three checked paths and the fixed left edge give the four restrictions of `role-square`. This proves agreement for these presentation actions. It makes no claim that arbitrary paths with the same endpoints coincide.
+
+For a [dependent field](coherence-field.lang), the program writes each leg's keys and values separately. `index-panel` checks the shared keys. The term `coherence` is a dependent path between dependent paths, pairing each participant view with a value at the corresponding key. Exact key equality makes the index square constant, even when the participant presentation changes. All conclusions assume the supplied records and identifiers are accurate.
+
+### Verify coherence offline
+
+```sh
+langc run coherence-cases.lang checks
+langc run coherence-cases.lang dual
+langc run coherence-tests.lang exhaustiveDual
+langc run coherence-tests.lang exhaustiveTracking
+langc run coherence-tests.lang exhaustiveReceipt
+```
+
+The [focused tests](coherence-cases.lang) include a change to both ends of BC. That leg still checks in isolation, but the square fails where it meets AB. The [exhaustive tests](coherence-tests.lang) compute expected moves by looking up each name in the next tuple. They cover 8 loan triples, 216 delivery triples and the same 216 delivery triples for each field with synthetic evidence. The longer runs can take several minutes. For an Errand-only run use `checks` and `langc run coherence-tests.lang exhaustive`.
+
+### Live coherence check on 21 December 2026
+
+The frozen `qwen3:4b-instruct-2507-q4_K_M` model processed each sentence independently through `embedDelivery --bundle`. The first wording for B only asserted dispatch. A second wording explicitly asserted arrival.
+
+| Input | Sentence | Result |
+|---|---|---|
+| A | Paz received the book that Nora sent via courier Theo. | `cab` |
+| B, dispatch only | Nora sent the book to Paz via courier Theo. | `event-not-affirmed`, exit 2 |
+| B, arrival | The book from Nora reached Paz by courier Theo. | `acb` |
+| C | Theo delivered the book from Nora to Paz. | `bac` |
+
+For the three accepted bundles, `withFields` attached the synthetic keys from the example above. Only A received the tracking number and receipt. Both checkers accepted the role, tracking and receipt squares. The receipt bundle matched the offline example byte for byte. This example exercises the model interface and the proof pipeline. The ordering tests above measure coverage of the finite circuit only.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

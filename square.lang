@@ -1,0 +1,15 @@
+import "positive.lang"
+
+-- The maps a : A to C and b : B to C put both ends in C coordinates.
+-- The lower edge compares A with B over this common base.
+def viaBase : (S : Type 0) -> Equiv S S -> Equiv S S -> Path Type 0 S S := fun (S : Type 0) (a b : Equiv S S) (i : I) => Glue S (~i \/ i) (fun (_ : I) => [ ~i -> pack S a, i -> pack S b ])
+
+def spanCarry : (S : Type 0) -> (a b : Equiv S S) -> (V : Type 0) -> (z : S -> V) -> PathP (fun (i : I) => viaBase S a b @ i -> V) (fun (s : S) => z (witness a s)) (fun (s : S) => z (witness b s)) := fun (S : Type 0) (a b : Equiv S S) (V : Type 0) (z : S -> V) (i : I) (s : viaBase S a b @ i) => z (unglue s)
+
+def slotSquare : (S : Type 0) -> (a b : Equiv S S) -> PathP (fun (j : I) => Path Type 0 S (glueLine S b @ j)) (viaBase S a b) (glueLine S a) := fun (S : Type 0) (a b : Equiv S S) (j i : I) => Glue S (~i \/ i /\ ~j \/ i /\ j) (fun (_ : I) => [ ~i -> pack S a, i /\ ~j -> pack S b, i /\ j -> pack S (unitMap S) ])
+
+def sectionSquare : (S : Type 0) -> (a b : Equiv S S) -> (V : Type 0) -> (z : S -> V) -> PathP (fun (j : I) => PathP (fun (i : I) => slotSquare S a b @ j @ i -> V) (fun (s : S) => z (witness a s)) (fieldAlong S b V z @ j)) (spanCarry S a b V z) (fieldAlong S a V z) := fun (S : Type 0) (a b : Equiv S S) (V : Type 0) (z : S -> V) (j i : I) (s : slotSquare S a b @ j @ i) => z (unglue s)
+
+def slotSquareLaw : (S : Type 0) -> (a b : Equiv S S) -> PathP (fun (j : I) => Path Type 0 S (glueLine S b @ j)) (viaBase S a b) (glueLine S a) := fun (S : Type 0) (a b : Equiv S S) => slotSquare S a b
+
+def sectionSquareLaw : (S : Type 0) -> (a b : Equiv S S) -> (V : Type 0) -> (z : S -> V) -> PathP (fun (j : I) => PathP (fun (i : I) => slotSquare S a b @ j @ i -> V) (fun (s : S) => z (witness a s)) (fieldAlong S b V z @ j)) (spanCarry S a b V z) (fieldAlong S a V z) := fun (S : Type 0) (a b : Equiv S S) (V : Type 0) (z : S -> V) => sectionSquare S a b V z

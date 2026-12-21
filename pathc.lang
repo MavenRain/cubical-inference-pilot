@@ -1,3 +1,5 @@
+import "coherence.lang" (Scope)
+import "coherence-output.lang" (threeFiles)
 import "checking.lang"
 import "output.lang"
 import "inference.lang"
@@ -146,3 +148,13 @@ def argsLaw : Path (List (Option Bool)) [form [b"x"] 1, form [b"x", b"--source"]
 def rawLaw : Path (List Bool) [inputOK sentence, inputOK " ", inputOK "", inputOK "Jo lent Ann a bicycle."] [true, false, false, true] := refl
 
 def carryOutputLaw : Path (Prod Text Text) (pair (strField (carryValue "S" (pair "red" "green")) "lender") (strField (carryValue "S" (pair "red" "green")) "borrower")) (pair "green" "red") := refl
+
+def ThreeArgs : Type 0 := Prod (Triple Text) Format
+def vertexFile : Text -> Bool := fun (p : Text) => boolAnd (inputOK p) (boolNot (textStartsWith "--" p))
+def threeArgs : List Bytes -> Option ThreeArgs := fun (xs : List Bytes) => boolIf (every [vertexFile (arg xs 0), vertexFile (arg xs 1), vertexFile (arg xs 2)]) (option none (fun (fmt : Format) => some (pair (pair (arg xs 0) (pair (arg xs 1) (arg xs 2))) fmt)) (requested xs 3)) none
+def triangleOut : Scope -> List Bytes -> Script ExitCode := fun (scope : Scope) (xs : List Bytes) => option (stopWith "usage") (fun (req : ThreeArgs) => threeFiles scope (second req) (first req)) (threeArgs xs)
+def cohere : Entry := entryOf 2097152 4 (dispatch (triangleOut none)) onStop
+def cohereTracking : Entry := entryOf 2097152 4 (dispatch (triangleOut (some trackingKind))) onStop
+def cohereReceipt : Entry := entryOf 2097152 4 (dispatch (triangleOut (some receiptKind))) onStop
+
+def threeArgsLaw : Path (List (Option ThreeArgs)) [threeArgs [b"a", b"b", b"c"], threeArgs [b"a", b"b", b"c", b"--bundle"], threeArgs [b"a", b"b"], threeArgs [b"a", b"b", b"--rzk"], threeArgs [b"a", b"", b"c"], threeArgs [b"--bundle", b"b", b"c"], threeArgs [b"a", b"b", b"c", b"--other"]] [some (pair (pair "a" (pair "b" "c")) summaryOnly), some (pair (pair "a" (pair "b" "c")) showBundle), none, none, none, none, none] := refl

@@ -1,0 +1,22 @@
+import "coherence.lang" (loanTrip, threeViews, shortcut)
+import "coherence-proof.lang" (loanWords, deliveryWords)
+import "permutation.lang" (Triple)
+import "inference.lang" (Loan)
+import "delivery-inference.lang" (Delivery)
+import "checking.lang" (Source)
+import "loan-proof.lang" (orderWord)
+import "delivery-circuit.lang" (controlName)
+import "delivery-proof.lang" (appears)
+import "alignment-rzk.lang" (loanBridgeRzk, deliveryBridgeRzk)
+import "rzk-proof.lang" (rzkPair, rzkTriple, hasEvent)
+
+def legs : Source -> Triple Source -> Source -> Source -> Source := fun (kind : Source) (w : Triple Source) (mid order : Source) => "#define intermediate : Field := {mid}\n#define first-step : Field -> Field := {first w} PersonName\n#define second-step : Field -> Field := {first (second w)} PersonName\n\n#define composition (A : U) (v : {kind} A)\n  : {first (second w)} A ({first w} A v) =_\{{kind} A} {second (second w)} A v\n  := refl\n#define middle-roles : {order} PersonName intermediate =_\{Field} shared := refl\n\n#define first-leg\n  : PathP (chart-line Field first-step) (mentions , \\ k -> mentions) (mentions , \\ k -> intermediate)\n  := carry Field first-step mentions\n#define second-leg\n  : PathP (chart-line Field second-step) (intermediate , \\ k -> intermediate) (intermediate , \\ k -> aligned)\n  := carry Field second-step intermediate\n"
+def loanLegs : Triple Loan -> Source := fun (v : Triple Loan) => legs "Pair" (loanWords v) (rzkPair (second (first (second v)))) (orderWord (first (first (second v))))
+def deliveryLegs : Triple Delivery -> Source := fun (v : Triple Delivery) => legs "Triple" (deliveryWords v) (rzkTriple (second (first (second v)))) (controlName (first (first (second v))))
+def roleClosure : Source := "#define coherence\n  : PathP (\\ j -> PathP (\\ i -> Panel Field first-step action i j) (left-edge j) (right-edge j))\n      bottom-edge top-edge\n  := role-square\n"
+def diagram : Source -> Source -> Source -> Source -> Source := fun (base sides surface close : Source) => textReplace "#define agreement\n" "{sides}\n{surface}\n{close}\n#define agreement\n" base
+def deliveryDiagram : Triple Delivery -> Source -> Source -> Source := fun (v : Triple Delivery) => diagram (deliveryBridgeRzk (shortcut Delivery v)) (deliveryLegs v)
+def loanDiagram : Triple Loan -> Source -> Source -> Source := fun (v : Triple Loan) => diagram (loanBridgeRzk (shortcut Loan v)) (loanLegs v)
+
+def generatedTriangleLaw : Path (List Bool) [appears "bca A (bac A v) =_\{Triple A} cba A v" (deliveryLegs threeViews), appears "reverse A (reverse A v) =_\{Pair A} direct A v" (loanLegs loanTrip), appears "intermediate : Field := (named-Nora , (named-Paz , named-Theo))" (deliveryLegs threeViews), appears "second-step : Field -> Field := bca PersonName" (deliveryLegs threeViews)] [true, true, true, true] := refl
+def squareAssemblyLaw : Path (List Bool) [hasEvent (deliveryDiagram threeViews "panel" roleClosure), hasEvent (loanDiagram loanTrip "panel" roleClosure), appears "panel\n#define coherence" (deliveryDiagram threeViews "panel" roleClosure)] [true, true, true] := refl

@@ -1,0 +1,29 @@
+-- This fragment is inserted after the three independently checked legs.
+-- Keep the source everywhere. On the left it stays fixed. On the right
+-- the lower corner displays B and the upper corner displays C.
+
+#define panel-view (A : U) (p r : A -> A) (x : A) (i j : II)
+  : (k : 1 | (i === 0_I) \/ ((i === 1_I) /\ ((j === 0_I) \/ (j === 1_I)))) -> A
+  := \ k -> recOR (i === 0_I |-> x ,
+                    (i === 1_I) /\ (j === 0_I) |-> p x ,
+                    (i === 1_I) /\ (j === 1_I) |-> r x)
+
+#define Panel (A : U) (p r : A -> A) (i j : II)
+  : U
+  := Σ (x : A) ,
+       (k : 1 | (i === 0_I) \/ ((i === 1_I) /\ ((j === 0_I) \/ (j === 1_I)))) -> A
+         [ TOP |-> panel-view A p r x i j k ]
+
+#define left-edge (j : II) : Panel Field first-step action 0_I j
+  := (mentions , \ k -> mentions)
+#define right-edge (j : II) : Panel Field first-step action 1_I j
+  := (mentions , \ k -> second (second-leg j) *_1)
+#define bottom-edge (i : II) : Panel Field first-step action i 0_I
+  := (mentions , \ k -> second (first-leg i) *_1)
+#define top-edge (i : II) : Panel Field first-step action i 1_I
+  := (mentions , \ k -> second (event i) *_1)
+
+#define role-square
+  : PathP (\ j -> PathP (\ i -> Panel Field first-step action i j) (left-edge j) (right-edge j))
+      bottom-edge top-edge
+  := \ j i -> (mentions , \ k -> panel-view Field first-step action mentions i j k)

@@ -1,0 +1,67 @@
+import "coherence.lang" (accept, triangleFor, Decision, middleRecord, loanTrip, threeViews, withRelay)
+import "field-data.lang" (evidenceA, noEvidence)
+import "field-policy.lang" (targetA, trackingA, receiptA)
+import "field-record.lang" (Record)
+import "field-match.lang" (originalParcel, reworded)
+import "align-input.lang" (readRecord)
+import "pathc.lang" (ThreeArgs, threeArgs, dispatch)
+import "coherence-output.lang" (completeTriangle, report)
+import "output.lang" (showBundle)
+import "field-types.lang" (trackingKind, receiptKind, ReferenceKind)
+import "field-tests.lang" (rightScope, expectedKey, fieldLabel, expectedFields)
+import "checking.lang"
+import "test-runner.lang"
+import "tests.lang" (runFor, beforeCases, runAll, interruptTests, exampleReply, exampleReport)
+import "dual-tests.lang" (containsPart, checkOne)
+import "alignment-tests.lang" (View, loans, deliveries, lender, borrower, senderRecipient, courierSender, recipientSender, expected, mentionJSON, binaryView, beforeArgs)
+import "permutation.lang" (Triple, row3)
+
+def Views : Type 0 := Triple View
+def exampleViews : Views := row3 View recipientSender senderRecipient courierSender
+def twoFlips : Views := row3 View borrower lender borrower
+-- Look up the same name in the next tuple for each step. This oracle
+-- does not use the aligner, the inverse table or permutation composition.
+def correctLegs : View -> View -> View -> Json -> Bool := fun (a b c : View) (j : Json) => every [textEq (strField j "schema") "cubical-coherence-v1", textEq (strField j "status") "checked", textEq (strField j "frame") (boolIf (binaryView a) "loan" "delivery"), textEq (strField j "checker") "errand", textEq (strField j "pathP") "coherence", textEq (strField j "direct") (expected a c), textEq (jsonPrint (fieldAt j "via")) (jsonPrint (jsonArray [jsonText (expected a b), jsonText (expected b c)])), textEq (jsonPrint (fieldAt j "from")) (mentionJSON a), textEq (jsonPrint (fieldAt j "through")) (mentionJSON b), textEq (jsonPrint (fieldAt j "to")) (mentionJSON c), textEq (jsonPrint (fieldAt j "roles")) (jsonPrint (asObject (boolIf (binaryView a) exampleReply exampleReport)))]
+def correctRoute : Views -> Json -> Bool := fun (v : Views) => correctLegs (first v) (first (second v)) (second (second v))
+def allRoutes : List View -> List Views := fun (vs : List View) => fold (fun (a : View) (xs : List Views) => fold (fun (b : View) (ys : List Views) => fold (fun (c : View) (zs : List Views) => cons (row3 View a b c) zs) ys vs) xs vs) nil vs
+
+def backed : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "cubical-coherence-bundle-v1", textEq (jsonPrint (fieldAt j "checkedBy")) "[\"errand\",\"rzk\"]", containsPart "def slotSquare : " (strField j "errand"), containsPart "def composition : " (strField j "errand"), containsPart "def coherence : PathP" (strField j "errand"), containsPart "#define composition " (strField j "rzk"), containsPart "#define role-square\n  : PathP" (strField j "rzk"), containsPart "#define coherence\n  : PathP" (strField j "rzk")]
+def acceptsSquare : Bool -> (Json -> Bool) -> Transcript -> Bool := fun (dual : Bool) (ok : Json -> Bool) (t : Transcript) => boolAnd (cleanRun t) (boolIf dual (boolAnd (backed (asObject (stdoutText t))) (ok (fieldAt (asObject (stdoutText t)) "coherence"))) (ok (asObject (stdoutText t))))
+def rolesOnly : Views -> Json -> Bool := fun (v : Views) (j : Json) => every [correctRoute v j, textEq (strField j "scope") "participant-roles", textEq (strField j "eventIdentity") "unestablished", textEq (strField j "value") ""]
+def argsFor : Views -> List Bytes := fun (v : Views) => cons b"cohere" [first (first v), first (first (second v)), first (second (second v))]
+def idOf : View -> Text := fun (v : View) => first (second v)
+def routeCase : Bool -> Views -> Case := fun (dual : Bool) (v : Views) => pair "square {idOf (first v)} {idOf (first (second v))} {idOf (second (second v))}" (runFor (boolIf dual (beforeArgs (argsFor v) b"--bundle") (argsFor v)) (acceptsSquare dual (rolesOnly v)))
+def matrix : Bool -> List View -> List Case := fun (dual : Bool) (vs : List View) => fold (fun (v : Views) (rest : List Case) => cons (routeCase dual v) rest) nil (allRoutes vs)
+def runMatrix : Bool -> Script ExitCode := fun (dual : Bool) => runAll (beforeCases (matrix dual loans) (matrix dual deliveries))
+def exhaustive : Entry := entryOf 16777216 4 (runMatrix false) interruptTests
+def exhaustiveDual : Entry := entryOf 16777216 4 (runMatrix true) interruptTests
+
+def routeOracleLaw : Path (List Bool) [correctRoute exampleViews (report (inr (pair threeViews none))), correctRoute twoFlips (report (inl loanTrip)), correctRoute (row3 View senderRecipient recipientSender courierSender) (report (inr (pair threeViews none))), correctRoute (row3 View recipientSender courierSender courierSender) (report (inr (pair threeViews none)))] [true, true, false, false] := refl
+def censusLaw : Path (Prod Nat Nat) (pair (listLen (allRoutes loans)) (listLen (allRoutes deliveries))) (pair 8 216) := refl
+
+def fieldOn : Views -> ReferenceKind -> Json -> Bool := fun (v : Views) (k : ReferenceKind) (j : Json) => every [correctRoute v j, rightScope k j, textEq (jsonPrint (fieldAt j "index")) (jsonPrint (expectedKey k)), textEq (strField j "value") (strField expectedFields (fieldLabel k)), textEq (strField j "eventIdentity") (either (fun (_ : Unit) => "unestablished") (fun (_ : Unit) => "supplied") k)]
+def correctField : ReferenceKind -> Json -> Bool := fieldOn exampleViews
+def early : Transcript := pair (exitCodeOf 2) (pair "" "\{\"leg\":\"AB\",\"reason\":\"parcel-mismatch\",\"status\":\"abstained\"}\n")
+def deniedAt : Text -> Text -> Transcript -> Bool := fun (leg reason : Text) (t : Transcript) => boolAnd (denied (exitCodeOf 2) reason t) (textEq (strField (asObject (stderrText t)) "leg") leg)
+
+def fieldOracleLaw : Path (List Bool) [correctField trackingKind (report (withRelay trackingA)), correctField receiptKind (report (withRelay receiptA)), correctField trackingKind (report (withRelay receiptA)), correctField receiptKind (report (inr (pair threeViews none)))] [true, true, false, false] := refl
+def legOracleLaw : Path (List Bool) [deniedAt "AB" "parcel-mismatch" early, deniedAt "BC" "parcel-mismatch" early, deniedAt "AB" "missing-field" early, deniedAt "AB" "parcel-mismatch" (pair (exitCodeOf 2) (pair "partial" (stderrText early)))] [true, false, false, false] := refl
+
+-- Test harness only. Reuse the six checked presentations with identical
+-- synthetic evidence, leaving the selected value absent at B and C.
+def simulate : ReferenceKind -> Record -> Record -> Record -> Decision := fun (k : ReferenceKind) (a b c : Record) => triangleFor (some k) (pair (first a) evidenceA) (pair (first b) targetA) (pair (first c) targetA)
+def matrixArgs : ReferenceKind -> Views -> List Bytes := fun (k : ReferenceKind) (v : Views) => cons (either (fun (_ : Unit) => b"makeTracking") (fun (_ : Unit) => b"makeReceipt") k) [first (first v), first (first (second v)), first (second (second v))]
+def simulation : ReferenceKind -> Triple Text -> Script ExitCode := fun (k : ReferenceKind) (paths : Triple Text) => readRecord (first paths) (fun (a : Record) => readRecord (first (second paths)) (fun (b : Record) => readRecord (second (second paths)) (fun (c : Record) => completeTriangle showBundle (simulate k a b c))))
+def synthetic : ReferenceKind -> List Bytes -> Script ExitCode := fun (k : ReferenceKind) (args : List Bytes) => option (scriptPure ExitCode (exitCodeOf 3)) (fun (v : ThreeArgs) => simulation k (first v)) (threeArgs args)
+def makeReceipt : Entry := entryOf 2097152 4 (dispatch (synthetic receiptKind)) interruptTests
+def makeTracking : Entry := entryOf 2097152 4 (dispatch (synthetic trackingKind)) interruptTests
+
+-- A field bundle includes two standalone proof programs and can exceed 32 KiB.
+def wideInvoke : Bytes -> List Bytes -> Script Outcome := fun (file : Bytes) (args : List Bytes) => checkOne (cmdSpec (cons b"/usr/bin/env" (cons b"langc" (cons b"run" (cons file args)))) (durationOf 30000000000) 65536 8192) ""
+def fieldTrial : ReferenceKind -> Views -> Case := fun (k : ReferenceKind) (v : Views) => pair "{fieldLabel k} {idOf (first v)} {idOf (first (second v))} {idOf (second (second v))}" (scriptBind Outcome Bool (wideInvoke b"coherence-tests.lang" (matrixArgs k v)) (fun (r : Outcome) => scriptPure Bool (satisfies (acceptsSquare true (fieldOn v k)) r)))
+def fieldMatrix : ReferenceKind -> Script ExitCode := fun (k : ReferenceKind) => runAll (fold (fun (v : Views) (rest : List Case) => cons (fieldTrial k v) rest) nil (allRoutes deliveries))
+def exhaustiveTracking : Entry := entryOf 16777216 4 (fieldMatrix trackingKind) interruptTests
+def exhaustiveReceipt : Entry := entryOf 16777216 4 (fieldMatrix receiptKind) interruptTests
+
+def syntheticLaw : Path (Prod Decision Decision) (pair (simulate trackingKind originalParcel (middleRecord noEvidence) reworded) (simulate receiptKind originalParcel (middleRecord noEvidence) reworded)) (pair (accept (withRelay trackingA)) (accept (withRelay receiptA))) := refl
+def matrixArgsLaw : Path (List Bytes) (matrixArgs receiptKind exampleViews) [b"makeReceipt", b"examples/recipient-sender-courier.json", b"examples/sender-recipient-courier.json", b"examples/courier-sender-recipient.json"] := refl

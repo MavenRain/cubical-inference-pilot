@@ -64,6 +64,18 @@ langc run pathc.lang retrieveReceipt examples/fields/same-delivery.json examples
 
 The search returns candidate 3 with a checked `PathP`. See [how to add evidence and inspect the proof](GUIDE.md#dependent-semantic-fields) or read the standalone [tracking](examples/fields/tracking.rzk) and [receipt](examples/fields/receipt.rzk) witnesses. A proof checks the consequences of the supplied evidence. Its accuracy still depends on the source of that evidence.
 
+### Three-way coherence
+
+Does a field arrive at the same place when it goes through a third record? In this example only the first record contains the receipt. The [middle record](examples/fields/via.json) changes the order of the names once, and the last record changes it again.
+
+```sh
+langc run pathc.lang cohereReceipt examples/fields/book.json examples/fields/via.json examples/fields/same-delivery.json
+```
+
+The two steps `bac` then `bca` agree with the direct move `cba`. Both routes carry `R-28` at the same delivery identity. Replacing the middle record with `later-delivery.json` blocks the receipt at the first step, even though the endpoints still agree. A tracking number can cross that same detour.
+
+The [coherence guide](GUIDE.md#higher-dimensional-coherence) shows how to check the four edges of this square. The [standalone Dedekind proof](examples/fields/coherence.rzk) uses a `PathP` between dependent paths.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -139,7 +151,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-The next retrieval question is whether carrying a field from A to B and then to C agrees with the direct route from A to C. We also need a held-out comparison with vector retrieval that measures incorrect transfers as well as matches.
+The next retrieval experiment is a held-out comparison with a frozen vector baseline. Measure coverage, false transfers and cost, including cases where the same people appear in different events.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

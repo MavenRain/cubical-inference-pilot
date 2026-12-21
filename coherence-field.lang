@@ -1,0 +1,32 @@
+import "coherence.lang" (Relay, threeViews)
+import "coherence-proof.lang" (deliveryPanel)
+import "permutation.lang" (Triple, row3)
+import "delivery-inference.lang" (Delivery)
+import "field-types.lang" (ParcelClaim)
+import "field-policy.lang" (Transfer, KeyPair, ValuePair, Occurrence, trackingA, receiptA)
+import "field-proof.lang" (fieldSource, parcelLiteral, eventLiteral)
+import "field-rzk.lang" (indexedModel, rzkFields, parcelRzkKey, eventRzkKey, codeTag)
+import "loan-proof.lang" (sourceLiteral)
+import "delivery-proof.lang" (appears)
+import "checking.lang" (Source)
+
+-- Emit both keys and both values for each leg. In particular the source
+-- of BC is printed separately from the target of AB.
+def ParcelMove : Type 0 := Prod (KeyPair ParcelClaim) ValuePair
+def ReceiptMove : Type 0 := Prod (KeyPair Occurrence) ValuePair
+def guestSide : Text -> Text -> Text -> Text -> Text -> Source -> Source -> ValuePair -> Source := fun (leg key value tag side : Text) (a b : Source) (v : ValuePair) => "def start{leg} : {key} := {a}\ndef end{leg} : {key} := {b}\ndef index{leg} : Path {key} start{leg} end{leg} := refl\ndef before{leg} : {value} := pack ({side} {sourceLiteral (first v)}) refl\ndef after{leg} : {value} := pack ({side} {sourceLiteral (second v)}) refl\ndef field{leg} : PathP (fun (i : I) => {tag}At (index{leg} @ i)) (tag{tag} start{leg} before{leg}) (tag{tag} end{leg} after{leg}) := carry{tag} start{leg} end{leg} index{leg} before{leg}\n"
+def relayLeg : Text -> Transfer -> Source := fun (leg : Text) => either (fun (p : ParcelMove) => guestSide leg "ParcelIdentity" "TrackingNumber" "Tracking" "inl" (parcelLiteral (first (first p))) (parcelLiteral (second (first p))) (second p)) (fun (p : ReceiptMove) => guestSide leg "DeliveryIdentity" "DeliveryReceipt" "Receipt" "inr" (eventLiteral (first (first p))) (eventLiteral (second (first p))) (second p))
+def joined : Text -> Text -> Source := fun (key tag : Text) => "def indexPanel : PathP (fun (j : I) => Path {key} sourceKey (indexBC @ j)) indexAB indexPath := fun (j i : I) => sourceKey\n\ndef coherence : PathP (fun (j : I) => PathP (fun (i : I) => Prod (slotPanel @ j @ i -> PersonName) ({tag}At (indexPanel @ j @ i))) (pair original (tag{tag} sourceKey sourceValue)) (pair (rightSide @ j) (fieldBC @ j))) (fun (i : I) => pair (lower @ i) (fieldAB @ i)) transfer := fun (j i : I) => pair (roleSquare @ j @ i) (tag{tag} (indexPanel @ j @ i) sourceValue)\n"
+def byOwner : (Text -> Text -> Source) -> Transfer -> Source := fun (f : Text -> Text -> Source) => either (fun (_ : ParcelMove) => f "ParcelIdentity" "Tracking") (fun (_ : ReceiptMove) => f "DeliveryIdentity" "Receipt")
+def fieldProgram : Triple Delivery -> Relay -> Source := fun (v : Triple Delivery) (t : Relay) => "{deliveryPanel v}\n{fieldSource (second (second t))}\n{relayLeg "AB" (first t)}\n{relayLeg "BC" (first (second t))}\n{byOwner joined (second (second t))}"
+
+def rzkSide : Text -> Text -> Text -> Text -> Text -> Source -> Source -> ValuePair -> Source := fun (leg key value tag prefix : Text) (a b : Source) (v : ValuePair) => "#define start-{leg} : {key} := {a}\n#define end-{leg} : {key} := {b}\n#define index-{leg} : PathP (\\ i -> {key}) start-{leg} end-{leg} := \\ i -> start-{leg}\n#define before-{leg} : {value} := {prefix}-{codeTag (first v)}\n#define after-{leg} : {value} := {prefix}-{codeTag (second v)}\n#define field-{leg}\n  : PathP (\\ i -> {tag}At (index-{leg} i))\n      (at-key {key} {value} start-{leg} before-{leg}) (at-key {key} {value} end-{leg} after-{leg})\n  := along-key {key} {value} index-{leg} before-{leg}\n"
+def dedekindLeg : Text -> Transfer -> Source := fun (leg : Text) => either (fun (p : ParcelMove) => rzkSide leg "ParcelIdentity" "TrackingNumber" "Tracking" "tracking" (parcelRzkKey (first (first p))) (parcelRzkKey (second (first p))) (second p)) (fun (p : ReceiptMove) => rzkSide leg "DeliveryIdentity" "DeliveryReceipt" "Receipt" "receipt" (eventRzkKey (first (first p))) (eventRzkKey (second (first p))) (second p))
+def filled : Text -> Text -> Source := fun (key tag : Text) => "#define index-panel\n  : PathP (\\ j -> PathP (\\ i -> {key}) source-key (index-bc j)) index-ab index-path\n  := \\ j i -> source-key\n\n#define coherence\n  : PathP (\\ j -> PathP (\\ i -> Σ (view : Panel Field first-step action i j) , {tag}At (index-panel j i))\n          (left-edge j , before) (right-edge j , field-bc j))\n      (\\ i -> (bottom-edge i , field-ab i)) (\\ i -> (top-edge i , indexed-field i))\n  := \\ j i -> (role-square j i , before)\n"
+def fieldClosure : Relay -> Source := fun (t : Relay) => "{indexedModel}\n{rzkFields (second (second t))}\n{dedekindLeg "ab" (first t)}\n{dedekindLeg "bc" (first (second t))}\n{byOwner filled (second (second t))}"
+
+def trackingRelay : Relay := row3 Transfer trackingA trackingA trackingA
+def receiptRelay : Relay := row3 Transfer receiptA receiptA receiptA
+def receiptSample : Source := fieldProgram threeViews receiptRelay
+def relayProgramLaw : Path (List Bool) [appears "def indexAB : Path DeliveryIdentity" receiptSample, appears "def indexBC : Path DeliveryIdentity" receiptSample, appears "def indexPanel : PathP" receiptSample, appears "ReceiptAt (indexPanel @ j @ i)" receiptSample, appears "def coherence : PathP" receiptSample, appears "fieldBC @ j" receiptSample, appears "fieldAB @ i" receiptSample, appears "T-17" receiptSample] [true, true, true, true, true, true, true, false] := refl
+def relayDedekindLaw : Path (List Bool) [appears "#define index-ab : PathP" (fieldClosure trackingRelay), appears "#define field-bc" (fieldClosure trackingRelay), appears "TrackingAt (index-panel j i)" (fieldClosure trackingRelay), appears "#define coherence" (fieldClosure trackingRelay), appears "R_hy_28" (fieldClosure trackingRelay)] [true, true, true, true, false] := refl

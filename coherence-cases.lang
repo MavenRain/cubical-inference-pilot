@@ -1,0 +1,52 @@
+import "coherence-tests.lang" (exampleViews, twoFlips, correctField, deniedAt, acceptsSquare, rolesOnly, wideInvoke, argsFor)
+import "field-types.lang" (trackingKind, receiptKind)
+import "field-tests.lang" (book, sameDelivery, bicycle, later, overlap, adjacent, pending, otherCarrier, conflict, expectedError, rejectErrand, rejectRzk, classicTransfer)
+import "checking.lang"
+import "test-runner.lang"
+import "tests.lang" (runFor, beforeCases, runAll, interruptTests, proofCheck, Edit)
+import "dual-tests.lang" (containsPart)
+import "alignment-tests.lang" (lender, borrower, senderRecipient, courierSender, beforeArgs, refusal)
+import "coherence-output.lang" (program, dedekind)
+import "coherence.lang" (withRelay)
+import "field-policy.lang" (receiptA)
+
+def via : Bytes := b"examples/fields/via.json"
+def receiptCmd : Bytes := b"cohereReceipt"
+def trackingCmd : Bytes := b"cohereTracking"
+def roleRoute : List Bytes := [b"cohere", book, via, sameDelivery]
+def receiptRoute : List Bytes := [receiptCmd, book, via, sameDelivery]
+def throughLater : List Bytes := [trackingCmd, book, later, sameDelivery]
+def abstain : Text -> List Bytes -> Text -> Text -> Case := fun (title : Text) (args : List Bytes) (leg reason : Text) => pair title (runFor args (deniedAt leg reason))
+def roleFailures : List Case := [abstain "middle role conflict" [b"cohere", book, b"examples/swapped-roles.json", sameDelivery] "AB" "role-conflict", abstain "last participant differs" [b"cohere", book, via, b"examples/other-recipient.json"] "BC" "participant-mismatch", abstain "last frame differs" [receiptCmd, book, via, first lender] "BC" "frame-mismatch", abstain "loans have no receipt" [receiptCmd, first borrower, first lender, first borrower] "AB" "delivery-required"]
+def keyFailures : List Case := [abstain "no parcel at B" [trackingCmd, book, first senderRecipient, sameDelivery] "AB" "missing-parcel", abstain "no parcel at C" [trackingCmd, book, via, first courierSender] "BC" "missing-parcel", abstain "different middle parcel" [trackingCmd, book, bicycle, sameDelivery] "AB" "parcel-mismatch", abstain "different last carrier" [trackingCmd, book, via, otherCarrier] "BC" "parcel-mismatch", abstain "A and C agree but B is another delivery" [receiptCmd, book, later, sameDelivery, b"--bundle"] "AB" "occurrence-mismatch", abstain "overlap cannot fill" [receiptCmd, book, overlap, sameDelivery] "AB" "interval-overlap", abstain "touching intervals" [receiptCmd, book, via, adjacent] "BC" "interval-disjoint", abstain "unfinished middle delivery" [receiptCmd, book, pending, sameDelivery] "AB" "not-completed"]
+def valueFailures : List Case := [abstain "do not copy backwards" [receiptCmd, via, book, sameDelivery] "AB" "missing-field", abstain "conflicting tracking at B" [trackingCmd, book, conflict, sameDelivery] "AB" "field-conflict", abstain "conflicting receipt at B" [receiptCmd, book, conflict, sameDelivery] "AB" "field-conflict", abstain "conflicting tracking at C" [trackingCmd, book, via, conflict] "BC" "field-conflict", abstain "conflicting receipt at C" [receiptCmd, book, via, conflict, b"--source"] "BC" "field-conflict"]
+def gated : List Case := beforeCases roleFailures (beforeCases keyFailures valueFailures)
+def badInputs : List Case := [refusal "missing vertex" [b"cohere", book, via] (exitCodeOf 1) "usage", refusal "flag is not a vertex" [trackingCmd, book, via, b"--rzk"] (exitCodeOf 1) "usage", refusal "extra flag" [receiptCmd, book, via, sameDelivery, b"--bundle", b"--rzk"] (exitCodeOf 1) "usage", refusal "invalid B record" [b"cohere", book, b"examples/alignment.rzk", sameDelivery] (exitCodeOf 3) "invalid-embedding", refusal "missing C file" [receiptCmd, book, via, b"examples/no-such-file.json"] (exitCodeOf 3) "unreadable-embedding"]
+
+def fieldArgsLaw : Path (Prod (List Bytes) (List Bytes)) (pair receiptRoute throughLater) (pair [b"cohereReceipt", book, b"examples/fields/via.json", sameDelivery] [b"cohereTracking", book, later, sameDelivery]) := refl
+def policyCensus : Path (Prod Nat Nat) (pair (listLen gated) (listLen badInputs)) (pair 17 5) := refl
+def sample : Source := program (withRelay receiptA)
+def rzkSample : Source := dedekind (withRelay receiptA) ""
+def alterValueAt : Text -> Source -> Source := fun (name : Text) => textReplace "def {name} : DeliveryReceipt := pack (inr \"R-28\")" "def {name} : DeliveryReceipt := pack (inr \"R-99\")"
+-- The two ends of BC still agree with one another after each edit.
+def breakLink : Source -> Source := fun (s : Source) => alterValueAt "afterBC" (alterValueAt "beforeBC" s)
+def indexPrefix : Text -> Text := fun (name : Text) => "def {name} : DeliveryIdentity := (pair (pack (pair \"POST\" \"P-104\") refl) (pair (pack \"D-7\" refl) (pair (pack (pair 1797840000 "
+def shiftAt : Text -> Source -> Source := fun (name : Text) => textReplace "{indexPrefix name}1797843600" "{indexPrefix name}1797843601"
+def shiftIndex : Source -> Source := fun (s : Source) => shiftAt "endBC" (shiftAt "startBC" s)
+def changeBC : Text -> Source -> Source := fun (name : Text) => textReplace "#define {name} : DeliveryReceipt := receipt-R_hy_28" "#define {name} : DeliveryReceipt := receipt-R_hy_99"
+def otherReceipt : Source -> Source := fun (s : Source) => changeBC "before-bc" (changeBC "after-bc" (textReplace "#data DeliveryReceipt := receipt-R_hy_28" "#data DeliveryReceipt := receipt-R_hy_28 | receipt-R_hy_99" s))
+def backwards : Source -> Source := textReplace "bca A (bac A v)" "bac A (bca A v)"
+
+def alteredProofLaw : Path (List Bool) [containsPart "def beforeBC : DeliveryReceipt := pack (inr \"R-99\")" (breakLink sample), containsPart "def afterBC : DeliveryReceipt := pack (inr \"R-99\")" (breakLink sample), containsPart "def afterAB : DeliveryReceipt := pack (inr \"R-28\")" (breakLink sample), containsPart "1797843601" (shiftIndex sample), containsPart "receipt-R_hy_99" (otherReceipt rzkSample), containsPart "bac A (bca A v)" (backwards rzkSample)] [true, true, true, true, true, true] := refl
+
+def passRoute : Bool -> Text -> List Bytes -> (Json -> Bool) -> Case := fun (both : Bool) (title : Text) (args : List Bytes) (ok : Json -> Bool) => pair title (scriptBind Outcome Bool (wideInvoke b"pathc.lang" (boolIf both (beforeArgs args b"--bundle") args)) (fun (o : Outcome) => scriptPure Bool (satisfies (acceptsSquare both ok) o)))
+def positives : Bool -> List Case := fun (both : Bool) => ([passRoute both "two swaps compose to identity" (argsFor twoFlips) (rolesOnly twoFlips), passRoute both "roles expose no attached value" roleRoute (rolesOnly exampleViews), passRoute both "tracking through missing value" [trackingCmd, book, via, sameDelivery] (correctField trackingKind), passRoute both "parcel tracking crosses attempts" throughLater (correctField trackingKind), passRoute both "receipt through missing value" receiptRoute (correctField receiptKind)])
+def receiptCase : Text -> (Json -> Script Bool) -> Case := fun (title : Text) (f : Json -> Script Bool) => pair title (scriptBind Outcome Bool (wideInvoke b"pathc.lang" (beforeArgs receiptRoute b"--bundle")) (fun (o : Outcome) => option (scriptPure Bool false) (fun (t : Transcript) => boolIf (acceptsSquare true (correctField receiptKind) t) (f (asObject (stdoutText t))) (scriptPure Bool false)) o))
+def checkSeam : (Source -> Source) -> Text -> Text -> Json -> Script Bool := fun (edit : Source -> Source) (name code : Text) (j : Json) => scriptBind Outcome Bool (proofCheck (edit (strField j "errand"))) (fun (o : Outcome) => scriptPure Bool (satisfies (fun (t : Transcript) => boolAnd (okExit (exitCodeOf 1) t) (expectedError name code (fieldAt (asObject (stdoutText t)) "diagnostics"))) o))
+def noSwap : Edit := pair "def firstStep : Slot -> Slot := destination bac" "def firstStep : Slot -> Slot := destination abc"
+def wrongB : Edit := pair "def atB : Roster := (row3 PersonName \"Nora\" \"Paz\"" "def atB : Roster := (row3 PersonName \"Nora\" \"Nora\""
+def proofCases : List Case := [receiptCase "Errand rejects incorrect AB" (rejectErrand noSwap "composition" "PATH_END"), receiptCase "Errand rejects incorrect B" (rejectErrand wrongB "vertices" "PATH_END"), receiptCase "Errand rejects inconsistent values across legs" (checkSeam breakLink "coherence" "PATH_END"), receiptCase "Errand rejects inconsistent indices across legs" (checkSeam shiftIndex "indexPanel" "TYPE_MISMATCH"), receiptCase "Rzk rejects reversed composition" (rejectRzk backwards "bac A (bca A v)"), receiptCase "Rzk rejects inconsistent values across legs" (rejectRzk otherReceipt "start-bc before-bc"), receiptCase "Rzk classic checks receipt square" classicTransfer]
+def checks : Entry := entryOf 4194304 4 (runAll (beforeCases (positives false) (beforeCases gated badInputs))) interruptTests
+def dual : Entry := entryOf 8388608 4 (runAll (beforeCases (positives true) proofCases)) interruptTests
+
+def runCensus : Path (Prod Nat Nat) (pair (listLen (positives false)) (listLen proofCases)) (pair 5 7) := refl

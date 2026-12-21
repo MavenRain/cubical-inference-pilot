@@ -1,0 +1,58 @@
+import "permutation.lang" (Triple, row3, Permutation, acb, bac, bca, cba)
+import "roles.lang" (Order, direct, reverse)
+import "embedding.lang" (PersonName)
+import "alignment.lang" (LoanPair, DeliveryPair, Alignment, Conflict, roleConflict, frameMismatch, compareClaims, deliveryChange, loanChange, loanViews, parcelViews, courierFirst, swappedDelivery)
+import "inference.lang" (Loan)
+import "delivery-inference.lang" (Delivery)
+import "field-record.lang" (Record)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "field-data.lang" (Evidence, evidenceA, noEvidence, trackingOf, receiptOf)
+import "field-policy.lang" (Transfer, authorize, Obstacle, transferReference, parcelIssue, occurrenceIssue, missing, different, valueIssue, trackingA, receiptA, targetA, sameBox, contradictory, laterAttempt)
+import "field-match.lang" (Refusal, incompatible, blocked, deliveryRequired, originalParcel, reworded)
+
+-- A triangle stores the three vertices once. Steps are always AB, BC, AC.
+def firstLeg : (V : Type 0) -> Triple V -> Prod V V := fun (V : Type 0) (v : Triple V) => pair (first v) (first (second v))
+def lastLeg : (V : Type 0) -> Triple V -> Prod V V := fun (V : Type 0) (v : Triple V) => second v
+def shortcut : (V : Type 0) -> Triple V -> Prod V V := fun (V : Type 0) (v : Triple V) => pair (first v) (second (second v))
+def steps : (V C : Type 0) -> (Prod V V -> C) -> Triple V -> Triple C := fun (V C : Type 0) (move : Prod V V -> C) (v : Triple V) => row3 C (move (firstLeg V v)) (move (lastLeg V v)) (move (shortcut V v))
+def deliverySteps : Triple Delivery -> Triple Permutation := steps Delivery Permutation deliveryChange
+def loanSteps : Triple Loan -> Triple Order := steps Loan Order loanChange
+
+-- This updates only a private copy of B after the first authorization.
+def arrive : Evidence -> Transfer -> Evidence := fun (b : Evidence) (t : Transfer) => pair (first b) (pair (first (second b)) (either (fun (x : Text) => pair (some x) (receiptOf b)) (fun (x : Text) => pair (trackingOf b) (some x)) (transferReference t)))
+
+def viaRecipient : Delivery := pair acb (row3 PersonName "Nora" "Paz" "Theo")
+def threeViews : Triple Delivery := row3 Delivery (first parcelViews) viaRecipient courierFirst
+def loanTrip : Triple Loan := row3 Loan (first loanViews) (second loanViews) (first loanViews)
+
+def routeLaw : Path (Prod (Triple Permutation) (Triple Order)) (pair (deliverySteps threeViews) (loanSteps loanTrip)) (pair (row3 Permutation bac bca cba) (row3 Order reverse reverse direct)) := refl
+def generalFieldLaw : Path (Triple (Option Text)) (row3 (Option Text) (trackingOf (arrive targetA trackingA)) (receiptOf (arrive targetA receiptA)) (receiptOf (arrive evidenceA trackingA))) (row3 (Option Text) (some "T-17") (some "R-28") (some "R-28")) := refl
+
+def Edge : Type 0 := Sum Unit (Sum Unit Unit)
+def ab : Edge := inl unit
+def bc : Edge := inr (inl unit)
+def ac : Edge := inr (inr unit)
+def Objection : Type 0 := Prod Edge Refusal
+def Scope : Type 0 := Option ReferenceKind
+def Relay : Type 0 := Triple Transfer
+def Triangle : Type 0 := Sum (Triple Loan) (Prod (Triple Delivery) (Option Relay))
+def Decision : Type 0 := Result Objection Triangle
+def accept : Triangle -> Decision := resOk Objection Triangle
+def reject : Edge -> Refusal -> Decision := fun (leg : Edge) (why : Refusal) => resErr Objection Triangle (pair leg why)
+
+def grant : Edge -> ReferenceKind -> Evidence -> Evidence -> (Transfer -> Decision) -> Decision := fun (edge : Edge) (k : ReferenceKind) (x y : Evidence) (ok : Transfer -> Decision) => resultCase Obstacle Transfer Decision (fun (e : Obstacle) => reject edge (blocked e)) ok (authorize k x y)
+def fieldTriangle : Triple Delivery -> ReferenceKind -> Evidence -> Evidence -> Evidence -> Decision := fun (v : Triple Delivery) (k : ReferenceKind) (a b c : Evidence) => grant ab k a b (fun (p : Transfer) => grant bc k (arrive b p) c (fun (q : Transfer) => grant ac k a c (fun (r : Transfer) => accept (inr (pair v (some (row3 Transfer p q r)))))))
+def deliver : Scope -> Record -> Record -> Record -> Triple Delivery -> Decision := fun (scope : Scope) (a b c : Record) (v : Triple Delivery) => option (accept (inr (pair v none))) (fun (k : ReferenceKind) => fieldTriangle v k (second a) (second b) (second c)) scope
+def meet : Edge -> Record -> Record -> (Alignment -> Decision) -> Decision := fun (edge : Edge) (a b : Record) (ok : Alignment -> Decision) => resultCase Conflict Alignment Decision (fun (e : Conflict) => reject edge (incompatible e)) ok (compareClaims (first a) (first b))
+def combine : Scope -> Record -> Record -> Record -> Alignment -> Alignment -> Decision := fun (scope : Scope) (a b c : Record) (p q : Alignment) => either (fun (xy : LoanPair) => either (fun (yz : LoanPair) => option (accept (inl (pair (first xy) yz))) (fun (_ : ReferenceKind) => reject ab deliveryRequired) scope) (fun (_ : DeliveryPair) => reject bc (incompatible frameMismatch)) q) (fun (xy : DeliveryPair) => either (fun (_ : LoanPair) => reject bc (incompatible frameMismatch)) (fun (yz : DeliveryPair) => deliver scope a b c (pair (first xy) yz)) q) p
+def triangleFor : Scope -> Record -> Record -> Record -> Decision := fun (scope : Scope) (a b c : Record) => meet ab a b (fun (p : Alignment) => meet bc b c (fun (q : Alignment) => meet ac a c (fun (_ : Alignment) => combine scope a b c p q)))
+
+def middleRecord : Evidence -> Record := fun (e : Evidence) => pair (inr viaRecipient) e
+def replayLoan : Loan -> Record := fun (v : Loan) => pair (inl v) noEvidence
+def withRelay : Transfer -> Triangle := fun (t : Transfer) => inr (pair threeViews (some (row3 Transfer t t t)))
+def bookTrip : Scope -> Evidence -> Decision := fun (scope : Scope) (e : Evidence) => triangleFor scope originalParcel (middleRecord e) reworded
+
+def triangleLaw : Path (Triple Decision) (row3 Decision (bookTrip none targetA) (bookTrip (some trackingKind) targetA) (bookTrip (some receiptKind) targetA)) (row3 Decision (accept (inr (pair threeViews none))) (accept (withRelay trackingA)) (accept (withRelay receiptA))) := refl
+def middleGateLaw : Path (List Decision) [bookTrip (some receiptKind) noEvidence, bookTrip (some receiptKind) laterAttempt, bookTrip (some receiptKind) contradictory, bookTrip (some trackingKind) contradictory, bookTrip (some trackingKind) laterAttempt, bookTrip (some receiptKind) sameBox] [reject ab (blocked (parcelIssue missing)), reject ab (blocked (occurrenceIssue different)), reject ab (blocked (valueIssue different)), reject ab (blocked (valueIssue different)), accept (withRelay trackingA), reject ab (blocked (occurrenceIssue missing))] := refl
+def finalGateLaw : Path (List Decision) [triangleFor (some receiptKind) originalParcel (middleRecord targetA) (pair (inr courierFirst) contradictory), triangleFor none originalParcel (middleRecord targetA) (pair (inr swappedDelivery) targetA), triangleFor none originalParcel (middleRecord targetA) (replayLoan (first loanViews))] [reject bc (blocked (valueIssue different)), reject bc (incompatible roleConflict), reject bc (incompatible frameMismatch)] := refl
+def loanTripLaw : Path (Prod Decision Decision) (pair (triangleFor none (replayLoan (first loanViews)) (replayLoan (second loanViews)) (replayLoan (first loanViews))) (triangleFor (some trackingKind) (replayLoan (first loanViews)) (replayLoan (second loanViews)) (replayLoan (first loanViews)))) (pair (accept (inl loanTrip)) (reject ab deliveryRequired)) := refl
