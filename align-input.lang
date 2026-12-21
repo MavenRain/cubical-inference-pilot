@@ -1,0 +1,37 @@
+import "alignment.lang"
+import "read-embedding.lang" (Input, Attachments, decodeInput, matchesProofs)
+import "alignment-proof.lang" (alignmentLoan, alignmentDelivery)
+import "alignment-rzk.lang" (loanBridgeRzk, deliveryBridgeRzk)
+import "checking.lang"
+import "output.lang"
+import "loan-proof.lang" (Package, packageLoan)
+import "delivery-proof.lang" (packageDelivery)
+import "rzk-proof.lang" (loanRzk, deliveryRzk)
+import "inference.lang" (Loan)
+import "delivery-inference.lang" (Delivery, Verdict, exampleDelivery, decide3, parcel, report3, again3)
+
+def conflictReason : Conflict -> Text := either (fun (_ : Unit) => "frame-mismatch") (either (fun (_ : Unit) => "participant-mismatch") (either (fun (_ : Unit) => "role-conflict") (fun (_ : Unit) => "unconfirmed-names")))
+def Prover : Type 0 := Source -> Package -> Source -> Script ExitCode
+def proveAlignment : Prover -> Alignment -> Script ExitCode := fun (prove : Prover) => either (fun (v : LoanPair) => loanModules (fun (frame : Source) => prove frame (alignmentLoan v) (loanBridgeRzk v))) (fun (v : DeliveryPair) => deliveryModules (fun (frame : Source) => prove frame (alignmentDelivery v) (deliveryBridgeRzk v)))
+def emitAlignment : Format -> Alignment -> Script ExitCode := fun (fmt : Format) => proveAlignment (seal fmt)
+def alignClaims : Format -> Claim -> Claim -> Script ExitCode := fun (fmt : Format) (x y : Claim) => resultCase Conflict Alignment (Script ExitCode) (fun (e : Conflict) => stopWith (conflictReason e)) (emitAlignment fmt) (compareClaims x y)
+
+def assembleProofs : Source -> Source -> Source -> Source -> Source -> Attachments := fun (core frame rzk body extra : Source) => pair (standalone core frame body) "{rzk}\n{extra}"
+def verifyAttachments : Attachments -> Source -> Package -> Source -> Script ExitCode -> Script ExitCode := fun (saved : Attachments) (frame : Source) (p : Package) (extra : Source) (next : Script ExitCode) => moduleText b"positive.lang" (fun (core : Source) => moduleText b"presentation.rzk" (fun (rzk : Source) => boolIf (matchesProofs saved (assembleProofs core frame rzk (second p) extra)) next (stopWith "bundle-mismatch")))
+def checkAttached : Claim -> Attachments -> Script ExitCode -> Script ExitCode := fun (x : Claim) (saved : Attachments) (next : Script ExitCode) => either (fun (l : Loan) => loanModules (fun (frame : Source) => option (stopWith "invalid-circuit") (fun (p : Package) => verifyAttachments saved frame p (loanRzk l) next) (packageLoan "replay" l))) (fun (d : Delivery) => deliveryModules (fun (frame : Source) => verifyAttachments saved frame (packageDelivery "replay" d) (deliveryRzk d) next)) x
+
+def withInput : Input -> (Claim -> Script ExitCode) -> Script ExitCode := fun (v : Input) (k : Claim -> Script ExitCode) => option (k (first v)) (fun (a : Attachments) => checkAttached (first v) a (k (first v))) (second v)
+def withClaim : Bytes -> (Claim -> Script ExitCode) -> Script ExitCode := fun (raw : Bytes) (k : Claim -> Script ExitCode) => option (stopWith "invalid-embedding") (fun (v : Input) => withInput v k) (bind (bytesToText raw) decodeInput)
+def readClaim : Text -> (Claim -> Script ExitCode) -> Script ExitCode := fun (file : Text) (k : Claim -> Script ExitCode) => option (stopWith "invalid-file") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead p 65536) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => withClaim b k) (stopWith "embedding-too-large") (fun (_ : FsErr) => stopWith "unreadable-embedding") r)) (fsPath (textToBytes file))
+def alignFiles : Format -> Text -> Text -> Script ExitCode := fun (fmt : Format) (x y : Text) => readClaim x (fun (a : Claim) => readClaim y (alignClaims fmt a))
+
+def secondSentence : Text := "Theo delivered Nora's parcel to Paz."
+def secondRoles : Text := "\{\"courier\":\"Theo\",\"recipient\":\"Paz\",\"sender\":\"Nora\"}"
+def secondRenaming : Text := "\{\"courier\":\"Nora\",\"recipient\":\"Theo\",\"sender\":\"Paz\"}"
+def withDelivery : Verdict -> (Claim -> Script ExitCode) -> Script ExitCode := fun (v : Verdict) (k : Claim -> Script ExitCode) => resultCase Text Delivery (Script ExitCode) stopWith (fun (d : Delivery) => k (inr d)) v
+def demoBridge : Format -> Script ExitCode := fun (fmt : Format) => withDelivery (decide3 parcel report3 again3) (fun (a : Claim) => withDelivery (decide3 secondSentence secondRoles secondRenaming) (alignClaims fmt a))
+
+def abstentionLaw : Path (List Text) [conflictReason frameMismatch, conflictReason participantMismatch, conflictReason roleConflict] ["frame-mismatch", "participant-mismatch", "role-conflict"] := refl
+def ambiguousReasonLaw : Path (Prod Text ExitCode) (pair (conflictReason ambiguousNames) (statusCode (conflictReason ambiguousNames))) (pair "unconfirmed-names" (exitCodeOf 2)) := refl
+def bundleReconstruction : Path Attachments (assembleProofs "glue" "actions" "presentation" "literal" "tags") (pair "glue\nactions\nliteral" "presentation\ntags") := refl
+def independentViews : Path (Prod Verdict Verdict) (pair (decide3 parcel report3 again3) (decide3 secondSentence secondRoles secondRenaming)) (pair (resOk Text Delivery exampleDelivery) (resOk Text Delivery courierFirst)) := refl

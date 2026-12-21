@@ -10,6 +10,9 @@ import "delivery-proof.lang" (roles3, packageDelivery)
 import "delivery-model.lang" (ask3)
 import "rzk-proof.lang" (loanRzk, deliveryRzk)
 import "occurrence.lang" (EventKind, loanKind, deliveryKind, gate, licensed, askEvent)
+import "alignment.lang" (Claim)
+import "align-input.lang" (alignFiles, demoBridge, withDelivery, alignClaims)
+import "retrieval.lang" (retrieveOut)
 
 def arg : List Bytes -> Nat -> Text := fun (xs : List Bytes) (n : Nat) => option "" (fun (b : Bytes) => option "" (fun (s : Text) => s) (bytesToText b)) (listGet xs n)
 
@@ -44,9 +47,10 @@ def withResponse : Script Reply -> (Text -> Script ExitCode) -> Script ExitCode 
 
 def validateEvent : (A : Type 0) -> EventKind -> Text -> Result Text A -> (Result Text A -> Script ExitCode) -> Script ExitCode := fun (A : Type 0) (kind : EventKind) (s : Text) (result : Result Text A) (k : Result Text A -> Script ExitCode) => resultCase Text A (Script ExitCode) stopWith (fun (x : A) => withResponse (askEvent kind s) (fun (raw : Text) => k (licensed A x (gate raw)))) result
 
-def completeLoan : Text -> Format -> Review -> Script ExitCode := fun (s : Text) (fmt : Format) (review : Review) => withResponse (askLoan (second review)) (fun (reply : Text) => validateEvent Loan loanKind s (confirm review reply) (processLoan "qwen" fmt))
+def completeLoan : Text -> (Decision -> Script ExitCode) -> Review -> Script ExitCode := fun (s : Text) (k : Decision -> Script ExitCode) (review : Review) => withResponse (askLoan (second review)) (fun (reply : Text) => validateEvent Loan loanKind s (confirm review reply) k)
+def inferLoan : Text -> (Decision -> Script ExitCode) -> Script ExitCode := fun (s : Text) (k : Decision -> Script ExitCode) => withResponse (askLoan s) (fun (body : Text) => resultCase Text Review (Script ExitCode) stopWith (completeLoan s k) (propose s body))
 
-def embedOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (in : Prod Text Format) => withResponse (askLoan (first in)) (fun (body : Text) => resultCase Text Review (Script ExitCode) stopWith (completeLoan (first in) (second in)) (propose (first in) body))) (liveArgs xs)
+def embedOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (in : Prod Text Format) => inferLoan (first in) (processLoan "qwen" (second in))) (liveArgs xs)
 
 def embed : Entry := entryOf 524288 4 (dispatch embedOut) onStop
 
@@ -59,8 +63,6 @@ def routeArgs : List Bytes -> Option Json := fun (xs : List Bytes) => boolIf (ar
 def deliveryValues : Option Json -> Prod Text (Prod Text Text) := fun (v : Option Json) => option (row3 Text "" "" "") (fun (j : Json) => row3 Text (strField j "sender") (strField j "courier") (strField j "recipient")) v
 
 def routeOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (v : Json) => writeResult (lineOutput v)) (routeArgs xs)
-
-def certify3 : Format -> Source -> Package -> Script ExitCode := fun (fmt : Format) (extra : Source) (pkg : Package) => moduleText b"permutation.lang" (fun (a : Source) => moduleText b"delivery.lang" (fun (b : Source) => seal fmt "{a}\n{b}" pkg extra))
 
 def process3 : Text -> Format -> Verdict -> Script ExitCode := fun (mode : Text) (fmt : Format) (v : Verdict) => resultCase Text Delivery (Script ExitCode) stopWith (fun (d : Delivery) => certify3 fmt (deliveryRzk d) (packageDelivery mode d)) v
 
@@ -75,9 +77,10 @@ def composeDelivery : Entry := entryOf 0 0 (dispatch composeOut) onStop
 def replayDelivery : Entry := entryOf 262144 4 (dispatch replay3Out) onStop
 def demoDelivery : Entry := entryOf 262144 4 (dispatch demo3Out) onStop
 
-def complete3 : Text -> Format -> Followup -> Script ExitCode := fun (s : Text) (fmt : Format) (q : Followup) => withResponse (ask3 (second q)) (fun (r : Text) => validateEvent Delivery deliveryKind s (confirm3 q r) (process3 "qwen" fmt))
+def complete3 : Text -> (Verdict -> Script ExitCode) -> Followup -> Script ExitCode := fun (s : Text) (k : Verdict -> Script ExitCode) (q : Followup) => withResponse (ask3 (second q)) (fun (r : Text) => validateEvent Delivery deliveryKind s (confirm3 q r) k)
+def infer3 : Text -> (Verdict -> Script ExitCode) -> Script ExitCode := fun (s : Text) (k : Verdict -> Script ExitCode) => withResponse (ask3 s) (fun (r : Text) => resultCase Text Followup (Script ExitCode) stopWith (complete3 s k) (propose3 s r))
 
-def embed3Out : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (in : Prod Text Format) => withResponse (ask3 (first in)) (fun (r : Text) => resultCase Text Followup (Script ExitCode) stopWith (complete3 (first in) (second in)) (propose3 (first in) r))) (liveArgs xs)
+def embed3Out : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (in : Prod Text Format) => infer3 (first in) (process3 "qwen" (second in))) (liveArgs xs)
 
 def embedDelivery : Entry := entryOf 524288 4 (dispatch embed3Out) onStop
 
@@ -93,6 +96,28 @@ def announceAlignment : Aligned -> Json := fun (item : Aligned) => objectOf [pai
 def alignOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (r : Aligned) => writeResult (lineOutput (announceAlignment r))) (alignArgs xs)
 
 def alignDelivery : Entry := entryOf 0 0 (dispatch alignOut) onStop
+
+def ComparisonArgs : Type 0 := Prod (Prod Text Text) Format
+def comparisonArgs : List Bytes -> Option ComparisonArgs := fun (xs : List Bytes) => boolIf (boolAnd (inputOK (arg xs 0)) (inputOK (arg xs 1))) (bind (requested xs 2) (fun (fmt : Format) => some (pair (pair (arg xs 0) (arg xs 1)) fmt))) none
+def compareOut : (Format -> Text -> Text -> Script ExitCode) -> List Bytes -> Script ExitCode := fun (op : Format -> Text -> Text -> Script ExitCode) (xs : List Bytes) => option (stopWith "usage") (fun (a : ComparisonArgs) => op (second a) (first (first a)) (second (first a))) (comparisonArgs xs)
+def bridgeOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") demoBridge (requested xs 0)
+
+def align : Entry := entryOf 1048576 4 (dispatch (compareOut alignFiles)) onStop
+def demoAlignment : Entry := entryOf 262144 4 (dispatch bridgeOut) onStop
+def retrieve : Entry := entryOf 16777216 4 (dispatch retrieveOut) onStop
+
+-- Neither extraction sees the other sentence, roles, or candidate chart.
+def pairedLive : List Bytes -> Option ComparisonArgs := fun (xs : List Bytes) => bind (comparisonArgs xs) (fun (a : ComparisonArgs) => some (pair (pair (textTrim (first (first a))) (textTrim (second (first a)))) (second a)))
+def Extract : Type 0 := Text -> (Claim -> Script ExitCode) -> Script ExitCode
+def extractLoan : Extract := fun (s : Text) (k : Claim -> Script ExitCode) => inferLoan s (fun (d : Decision) => resultCase Text Loan (Script ExitCode) stopWith (fun (l : Loan) => k (inl l)) d)
+def extractDelivery : Extract := fun (s : Text) (k : Claim -> Script ExitCode) => infer3 s (fun (v : Verdict) => withDelivery v k)
+def compareLive : Extract -> List Bytes -> Script ExitCode := fun (extract : Extract) (xs : List Bytes) => option (stopWith "usage") (fun (a : ComparisonArgs) => extract (first (first a)) (fun (x : Claim) => extract (second (first a)) (alignClaims (second a) x))) (pairedLive xs)
+def compareLoan : Entry := entryOf 1048576 4 (dispatch (compareLive extractLoan)) onStop
+def compareDelivery : Entry := entryOf 1048576 4 (dispatch (compareLive extractDelivery)) onStop
+
+def pairedLiveLaw : Path (List (Option ComparisonArgs)) [pairedLive [b" A ", b" B "], pairedLive [b"   ", b"B"], pairedLive [b"A", b"B", b"--rzk"], pairedLive [b"A", b"B", b"--rzk", b"--bundle"]] [some (pair (pair "A" "B") summaryOnly), none, some (pair (pair "A" "B") showRzk), none] := refl
+
+def comparisonSyntax : Path (List (Option ComparisonArgs)) [comparisonArgs [b"a.json", b"b.json"], comparisonArgs [b" a ", b" b ", b"--bundle"], comparisonArgs [b"x", b""], comparisonArgs [b"one"], comparisonArgs [b"x", b"y", b"--unknown"]] [some (pair (pair "a.json" "b.json") summaryOnly), some (pair (pair " a " " b ") showBundle), none, none, none] := refl
 
 def alignedLaw : Path (Prod (Option Aligned) (Option Aligned)) (pair (alignArgs [b"cab", b"bac", b"omit", b"full", b"initials"]) (alignArgs [b"cab", b"bad", b"omit", b"full", b"initials"])) (pair (some (pair "cba" (row3 Text "initials" "full" "omit"))) none) := refl
 

@@ -49,6 +49,67 @@ Composition takes arguments in execution order. The two examples return `cab` an
 
 The last command moves per-person fields between two descriptions of the same roles. If the first says “Paz received a parcel that Nora sent via courier Theo” (`cab`) and the second says “Theo delivered a parcel from Nora to Paz” (`bac`), the command returns `{"code":"cba","values":["initials","full","omit"]}`. The settings follow Theo, Nora and Paz respectively. The caller supplies the two codes and assumes the role assignments agree. [reuse.lang](reuse.lang) checks the dependent path between orders for an arbitrary role field, the disclosure example, and the table for all 36 order pairs.
 
+## Automatic alignment
+
+Consider two descriptions of a completed delivery.
+
+| Description | Names in mention order | Map to roles |
+|---|---|---|
+| Paz received a parcel that Nora sent via courier Theo. | Paz, Nora, Theo | `cab` |
+| Theo delivered Nora's parcel to Paz. | Theo, Nora, Paz | `bac` |
+
+Both name Nora as sender, Theo as courier and Paz as recipient. The first person's position in the second sentence is 3, the second person's is 2 and the third person's is 1. The result is `cba`. The arrow goes **from the first input's mention order to the second input's mention order**.
+
+```sh
+langc run pathc.lang demoAlignment
+langc run pathc.lang align examples/recipient-sender-courier.json examples/courier-sender-recipient.json
+langc run pathc.lang align examples/borrower-first.json examples/lender-first.json --source
+langc run pathc.lang demoAlignment --rzk
+```
+
+`demoAlignment` replays two separate pairs of binding responses. The file command accepts a compact `cubical-embedding-v1` summary or a `cubical-bundle-v1` on each side, in any combination. These are ordinary UTF-8 JSON files up to 65,536 bytes each. Run the commands from this checkout. The saved inputs need no model calls.
+
+1. [Read the embeddings](read-embedding.lang). Recover each map from the mentions and named roles. Regenerate the entire expected summary, including the code and path expressions, and compare JSON values. Each name must be valid and occur exactly once. Matching uses exact spelling. Aliases, coreference and different people with identical names need other evidence.
+2. For a bundle, [reconstruct both proof sources](align-input.lang) using the local modules. Reject any byte difference as `bundle-mismatch`. Save the matching code revision with your bundles. The comparison never executes imported proof text. A self-consistent summary cannot authenticate the original sentence or establish which model ran.
+3. [Compare the assignments](alignment.lang). A loan must agree role by role with a loan. A delivery must agree role by role with a delivery. Two different frames yield `frame-mismatch`. Different name sets yield `participant-mismatch`. The same names in different roles yield `role-conflict`.
+4. If the maps to role order are `p` and `q`, derive the change `c = q⁻¹ ∘ p`. Generate a fresh witness before returning a result. No caller-supplied matching threshold or alignment code is needed.
+
+In [Errand](alignment-proof.lang), `slotMap` is the selected path of slot types. The dependent path `event` carries the field of names. In [Rzk](alignment-rzk.lang), the displayed values of `event` run along the Dedekind interval from the first roster to the second. Inspect the [complete Rzk example](examples/alignment.rzk). Both programs check two obligations.
+
+* `commutes` verifies `q(c(v)) = p(v)` for an arbitrary field of the given arity. This is why a setting keyed by participant can be rearranged after inference.
+* `agreement` checks the two displayed tuples against both observed orders, and checks that each reaches the same assignment of names to roles.
+
+The default `cubical-alignment-v1` result includes `sourceCode`, `targetCode`, the derived `code`, both ordered tuples, the shared roles and the checked term names. The `--source` and `--rzk` switches print the respective standalone program. The `--bundle` switch returns a `cubical-alignment-bundle-v1` with `alignment`, `checkedBy`, `errand` and `rzk`.
+
+### Retrieve from a small collection
+
+```sh
+langc run pathc.lang retrieve examples/recipient-sender-courier.json examples/courier-sender-recipient.json examples/swapped-roles.json examples/other-recipient.json examples/lender-first.json examples/sender-courier-recipient.json
+```
+
+The first file is the query. The remaining 1 to 16 files are numbered from 1. The example returns two matches.
+
+| Candidate | Outcome |
+|---|---|
+| 1 | `cba` takes Paz, Nora, Theo to Theo, Nora, Paz |
+| 2 | `role-conflict` because the sender and courier exchanged roles |
+| 3 | `participant-mismatch` because Mira replaces Paz |
+| 4 | `frame-mismatch` because the candidate is a loan |
+| 5 | `cab` takes Paz, Nora, Theo to Nora, Theo, Paz |
+
+The `cubical-retrieval-v1` response preserves input order within `matches` and `abstentions`. Each match has a `candidate` number and a `result`. Append `--bundle` to get both proof programs for each match. An empty match list is a successful search. A corrupt input or failed proof stops the search before any results are printed. The [scan](retrieval.lang) is exhaustive and returns all matches, including ties.
+
+**Scope matters.** Each match has `scope = participant-roles` and `eventIdentity = unestablished`. Two parcels shipped on different days can match every role. The change of coordinates applies to fields defined on the matched role and name labels. A tracking number, loan amount or delivery time needs independent evidence about the particular event. The current representation has no such evidence.
+
+### Verify the alignment
+
+```sh
+langc run alignment-tests.lang checks
+langc run alignment-tests.lang dual
+```
+
+The first suite uses Errand. The second also requires Rzk. [Both suites](alignment-tests.lang) exercise the four loan order pairs and all 36 delivery order pairs, including identities and inverses. The test computes the expected move by looking up names in the target tuple. It also tests changed roles, altered proof attachments and endpoints, empty searches, ties and a corrupt final candidate. These are finite checks of the supported frames. They do not measure extraction accuracy.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.
@@ -56,6 +117,8 @@ Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-inst
 ```sh
 langc run pathc.lang embed "Tao borrowed a blanket from Suri."
 langc run pathc.lang embedDelivery "Paz received a parcel that Nora sent via courier Theo." --bundle
+langc run pathc.lang compareDelivery "Paz received a parcel that Nora sent via courier Theo." "Theo delivered Nora's parcel to Paz."
+langc run pathc.lang compareLoan "Mira lent a book to Ivo." "Ivo borrowed a book from Mira."
 ```
 
 1. The selected command fixes the frame. Frozen Qwen returns a JSON assignment using names in the sentence. Each name must be distinct, supported by the token grammar and located exactly once.
@@ -64,6 +127,17 @@ langc run pathc.lang embedDelivery "Paz received a parcel that Nora sent via cou
 4. A fixed four-unit ReLU circuit handles loans. A table of six sparse permutation matrices handles deliveries. The host builds the requested proofs from fixed local modules and validated names and runs the checkers before writing any result.
 
 The CLI sends the sentence and its renamed version only to the local endpoint. It has no training step, activation hook, weight modification, fitting step, background service or dependency on another embedding model. It uses up to three calls per input, at temperature zero and seed 11. The host programs run outside Qwen.
+
+The comparison commands run the same extraction separately for each sentence, up to six calls total. The prompts never include the counterpart sentence or proposed assignment. The first unresolved input ends the comparison. The successful pair then uses the same matcher and proof generators as `align`.
+
+In live smoke tests on 21 December 2026 the two comparisons above returned `cba` and `S`. Two further inputs illustrate the boundary.
+
+| First description | Second description | Result |
+|---|---|---|
+| Paz received a parcel that Nora sent via courier Theo. | Nora delivered Theo's parcel to Paz. | Abstained with `role-conflict` |
+| Paz received a book that Nora sent via courier Theo on Monday. | Theo delivered Nora's bicycle to Paz on Friday. | `cba` for participant roles, event identity unestablished |
+
+The book and bicycle example would be a false positive for a query asking for the same delivery. A field tied to the parcel must remain with its original record.
 
 ### Replay the two binding responses
 
@@ -76,14 +150,14 @@ Replay consumes the two inner JSON objects in order, with the original sentence 
 
 ### Failure behavior
 
-The input is a single nonblank UTF-8 argument of 1 to 1,024 bytes. A participant is one alphabetic name of at most 64 bytes. Internal hyphens and straight apostrophes are supported. Exact spelling matters. A possessive suffix is preserved when renaming. Repeated mentions, multiword names, coreference, ambiguous events and multiple simultaneous relations are outside this prototype’s reliable scope.
+Each sentence is a nonblank UTF-8 argument of 1 to 1,024 bytes. A participant is one alphabetic name of at most 64 bytes. Internal hyphens and straight apostrophes are supported. Exact spelling matters. A possessive suffix is preserved when renaming. Repeated mentions, multiword names, coreference, ambiguous events and multiple simultaneous relations are outside this prototype’s reliable scope.
 
 | Exit | Meaning |
 |---:|---|
 | 0 | Success |
 | 1 | Invalid arguments |
-| 2 | Abstention, including missing names, inconsistent renaming or unconfirmed occurrence |
-| 3 | Model or response error |
+| 2 | Abstention, including missing names, inconsistent renaming, unconfirmed occurrence or disagreement between two embeddings |
+| 3 | Model response error, unreadable file, invalid embedding or mismatched proof attachment |
 | 4 | Proof module, checker or circuit error |
 | 5 | Shared service busy or worker state unknown |
 | 6 | Output write failed |

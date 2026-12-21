@@ -1,0 +1,58 @@
+import "roles.lang" (Order, direct, reverse, reindex)
+import "paths.lang" (roleAt)
+import "embedding.lang" (PersonName, Participants)
+import "spans.lang" (validName)
+import "inference.lang" (Loan, bothEqual, exampleLoan)
+import "permutation.lang" (Permutation, chartChange, row3, abc, bac, cba)
+import "delivery-circuit.lang" (route3)
+import "delivery-inference.lang" (Roster, Delivery, same3, different3, exampleDelivery, intended)
+
+def Claim : Type 0 := Sum Loan Delivery
+def LoanPair : Type 0 := Prod Loan Loan
+def DeliveryPair : Type 0 := Prod Delivery Delivery
+def Alignment : Type 0 := Sum LoanPair DeliveryPair
+def Conflict : Type 0 := Sum Unit (Sum Unit (Sum Unit Unit))
+def frameMismatch : Conflict := inl unit
+def participantMismatch : Conflict := inr (inl unit)
+def roleConflict : Conflict := inr (inr (inl unit))
+def ambiguousNames : Conflict := inr (inr (inr unit))
+def Comparison : Type 0 := Result Conflict Alignment
+
+-- Each chart maps mention slots to roles. Travel out through the left chart
+-- and back through the inverse of the right one. Both loan charts invert themselves.
+def loanChange : LoanPair -> Order := fun (xs : LoanPair) => roleAt (first (second xs)) (first (first xs))
+def deliveryChange : DeliveryPair -> Permutation := fun (xs : DeliveryPair) => chartChange (first (first xs)) (first (second xs))
+def loanRoles : Loan -> Participants := fun (x : Loan) => reindex PersonName (first x) (second x)
+def deliveryRoles : Delivery -> Roster := fun (x : Delivery) => route3 PersonName (first x) (second x)
+
+-- Direct callers of the pure matcher can also construct claims by hand.
+def validPair : Participants -> Bool := fun (v : Participants) => boolAnd (boolAnd (validName (first v)) (validName (second v))) (boolNot (textEq (textLower (first v)) (textLower (second v))))
+def validRoster : Roster -> Bool := fun (v : Roster) => boolAnd (boolAnd (validName (first v)) (validPair (second v))) (different3 (first v) (first (second v)) (second (second v)))
+def inRoster : Roster -> PersonName -> Bool := fun (r : Roster) (n : PersonName) => boolOr (textEq n (first r)) (boolOr (textEq n (first (second r))) (textEq n (second (second r))))
+def samePeople : Roster -> Roster -> Bool := fun (v w : Roster) => boolAnd (inRoster w (first v)) (boolAnd (inRoster w (first (second v))) (inRoster w (second (second v))))
+def mismatch : Bool -> Comparison := fun (sameNames : Bool) => resErr Conflict Alignment (boolIf sameNames roleConflict participantMismatch)
+def compareLoans : Loan -> Loan -> Comparison := fun (a b : Loan) => boolIf (boolAnd (validPair (second a)) (validPair (second b))) (boolIf (bothEqual (loanRoles a) (loanRoles b)) (resOk Conflict Alignment (inl (pair a b))) (mismatch (bothEqual (loanRoles a) (reindex PersonName reverse (loanRoles b))))) (resErr Conflict Alignment ambiguousNames)
+def compareDeliveries : Delivery -> Delivery -> Comparison := fun (a b : Delivery) => boolIf (boolAnd (validRoster (second a)) (validRoster (second b))) (boolIf (same3 (deliveryRoles a) (deliveryRoles b)) (resOk Conflict Alignment (inr (pair a b))) (mismatch (samePeople (second a) (second b)))) (resErr Conflict Alignment ambiguousNames)
+def compareClaims : Claim -> Claim -> Comparison := fun (a b : Claim) => either (fun (l : Loan) => either (compareLoans l) (fun (_ : Delivery) => resErr Conflict Alignment frameMismatch) b) (fun (d : Delivery) => either (fun (_ : Loan) => resErr Conflict Alignment frameMismatch) (compareDeliveries d) b) a
+
+def lenderFirst : Loan := pair direct (pair "Suri" "Tao")
+def courierFirst : Delivery := pair bac (row3 PersonName "Theo" "Nora" "Paz")
+def loanViews : LoanPair := pair exampleLoan lenderFirst
+def parcelViews : DeliveryPair := pair exampleDelivery courierFirst
+
+def loanMatchLaw : Path (Prod Comparison Order) (pair (compareClaims (inl exampleLoan) (inl lenderFirst)) (loanChange loanViews)) (pair (resOk Conflict Alignment (inl loanViews)) reverse) := refl
+def deliveryMatchLaw : Path (Prod Comparison Permutation) (pair (compareClaims (inr exampleDelivery) (inr courierFirst)) (deliveryChange parcelViews)) (pair (resOk Conflict Alignment (inr parcelViews)) cba) := refl
+def unchangedLaw : Path (Prod Order Permutation) (pair (loanChange (pair exampleLoan exampleLoan)) (deliveryChange (pair exampleDelivery exampleDelivery))) (pair direct abc) := refl
+
+def swappedLoan : Loan := pair reverse (second lenderFirst)
+def changedLoan : Loan := pair direct (pair "Suri" "Mira")
+def swappedDelivery : Delivery := pair bac intended
+def changedDelivery : Delivery := pair abc (row3 PersonName "Nora" "Theo" "Mira")
+
+def loanConflicts : Path (List Comparison) [compareClaims (inl exampleLoan) (inl swappedLoan), compareClaims (inl exampleLoan) (inl changedLoan), compareClaims (inl exampleLoan) (inr courierFirst)] [resErr Conflict Alignment roleConflict, resErr Conflict Alignment participantMismatch, resErr Conflict Alignment frameMismatch] := refl
+def deliveryConflicts : Path (List Comparison) [compareClaims (inr exampleDelivery) (inr swappedDelivery), compareClaims (inr exampleDelivery) (inr changedDelivery), compareClaims (inr exampleDelivery) (inl exampleLoan)] [resErr Conflict Alignment roleConflict, resErr Conflict Alignment participantMismatch, resErr Conflict Alignment frameMismatch] := refl
+
+def duplicateLoan : Claim := inl (pair direct (pair "Tao" "Tao"))
+def unresolvedDelivery : Claim := inr (pair abc (row3 PersonName "Nora" "?" "Paz"))
+def caseCollision : Claim := inr (pair bac (row3 PersonName "Theo" "THEO" "Paz"))
+def ambiguousLaw : Path (List Comparison) [compareClaims duplicateLoan duplicateLoan, compareClaims (inl exampleLoan) duplicateLoan, compareClaims unresolvedDelivery unresolvedDelivery, compareClaims caseCollision (inr courierFirst)] [resErr Conflict Alignment ambiguousNames, resErr Conflict Alignment ambiguousNames, resErr Conflict Alignment ambiguousNames, resErr Conflict Alignment ambiguousNames] := refl

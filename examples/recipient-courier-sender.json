@@ -1,0 +1,1 @@
+{"checker":"errand","code":"cba","frame":"delivery","mentions":["Paz","Theo","Nora"],"mode":"replay","path":"permutationPath cba","pathP":"deliveryPayload cba PersonName assignment","roles":{"courier":"Theo","recipient":"Paz","sender":"Nora"},"schema":"cubical-embedding-v1","status":"checked"}

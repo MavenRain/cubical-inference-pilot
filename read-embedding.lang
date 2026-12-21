@@ -1,0 +1,36 @@
+import "checking.lang"
+import "alignment.lang" (Claim)
+import "spans.lang" (inspectLoan)
+import "embedding.lang" (Participants)
+import "inference.lang" (Loan, readPair, sizedObject, exampleLoan)
+import "delivery-inference.lang" (Delivery, Roster, readRoster, locate3, exampleDelivery, intended)
+import "loan-proof.lang" (loanSummary, packageLoan, Package)
+import "delivery-proof.lang" (packageDelivery, summary3)
+
+def Attachments : Type 0 := Prod Source Source
+def Input : Type 0 := Prod Claim (Option Attachments)
+
+-- Infer each chart afresh. Quoting and array punctuation delimit names for
+-- the existing span finder. Exact reconstruction then checks every field,
+-- including the types, order and length of the original mention array.
+def matchesSummary : Json -> Claim -> Package -> Option Claim := fun (j : Json) (x : Claim) (p : Package) => boolIf (textEq (jsonPrint j) (jsonPrint (first p))) (some x) none
+def readLoanClaim : Json -> Text -> Text -> Option Claim := fun (j : Json) (s mode : Text) => resultCase Text Participants (Option Claim) (fun (_ : Text) => none) (fun (r : Participants) => bind (inspectLoan s r) (fun (v : Prod Loan Text) => bind (packageLoan mode (first v)) (matchesSummary j (inl (first v))))) (readPair (jsonPrint (fieldAt j "roles")))
+def readDeliveryClaim : Json -> Text -> Text -> Option Claim := fun (j : Json) (s mode : Text) => resultCase Text Roster (Option Claim) (fun (_ : Text) => none) (fun (r : Roster) => bind (locate3 s r) (fun (d : Delivery) => matchesSummary j (inr d) (packageDelivery mode d))) (readRoster (jsonPrint (fieldAt j "roles")))
+def readChart : Json -> Text -> Text -> Option Claim := fun (j : Json) (s mode : Text) => boolIf (boolOr (textEq mode "qwen") (textEq mode "replay")) (boolIf (textEq (strField j "frame") "loan") (readLoanClaim j s mode) (readDeliveryClaim j s mode)) none
+def fromSummary : Json -> Option Attachments -> Option Input := fun (j : Json) (proofs : Option Attachments) => bind (readChart j (jsonPrint (fieldAt j "mentions")) (strField j "mode")) (fun (v : Claim) => some (pair v proofs))
+
+-- Attachments are inert text. The file reader compares both with freshly
+-- generated sources before passing the claim to the matcher.
+def matchesProofs : Attachments -> Attachments -> Bool := fun (a b : Attachments) => boolAnd (textEq (first a) (first b)) (textEq (second a) (second b))
+def fromBundle : Json -> Option Input := fun (j : Json) => boolIf (every [sizedObject j 5, textEq (jsonPrint (fieldAt j "checkedBy")) "[\"errand\",\"rzk\"]", boolNot (textEq (strField j "errand") ""), boolNot (textEq (strField j "rzk") "")]) (fromSummary (fieldAt j "embedding") (some (pair (strField j "errand") (strField j "rzk")))) none
+def inputObject : Json -> Option Input := fun (j : Json) => boolIf (textEq (strField j "schema") "cubical-bundle-v1") (fromBundle j) (fromSummary j none)
+def decodeInput : Text -> Option Input := fun (s : Text) => bind (jsonDecode s) inputObject
+
+def storedLoan : Json := loanSummary "qwen" exampleLoan (pair "Suri" "Tao")
+def storedDelivery : Json := summary3 "replay" exampleDelivery intended
+def savedPair : Json -> Json := fun (j : Json) => objectOf [pair "schema" (jsonText "cubical-bundle-v1"), pair "embedding" j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText "first proof"), pair "rzk" (jsonText "second proof")]
+
+def readStored : Path (Prod (Option Input) (Option Input)) (pair (decodeInput (jsonPrint storedLoan)) (decodeInput (jsonPrint (savedPair storedDelivery)))) (pair (some (pair (inl exampleLoan) none)) (some (pair (inr exampleDelivery) (some (pair "first proof" "second proof"))))) := refl
+def storedMismatch : Path (List (Option Input)) [decodeInput (textReplace "\"cab\"" "\"bac\"" (jsonPrint storedDelivery)), decodeInput (textReplace "Suri" "Tao" (jsonPrint storedLoan)), decodeInput (textReplace "checked" "abstained" (jsonPrint storedDelivery)), decodeInput (textReplace "Theo" "?" (jsonPrint storedDelivery)), decodeInput (textReplace "Paz" "NORA" (jsonPrint storedDelivery)), decodeInput (textReplace "qwen" "made-up" (jsonPrint storedLoan)), decodeInput (textReplace "selected reverse" "selected direct" (jsonPrint storedLoan))] [none, none, none, none, none, none, none] := refl
+def storedMalformed : Path (List (Option Input)) [decodeInput "bad", decodeInput "[]", decodeInput "\{}", decodeInput (textReplace "checkedBy" "other" (jsonPrint (savedPair storedLoan))), decodeInput (textReplace "second proof" "" (jsonPrint (savedPair storedLoan)))] [none, none, none, none, none] := refl
+def attachmentLaw : Path (List Bool) [matchesProofs (pair "a" "b") (pair "a" "b"), matchesProofs (pair "a" "b") (pair "A" "b"), matchesProofs (pair "a" "b") (pair "a" "B")] [true, false, false] := refl

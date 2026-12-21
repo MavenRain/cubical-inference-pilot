@@ -33,9 +33,19 @@ The bundle contains two distinct witnesses. Rzk checks a dependent line of prese
 
 **What does a checked result mean?** The action carries the exact inputs to the declared outputs. Qwen can still misread a sentence. In the [first diagnostic](diagnostic-baseline.tsv) it treated a planned delivery as completed, and both proofs passed. A separate occurrence check caught that case. The [guarded diagnostic](diagnostic-guarded.tsv) matched all 14 original examples and 12 fresh examples. These are small, hand-written tests.
 
-## Next experiment
+## Path-valued semantic retrieval
 
-Can we decide when two descriptions support reusing a field? Today `alignDelivery` assumes that both descriptions refer to the same participants in the same roles. A useful next step is to compare two bundles, return a checked alignment when the evidence supports it, and abstain on conflicts. A hard test is two deliveries with the same three people but different parcels. The disclosure policy for a person may transfer while the tracking number must stay with its parcel.
+The [first milestone](https://github.com/MavenRain/cubical-inference-pilot/milestone/1) starts with **automatic alignment**. Compare the sentence above with “Theo delivered Nora's parcel to Paz.” The two extractions agree on sender, courier and recipient. The aligner finds the change from `[Paz, Nora, Theo]` to `[Theo, Nora, Paz]` and constructs a [checked dependent path](examples/alignment.rzk). No permutation codes are required from the caller.
+
+```sh
+langc run pathc.lang demoAlignment
+langc run pathc.lang align examples/borrower-first.json examples/lender-first.json
+langc run pathc.lang retrieve examples/recipient-sender-courier.json examples/swapped-roles.json examples/courier-sender-recipient.json
+```
+
+The search skips candidate 1 because the sender and courier traded roles. It returns a path for candidate 2. Append `--bundle` with Rzk available to receive both checked proof programs per match. See the [alignment and retrieval guide](GUIDE.md#automatic-alignment) for live comparisons, file formats and tests.
+
+**What can transfer?** A disclosure setting indexed by a participant can follow that participant to a new slot. The result leaves event identity open. Two parcels can involve the same three people. The next experiment is to require separate evidence for the parcel before carrying its tracking number.
 
 ## Original loan experiment
 

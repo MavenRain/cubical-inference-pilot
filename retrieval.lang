@@ -1,0 +1,46 @@
+import "alignment.lang" (Claim, Conflict, Alignment, compareClaims, roleConflict, participantMismatch)
+import "align-input.lang" (readClaim, conflictReason, Prover, proveAlignment)
+import "checking.lang"
+import "output.lang"
+import "loan-proof.lang" (Package)
+
+def SearchFormat : Type 0 := Sum Unit Unit
+def summaries : SearchFormat := inl unit
+def witnesses : SearchFormat := inr unit
+def SearchRequest : Type 0 := Prod SearchFormat (Prod Text (List Text))
+def CandidateNumber : Type 0 := Int
+def Finding : Type 0 := Result Conflict Json
+def Results : Type 0 := Prod (List Json) (List Json)
+def emptyResults : Results := pair nil nil
+
+def validCount : Nat -> Bool := fun (n : Nat) => boolAnd (intLt 0 (natToInt n)) (intLt (natToInt n) 17)
+def Files : Type 0 := Prod SearchFormat (List Text)
+def acceptFlag : Files -> Option Files := fun (fs : Files) => boolIf (intEq 0 (natToInt (listLen (second fs)))) (either (fun (_ : Unit) => some (pair witnesses nil)) (fun (_ : Unit) => none) (first fs)) none
+def addFile : Text -> Files -> Option Files := fun (s : Text) (fs : Files) => boolIf (textEq s "--bundle") (acceptFlag fs) (boolIf (boolOr (textEq (textTrim s) "") (textStartsWith "--" s)) none (some (pair (first fs) (cons s (second fs)))))
+def parseFile : Bytes -> Option Files -> Option Files := fun (b : Bytes) (rest : Option Files) => bind (bytesToText b) (fun (s : Text) => bind rest (addFile s))
+def splitQuery : List Text -> Option (Prod Text (List Text)) := fun (xs : List Text) => fold (fun (s : Text) (rest : Option (Prod Text (List Text))) => some (pair s (option nil (fun (p : Prod Text (List Text)) => cons (first p) (second p)) rest))) none xs
+def queryFiles : Files -> Option SearchRequest := fun (fs : Files) => bind (splitQuery (second fs)) (fun (paths : Prod Text (List Text)) => boolIf (validCount (listLen (second paths))) (some (pair (first fs) paths)) none)
+def searchArgs : List Bytes -> Option SearchRequest := fun (xs : List Bytes) => boolIf (intLt (natToInt (listLen xs)) 19) (bind (fold parseFile (some (pair summaries nil)) xs) queryFiles) none
+
+def recordFinding : CandidateNumber -> Finding -> Results -> Results := fun (n : CandidateNumber) (f : Finding) (rest : Results) => resultCase Conflict Json Results (fun (e : Conflict) => pair (first rest) (cons (objectOf [pair "candidate" (jsonInt n), pair "reason" (jsonText (conflictReason e))]) (second rest))) (fun (j : Json) => pair (cons (objectOf [pair "candidate" (jsonInt n), pair "result" j]) (first rest)) (second rest)) f
+def searchDocument : Results -> Json := fun (rows : Results) => objectOf [pair "schema" (jsonText "cubical-retrieval-v1"), pair "scope" (jsonText "participant-roles"), pair "eventIdentity" (jsonText "unestablished"), pair "matches" (jsonArray (first rows)), pair "abstentions" (jsonArray (second rows))]
+
+-- Publication is delayed until the last input has been read and every hit
+-- has a fresh proof. Only semantic conflicts advance without a witness.
+def Yield : Type 0 := Finding -> Script ExitCode
+def finishHit : SearchFormat -> Yield -> Json -> Source -> Source -> Script ExitCode := fun (fmt : SearchFormat) (k : Yield) (j : Json) (extra proof : Source) => either (fun (_ : Unit) => k (resOk Conflict Json j)) (fun (_ : Unit) => verifyRzk extra (resultCase Text Source (Script ExitCode) stopWith (fun (r : Source) => k (resOk Conflict Json (bundle j proof r))))) fmt
+def proveHit : SearchFormat -> Yield -> Prover := fun (fmt : SearchFormat) (k : Yield) (frame : Source) (p : Package) (extra : Source) => verifyErrand frame p (resultCase Text Source (Script ExitCode) stopWith (finishHit fmt k (first p) extra))
+def checkCandidate : SearchFormat -> Claim -> Yield -> Claim -> Script ExitCode := fun (fmt : SearchFormat) (query : Claim) (k : Yield) (x : Claim) => resultCase Conflict Alignment (Script ExitCode) (fun (e : Conflict) => k (resErr Conflict Json e)) (proveAlignment (proveHit fmt k)) (compareClaims query x)
+
+def Finish : Type 0 := Results -> Script ExitCode
+def Scan : Type 0 := CandidateNumber -> Finish -> Script ExitCode
+def scanOne : SearchFormat -> Claim -> Text -> Scan -> Scan := fun (fmt : SearchFormat) (query : Claim) (file : Text) (rest : Scan) (n : CandidateNumber) (k : Finish) => readClaim file (checkCandidate fmt query (fun (hit : Finding) => rest (intAdd n 1) (fun (rows : Results) => k (recordFinding n hit rows))))
+def endScan : Scan := fun (_ : CandidateNumber) (k : Finish) => k emptyResults
+def returnResults : Finish := fun (rows : Results) => writeResult (lineOutput (searchDocument rows))
+def retrieveFiles : SearchRequest -> Script ExitCode := fun (req : SearchRequest) => readClaim (first (second req)) (fun (q : Claim) => fold (scanOne (first req) q) endScan (second (second req)) 1 returnResults)
+def retrieveOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") retrieveFiles (searchArgs xs)
+
+def querySyntaxLaw : Path (List (Option SearchRequest)) [searchArgs [b"query", b"a"], searchArgs [b"q", b"x", b"y", b"--bundle"], searchArgs [b"q"], searchArgs [b"q", b"--bundle"], searchArgs [b"q", b"x", b"--rzk"], searchArgs [b"q", b"x", b"", b"y"], searchArgs [b"q", b"x", b"--bundle", b"--bundle"]] [some (pair summaries (pair "query" ["a"])), some (pair witnesses (pair "q" ["x", "y"])), none, none, none, none, none] := refl
+def batchLimitLaw : Path (Prod Bool Bool) (pair (validCount 16) (validCount 17)) (pair true false) := refl
+def orderedResultsLaw : Path Results (recordFinding 1 (resOk Conflict Json (jsonText "a")) (recordFinding 2 (resErr Conflict Json roleConflict) (recordFinding 3 (resOk Conflict Json (jsonText "b")) emptyResults))) (pair [objectOf [pair "candidate" (jsonInt 1), pair "result" (jsonText "a")], objectOf [pair "candidate" (jsonInt 3), pair "result" (jsonText "b")]] [objectOf [pair "candidate" (jsonInt 2), pair "reason" (jsonText "role-conflict")]]) := refl
+def noResultsLaw : Path Json (searchDocument (recordFinding 1 (resErr Conflict Json participantMismatch) emptyResults)) (objectOf [pair "schema" (jsonText "cubical-retrieval-v1"), pair "scope" (jsonText "participant-roles"), pair "eventIdentity" (jsonText "unestablished"), pair "matches" (jsonArray []), pair "abstentions" (jsonArray [objectOf [pair "candidate" (jsonInt 1), pair "reason" (jsonText "participant-mismatch")]])]) := refl

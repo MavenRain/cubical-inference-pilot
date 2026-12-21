@@ -1,0 +1,89 @@
+import "checking.lang"
+import "test-runner.lang"
+import "tests.lang" (runFor, runAll, beforeCases, exampleReply, exampleReport, interruptTests, exportTest, Edit, proofPair)
+import "dual-tests.lang" (containsPart, compareRzk)
+import "embedding.lang" (PersonName)
+import "alignment.lang" (Claim)
+import "align-input.lang" (withClaim, alignClaims)
+import "output.lang" (summaryOnly, stopWith)
+
+-- Test data give surface order literally. The oracle below only finds each
+-- source name's index in the other tuple. It never composes the two codes.
+def Mentions : Type 0 := List PersonName
+def View : Type 0 := Prod Bytes (Prod Text Mentions)
+def lender : View := pair b"examples/lender-first.json" (pair "F" ["Suri", "Tao"])
+def borrower : View := pair b"examples/borrower-first.json" (pair "S" ["Tao", "Suri"])
+def senderCourier : View := pair b"examples/sender-courier-recipient.json" (pair "abc" ["Nora", "Theo", "Paz"])
+def senderRecipient : View := pair b"examples/sender-recipient-courier.json" (pair "acb" ["Nora", "Paz", "Theo"])
+def courierSender : View := pair b"examples/courier-sender-recipient.json" (pair "bac" ["Theo", "Nora", "Paz"])
+def courierRecipient : View := pair b"examples/courier-recipient-sender.json" (pair "bca" ["Theo", "Paz", "Nora"])
+def recipientSender : View := pair b"examples/recipient-sender-courier.json" (pair "cab" ["Paz", "Nora", "Theo"])
+def recipientCourier : View := pair b"examples/recipient-courier-sender.json" (pair "cba" ["Paz", "Theo", "Nora"])
+def loans : List View := [lender, borrower]
+def deliveries : List View := [senderCourier, senderRecipient, courierSender, courierRecipient, recipientSender, recipientCourier]
+
+def mention : View -> Nat -> PersonName := fun (v : View) (i : Nat) => option "" (fun (n : PersonName) => n) (listGet (second (second v)) i)
+def indexLetter : View -> PersonName -> Text := fun (v : View) (name : PersonName) => boolIf (textEq (mention v 0) name) "a" (boolIf (textEq (mention v 1) name) "b" (boolIf (textEq (mention v 2) name) "c" "!"))
+def binaryView : View -> Bool := fun (v : View) => intEq 2 (natToInt (listLen (second (second v))))
+def expected : View -> View -> Text := fun (x y : View) => boolIf (binaryView x) (boolIf (textEq (mention x 0) (mention y 0)) "F" "S") "{indexLetter y (mention x 0)}{indexLetter y (mention x 1)}{indexLetter y (mention x 2)}"
+def mentionJSON : View -> Text := fun (x : View) => jsonPrint (jsonArray (fold (fun (n : PersonName) (rest : List Json) => cons (jsonText n) rest) nil (second (second x))))
+
+def correctBridge : View -> View -> Json -> Bool := fun (x y : View) (j : Json) => every [textEq (strField j "schema") "cubical-alignment-v1", textEq (strField j "status") "checked", textEq (strField j "scope") "participant-roles", textEq (strField j "eventIdentity") "unestablished", textEq (strField j "frame") (boolIf (binaryView x) "loan" "delivery"), textEq (strField j "sourceCode") (first (second x)), textEq (strField j "targetCode") (first (second y)), textEq (strField j "code") (expected x y), textEq (jsonPrint (fieldAt j "from")) (mentionJSON x), textEq (jsonPrint (fieldAt j "to")) (mentionJSON y), textEq (jsonPrint (fieldAt j "roles")) (jsonPrint (asObject (boolIf (binaryView x) exampleReply exampleReport)))]
+def bothWitnesses : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "cubical-alignment-bundle-v1", textEq (jsonPrint (fieldAt j "checkedBy")) "[\"errand\",\"rzk\"]", containsPart "def commutes :" (strField j "errand"), containsPart "def event : PathP" (strField j "errand"), containsPart "def agreement : Path" (strField j "errand"), containsPart "#define commutes " (strField j "rzk"), containsPart "#define event\n  : PathP" (strField j "rzk"), containsPart "#define agreement" (strField j "rzk")]
+def bridgeJSON : Bool -> View -> View -> Json -> Bool := fun (dual : Bool) (x y : View) (j : Json) => boolIf dual (boolAnd (bothWitnesses j) (correctBridge x y (fieldAt j "alignment"))) (correctBridge x y j)
+def bridgeOK : Bool -> View -> View -> Transcript -> Bool := fun (dual : Bool) (x y : View) (t : Transcript) => boolAnd (cleanRun t) (bridgeJSON dual x y (asObject (stdoutText t)))
+def matrixCase : Bool -> View -> View -> Case := fun (dual : Bool) (x y : View) => pair "align {first (second x)} to {first (second y)} via {expected x y}" (runFor (boolIf dual [b"align", first x, first y, b"--bundle"] [b"align", first x, first y]) (bridgeOK dual x y))
+def allPairs : Bool -> List View -> List Case := fun (dual : Bool) (views : List View) => fold (fun (x : View) (rest : List Case) => fold (fun (y : View) (more : List Case) => cons (matrixCase dual x y) more) rest views) nil views
+def matrix : Bool -> List Case := fun (dual : Bool) => beforeCases (allPairs dual loans) (allPairs dual deliveries)
+
+def leftDelivery : Bytes := first recipientSender
+def rightDelivery : Bytes := first courierSender
+def beforeArgs : List Bytes -> Bytes -> List Bytes := fun (xs : List Bytes) (b : Bytes) => fold (fun (x : Bytes) (rest : List Bytes) => cons x rest) [b] xs
+def reverseLoan : List Bytes := [b"align", first borrower, first lender]
+def wrongRoles : Edit := pair "(pair shared shared)" "(pair shared (first observed))"
+def loanProofCheck : Script Bool := scriptBind Outcome Bool (invoke (beforeArgs reverseLoan b"--source")) (fun (r : Outcome) => option (scriptPure Bool false) (proofPair wrongRoles) r)
+
+def refusal : Text -> List Bytes -> ExitCode -> Text -> Case := fun (name : Text) (args : List Bytes) (code : ExitCode) (reason : Text) => pair name (runFor args (denied code reason))
+def negatives : List Case := [refusal "same names but other roles" [b"align", leftDelivery, b"examples/swapped-roles.json"] (exitCodeOf 2) "role-conflict", refusal "different recipient" [b"align", b"examples/other-recipient.json", rightDelivery] (exitCodeOf 2) "participant-mismatch", refusal "different frames" [b"align", first borrower, rightDelivery] (exitCodeOf 2) "frame-mismatch", refusal "invalid summary" [b"align", leftDelivery, b"examples/alignment.rzk"] (exitCodeOf 3) "invalid-embedding", refusal "unreadable file" [b"align", b"examples/no-such-file.json", rightDelivery] (exitCodeOf 3) "unreadable-embedding", refusal "unexpected flag" [b"align", leftDelivery, rightDelivery, b"--bad"] (exitCodeOf 1) "usage", refusal "missing second sentence" [b"compareLoan", b"One sentence"] (exitCodeOf 1) "usage", pair "delivery proof rejects changed roles" (exportTest b"demoAlignment" wrongRoles), pair "loan proof rejects changed roles" loanProofCheck]
+
+-- Pass a generated bundle through the same byte reader as a file. This
+-- test-only entry keeps mutation tests independent of writable directories.
+def auditInput : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (b : Bytes) => withClaim b (fun (x : Claim) => alignClaims summaryOnly x x)) (listGet xs 0)
+def audit : Entry := entryOf 1048576 4 (scriptBind (List Bytes) ExitCode argv auditInput) interruptTests
+def damageErrand : Text -> Text := fun (s : Text) => textReplace "def agreement" "def invalid" s
+def damageRzk : Text -> Text := fun (s : Text) => textReplace "#define agreement" "#define invalid" s
+def readChecked : Text -> (Transcript -> Bool) -> Script Bool := fun (s : Text) (f : Transcript -> Bool) => scriptBind Outcome Bool (execTool [b"run", b"alignment-tests.lang", b"audit", textToBytes s] b"") (fun (v : Outcome) => scriptPure Bool (satisfies f v))
+def damaged : Text -> Script Bool := fun (s : Text) => readChecked s (denied (exitCodeOf 3) "bundle-mismatch")
+def auditAll : View -> Transcript -> Script Bool := fun (view : View) (t : Transcript) => scriptBind Bool Bool (readChecked (stdoutText t) (bridgeOK false view view)) (fun (original : Bool) => scriptBind Bool Bool (damaged (damageErrand (stdoutText t))) (fun (badE : Bool) => scriptBind Bool Bool (damaged (damageRzk (stdoutText t))) (fun (badR : Bool) => scriptPure Bool (every [cleanRun t, original, badE, badR]))))
+def checkAttachments : Bytes -> View -> Script Bool := fun (entry : Bytes) (view : View) => scriptBind Outcome Bool (invoke [entry, b"--bundle"]) (fun (r : Outcome) => option (scriptPure Bool false) (auditAll view) r)
+
+def wrongDelivery : Edit := pair "aligned : Field := (named-Theo , (named-Nora , named-Paz))" "aligned : Field := (named-Paz , (named-Nora , named-Theo))"
+def wrongLoan : Edit := pair "aligned : Field := (named-Suri , named-Tao)" "aligned : Field := (named-Tao , named-Suri)"
+def checkRzkEdit : List Bytes -> Edit -> Script Bool := fun (xs : List Bytes) (edit : Edit) => scriptBind Outcome Bool (invoke xs) (fun (r : Outcome) => option (scriptPure Bool false) (compareRzk edit) r)
+def checkedSources : List Case := [pair "Rzk rejects changed delivery endpoint" (checkRzkEdit [b"demoAlignment", b"--rzk"] wrongDelivery), pair "Rzk rejects changed loan endpoint" (checkRzkEdit (beforeArgs reverseLoan b"--rzk") wrongLoan), pair "delivery bundle and two corrupt attachments" (checkAttachments b"demoDelivery" recipientSender), pair "loan bundle and two corrupt attachments" (checkAttachments b"demo" borrower), pair "double-checked replay" (runFor [b"demoAlignment", b"--bundle"] (bridgeOK true recipientSender courierSender))]
+
+def retrieved : Json -> Nat -> Int -> Option Json := fun (j : Json) (pos : Nat) (number : Int) => bind (jsonAsArray (fieldAt j "matches")) (fun (rows : List Json) => bind (listGet rows pos) (fun (row : Json) => boolIf (intEq (intField row "candidate") number) (jsonField row "result") none))
+def skips : Json -> List Json -> Bool := fun (j : Json) (rows : List Json) => textEq (jsonPrint (fieldAt j "abstentions")) (jsonPrint (jsonArray rows))
+def skipped : Int -> Text -> Json := fun (n : Int) (reason : Text) => objectOf [pair "candidate" (jsonInt n), pair "reason" (jsonText reason)]
+def hitCount : Json -> Int -> Bool := fun (j : Json) (n : Int) => option false (fun (rows : List Json) => intEq (natToInt (listLen rows)) n) (jsonAsArray (fieldAt j "matches"))
+def resultShape : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "cubical-retrieval-v1", textEq (strField j "eventIdentity") "unestablished", textEq (strField j "scope") "participant-roles"]
+def manyMatches : Json -> Bool := fun (j : Json) => every [resultShape j, hitCount j 2, option false (bridgeJSON false recipientSender courierSender) (retrieved j 0 1), option false (bridgeJSON false recipientSender senderCourier) (retrieved j 1 5), skips j [skipped 2 "role-conflict", skipped 3 "participant-mismatch", skipped 4 "frame-mismatch"]]
+def noMatches : Json -> Bool := fun (j : Json) => every [resultShape j, hitCount j 0, skips j [skipped 1 "participant-mismatch", skipped 2 "role-conflict"]]
+def oneMatch : Bool -> Json -> Bool := fun (dual : Bool) (j : Json) => every [resultShape j, hitCount j 1, skips j [skipped 1 "frame-mismatch"], option false (bridgeJSON dual borrower lender) (retrieved j 0 2)]
+def searchFor : List Bytes -> (Json -> Bool) -> Script Bool := fun (xs : List Bytes) (f : Json -> Bool) => runFor (cons b"retrieve" xs) (fun (t : Transcript) => boolAnd (cleanRun t) (f (asObject (stdoutText t))))
+def searchChecks : List Case := [pair "retrieve both matching presentations" (searchFor [leftDelivery, rightDelivery, b"examples/swapped-roles.json", b"examples/other-recipient.json", first lender, first senderCourier] manyMatches), pair "retrieve a loan" (searchFor [first borrower, rightDelivery, first lender] (oneMatch false)), pair "no match" (searchFor [leftDelivery, b"examples/other-recipient.json", b"examples/swapped-roles.json"] noMatches), refusal "no partial results on late corruption" [b"retrieve", leftDelivery, rightDelivery, b"examples/alignment.rzk"] (exitCodeOf 3) "invalid-embedding", refusal "empty search" [b"retrieve", leftDelivery] (exitCodeOf 1) "usage"]
+def dualSearchChecks : List Case := [pair "retrieve a checked proof bundle" (searchFor [first borrower, rightDelivery, first lender, b"--bundle"] (oneMatch true))]
+
+def checks : Entry := entryOf 8388608 4 (runAll (beforeCases (matrix false) (beforeCases negatives searchChecks))) interruptTests
+def dual : Entry := entryOf 8388608 4 (runAll (beforeCases (matrix true) (beforeCases checkedSources dualSearchChecks))) interruptTests
+
+def oracleLaw : Path (List Text) [expected borrower lender, expected lender lender, expected recipientSender courierSender, expected senderCourier recipientSender, expected recipientSender senderCourier, expected courierRecipient courierRecipient] ["S", "F", "cba", "bca", "cab", "abc"] := refl
+def matrixSizeLaw : Path (Prod Nat Nat) (pair (listLen (matrix false)) (listLen (matrix true))) (pair 40 40) := refl
+
+def auditEditLaw : Path (Prod Text Text) (pair (damageErrand "def agreement : Path") (damageRzk "#define agreement\n")) (pair "def invalid : Path" "#define invalid\n") := refl
+def refusalCount : Path Nat (listLen negatives) 9 := refl
+def mutationCount : Path Nat (listLen checkedSources) 5 := refl
+
+def matchProbe : Json := objectOf [pair "matches" (jsonArray [objectOf [pair "candidate" (jsonInt 1), pair "result" (jsonText "a")], objectOf [pair "candidate" (jsonInt 5), pair "result" (jsonText "b")]])]
+def retrievalPositions : Path (List (Option Json)) [retrieved matchProbe 0 1, retrieved matchProbe 1 5, retrieved matchProbe 0 5, retrieved matchProbe 2 5] [some (jsonText "a"), some (jsonText "b"), none, none] := refl
+def retrievalCount : Path (Prod Nat Nat) (pair (listLen searchChecks) (listLen dualSearchChecks)) (pair 5 1) := refl

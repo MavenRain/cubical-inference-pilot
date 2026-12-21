@@ -1,0 +1,23 @@
+import "alignment.lang"
+import "checking.lang" (Source)
+import "embedding.lang" (Participants)
+import "delivery-inference.lang" (Roster)
+import "loan-proof.lang" (orderWord)
+import "delivery-circuit.lang" (controlName)
+import "delivery-proof.lang" (appears)
+import "rzk-proof.lang" (tag, rzkPair, rzkTriple, hasEvent)
+
+def loanTags : Participants -> Text := fun (v : Participants) => "{tag (first v)} | {tag (second v)}"
+def deliveryTags : Roster -> Text := fun (v : Roster) => "{tag (first v)} | {loanTags (second v)}"
+
+def commutation : Text -> Text -> Text -> Text -> Source := fun (kind p q change : Text) => "#define commutes (A : U) (v : {kind} A)\n  : {q} A ({change} A v) =_\{{kind} A} {p} A v\n  := refl\n"
+
+def boundaryCheck : Text -> Text -> Source := fun (p q : Text) => "#define agreement\n  : ((second (event 0_I) *_1 , second (event 1_I) *_1) ,\n     ({p} PersonName mentions , {q} PersonName aligned))\n    =_\{Pair (Pair Field)} ((mentions , aligned) , (shared , shared))\n  := refl\n"
+
+def bridgeStatement : Text -> Text -> Text -> Text -> Text -> Text -> Text -> Text -> Source := fun (tags kind p q change x y shared : Text) => "#data PersonName := {tags}\n#define Field : U := {kind} PersonName\n#define action : Field -> Field := {change} PersonName\n#define mentions : Field := {x}\n#define aligned : Field := {y}\n#define shared : Field := {shared}\n\n{commutation kind p q change}\n#define event\n  : PathP (chart-line Field action) (mentions , \\ k -> mentions) (mentions , \\ k -> aligned)\n  := carry Field action mentions\n\n{boundaryCheck p q}"
+
+def loanBridgeRzk : LoanPair -> Source := fun (v : LoanPair) => bridgeStatement (loanTags (second (first v))) "Pair" (orderWord (first (first v))) (orderWord (first (second v))) (orderWord (loanChange v)) (rzkPair (second (first v))) (rzkPair (second (second v))) (rzkPair (loanRoles (first v)))
+def deliveryBridgeRzk : DeliveryPair -> Source := fun (v : DeliveryPair) => bridgeStatement (deliveryTags (second (first v))) "Triple" (controlName (first (first v))) (controlName (first (second v))) (controlName (deliveryChange v)) (rzkTriple (second (first v))) (rzkTriple (second (second v))) (rzkTriple (deliveryRoles (first v)))
+
+def loanDedekindLaw : Path (List Bool) [hasEvent (loanBridgeRzk loanViews), appears "direct A (reverse A v) =_\{Pair A} reverse A v" (loanBridgeRzk loanViews), appears "#define aligned : Field := (named-Suri , named-Tao)" (loanBridgeRzk loanViews), appears "=_\{Pair (Pair Field)}" (loanBridgeRzk loanViews)] [true, true, true, true] := refl
+def deliveryDedekindLaw : Path (List Bool) [hasEvent (deliveryBridgeRzk parcelViews), appears "bac A (cba A v) =_\{Triple A} cab A v" (deliveryBridgeRzk parcelViews), appears "#define aligned : Field := (named-Theo , (named-Nora , named-Paz))" (deliveryBridgeRzk parcelViews), appears "#define shared : Field := (named-Nora , (named-Theo , named-Paz))" (deliveryBridgeRzk parcelViews), appears "=_\{Pair (Pair Field)}" (deliveryBridgeRzk parcelViews)] [true, true, true, true, true] := refl
