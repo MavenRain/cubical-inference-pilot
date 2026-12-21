@@ -99,7 +99,7 @@ The first file is the query. The remaining 1 to 16 files are numbered from 1. Th
 
 The `cubical-retrieval-v1` response preserves input order within `matches` and `abstentions`. Each match has a `candidate` number and a `result`. Append `--bundle` to get both proof programs for each match. An empty match list is a successful search. A corrupt input or failed proof stops the search before any results are printed. The [scan](retrieval.lang) is exhaustive and returns all matches, including ties.
 
-**Scope matters.** Each match has `scope = participant-roles` and `eventIdentity = unestablished`. Two parcels shipped on different days can match every role. The change of coordinates applies to fields defined on the matched role and name labels. A tracking number, loan amount or delivery time needs independent evidence about the particular event. The current representation has no such evidence.
+**Scope matters.** Each match has `scope = participant-roles` and `eventIdentity = unestablished`. Two parcels shipped on different days can match every role. The change of coordinates applies to fields defined on the matched role and name labels. Use [dependent semantic fields](#dependent-semantic-fields) for parcel tracking numbers and delivery receipts. The pilot has no rule for loan amounts.
 
 ### Verify the alignment
 
@@ -109,6 +109,90 @@ langc run alignment-tests.lang dual
 ```
 
 The first suite uses Errand. The second also requires Rzk. [Both suites](alignment-tests.lang) exercise the four loan order pairs and all 36 delivery order pairs, including identities and inverses. The test computes the expected move by looking up names in the target tuple. It also tests changed roles, altered proof attachments and endpoints, empty searches, ties and a corrupt final candidate. These are finite checks of the supported frames. They do not measure extraction accuracy.
+
+## Dependent semantic fields
+
+The question is which facts survive a change of presentation. A parcel may be delivered twice. Its tracking number can follow it to the second delivery. The receipt for the first delivery must stay with that occurrence.
+
+```sh
+langc run pathc.lang transferTracking examples/fields/book.json examples/fields/later-delivery.json
+langc run pathc.lang transferReceipt examples/fields/book.json examples/fields/same-delivery.json
+langc run pathc.lang transferReceipt examples/fields/book.json examples/fields/later-delivery.json
+```
+
+The first two commands return `T-17` and `R-28` respectively. The third intentionally exits 2 with `occurrence-mismatch`. A pair runs from **source to target**. It reports the value the target can use, leaving both files untouched.
+
+| Field | Required on both sides, after roles align | Example |
+|---|---|---|
+| `tracking` | Same carrier and parcel ID | [Tracking proof](examples/fields/tracking.rzk) |
+| `receipt` | Same parcel, event ID and exact interval, both completed | [Receipt proof](examples/fields/receipt.rzk) |
+
+### Supply evidence
+
+Use a delivery summary or its original two-checker bundle. For example, this creates the [book record](examples/fields/book.json) from the offline `cab` presentation.
+
+```sh
+langc run pathc.lang withFields examples/recipient-sender-courier.json '{"parcel":{"carrier":"POST","id":"P-104"},"event":"D-7","interval":{"start":1797840000,"end":1797843600},"status":"completed","tracking":"T-17","receipt":"R-28"}'
+```
+
+Save stdout as JSON to use the result in another command. The `cubical-delivery-record-v1` object contains `schema`, the original `embedding` and the supplied `fields`. A live `embedDelivery` result works the same way. Use a trusted record system for these fields. Qwen proposes participants only. The proof cannot authenticate a carrier, determine which real parcel a sentence describes, or detect a caller who assigns the same valid IDs to unrelated events. The examples use synthetic data.
+
+The [reader](field-record.lang) accepts a plain embedding as a record with no evidence. `withFields` takes one JSON argument of at most 1,024 bytes. Input files may be up to 65,536 bytes each. Omit unknown fields. The [parser](field-data.lang) rejects nulls, extra keys, malformed values, and values without the required owner.
+
+* `parcel` contains `carrier` (1 to 32 uppercase ASCII letters, excluding `UNKNOWN`) and `id`. The same ID at a different carrier denotes a different parcel.
+* `id`, `event`, `tracking` and `receipt` are opaque codes of 1 to 48 ASCII characters. Use uppercase letters and digits in nonempty groups separated by single hyphens. Include at least one digit. Leading zeroes are significant.
+* `interval` is a half-open UTC interval `[start, end)` in integer Unix seconds. It must satisfy `0 <= start < end <= 253402300800`. The example covers 08:00 to 09:00 UTC on 21 December 2026. Neither overlap nor containment establishes equality. Intervals touching at one endpoint are disjoint.
+* `status` is `completed`, `planned` or `cancelled`. A supplied `tracking` value requires a parcel. A supplied `receipt` requires a parcel, event ID, interval and completed status. A target may omit the value itself.
+
+The [policy](field-policy.lang) checks the requested field only. An equal target value is fine. A missing source value yields `missing-field` and a different target value yields `field-conflict`. The checker never infers a value backwards. Missing identity evidence causes abstention even if the names match. `align` and `retrieve` still compare participant roles alone, including on enriched records.
+
+### Retrieve a field
+
+```sh
+langc run pathc.lang retrieveReceipt examples/fields/same-delivery.json examples/fields/bicycle.json examples/fields/later-delivery.json examples/fields/book.json examples/fields/overlap.json
+```
+
+The first file is the query. Each of the 1 to 16 candidates is a potential source, so every returned path goes **from candidate to query**. Replace `retrieveReceipt` with `retrieveTracking` to see the difference.
+
+| Candidate | Receipt | Tracking |
+|---|---|---|
+| 1. Bicycle | `parcel-mismatch` | `parcel-mismatch` |
+| 2. Later delivery | `occurrence-mismatch` | `T-17` |
+| 3. Book | `R-28` | `T-17` |
+| 4. Overlapping interval | `interval-overlap` | `missing-field` |
+
+The `cubical-field-retrieval-v1` response lists `matches` and `abstentions` by one-based candidate number, in input order. There is no similarity score. An empty search result succeeds. If otherwise eligible sources propose different values, the entire search abstains with `candidate-conflict`. Try using just `book.json` and `conflict.json` as candidates for `same-delivery.json`. No partial result is printed on a conflict, bad file or failed proof.
+
+### Inspect the dependent path
+
+```sh
+langc run pathc.lang transferReceipt examples/fields/book.json examples/fields/same-delivery.json --source
+langc run pathc.lang transferReceipt examples/fields/book.json examples/fields/same-delivery.json --rzk
+langc run pathc.lang transferReceipt examples/fields/book.json examples/fields/same-delivery.json --bundle
+```
+
+The default `cubical-transfer-v1` summary includes the field, its owner (`index`), value, role alignment and names of the checked Errand terms. `--source` prints the self-contained Errand program. `--rzk` also checks and prints the Dedekind witness. `--bundle` requires both checkers and includes `transfer`, `errand`, `rzk` and `checkedBy`. Both retrieval commands also accept a final `--bundle`.
+
+An [indexed value](field-types.lang) stores an owner and a payload together with a proof that the owner equals its index. `TrackingAt` takes a parcel identity. `ReceiptAt` takes a delivery identity that includes a valid interval and evidence of completion. For a receipt the generated [Errand program](field-proof.lang) has the following shape.
+
+```text
+indexPath    : Path DeliveryIdentity sourceKey targetKey
+indexedField : PathP (fun (i : I) => ReceiptAt (indexPath @ i)) before after
+transfer     : PathP (fun (i : I) => Prod (slotMap @ i -> PersonName)
+                                           (ReceiptAt (indexPath @ i)))
+                     (pair (event @ i0) before) (pair (event @ i1) after)
+```
+
+Here `before` and `after` abbreviate the receipt tagged with each endpoint's key. The program prints the two keys separately. Exact equality allows `indexPath` to be reflexive. The participant presentation can still change. The combined `transfer` pairs the alignment with the indexed field at each interval point. The nested alignment's `eventIdentity` remains `unestablished` because the role path alone says nothing about the occurrence.
+
+The [Rzk program](field-rzk.lang) uses the same concrete endpoints in a family over `II`. It checks the presentation, key agreement, completed status and payload using named constructors. The host and Errand witness check code syntax and numeric interval bounds. Rzk treats the supplied instants as distinct labels and has no arithmetic proof of their order. Both proofs rely on the caller's interpretation of the identifiers.
+
+```sh
+langc run field-tests.lang checks
+langc run field-tests.lang dual
+```
+
+The first suite runs offline with Errand. The second requires Rzk. The [tests](field-tests.lang) change the key, time, status and payload in generated proofs, check malformed values at both endpoints, and exercise refusal paths through the real CLI.
 
 ## Live inference
 

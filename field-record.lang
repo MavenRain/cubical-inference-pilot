@@ -1,0 +1,21 @@
+import "checking.lang" (asObject, fieldAt, strField, objectOf)
+import "inference.lang" (Loan, sizedObject, exampleLoan)
+import "delivery-inference.lang" (Delivery, exampleDelivery)
+import "alignment.lang" (Claim)
+import "read-embedding.lang" (Input, inputObject, storedLoan, storedDelivery)
+import "field-data.lang" (Evidence, parseEvidence, evidenceJSON, noEvidence, evidenceA)
+
+def Record : Type 0 := Prod Claim Evidence
+def Document : Type 0 := Prod Input Evidence
+def ParsedRecord : Type 0 := Result Text Document
+def recordJSON : Json -> Evidence -> Json := fun (embedding : Json) (e : Evidence) => objectOf [pair "schema" (jsonText "cubical-delivery-record-v1"), pair "embedding" embedding, pair "fields" (evidenceJSON e)]
+def invalidFields : ParsedRecord := resErr Text Document "invalid-fields"
+def invalidInput : ParsedRecord := resErr Text Document "invalid-embedding"
+def attachEvidence : Json -> Json -> ParsedRecord := fun (input fields : Json) => option invalidInput (fun (v : Input) => either (fun (_ : Loan) => resErr Text Document "delivery-required") (fun (_ : Delivery) => option invalidFields (fun (e : Evidence) => resOk Text Document (pair v e)) (parseEvidence fields)) (first v)) (inputObject input)
+def readDocument : Json -> ParsedRecord := fun (j : Json) => boolIf (textEq (strField j "schema") "cubical-delivery-record-v1") (boolIf (sizedObject j 3) (attachEvidence (fieldAt j "embedding") (fieldAt j "fields")) invalidFields) (option invalidInput (fun (v : Input) => resOk Text Document (pair v noEvidence)) (inputObject j))
+
+def sampleDocument : Document := pair (pair (inr exampleDelivery) none) evidenceA
+def bareDocument : Document := pair (pair (inr exampleDelivery) none) noEvidence
+
+def inputRecordLaw : Path (List ParsedRecord) [readDocument storedDelivery, readDocument (recordJSON storedDelivery evidenceA), readDocument storedLoan] [resOk Text Document bareDocument, resOk Text Document sampleDocument, resOk Text Document (pair (pair (inl exampleLoan) none) noEvidence)] := refl
+def badRecordLaw : Path (List ParsedRecord) [readDocument (recordJSON storedLoan evidenceA), readDocument (recordJSON jsonNull evidenceA), readDocument (asObject (textReplace "1797843600" "0" (jsonPrint (recordJSON storedDelivery evidenceA)))), readDocument (asObject (textReplace "\"fields\":" "\"extra\":1,\"fields\":" (jsonPrint (recordJSON storedDelivery evidenceA)))), readDocument (recordJSON (recordJSON storedDelivery evidenceA) evidenceA)] [resErr Text Document "delivery-required", resErr Text Document "invalid-embedding", resErr Text Document "invalid-fields", resErr Text Document "invalid-fields", resErr Text Document "invalid-embedding"] := refl

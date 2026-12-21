@@ -1,0 +1,50 @@
+import "field-types.lang"
+import "checking.lang" (asObject, fieldAt, strField, objectOf, every)
+
+-- Input evidence may be partial. Only the checked witness has a TimeInterval
+-- and a proof of completion, both of which are needed for receipts.
+def EventEvidence : Type 0 := Prod (Option OccurrenceCode) (Prod (Option IntervalBounds) (Option EventStatus))
+def SuppliedValues : Type 0 := Prod (Option Text) (Option Text)
+def Evidence : Type 0 := Prod (Option ParcelClaim) (Prod EventEvidence SuppliedValues)
+def noEvent : EventEvidence := pair none (pair none none)
+def noValues : SuppliedValues := pair none none
+def noEvidence : Evidence := pair none (pair noEvent noValues)
+
+def parcelOf : Evidence -> Option ParcelClaim := fun (e : Evidence) => first e
+def eventOf : Evidence -> Option OccurrenceCode := fun (e : Evidence) => first (first (second e))
+def intervalOf : Evidence -> Option IntervalBounds := fun (e : Evidence) => first (second (first (second e)))
+def statusOf : Evidence -> Option EventStatus := fun (e : Evidence) => second (second (first (second e)))
+def trackingOf : Evidence -> Option Text := fun (e : Evidence) => first (second (second e))
+def receiptOf : Evidence -> Option Text := fun (e : Evidence) => second (second (second e))
+
+def present : (A : Type 0) -> Option A -> Bool := fun (A : Type 0) => option false (fun (_ : A) => true)
+def statusName : EventStatus -> Text := either (fun (_ : Unit) => "completed") (either (fun (_ : Unit) => "planned") (fun (_ : Unit) => "cancelled"))
+def statusFrom : Text -> Option EventStatus := fun (s : Text) => boolIf (textEq s "completed") (some completed) (boolIf (textEq s "planned") (some planned) (boolIf (textEq s "cancelled") (some cancelled) none))
+
+def readCode : Json -> Text -> Option Text := fun (j : Json) (label : Text) => bind (jsonAsText (fieldAt j label)) (fun (s : Text) => boolIf (validCode s) (some s) none)
+def readParcelId : Json -> Option ParcelClaim := fun (j : Json) => boolIf (validParcel (pair (strField j "carrier") (strField j "id"))) (some (pair (strField j "carrier") (strField j "id"))) none
+def readWindow : Json -> Option IntervalBounds := fun (j : Json) => bind (jsonAsInt (fieldAt j "start")) (fun (a : UtcSecond) => bind (jsonAsInt (fieldAt j "end")) (fun (b : UtcSecond) => boolIf (validWindow (pair a b)) (some (pair a b)) none))
+def readEvidence : Json -> Evidence := fun (j : Json) => pair (readParcelId (fieldAt j "parcel")) (pair (pair (readCode j "event") (pair (readWindow (fieldAt j "interval")) (statusFrom (strField j "status")))) (pair (readCode j "tracking") (readCode j "receipt")))
+
+def parcelJSON : ParcelClaim -> Json := fun (p : ParcelClaim) => objectOf [pair "carrier" (jsonText (first p)), pair "id" (jsonText (second p))]
+def intervalJSON : IntervalBounds -> Json := fun (v : IntervalBounds) => objectOf [pair "start" (jsonInt (first v)), pair "end" (jsonInt (second v))]
+def Fields : Type 0 := List (Prod Text Json)
+def includeField : (A : Type 0) -> Text -> (A -> Json) -> Option A -> Fields -> Fields := fun (A : Type 0) (k : Text) (encode : A -> Json) (x : Option A) (rest : Fields) => option rest (fun (v : A) => cons (pair k (encode v)) rest) x
+def evidenceJSON : Evidence -> Json := fun (e : Evidence) => objectOf (includeField ParcelClaim "parcel" parcelJSON (parcelOf e) (includeField OccurrenceCode "event" jsonText (eventOf e) (includeField IntervalBounds "interval" intervalJSON (intervalOf e) (includeField EventStatus "status" (fun (s : EventStatus) => jsonText (statusName s)) (statusOf e) (includeField Text "tracking" jsonText (trackingOf e) (includeField Text "receipt" jsonText (receiptOf e) nil))))))
+
+def hasOccurrence : Evidence -> Bool := fun (e : Evidence) => every [present ParcelClaim (parcelOf e), present OccurrenceCode (eventOf e), present IntervalBounds (intervalOf e), option false isCompleted (statusOf e)]
+def attached : Evidence -> Bool := fun (e : Evidence) => boolAnd (option true (fun (_ : Text) => present ParcelClaim (parcelOf e)) (trackingOf e)) (option true (fun (_ : Text) => hasOccurrence e) (receiptOf e))
+-- Compare the reconstructed object so an invalid optional field cannot
+-- silently become missing evidence.
+def checkedEvidence : Json -> Evidence -> Option Evidence := fun (j : Json) (e : Evidence) => boolIf (boolAnd (attached e) (textEq (jsonPrint j) (jsonPrint (evidenceJSON e)))) (some e) none
+def parseEvidence : Json -> Option Evidence := fun (j : Json) => checkedEvidence j (readEvidence j)
+
+def parcelA : ParcelClaim := pair "POST" "P-104"
+def windowA : IntervalBounds := pair 1797840000 1797843600
+def completedA : EventEvidence := pair (some "D-7") (pair (some windowA) (some completed))
+def evidenceA : Evidence := pair (some parcelA) (pair completedA (pair (some "T-17") (some "R-28")))
+def jsonA : Text := "\{\"parcel\":\{\"carrier\":\"POST\",\"id\":\"P-104\"},\"event\":\"D-7\",\"interval\":\{\"start\":1797840000,\"end\":1797843600},\"status\":\"completed\",\"tracking\":\"T-17\",\"receipt\":\"R-28\"}"
+
+def fieldsRoundTrip : Path (Prod (Option Evidence) Json) (pair (parseEvidence (asObject jsonA)) (evidenceJSON evidenceA)) (pair (some evidenceA) (asObject jsonA)) := refl
+def partialLaw : Path (List (Option Evidence)) [parseEvidence (asObject "\{}"), parseEvidence (asObject "\{\"status\":\"planned\"}"), parseEvidence (asObject "\{\"parcel\":\{\"carrier\":\"POST\",\"id\":\"P-104\"}}")] [some noEvidence, some (pair none (pair (pair none (pair none (some planned))) noValues)), some (pair (some parcelA) (pair noEvent noValues))] := refl
+def badEvidenceLaw : Path (List (Option Evidence)) [parseEvidence (asObject "\{\"receipt\":\"R-28\"}"), parseEvidence (asObject "\{\"tracking\":\"T-17\"}"), parseEvidence (asObject (textReplace "completed" "planned" jsonA)), parseEvidence (asObject (textReplace "completed" "cancelled" jsonA)), parseEvidence (asObject (textReplace "1797843600" "1797840000" jsonA)), parseEvidence (asObject (textReplace "1797840000" "1797843601" jsonA)), parseEvidence (asObject (textReplace "1797840000" "-1" jsonA)), parseEvidence (asObject (textReplace "1797840000" "\"1797840000\"" jsonA)), parseEvidence (asObject (textReplace "tracking" "track" jsonA)), parseEvidence (asObject (textReplace "P-104" "book" jsonA)), parseEvidence (asObject "\{\"event\":null}")] [none, none, none, none, none, none, none, none, none, none, none] := refl

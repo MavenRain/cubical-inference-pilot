@@ -11,7 +11,7 @@ def showBundle : Format := inr (inr unit)
 
 def memberOf : Text -> List Text -> Bool := fun (s : Text) (xs : List Text) => fold (fun (x : Text) (rest : Bool) => boolOr (textEq s x) rest) false xs
 
-def declined : Text -> Bool := fun (e : Text) => memberOf e ["unresolved", "unconfirmed-names", "exchange-disagreement", "unsupported-permutation", "event-not-affirmed", "frame-mismatch", "participant-mismatch", "role-conflict"]
+def declined : Text -> Bool := fun (e : Text) => memberOf e ["unresolved", "unconfirmed-names", "exchange-disagreement", "unsupported-permutation", "event-not-affirmed", "frame-mismatch", "participant-mismatch", "role-conflict", "delivery-required", "missing-parcel", "parcel-mismatch", "missing-occurrence", "occurrence-mismatch", "missing-status", "not-completed", "missing-interval", "interval-overlap", "interval-disjoint", "missing-field", "field-conflict", "candidate-conflict"]
 
 def statusCode : Text -> ExitCode := fun (e : Text) => boolIf (textEq e "usage") (exitCodeOf 1) (boolIf (declined e) (exitCodeOf 2) (boolIf (textStartsWith "service-" e) (exitCodeOf 5) (boolIf (boolOr (textStartsWith "checker-" e) (memberOf e ["missing-module", "invalid-module", "module-too-large", "proof-rejected", "invalid-checker-response", "invalid-circuit"])) (exitCodeOf 4) (exitCodeOf 3))))
 
@@ -32,7 +32,8 @@ def moduleText : Bytes -> (Source -> Script ExitCode) -> Script ExitCode := fun 
 def standalone : Source -> Source -> Source -> Source := fun (core frame claim : Source) => "{core}\n{frame}\n{claim}"
 
 def isAlignment : Json -> Bool := fun (j : Json) => textEq (strField j "schema") "cubical-alignment-v1"
-def bundle : Json -> Source -> Source -> Json := fun (j : Json) (errand rzk : Source) => objectOf [pair "schema" (jsonText (boolIf (isAlignment j) "cubical-alignment-bundle-v1" "cubical-bundle-v1")), pair (boolIf (isAlignment j) "alignment" "embedding") j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText errand), pair "rzk" (jsonText rzk)]
+def bundleNames : Json -> Prod Text Text := fun (j : Json) => boolIf (textEq (strField j "schema") "cubical-transfer-v1") (pair "cubical-transfer-bundle-v1" "transfer") (boolIf (isAlignment j) (pair "cubical-alignment-bundle-v1" "alignment") (pair "cubical-bundle-v1" "embedding"))
+def bundle : Json -> Source -> Source -> Json := fun (j : Json) (errand rzk : Source) => objectOf [pair "schema" (jsonText (first (bundleNames j))), pair (second (bundleNames j)) j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText errand), pair "rzk" (jsonText rzk)]
 
 def withRzk : Bool -> Json -> Source -> CheckedSource -> Output := fun (asBundle : Bool) (j : Json) (proof : Source) (r : CheckedSource) => resultCase Text Source Output problem (fun (s : Source) => boolIf asBundle (lineOutput (bundle j proof s)) (pair s (exitCodeOf 0))) r
 
@@ -65,5 +66,9 @@ def failClosed : Path Output (publish false (jsonText "must stay hidden") (faile
 
 def alignmentExits : Path (List ExitCode) [statusCode "frame-mismatch", statusCode "participant-mismatch", statusCode "role-conflict", statusCode "invalid-embedding", statusCode "bundle-mismatch"] [exitCodeOf 2, exitCodeOf 2, exitCodeOf 2, exitCodeOf 3, exitCodeOf 3] := refl
 def alignmentStub : Json := objectOf [pair "schema" (jsonText "cubical-alignment-v1")]
+def transferStub : Json := objectOf [pair "schema" (jsonText "cubical-transfer-v1")]
+def rejectedConsensusLaw : Path ExitCode (statusCode "candidate-conflict") (exitCodeOf 2) := refl
+def transferBundleLaw : Path Json (bundle transferStub "left" "right") (objectOf [pair "schema" (jsonText "cubical-transfer-bundle-v1"), pair "transfer" transferStub, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText "left"), pair "rzk" (jsonText "right")]) := refl
+def transferExitLaw : Path (List ExitCode) [statusCode "parcel-mismatch", statusCode "missing-interval", statusCode "interval-overlap", statusCode "interval-disjoint", statusCode "not-completed", statusCode "occurrence-mismatch", statusCode "missing-field", statusCode "field-conflict", statusCode "invalid-fields"] [exitCodeOf 2, exitCodeOf 2, exitCodeOf 2, exitCodeOf 2, exitCodeOf 2, exitCodeOf 2, exitCodeOf 2, exitCodeOf 2, exitCodeOf 3] := refl
 def alignmentBundleLaw : Path Json (bundle alignmentStub "left" "right") (objectOf [pair "schema" (jsonText "cubical-alignment-bundle-v1"), pair "alignment" alignmentStub, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText "left"), pair "rzk" (jsonText "right")]) := refl
 def originalBundleLaw : Path Json (bundle jsonNull "left" "right") (objectOf [pair "schema" (jsonText "cubical-bundle-v1"), pair "embedding" jsonNull, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText "left"), pair "rzk" (jsonText "right")]) := refl

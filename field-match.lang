@@ -1,0 +1,27 @@
+import "alignment.lang" (Alignment, DeliveryPair, LoanPair, Conflict, compareClaims, parcelViews, courierFirst, swappedDelivery, roleConflict, loanViews)
+import "field-record.lang" (Record)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "field-data.lang" (evidenceA, noEvidence)
+import "field-policy.lang" (Obstacle, Transfer, authorize, missing, parcelIssue, trackingA, receiptA, targetA)
+import "field-output.lang" (proveTransfer, explain)
+import "align-input.lang" (conflictReason, readRecord, Prover)
+import "output.lang" (Format, seal, stopWith)
+
+def Refusal : Type 0 := Sum Conflict (Sum Unit Obstacle)
+def incompatible : Conflict -> Refusal := fun (e : Conflict) => inl e
+def deliveryRequired : Refusal := inr (inl unit)
+def blocked : Obstacle -> Refusal := fun (e : Obstacle) => inr (inr e)
+def ProposedMove : Type 0 := Prod DeliveryPair Transfer
+def FieldDecision : Type 0 := Result Refusal ProposedMove
+
+def reason : Refusal -> Text := either conflictReason (either (fun (_ : Unit) => "delivery-required") explain)
+def fieldOnPair : ReferenceKind -> Record -> Record -> DeliveryPair -> FieldDecision := fun (kind : ReferenceKind) (a b : Record) (p : DeliveryPair) => resultCase Obstacle Transfer FieldDecision (fun (e : Obstacle) => resErr Refusal ProposedMove (blocked e)) (fun (t : Transfer) => resOk Refusal ProposedMove (pair p t)) (authorize kind (second a) (second b))
+def decideField : ReferenceKind -> Record -> Record -> FieldDecision := fun (kind : ReferenceKind) (a b : Record) => resultCase Conflict Alignment FieldDecision (fun (e : Conflict) => resErr Refusal ProposedMove (incompatible e)) (either (fun (_ : LoanPair) => resErr Refusal ProposedMove deliveryRequired) (fieldOnPair kind a b)) (compareClaims (first a) (first b))
+def proveMove : Prover -> ProposedMove -> Script ExitCode := fun (k : Prover) (m : ProposedMove) => proveTransfer k (first m) (second m)
+def moveFiles : ReferenceKind -> Format -> Text -> Text -> Script ExitCode := fun (kind : ReferenceKind) (fmt : Format) (source target : Text) => readRecord source (fun (a : Record) => readRecord target (fun (b : Record) => resultCase Refusal ProposedMove (Script ExitCode) (fun (e : Refusal) => stopWith (reason e)) (proveMove (seal fmt)) (decideField kind a b)))
+
+def originalParcel : Record := pair (inr (first parcelViews)) evidenceA
+def reworded : Record := pair (inr courierFirst) targetA
+def fieldDecisionLaw : Path (Prod FieldDecision FieldDecision) (pair (decideField trackingKind originalParcel reworded) (decideField receiptKind originalParcel reworded)) (pair (resOk Refusal ProposedMove (pair parcelViews trackingA)) (resOk Refusal ProposedMove (pair parcelViews receiptA))) := refl
+def fieldConflictLaw : Path (List FieldDecision) [decideField trackingKind originalParcel (pair (inr swappedDelivery) targetA), decideField receiptKind originalParcel (pair (inr courierFirst) noEvidence), decideField receiptKind (pair (inl (first loanViews)) noEvidence) (pair (inl (second loanViews)) noEvidence)] [resErr Refusal ProposedMove (incompatible roleConflict), resErr Refusal ProposedMove (blocked (parcelIssue missing)), resErr Refusal ProposedMove deliveryRequired] := refl
+def fieldReasonLaw : Path (List Text) [reason (incompatible roleConflict), reason (blocked (parcelIssue missing)), reason deliveryRequired] ["role-conflict", "missing-parcel", "delivery-required"] := refl

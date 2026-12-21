@@ -1,0 +1,29 @@
+import "field-types.lang"
+import "field-data.lang" (statusName)
+import "field-policy.lang" (Transfer, Occurrence, KeyPair, ValuePair, trackingA, receiptA, eventA)
+import "checking.lang" (Source)
+import "delivery-proof.lang" (appears)
+import "alignment.lang" (DeliveryPair, parcelViews)
+import "alignment-rzk.lang" (deliveryBridgeRzk)
+import "rzk-proof.lang" (hasEvent)
+
+def codeTag : Text -> Text := fun (s : Text) => boolIf (validCode s) (textReplace "-" "_hy_" s) ""
+def carrierTag : CarrierCode -> Text := fun (s : CarrierCode) => boolIf (validCarrier s) s ""
+def parcelRzkKey : ParcelClaim -> Source := fun (p : ParcelClaim) => "(carrier-{carrierTag (first p)} , parcel-{codeTag (second p)})"
+def windowRzk : IntervalBounds -> Source := fun (v : IntervalBounds) => "(utc-{intToText (first v)} , utc-{intToText (second v)})"
+def eventRzkKey : Occurrence -> Source := fun (x : Occurrence) => "({parcelRzkKey (first x)} , (occurrence-{codeTag (first (second x))} , ({windowRzk (first (second (second x)))} , ({statusName (second (second (second x)))} , refl))))"
+
+def registry : ParcelClaim -> Source := fun (p : ParcelClaim) => "#data CarrierCode := carrier-{carrierTag (first p)}\n#data ParcelCode := parcel-{codeTag (second p)}\n#define ParcelIdentity : U := Σ (c : CarrierCode) , ParcelCode\n"
+def occurrenceTypes : Occurrence -> Source := fun (x : Occurrence) => "{registry (first x)}#data OccurrenceId := occurrence-{codeTag (first (second x))}\n#data UtcSecond := utc-{intToText (first (first (second (second x))))} | utc-{intToText (second (first (second (second x))))}\n#data EventStatus := completed | planned | cancelled\n#define TimeInterval : U := Pair UtcSecond\n#define Completed : U := Σ (s : EventStatus) , s =_\{EventStatus} completed\n#define DeliveryIdentity : U := Σ (p : ParcelIdentity) , Σ (d : OccurrenceId) , Σ (t : TimeInterval) , Completed\n"
+
+def indexedModel : Source := "#define Indexed (K A : U) (k : K)\n  : U\n  := Σ (v : Σ (owner : K) , A) , first v =_\{K} k\n\n#define at-key (K A : U) (k : K) (x : A)\n  : Indexed K A k\n  := ((k , x) , refl)\n\n#define along-key (K A : U) (p : (i : II) -> K) (v : A)\n  : PathP (\\ i -> Indexed K A (p i)) (at-key K A (p 0_I) v) (at-key K A (p 1_I) v)\n  := \\ i -> at-key K A (p i) v\n"
+def rzkKeyLine : Text -> Source -> Source -> Source := fun (key a b : Text) => "#define source-key : {key} := {a}\n#define target-key : {key} := {b}\n#define index-path : PathP (\\ i -> {key}) source-key target-key := \\ i -> source-key\n"
+def rzkValueLine : Text -> Text -> ValuePair -> Source := fun (name tag : Text) (v : ValuePair) => "#data {name} := {tag}-{codeTag (first v)}\n#define source-value : {name} := {tag}-{codeTag (first v)}\n#define target-value : {name} := {tag}-{codeTag (second v)}\n"
+def coupled : Text -> Text -> Text -> Source := fun (key value group : Text) => "#define {group}At : {key} -> U := Indexed {key} {value}\n#define before : {group}At source-key := at-key {key} {value} source-key source-value\n#define after : {group}At target-key := at-key {key} {value} target-key target-value\n\n#define indexed-field\n  : PathP (\\ i -> {group}At (index-path i)) before after\n  := along-key {key} {value} index-path source-value\n\n#define transfer\n  : PathP (\\ i -> Σ (view : Chart Field action i) , {group}At (index-path i))\n      (event 0_I , before) (event 1_I , after)\n  := \\ i -> (event i , indexed-field i)\n"
+def rzkFields : Transfer -> Source := either (fun (t : Prod (KeyPair ParcelClaim) ValuePair) => "{registry (first (first t))}{rzkKeyLine "ParcelIdentity" (parcelRzkKey (first (first t))) (parcelRzkKey (second (first t)))}{rzkValueLine "TrackingNumber" "tracking" (second t)}{coupled "ParcelIdentity" "TrackingNumber" "Tracking"}") (fun (r : Prod (KeyPair Occurrence) ValuePair) => "{occurrenceTypes (first (first r))}{rzkKeyLine "DeliveryIdentity" (eventRzkKey (first (first r))) (eventRzkKey (second (first r)))}{rzkValueLine "DeliveryReceipt" "receipt" (second r)}{coupled "DeliveryIdentity" "DeliveryReceipt" "Receipt"}")
+def transferRzk : DeliveryPair -> Transfer -> Source := fun (v : DeliveryPair) (t : Transfer) => textReplace "#define agreement\n" "{indexedModel}\n{rzkFields t}\n#define agreement\n" (deliveryBridgeRzk v)
+
+def literalStampLaw : Path Source (eventRzkKey eventA) "((carrier-POST , parcel-P_hy_104) , (occurrence-D_hy_7 , ((utc-1797840000 , utc-1797843600) , (completed , refl))))" := refl
+def tagSafetyLaw : Path (List Text) [codeTag "T-17", codeTag "T-1\n#define spoof", codeTag "T_1", carrierTag "POST", carrierTag "bad"] ["T_hy_17", "", "", "POST", ""] := refl
+def trackingRzkLaw : Path (List Bool) [appears "#define source-key : ParcelIdentity" (transferRzk parcelViews trackingA), appears "#define TrackingAt : ParcelIdentity -> U" (transferRzk parcelViews trackingA), hasEvent (transferRzk parcelViews trackingA), appears "#define transfer\n  : PathP" (transferRzk parcelViews trackingA), appears "TrackingAt (index-path i)" (transferRzk parcelViews trackingA), appears "receipt-R_hy_28" (transferRzk parcelViews trackingA)] [true, true, true, true, true, false] := refl
+def receiptRzkLaw : Path (List Bool) [appears "#define source-key : DeliveryIdentity" (transferRzk parcelViews receiptA), appears "#define ReceiptAt : DeliveryIdentity -> U" (transferRzk parcelViews receiptA), hasEvent (transferRzk parcelViews receiptA), appears "#define transfer\n  : PathP" (transferRzk parcelViews receiptA), appears "ReceiptAt (index-path i)" (transferRzk parcelViews receiptA), appears "tracking-T_hy_17" (transferRzk parcelViews receiptA)] [true, true, true, true, true, false] := refl

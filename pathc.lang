@@ -11,8 +11,10 @@ import "delivery-model.lang" (ask3)
 import "rzk-proof.lang" (loanRzk, deliveryRzk)
 import "occurrence.lang" (EventKind, loanKind, deliveryKind, gate, licensed, askEvent)
 import "alignment.lang" (Claim)
-import "align-input.lang" (alignFiles, demoBridge, withDelivery, alignClaims)
-import "retrieval.lang" (retrieveOut)
+import "align-input.lang" (alignFiles, demoBridge, withDelivery, alignClaims, annotate)
+import "field-types.lang" (trackingKind, receiptKind)
+import "field-match.lang" (moveFiles)
+import "retrieval.lang" (retrieveOut, retrieveField)
 
 def arg : List Bytes -> Nat -> Text := fun (xs : List Bytes) (n : Nat) => option "" (fun (b : Bytes) => option "" (fun (s : Text) => s) (bytesToText b)) (listGet xs n)
 
@@ -103,8 +105,18 @@ def compareOut : (Format -> Text -> Text -> Script ExitCode) -> List Bytes -> Sc
 def bridgeOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") demoBridge (requested xs 0)
 
 def align : Entry := entryOf 1048576 4 (dispatch (compareOut alignFiles)) onStop
+
+def annotationArgs : List Bytes -> Option (Prod Text Text) := fun (xs : List Bytes) => boolIf (every [arity xs 2, inputOK (arg xs 0), inputOK (arg xs 1)]) (some (pair (arg xs 0) (arg xs 1))) none
+def annotationOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (v : Prod Text Text) => annotate (first v) (second v)) (annotationArgs xs)
+def withFields : Entry := entryOf 524288 4 (dispatch annotationOut) onStop
+def transferTracking : Entry := entryOf 1048576 4 (dispatch (compareOut (moveFiles trackingKind))) onStop
+def transferReceipt : Entry := entryOf 1048576 4 (dispatch (compareOut (moveFiles receiptKind))) onStop
+
+def fieldArgLaw : Path (List (Option (Prod Text Text))) [annotationArgs [b"one.json", b"{}"], annotationArgs [b"one.json"], annotationArgs [b"", b"{}"], annotationArgs [b"one.json", b"{}", b"--source"]] [some (pair "one.json" "\{}"), none, none, none] := refl
 def demoAlignment : Entry := entryOf 262144 4 (dispatch bridgeOut) onStop
 def retrieve : Entry := entryOf 16777216 4 (dispatch retrieveOut) onStop
+def retrieveTracking : Entry := entryOf 16777216 4 (dispatch (retrieveField trackingKind)) onStop
+def retrieveReceipt : Entry := entryOf 16777216 4 (dispatch (retrieveField receiptKind)) onStop
 
 -- Neither extraction sees the other sentence, roles, or candidate chart.
 def pairedLive : List Bytes -> Option ComparisonArgs := fun (xs : List Bytes) => bind (comparisonArgs xs) (fun (a : ComparisonArgs) => some (pair (pair (textTrim (first (first a))) (textTrim (second (first a)))) (second a)))

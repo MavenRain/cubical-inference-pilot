@@ -1,0 +1,21 @@
+import "field-types.lang"
+import "field-data.lang" (statusName)
+import "field-policy.lang" (Transfer, Occurrence, KeyPair, ValuePair, trackingA, receiptA, eventA)
+import "checking.lang" (Source)
+import "loan-proof.lang" (sourceLiteral)
+import "delivery-proof.lang" (appears)
+
+def parcelLiteral : ParcelClaim -> Source := fun (v : ParcelClaim) => "(pack (pair {sourceLiteral (first v)} {sourceLiteral (second v)}) refl)"
+def intervalLiteral : IntervalBounds -> Source := fun (t : IntervalBounds) => "(pack (pair {intToText (first t)} {intToText (second t)}) refl)"
+def eventLiteral : Occurrence -> Source := fun (v : Occurrence) => "(pair {parcelLiteral (first v)} (pair (pack {sourceLiteral (first (second v))} refl) (pair {intervalLiteral (first (second (second v)))} (pack {statusName (second (second (second v)))} refl))))"
+
+-- A separate key and value literal at each endpoint keeps a bad target
+-- observable to the checker, even if the host were to admit a bad pair.
+def endpoints : Text -> Text -> Text -> Source -> Source -> ValuePair -> Source := fun (key value side : Text) (a b : Source) (v : ValuePair) => "def sourceKey : {key} := {a}\ndef targetKey : {key} := {b}\ndef indexPath : Path {key} sourceKey targetKey := refl\n\ndef sourceValue : {value} := pack ({side} {sourceLiteral (first v)}) refl\ndef targetValue : {value} := pack ({side} {sourceLiteral (second v)}) refl\n"
+def indexedLine : Text -> Source := fun (name : Text) => "def indexedField : PathP (fun (i : I) => {name}At (indexPath @ i)) (tag{name} sourceKey sourceValue) (tag{name} targetKey targetValue) := carry{name} sourceKey targetKey indexPath sourceValue\n\ndef transfer : PathP (fun (i : I) => Prod (slotMap @ i -> PersonName) ({name}At (indexPath @ i))) (pair (event @ i0) (tag{name} sourceKey sourceValue)) (pair (event @ i1) (tag{name} targetKey targetValue)) := fun (i : I) => pair (event @ i) (indexedField @ i)\n"
+def fieldSource : Transfer -> Source := either (fun (p : Prod (KeyPair ParcelClaim) ValuePair) => "{endpoints "ParcelIdentity" "TrackingNumber" "inl" (parcelLiteral (first (first p))) (parcelLiteral (second (first p))) (second p)}\n{indexedLine "Tracking"}") (fun (p : Prod (KeyPair Occurrence) ValuePair) => "{endpoints "DeliveryIdentity" "DeliveryReceipt" "inr" (eventLiteral (first (first p))) (eventLiteral (second (first p))) (second p)}\n{indexedLine "Receipt"}")
+
+def stampLiteralLaw : Path Source (eventLiteral eventA) "(pair (pack (pair \"POST\" \"P-104\") refl) (pair (pack \"D-7\" refl) (pair (pack (pair 1797840000 1797843600) refl) (pack completed refl))))" := refl
+def trackingTermLaw : Path (List Bool) [appears "def indexPath : Path ParcelIdentity sourceKey targetKey" (fieldSource trackingA), appears "TrackingAt (indexPath @ i)" (fieldSource trackingA), appears "def transfer : PathP" (fieldSource trackingA), appears "pack (inl \"T-17\") refl" (fieldSource trackingA), appears "R-28" (fieldSource trackingA)] [true, true, true, true, false] := refl
+def receiptTermLaw : Path (List Bool) [appears "def indexPath : Path DeliveryIdentity sourceKey targetKey" (fieldSource receiptA), appears "ReceiptAt (indexPath @ i)" (fieldSource receiptA), appears "def transfer : PathP" (fieldSource receiptA), appears "pack (inr \"R-28\") refl" (fieldSource receiptA), appears "T-17" (fieldSource receiptA)] [true, true, true, true, false] := refl
+def targetPrintedLaw : Path (List Bool) [appears "def targetKey : ParcelIdentity := (pack (pair \"POST\" \"P-105\") refl)" (fieldSource (inl (pair (pair (pair "POST" "P-104") (pair "POST" "P-105")) (pair "T-17" "T-20")))), appears "def targetValue : TrackingNumber := pack (inl \"T-20\") refl" (fieldSource (inl (pair (pair (pair "POST" "P-104") (pair "POST" "P-105")) (pair "T-17" "T-20"))))] [true, true] := refl

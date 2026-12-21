@@ -1,5 +1,6 @@
 import "alignment.lang"
-import "read-embedding.lang" (Input, Attachments, decodeInput, matchesProofs)
+import "read-embedding.lang" (Input, Attachments, matchesProofs)
+import "field-record.lang" (Document, Record, readDocument, recordJSON, attachEvidence)
 import "alignment-proof.lang" (alignmentLoan, alignmentDelivery)
 import "alignment-rzk.lang" (loanBridgeRzk, deliveryBridgeRzk)
 import "checking.lang"
@@ -21,8 +22,15 @@ def verifyAttachments : Attachments -> Source -> Package -> Source -> Script Exi
 def checkAttached : Claim -> Attachments -> Script ExitCode -> Script ExitCode := fun (x : Claim) (saved : Attachments) (next : Script ExitCode) => either (fun (l : Loan) => loanModules (fun (frame : Source) => option (stopWith "invalid-circuit") (fun (p : Package) => verifyAttachments saved frame p (loanRzk l) next) (packageLoan "replay" l))) (fun (d : Delivery) => deliveryModules (fun (frame : Source) => verifyAttachments saved frame (packageDelivery "replay" d) (deliveryRzk d) next)) x
 
 def withInput : Input -> (Claim -> Script ExitCode) -> Script ExitCode := fun (v : Input) (k : Claim -> Script ExitCode) => option (k (first v)) (fun (a : Attachments) => checkAttached (first v) a (k (first v))) (second v)
-def withClaim : Bytes -> (Claim -> Script ExitCode) -> Script ExitCode := fun (raw : Bytes) (k : Claim -> Script ExitCode) => option (stopWith "invalid-embedding") (fun (v : Input) => withInput v k) (bind (bytesToText raw) decodeInput)
-def readClaim : Text -> (Claim -> Script ExitCode) -> Script ExitCode := fun (file : Text) (k : Claim -> Script ExitCode) => option (stopWith "invalid-file") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead p 65536) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => withClaim b k) (stopWith "embedding-too-large") (fun (_ : FsErr) => stopWith "unreadable-embedding") r)) (fsPath (textToBytes file))
+def withDocument : (Record -> Script ExitCode) -> Document -> Script ExitCode := fun (k : Record -> Script ExitCode) (doc : Document) => withInput (first doc) (fun (x : Claim) => k (pair x (second doc)))
+def withRecord : Json -> (Record -> Script ExitCode) -> Script ExitCode := fun (j : Json) (k : Record -> Script ExitCode) => resultCase Text Document (Script ExitCode) stopWith (withDocument k) (readDocument j)
+def withJSON : Bytes -> (Json -> Script ExitCode) -> Script ExitCode := fun (raw : Bytes) (k : Json -> Script ExitCode) => option (stopWith "invalid-embedding") k (bind (bytesToText raw) jsonDecode)
+def withClaim : Bytes -> (Claim -> Script ExitCode) -> Script ExitCode := fun (raw : Bytes) (k : Claim -> Script ExitCode) => withJSON raw (fun (j : Json) => withRecord j (fun (r : Record) => k (first r)))
+def readJSON : Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (file : Text) (k : Json -> Script ExitCode) => option (stopWith "invalid-file") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead p 65536) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => withJSON b k) (stopWith "embedding-too-large") (fun (_ : FsErr) => stopWith "unreadable-embedding") r)) (fsPath (textToBytes file))
+def readRecord : Text -> (Record -> Script ExitCode) -> Script ExitCode := fun (file : Text) (k : Record -> Script ExitCode) => readJSON file (fun (j : Json) => withRecord j k)
+def readClaim : Text -> (Claim -> Script ExitCode) -> Script ExitCode := fun (file : Text) (k : Claim -> Script ExitCode) => readRecord file (fun (r : Record) => k (first r))
+def annotate : Text -> Text -> Script ExitCode := fun (file fields : Text) => readJSON file (fun (j : Json) => resultCase Text Document (Script ExitCode) stopWith (withDocument (fun (r : Record) => writeResult (lineOutput (recordJSON j (second r))))) (attachEvidence j (asObject fields)))
+
 def alignFiles : Format -> Text -> Text -> Script ExitCode := fun (fmt : Format) (x y : Text) => readClaim x (fun (a : Claim) => readClaim y (alignClaims fmt a))
 
 def secondSentence : Text := "Theo delivered Nora's parcel to Paz."

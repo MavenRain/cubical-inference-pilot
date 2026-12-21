@@ -1,0 +1,60 @@
+-- Stable references are scoped to the carrier. Names and object nouns
+-- never supply a parcel key.
+def CarrierCode : Type 0 := Text
+def ParcelCode : Type 0 := Text
+def ParcelClaim : Type 0 := Prod CarrierCode ParcelCode
+def OccurrenceCode : Type 0 := Text
+def UtcSecond : Type 0 := Int
+def IntervalBounds : Type 0 := Prod UtcSecond UtcSecond
+def EventStatus : Type 0 := Sum Unit (Sum Unit Unit)
+def completed : EventStatus := inl unit
+def planned : EventStatus := inr (inl unit)
+def cancelled : EventStatus := inr (inr unit)
+def ReferenceKind : Type 0 := Sum Unit Unit
+def trackingKind : ReferenceKind := inl unit
+def receiptKind : ReferenceKind := inr unit
+def Reference : Type 0 := Sum Text Text
+
+def validCarrier : CarrierCode -> Bool := fun (s : CarrierCode) => boolAnd (intLt (natToInt (textByteLen s)) 33) (boolAnd (boolNot (textEq s "UNKNOWN")) (option false (fun (_ : Text) => true) (patMatchWhole (matched (oneOrMore (oneOf "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))) s)))
+def validCode : Text -> Bool := fun (s : Text) => boolAnd (intLt (natToInt (textByteLen s)) 49) (boolAnd (intLt 0 (natToInt (listLen (patFindAll (matched (oneOf "0123456789")) s)))) (option false (fun (_ : Text) => true) (patMatchWhole (matched (then (oneOrMore (oneOf "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")) (zeroOrMore (then (oneOf "-") (oneOrMore (oneOf "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))))) s)))
+def validParcel : ParcelClaim -> Bool := fun (p : ParcelClaim) => boolAnd (validCarrier (first p)) (validCode (second p))
+def ParcelIdentity : Type 0 := fiber ParcelClaim Bool validParcel true
+def OccurrenceId : Type 0 := fiber OccurrenceCode Bool validCode true
+
+-- A half-open UTC interval lies between the Unix epoch and the end of 9999.
+def validWindow : IntervalBounds -> Bool := fun (v : IntervalBounds) => boolAnd (boolNot (intLt (first v) 0)) (boolAnd (intLt (first v) (second v)) (boolNot (intLt 253402300800 (second v))))
+def isCompleted : EventStatus -> Bool := either (fun (_ : Unit) => true) (fun (_ : Sum Unit Unit) => false)
+def TimeInterval : Type 0 := fiber IntervalBounds Bool validWindow true
+def Completed : Type 0 := fiber EventStatus Bool isCompleted true
+def DeliveryIdentity : Type 0 := Prod ParcelIdentity (Prod OccurrenceId (Prod TimeInterval Completed))
+
+def referenceKind : Reference -> ReferenceKind := either (fun (_ : Text) => trackingKind) (fun (_ : Text) => receiptKind)
+def referenceStamp : Reference -> Prod ReferenceKind Bool := fun (r : Reference) => pair (referenceKind r) (either validCode validCode r)
+def TrackingNumber : Type 0 := fiber Reference (Prod ReferenceKind Bool) referenceStamp (pair trackingKind true)
+def DeliveryReceipt : Type 0 := fiber Reference (Prod ReferenceKind Bool) referenceStamp (pair receiptKind true)
+
+-- A field contains its owner's key and evidence that this key is the index.
+def Indexed : (K A : Type 0) -> K -> Type 0 := fun (K A : Type 0) (k : K) => fiber (Prod K A) K (fun (entry : Prod K A) => first entry) k
+def atKey : (K A : Type 0) -> (k : K) -> A -> Indexed K A k := fun (K A : Type 0) (k : K) (v : A) => pack (pair k v) refl
+def alongKey : (K A : Type 0) -> (a b : K) -> (p : Path K a b) -> (v : A) -> PathP (fun (i : I) => Indexed K A (p @ i)) (atKey K A a v) (atKey K A b v) := fun (K A : Type 0) (a b : K) (p : Path K a b) (v : A) (i : I) => atKey K A (p @ i) v
+
+def TrackingAt : ParcelIdentity -> Type 0 := Indexed ParcelIdentity TrackingNumber
+def ReceiptAt : DeliveryIdentity -> Type 0 := Indexed DeliveryIdentity DeliveryReceipt
+def tagTracking : (a : ParcelIdentity) -> TrackingNumber -> TrackingAt a := atKey ParcelIdentity TrackingNumber
+def tagReceipt : (a : DeliveryIdentity) -> DeliveryReceipt -> ReceiptAt a := atKey DeliveryIdentity DeliveryReceipt
+def carryTracking : (a b : ParcelIdentity) -> (p : Path ParcelIdentity a b) -> (v : TrackingNumber) -> PathP (fun (i : I) => TrackingAt (p @ i)) (tagTracking a v) (tagTracking b v) := alongKey ParcelIdentity TrackingNumber
+def carryReceipt : (a b : DeliveryIdentity) -> (p : Path DeliveryIdentity a b) -> (v : DeliveryReceipt) -> PathP (fun (i : I) => ReceiptAt (p @ i)) (tagReceipt a v) (tagReceipt b v) := alongKey DeliveryIdentity DeliveryReceipt
+
+def boundsLaw : Path (List Bool) [validWindow (pair 0 1), validWindow (pair 3 3), validWindow (pair 10 9), validWindow (pair 0 253402300800), validWindow (pair 0 253402300801)] [true, false, false, true, false] := refl
+def completedLaw : Path (List Bool) [isCompleted completed, isCompleted planned, isCompleted cancelled] [true, false, false] := refl
+def referenceKindsLaw : (s : Text) -> Path (Prod ReferenceKind ReferenceKind) (pair (referenceKind (inl s)) (referenceKind (inr s))) (pair trackingKind receiptKind) := fun (s : Text) => refl
+
+def trackingLineLaw : (a b : ParcelIdentity) -> (p : Path ParcelIdentity a b) -> (t : TrackingNumber) -> PathP (fun (i : I) => TrackingAt (p @ i)) (tagTracking a t) (tagTracking b t) := fun (a b : ParcelIdentity) (p : Path ParcelIdentity a b) (t : TrackingNumber) => carryTracking a b p t
+def receiptLineLaw : (a b : DeliveryIdentity) -> (p : Path DeliveryIdentity a b) -> (r : DeliveryReceipt) -> PathP (fun (i : I) => ReceiptAt (p @ i)) (tagReceipt a r) (tagReceipt b r) := fun (a b : DeliveryIdentity) (p : Path DeliveryIdentity a b) (r : DeliveryReceipt) => carryReceipt a b p r
+def indexedValuesLaw : (a : ParcelIdentity) -> (d : DeliveryIdentity) -> (t : TrackingNumber) -> (r : DeliveryReceipt) -> Path (Prod (Prod ParcelIdentity TrackingNumber) (Prod DeliveryIdentity DeliveryReceipt)) (pair (witness (tagTracking a t)) (witness (tagReceipt d r))) (pair (pair a t) (pair d r)) := fun (a : ParcelIdentity) (d : DeliveryIdentity) (t : TrackingNumber) (r : DeliveryReceipt) => refl
+
+def parcelValidityLaw : Path (List Bool) [validParcel (pair "AIR" "X1"), validParcel (pair "UNKNOWN" "X1"), validParcel (pair "" "X1"), validParcel (pair "air" "X1"), validParcel (pair "AIR" "BOOK")] [true, false, false, false, false] := refl
+def stampLaw : Path (List (Prod ReferenceKind Bool)) [referenceStamp (inl "X1"), referenceStamp (inr "X1"), referenceStamp (inl "BOOK"), referenceStamp (inr "X-")] [pair trackingKind true, pair receiptKind true, pair trackingKind false, pair receiptKind false] := refl
+def validatedKeyLaw : Path (Prod ParcelClaim OccurrenceCode) (pair (witness ((fun (p : ParcelIdentity) => p) (pack (pair "AIR" "X1") refl))) (witness ((fun (o : OccurrenceId) => o) (pack "E1" refl)))) (pair (pair "AIR" "X1") "E1") := refl
+def identifierBoundaries : Path (Prod (List Bool) (List Bool)) (pair [validCarrier "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDE", validCarrier "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEF", validCarrier "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFG"] [validCode "12345678901234567890123456789012345678901234567", validCode "123456789012345678901234567890123456789012345678", validCode "1234567890123456789012345678901234567890123456789"]) (pair [true, true, false] [true, true, false]) := refl
+def codeGrammarLaw : Path (List Bool) [validCode "PKG-42", validCode "A1", validCode "BOOK", validCode "A/1", validCode "A1-", validCode "A1--2", validCode "A1\n", validCode "?"] [true, true, false, false, false, false, false, false] := refl

@@ -1,0 +1,25 @@
+import "field-types.lang"
+import "field-data.lang" (parcelJSON, intervalJSON, statusName, parcelA)
+import "field-policy.lang"
+import "field-proof.lang" (fieldSource)
+import "field-rzk.lang" (transferRzk)
+import "alignment.lang" (DeliveryPair, parcelViews)
+import "alignment-proof.lang" (alignmentDelivery)
+import "align-input.lang" (Prover)
+import "checking.lang" (Source, objectOf)
+import "loan-proof.lang" (Package)
+import "output.lang" (moduleText, deliveryModules)
+
+def gapReason : Text -> Text -> Gap -> Text := fun (absent mismatch : Text) => either (fun (_ : Unit) => absent) (fun (_ : Unit) => mismatch)
+def intervalReason : TimeGap -> Text := either (fun (_ : Unit) => "missing-interval") (either (fun (_ : Unit) => "interval-overlap") (fun (_ : Unit) => "interval-disjoint"))
+def explain : Obstacle -> Text := either (either (gapReason "missing-parcel" "parcel-mismatch") (gapReason "missing-occurrence" "occurrence-mismatch")) (either intervalReason (either (gapReason "missing-status" "not-completed") (gapReason "missing-field" "field-conflict")))
+
+def occurrenceJSON : Occurrence -> Json := fun (x : Occurrence) => objectOf [pair "parcel" (parcelJSON (first x)), pair "event" (jsonText (first (second x))), pair "interval" (intervalJSON (first (second (second x)))), pair "status" (jsonText (statusName (second (second (second x)))))]
+def transferDoc : DeliveryPair -> Text -> Text -> Json -> Text -> Json := fun (p : DeliveryPair) (field scope : Text) (key : Json) (v : Text) => objectOf [pair "schema" (jsonText "cubical-transfer-v1"), pair "status" (jsonText "checked"), pair "scope" (jsonText scope), pair "field" (jsonText field), pair "index" key, pair "value" (jsonText v), pair "roleAlignment" (first (alignmentDelivery p)), pair "path" (jsonText "indexPath"), pair "pathP" (jsonText "transfer"), pair "checker" (jsonText "errand")]
+def fieldSummary : DeliveryPair -> Transfer -> Json := fun (p : DeliveryPair) => either (fun (t : Prod (KeyPair ParcelClaim) ValuePair) => transferDoc p "tracking" "parcel" (parcelJSON (second (first t))) (second (second t))) (fun (r : Prod (KeyPair Occurrence) ValuePair) => transferDoc p "receipt" "delivery-occurrence" (occurrenceJSON (second (first r))) (second (second r)))
+
+def packageTransfer : DeliveryPair -> Transfer -> Package := fun (p : DeliveryPair) (t : Transfer) => pair (fieldSummary p t) "{second (alignmentDelivery p)}\n{fieldSource t}"
+def proveTransfer : Prover -> DeliveryPair -> Transfer -> Script ExitCode := fun (k : Prover) (p : DeliveryPair) (t : Transfer) => deliveryModules (fun (frame : Source) => moduleText b"field-types.lang" (fun (types : Source) => k "{frame}\n{types}" (packageTransfer p t) (transferRzk p t)))
+
+def summaryLaw : Path (Prod Json Json) (pair (fieldSummary parcelViews trackingA) (fieldSummary parcelViews receiptA)) (pair (transferDoc parcelViews "tracking" "parcel" (parcelJSON parcelA) "T-17") (transferDoc parcelViews "receipt" "delivery-occurrence" (occurrenceJSON eventA) "R-28")) := refl
+def reasonLaw : Path (List Text) [explain (parcelIssue missing), explain (parcelIssue different), explain (occurrenceIssue missing), explain (occurrenceIssue different), explain (statusIssue missing), explain (statusIssue different), explain (timeIssue unavailableTime), explain (timeIssue overlaps), explain (timeIssue disjoint), explain (valueIssue missing), explain (valueIssue different)] ["missing-parcel", "parcel-mismatch", "missing-occurrence", "occurrence-mismatch", "missing-status", "not-completed", "missing-interval", "interval-overlap", "interval-disjoint", "missing-field", "field-conflict"] := refl

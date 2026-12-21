@@ -1,0 +1,101 @@
+import "checking.lang"
+import "test-runner.lang"
+import "tests.lang" (runAll, runFor, interruptTests, proofCheck, mutate, Edit, beforeCases)
+import "dual-tests.lang" (checkOne, classic, classicPass, containsPart)
+import "rzk-proof.lang" (rzkCommand)
+import "alignment.lang" (parcelViews)
+import "field-policy.lang" (trackingA, receiptA)
+import "field-output.lang" (proveTransfer, fieldSummary)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "field-data.lang" (jsonA, evidenceA)
+import "field-record.lang" (recordJSON)
+import "field-proof.lang" (fieldSource)
+import "alignment-tests.lang" (View, correctBridge, bridgeOK, senderRecipient, recipientSender, courierSender, lender, borrower, retrieved, hitCount, skips, skipped, refusal, auditAll)
+import "output.lang" (seal, showBundle)
+
+def expectedError : Text -> Text -> Json -> Bool := fun (name code : Text) (ds : Json) => option false (fun (xs : List Json) => boolAnd (intEq (natToInt (listLen xs)) 1) (option false (fun (d : Json) => boolAnd (textEq (strField d "def") name) (textEq (strField d "code") code)) (listGet xs 0))) (jsonAsArray ds)
+def sampleTracking : Entry := entryOf 524288 4 (proveTransfer (seal showBundle) parcelViews trackingA) interruptTests
+def sampleReceipt : Entry := entryOf 524288 4 (proveTransfer (seal showBundle) parcelViews receiptA) interruptTests
+
+def wrongKey : Edit := pair "def targetKey : ParcelIdentity := (pack (pair \"POST\" \"P-104\") refl)" "def targetKey : ParcelIdentity := (pack (pair \"POST\" \"P-105\") refl)"
+def wrongTime : Edit := pair "def targetKey : DeliveryIdentity := (pair (pack (pair \"POST\" \"P-104\") refl) (pair (pack \"D-7\" refl) (pair (pack (pair 1797840000 1797843600)" "def targetKey : DeliveryIdentity := (pair (pack (pair \"POST\" \"P-104\") refl) (pair (pack \"D-7\" refl) (pair (pack (pair 1797840000 1797843601)"
+def wrongValue : Edit := pair "def targetValue : TrackingNumber := pack (inl \"T-17\") refl" "def targetValue : TrackingNumber := pack (inl \"T-18\") refl"
+def wrongStatus : Edit := pair "(pack completed refl)" "(pack planned refl)"
+def malformedParcel : Edit := pair "P-104" "BOOK"
+def malformedTracking : Edit := pair "T-17" "UNASSIGNED"
+def malformedEvent : Edit := pair "D-7" "MONDAY"
+def malformedCarrier : Edit := pair "POST" "post"
+def otherKind : Edit := pair "(inl \"T-17\")" "(inr \"T-17\")"
+def emptyInterval : Edit := pair "1797843600" "1797840000"
+
+-- An identical mistake at both ends preserves equality. The domain type
+-- still needs to reject it before the index path can be constructed.
+def malformedEndpointsLaw : Path (List Bool) [containsPart "def sourceKey : ParcelIdentity := (pack (pair \"POST\" \"BOOK\") refl)" (mutate (fieldSource trackingA) malformedParcel), containsPart "def targetKey : ParcelIdentity := (pack (pair \"POST\" \"BOOK\") refl)" (mutate (fieldSource trackingA) malformedParcel), containsPart "P-104" (mutate (fieldSource trackingA) malformedParcel), containsPart "T-17" (mutate (fieldSource trackingA) malformedTracking), containsPart "D-7" (mutate (fieldSource receiptA) malformedEvent), containsPart "POST" (mutate (fieldSource receiptA) malformedCarrier)] [true, true, false, false, false, false] := refl
+
+def rzkMismatch : Text -> Json -> Bool := fun (marker : Text) (j : Json) => option false (fun (ds : List Json) => option false (fun (d : Json) => boolAnd (textEq (strField d "code") "TypeErrorUnifyTerms") (containsPart marker (strField d "message"))) (listGet ds 0)) (jsonAsArray j)
+def alterParcel : Source -> Source := fun (s : Source) => textReplace "target-key : ParcelIdentity := (carrier-POST , parcel-P_hy_104)" "target-key : ParcelIdentity := (carrier-POST , parcel-P_hy_105)" (textReplace "#data ParcelCode := parcel-P_hy_104" "#data ParcelCode := parcel-P_hy_104 | parcel-P_hy_105" s)
+def alterValue : Source -> Source := fun (s : Source) => textReplace "target-value : TrackingNumber := tracking-T_hy_17" "target-value : TrackingNumber := tracking-T_hy_18" (textReplace "#data TrackingNumber := tracking-T_hy_17" "#data TrackingNumber := tracking-T_hy_17 | tracking-T_hy_18" s)
+def alterTime : Source -> Source := fun (s : Source) => textReplace "utc-1797843600) , (completed , refl))))\n#define index-path" "utc-1797843601) , (completed , refl))))\n#define index-path" (textReplace "#data UtcSecond := utc-1797840000 | utc-1797843600" "#data UtcSecond := utc-1797840000 | utc-1797843600 | utc-1797843601" s)
+def alterStatus : Source -> Source := fun (s : Source) => textReplace "(completed , refl)" "(cancelled , refl)" s
+
+def sampleCase : Text -> Bytes -> (Json -> Script Bool) -> Case := fun (title : Text) (entry : Bytes) (f : Json -> Script Bool) => pair title (scriptBind Outcome Bool (execTool [b"run", b"field-tests.lang", entry] b"") (fun (r : Outcome) => option (scriptPure Bool false) (fun (t : Transcript) => boolIf (cleanRun t) (f (asObject (stdoutText t))) (scriptPure Bool false)) r))
+def rejectErrand : Edit -> Text -> Text -> Json -> Script Bool := fun (edit : Edit) (name code : Text) (j : Json) => scriptBind Outcome Bool (proofCheck (mutate (strField j "errand") edit)) (fun (r : Outcome) => scriptPure Bool (satisfies (fun (t : Transcript) => boolAnd (okExit (exitCodeOf 1) t) (expectedError name code (fieldAt (asObject (stdoutText t)) "diagnostics"))) r))
+def rejectRzk : (Source -> Source) -> Text -> Json -> Script Bool := fun (edit : Source -> Source) (marker : Text) (j : Json) => scriptBind Outcome Bool (checkOne rzkCommand (edit (strField j "rzk"))) (fun (r : Outcome) => scriptPure Bool (satisfies (fun (t : Transcript) => boolAnd (okExit (exitCodeOf 1) t) (rzkMismatch marker (asObject (stdoutText t)))) r))
+def classicTransfer : Json -> Script Bool := fun (j : Json) => scriptBind Outcome Bool (checkOne classic (strField j "rzk")) (fun (r : Outcome) => scriptPure Bool (satisfies classicPass r))
+def transferMutations : List Case := [sampleCase "Errand parcel" b"sampleTracking" (rejectErrand wrongKey "indexPath" "PATH_END"), sampleCase "Errand time" b"sampleReceipt" (rejectErrand wrongTime "indexPath" "PATH_END"), sampleCase "Errand value" b"sampleTracking" (rejectErrand wrongValue "indexedField" "TYPE_MISMATCH"), sampleCase "Errand status" b"sampleReceipt" (rejectErrand wrongStatus "sourceKey" "PATH_END"), sampleCase "Rzk parcel" b"sampleTracking" (rejectRzk alterParcel "105"), sampleCase "Rzk time" b"sampleReceipt" (rejectRzk alterTime "1797843601"), sampleCase "Rzk value" b"sampleTracking" (rejectRzk alterValue "18"), sampleCase "Rzk status" b"sampleReceipt" (rejectRzk alterStatus "cancelled"), sampleCase "Rzk classic" b"sampleReceipt" classicTransfer]
+def invalidAtBothEnds : List Case := [sampleCase "Errand invalid parcel" b"sampleTracking" (rejectErrand malformedParcel "sourceKey" "PATH_END"), sampleCase "Errand invalid carrier" b"sampleReceipt" (rejectErrand malformedCarrier "sourceKey" "PATH_END"), sampleCase "Errand invalid event" b"sampleReceipt" (rejectErrand malformedEvent "sourceKey" "PATH_END"), sampleCase "Errand invalid tracking number" b"sampleTracking" (rejectErrand malformedTracking "sourceValue" "PATH_END"), sampleCase "Errand wrong reference kind" b"sampleTracking" (rejectErrand otherKind "sourceValue" "PATH_END"), sampleCase "Errand empty interval" b"sampleReceipt" (rejectErrand emptyInterval "sourceKey" "PATH_END")]
+def mutationCases : List Case := beforeCases transferMutations invalidAtBothEnds
+def mutations : Entry := entryOf 4194304 4 (runAll mutationCases) interruptTests
+
+-- Expected data come from the public fixture, independently of the policy
+-- and its serializers. The alignment oracle uses literal mention order.
+def fieldLabel : ReferenceKind -> Text := either (fun (_ : Unit) => "tracking") (fun (_ : Unit) => "receipt")
+def expectedScope : ReferenceKind -> Text := either (fun (_ : Unit) => "parcel") (fun (_ : Unit) => "delivery-occurrence")
+def expectedFields : Json := asObject jsonA
+def expectedKey : ReferenceKind -> Json := either (fun (_ : Unit) => fieldAt expectedFields "parcel") (fun (_ : Unit) => objectOf [pair "parcel" (fieldAt expectedFields "parcel"), pair "event" (fieldAt expectedFields "event"), pair "interval" (fieldAt expectedFields "interval"), pair "status" (fieldAt expectedFields "status")])
+def rightScope : ReferenceKind -> Json -> Bool := fun (k : ReferenceKind) (j : Json) => boolAnd (textEq (strField j "scope") (expectedScope k)) (textEq (strField j "field") (fieldLabel k))
+def correctTransfer : ReferenceKind -> View -> View -> Json -> Bool := fun (k : ReferenceKind) (x y : View) (j : Json) => every [textEq (strField j "schema") "cubical-transfer-v1", textEq (strField j "status") "checked", rightScope k j, textEq (jsonPrint (fieldAt j "index")) (jsonPrint (expectedKey k)), textEq (strField j "value") (strField expectedFields (fieldLabel k)), correctBridge x y (fieldAt j "roleAlignment"), textEq (strField j "path") "indexPath", textEq (strField j "pathP") "transfer", textEq (strField j "checker") "errand", boolNot (containsPart (either (fun (_ : Unit) => "R-28") (fun (_ : Unit) => "T-17") k) (jsonPrint j))]
+def annotated : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "cubical-delivery-record-v1", textEq (strField (fieldAt j "embedding") "code") "cab", textEq (jsonPrint (fieldAt j "fields")) (jsonPrint expectedFields)]
+def transferBundle : ReferenceKind -> View -> View -> Json -> Bool := fun (k : ReferenceKind) (x y : View) (j : Json) => every [textEq (strField j "schema") "cubical-transfer-bundle-v1", textEq (jsonPrint (fieldAt j "checkedBy")) "[\"errand\",\"rzk\"]", correctTransfer k x y (fieldAt j "transfer"), containsPart "def indexPath : Path " (strField j "errand"), containsPart "def indexedField : PathP" (strField j "errand"), containsPart "def transfer : PathP" (strField j "errand"), containsPart "#define indexed-field\n  : PathP" (strField j "rzk"), containsPart "#define transfer\n  : PathP" (strField j "rzk")]
+def accepts : (Json -> Bool) -> Transcript -> Bool := fun (test : Json -> Bool) (t : Transcript) => boolAnd (cleanRun t) (test (asObject (stdoutText t)))
+
+def fieldOracleLaw : Path (List Bool) [correctTransfer trackingKind recipientSender courierSender (fieldSummary parcelViews trackingA), correctTransfer receiptKind recipientSender courierSender (fieldSummary parcelViews receiptA), correctTransfer receiptKind recipientSender courierSender (fieldSummary parcelViews trackingA), correctTransfer trackingKind courierSender recipientSender (fieldSummary parcelViews trackingA)] [true, true, false, false] := refl
+def recordOracleLaw : Path (Prod Bool Bool) (pair (annotated (recordJSON (asObject "\{\"code\":\"cab\"}") evidenceA)) (annotated (asObject jsonA))) (pair true false) := refl
+
+def searchHeader : ReferenceKind -> Json -> Bool := fun (k : ReferenceKind) (j : Json) => every [rightScope k j, textEq (strField j "schema") "cubical-field-retrieval-v1", textEq (strField j "direction") "candidate-to-query"]
+def receiptSearch : Json -> Bool := fun (j : Json) => every [searchHeader receiptKind j, hitCount j 1, option false (correctTransfer receiptKind recipientSender courierSender) (retrieved j 0 3), skips j [skipped 1 "parcel-mismatch", skipped 2 "occurrence-mismatch", skipped 4 "interval-overlap"]]
+def trackingSearch : Json -> Bool := fun (j : Json) => every [searchHeader trackingKind j, hitCount j 2, option false (correctTransfer trackingKind senderRecipient courierSender) (retrieved j 0 2), option false (correctTransfer trackingKind recipientSender courierSender) (retrieved j 1 3), skips j [skipped 1 "parcel-mismatch", skipped 4 "missing-field"]]
+def noneEligible : Json -> Bool := fun (j : Json) => every [searchHeader receiptKind j, hitCount j 0, skips j [skipped 1 "not-completed", skipped 2 "interval-disjoint", skipped 3 "parcel-mismatch", skipped 4 "missing-parcel", skipped 5 "role-conflict", skipped 6 "frame-mismatch"]]
+def oneDual : ReferenceKind -> Json -> Bool := fun (k : ReferenceKind) (j : Json) => every [searchHeader k j, hitCount j 1, option false (transferBundle k recipientSender courierSender) (retrieved j 0 1), skips j [skipped 2 "parcel-mismatch"]]
+
+def retrievalOracleLaw : Path (List Bool) [receiptSearch (asObject jsonA), trackingSearch (asObject jsonA), oneDual receiptKind (asObject jsonA), noneEligible (asObject jsonA), searchHeader receiptKind (asObject "\{\"schema\":\"cubical-field-retrieval-v1\",\"scope\":\"delivery-occurrence\",\"field\":\"receipt\",\"direction\":\"candidate-to-query\"}"), searchHeader receiptKind (asObject "\{\"schema\":\"cubical-field-retrieval-v1\",\"scope\":\"delivery-occurrence\",\"field\":\"receipt\",\"direction\":\"query-to-candidate\"}")] [false, false, false, false, true, false] := refl
+
+def book : Bytes := b"examples/fields/book.json"
+def sameDelivery : Bytes := b"examples/fields/same-delivery.json"
+def bicycle : Bytes := b"examples/fields/bicycle.json"
+def later : Bytes := b"examples/fields/later-delivery.json"
+def overlap : Bytes := b"examples/fields/overlap.json"
+def adjacent : Bytes := b"examples/fields/adjacent.json"
+def pending : Bytes := b"examples/fields/planned.json"
+def otherCarrier : Bytes := b"examples/fields/other-carrier.json"
+def conflict : Bytes := b"examples/fields/conflict.json"
+def trackingCommand : Bytes := b"transferTracking"
+def receiptCommand : Bytes := b"transferReceipt"
+def successes : List Case := [pair "attach evidence" (runFor [b"withFields", first recipientSender, textToBytes jsonA] (accepts annotated)), pair "roles alone still align" (runFor [b"align", book, bicycle] (bridgeOK false recipientSender courierSender)), pair "receipt for the same delivery" (runFor [receiptCommand, book, sameDelivery] (accepts (correctTransfer receiptKind recipientSender courierSender))), pair "receipt to itself" (runFor [receiptCommand, book, book] (accepts (correctTransfer receiptKind recipientSender recipientSender))), pair "tracking across delivery attempts" (runFor [trackingCommand, book, later] (accepts (correctTransfer trackingKind recipientSender senderRecipient))), pair "tracking before completion" (runFor [trackingCommand, book, pending] (accepts (correctTransfer trackingKind recipientSender courierSender)))]
+def rejected : Text -> List Bytes -> Text -> Case := fun (name : Text) (args : List Bytes) => refusal name args (exitCodeOf 2)
+def barred : List Case := [rejected "other parcel" [trackingCommand, book, bicycle] "parcel-mismatch", rejected "other carrier" [trackingCommand, book, otherCarrier] "parcel-mismatch", rejected "different delivery" [receiptCommand, book, later] "occurrence-mismatch", rejected "overlap is insufficient" [receiptCommand, book, overlap] "interval-overlap", rejected "adjacent intervals" [receiptCommand, book, adjacent] "interval-disjoint", rejected "planned has no receipt" [receiptCommand, book, pending] "not-completed", rejected "cannot copy backwards" [receiptCommand, sameDelivery, book] "missing-field", rejected "no receipt overwrite" [receiptCommand, book, conflict] "field-conflict", rejected "no tracking overwrite" [trackingCommand, book, conflict] "field-conflict", rejected "summary lacks a parcel" [trackingCommand, book, first courierSender] "missing-parcel", rejected "wrong roles" [receiptCommand, book, b"examples/swapped-roles.json"] "role-conflict", rejected "loans have no delivery fields" [trackingCommand, first lender, first borrower] "delivery-required", rejected "cannot annotate a loan" [b"withFields", first lender, textToBytes jsonA] "delivery-required"]
+def malformed : List Case := [refusal "invalid interval" [b"withFields", first recipientSender, textToBytes (textReplace "1797843600" "1797840000" jsonA)] (exitCodeOf 3) "invalid-fields", refusal "malformed metadata" [b"withFields", first recipientSender, b"not-json"] (exitCodeOf 3) "invalid-fields", refusal "unsupported status" [b"withFields", first recipientSender, textToBytes (textReplace "completed" "unknown" jsonA)] (exitCodeOf 3) "invalid-fields", refusal "receipt needs an owner" [b"withFields", first recipientSender, b"{\"receipt\":\"R-1\"}"] (exitCodeOf 3) "invalid-fields", refusal "no nested records" [b"withFields", book, textToBytes jsonA] (exitCodeOf 3) "invalid-embedding", refusal "unknown option" [trackingCommand, book, later, b"--bad"] (exitCodeOf 1) "usage"]
+
+def rzkMutationLaw : Path (List Bool) [rzkMismatch "T-2" (asObject "[\{\"code\":\"TypeErrorUnifyTerms\",\"message\":\"expected T-2\"}]"), rzkMismatch "T-2" (asObject "[\{\"code\":\"unknown name\",\"message\":\"expected T-2\"}]"), rzkMismatch "T-2" (asObject "[\{\"code\":\"TypeErrorUnifyTerms\",\"message\":\"unrelated\"}]")] [true, false, false] := refl
+def transferMutationCount : Path Nat (listLen transferMutations) 9 := refl
+
+def mutationDiagnostic : Path (List Bool) [expectedError "indexPath" "PATH_END" (asObject "[\{\"def\":\"indexPath\",\"code\":\"PATH_END\"}]"), expectedError "indexPath" "PATH_END" (asObject "[\{\"def\":\"transfer\",\"code\":\"PATH_END\"}]"), expectedError "indexPath" "PATH_END" (asObject "[\{\"def\":\"indexPath\",\"code\":\"OOM\"}]"), expectedError "indexPath" "PATH_END" (asObject "[]")] [true, false, false, false] := refl
+
+def across : Bytes -> List Bytes := fun (entry : Bytes) => cons entry [sameDelivery, bicycle, later, book, overlap]
+def searchCases : List Case := [pair "one receipt" (runFor (across b"retrieveReceipt") (accepts receiptSearch)), pair "two tracking matches" (runFor (across b"retrieveTracking") (accepts trackingSearch)), pair "all skipped with reasons" (runFor [b"retrieveReceipt", sameDelivery, pending, adjacent, otherCarrier, first recipientSender, b"examples/swapped-roles.json", first borrower] (accepts noneEligible)), rejected "inconsistent receipts" [b"retrieveReceipt", sameDelivery, book, conflict] "candidate-conflict", rejected "inconsistent receipts reversed" [b"retrieveReceipt", sameDelivery, conflict, book] "candidate-conflict", rejected "conflict after a skipped candidate" [b"retrieveTracking", sameDelivery, later, bicycle, conflict] "candidate-conflict", refusal "bad last file leaves no output" [b"retrieveReceipt", sameDelivery, book, b"examples/alignment.rzk"] (exitCodeOf 3) "invalid-embedding", refusal "no candidates" [b"retrieveTracking", sameDelivery] (exitCodeOf 1) "usage"]
+def checks : Entry := entryOf 8388608 4 (runAll (beforeCases successes (beforeCases barred (beforeCases malformed searchCases)))) interruptTests
+
+def checkNested : Transcript -> Script Bool := fun (t : Transcript) => boolIf (cleanRun t) (auditAll recipientSender (pair (first t) (pair (jsonPrint (recordJSON (asObject (stdoutText t)) evidenceA)) (second (second t))))) (scriptPure Bool false)
+def nestedBundle : Script Bool := scriptBind Outcome Bool (invoke [b"demoDelivery", b"--bundle"]) (fun (r : Outcome) => option (scriptPure Bool false) checkNested r)
+def dualCases : List Case := [pair "nested bundle and changed attachments" nestedBundle, pair "tracking bundle" (runFor [trackingCommand, book, later, b"--bundle"] (accepts (transferBundle trackingKind recipientSender senderRecipient))), pair "receipt bundle" (runFor [receiptCommand, book, sameDelivery, b"--bundle"] (accepts (transferBundle receiptKind recipientSender courierSender))), pair "tracking search with proofs" (runFor [b"retrieveTracking", sameDelivery, book, bicycle, b"--bundle"] (accepts (oneDual trackingKind))), pair "receipt search with proofs" (runFor [b"retrieveReceipt", sameDelivery, book, bicycle, b"--bundle"] (accepts (oneDual receiptKind))), rejected "no partial bundle on conflict" [b"retrieveReceipt", sameDelivery, book, conflict, b"--bundle"] "candidate-conflict"]
+def dual : Entry := entryOf 8388608 4 (runAll (beforeCases dualCases mutationCases)) interruptTests

@@ -1,0 +1,57 @@
+import "field-types.lang"
+import "field-data.lang"
+
+def Occurrence : Type 0 := Prod ParcelClaim (Prod OccurrenceCode (Prod IntervalBounds EventStatus))
+def KeyPair : (A : Type 0) -> Type 0 := fun (A : Type 0) => Prod A A
+def ValuePair : Type 0 := Prod Text Text
+def Transfer : Type 0 := Sum (Prod (KeyPair ParcelClaim) ValuePair) (Prod (KeyPair Occurrence) ValuePair)
+def transferReference : Transfer -> Reference := either (fun (t : Prod (KeyPair ParcelClaim) ValuePair) => inl (second (second t))) (fun (r : Prod (KeyPair Occurrence) ValuePair) => inr (second (second r)))
+def Gap : Type 0 := Sum Unit Unit
+def missing : Gap := inl unit
+def different : Gap := inr unit
+def TimeGap : Type 0 := Sum Unit (Sum Unit Unit)
+def unavailableTime : TimeGap := inl unit
+def overlaps : TimeGap := inr (inl unit)
+def disjoint : TimeGap := inr (inr unit)
+def Obstacle : Type 0 := Sum (Sum Gap Gap) (Sum TimeGap (Sum Gap Gap))
+def parcelIssue : Gap -> Obstacle := fun (x : Gap) => inl (inl x)
+def occurrenceIssue : Gap -> Obstacle := fun (x : Gap) => inl (inr x)
+def timeIssue : TimeGap -> Obstacle := fun (x : TimeGap) => inr (inl x)
+def statusIssue : Gap -> Obstacle := fun (x : Gap) => inr (inr (inl x))
+def valueIssue : Gap -> Obstacle := fun (x : Gap) => inr (inr (inr x))
+def Permission : Type 0 := Result Obstacle Transfer
+def deny : Obstacle -> Permission := resErr Obstacle Transfer
+def allow : Transfer -> Permission := resOk Obstacle Transfer
+
+def requireBoth : (A : Type 0) -> Obstacle -> Option A -> Option A -> (A -> A -> Permission) -> Permission := fun (A : Type 0) (e : Obstacle) (x y : Option A) (k : A -> A -> Permission) => option (deny e) (fun (a : A) => option (deny e) (k a) y) x
+def sameParcel : ParcelClaim -> ParcelClaim -> Bool := fun (x y : ParcelClaim) => boolAnd (textEq (first x) (first y)) (textEq (second x) (second y))
+def equalWindow : IntervalBounds -> IntervalBounds -> Bool := fun (x y : IntervalBounds) => boolAnd (intEq (first x) (first y)) (intEq (second x) (second y))
+def sharedTime : IntervalBounds -> IntervalBounds -> Bool := fun (x y : IntervalBounds) => boolAnd (intLt (first x) (second y)) (intLt (first y) (second x))
+
+-- Never overwrite a disagreeing target and never infer the source from it.
+def moveValue : Option Text -> Option Text -> (ValuePair -> Transfer) -> Permission := fun (from to : Option Text) (wrap : ValuePair -> Transfer) => option (deny (valueIssue missing)) (fun (x : Text) => boolIf (validCode x) (option (allow (wrap (pair x x))) (fun (y : Text) => boolIf (textEq x y) (allow (wrap (pair x y))) (deny (valueIssue different))) to) (deny (valueIssue missing))) from
+
+def checkStatus : Evidence -> Evidence -> KeyPair ParcelClaim -> KeyPair OccurrenceCode -> KeyPair IntervalBounds -> Permission := fun (a b : Evidence) (keys : KeyPair ParcelClaim) (ids : KeyPair OccurrenceCode) (times : KeyPair IntervalBounds) => requireBoth EventStatus (statusIssue missing) (statusOf a) (statusOf b) (fun (p q : EventStatus) => boolIf (boolAnd (isCompleted p) (isCompleted q)) (moveValue (receiptOf a) (receiptOf b) (fun (v : ValuePair) => inr (pair (pair (pair (first keys) (pair (first ids) (pair (first times) p))) (pair (second keys) (pair (second ids) (pair (second times) q)))) v))) (deny (statusIssue different)))
+def checkTimes : Evidence -> Evidence -> KeyPair ParcelClaim -> KeyPair OccurrenceCode -> Permission := fun (a b : Evidence) (keys : KeyPair ParcelClaim) (ids : KeyPair OccurrenceCode) => requireBoth IntervalBounds (timeIssue unavailableTime) (intervalOf a) (intervalOf b) (fun (x y : IntervalBounds) => boolIf (boolAnd (validWindow x) (validWindow y)) (boolIf (equalWindow x y) (checkStatus a b keys ids (pair x y)) (deny (timeIssue (boolIf (sharedTime x y) overlaps disjoint)))) (deny (timeIssue unavailableTime)))
+def checkOccurrence : Evidence -> Evidence -> KeyPair ParcelClaim -> Permission := fun (a b : Evidence) (keys : KeyPair ParcelClaim) => requireBoth OccurrenceCode (occurrenceIssue missing) (eventOf a) (eventOf b) (fun (x y : OccurrenceCode) => boolIf (boolAnd (validCode x) (textEq x y)) (checkTimes a b keys (pair x y)) (deny (occurrenceIssue different)))
+def authorize : ReferenceKind -> Evidence -> Evidence -> Permission := fun (kind : ReferenceKind) (a b : Evidence) => requireBoth ParcelClaim (parcelIssue missing) (parcelOf a) (parcelOf b) (fun (x y : ParcelClaim) => boolIf (boolAnd (validParcel x) (sameParcel x y)) (either (fun (_ : Unit) => moveValue (trackingOf a) (trackingOf b) (fun (v : ValuePair) => inl (pair (pair x y) v))) (fun (_ : Unit) => checkOccurrence a b (pair x y)) kind) (deny (parcelIssue different)))
+
+def eventA : Occurrence := pair parcelA (pair "D-7" (pair windowA completed))
+def targetA : Evidence := pair (some parcelA) (pair completedA noValues)
+def sameBox : Evidence := pair (some parcelA) (pair noEvent noValues)
+def otherBox : Evidence := pair (some (pair "POST" "P-105")) (pair completedA noValues)
+def otherCarrier : Evidence := pair (some (pair "AIR" "P-104")) (pair completedA noValues)
+def laterAttempt : Evidence := pair (some parcelA) (pair (pair (some "D-8") (pair (some (pair 1797843600 1797847200)) (some completed))) noValues)
+def timeCase : Option IntervalBounds -> Option EventStatus -> Evidence := fun (v : Option IntervalBounds) (s : Option EventStatus) => pair (some parcelA) (pair (pair (some "D-7") (pair v s)) noValues)
+def trackingA : Transfer := inl (pair (pair parcelA parcelA) (pair "T-17" "T-17"))
+def receiptA : Transfer := inr (pair (pair eventA eventA) (pair "R-28" "R-28"))
+def distinctEndsLaw : Path (List Permission) [authorize receiptKind evidenceA (timeCase (some (pair 1797840001 1797843600)) (some completed)), authorize receiptKind evidenceA (timeCase (some (pair 1797840000 1797843601)) (some completed)), authorize receiptKind evidenceA (timeCase (some (pair 1797839999 1797843600)) (some completed))] [deny (timeIssue overlaps), deny (timeIssue overlaps), deny (timeIssue overlaps)] := refl
+def concreteFieldsLaw : Path (Prod Reference Reference) (pair (transferReference trackingA) (transferReference receiptA)) (pair (inl "T-17") (inr "R-28")) := refl
+
+def bothFieldsLaw : Path (Prod Permission Permission) (pair (authorize trackingKind evidenceA targetA) (authorize receiptKind evidenceA targetA)) (pair (allow trackingA) (allow receiptA)) := refl
+def sameParcelLaw : Path (Prod Permission Permission) (pair (authorize trackingKind evidenceA laterAttempt) (authorize receiptKind evidenceA laterAttempt)) (pair (allow trackingA) (deny (occurrenceIssue different))) := refl
+def parcelGateLaw : Path (List Permission) [authorize trackingKind evidenceA noEvidence, authorize receiptKind evidenceA otherBox, authorize trackingKind evidenceA otherCarrier, authorize trackingKind evidenceA sameBox, authorize receiptKind evidenceA sameBox] [deny (parcelIssue missing), deny (parcelIssue different), deny (parcelIssue different), allow trackingA, deny (occurrenceIssue missing)] := refl
+def timeGateLaw : Path (List Permission) [authorize receiptKind evidenceA (timeCase none (some completed)), authorize receiptKind evidenceA (timeCase (some (pair 1797843599 1797847200)) (some completed)), authorize receiptKind evidenceA (timeCase (some (pair 1797843600 1797847200)) (some completed)), authorize receiptKind evidenceA (timeCase (some (pair 1797836400 1797840000)) (some completed)), authorize receiptKind evidenceA (timeCase (some (pair 1797840000 1797841800)) (some completed))] [deny (timeIssue unavailableTime), deny (timeIssue overlaps), deny (timeIssue disjoint), deny (timeIssue disjoint), deny (timeIssue overlaps)] := refl
+def statusGateLaw : Path (List Permission) [authorize receiptKind evidenceA (timeCase (some windowA) none), authorize receiptKind evidenceA (timeCase (some windowA) (some planned)), authorize receiptKind evidenceA (timeCase (some windowA) (some cancelled))] [deny (statusIssue missing), deny (statusIssue different), deny (statusIssue different)] := refl
+def contradictory : Evidence := pair (some parcelA) (pair completedA (pair (some "T-9") (some "R-7")))
+def valueLaw : Path (List Permission) [authorize trackingKind targetA evidenceA, authorize receiptKind targetA evidenceA, authorize trackingKind evidenceA contradictory, authorize receiptKind evidenceA contradictory, authorize trackingKind evidenceA evidenceA, authorize receiptKind evidenceA evidenceA] [deny (valueIssue missing), deny (valueIssue missing), deny (valueIssue different), deny (valueIssue different), allow trackingA, allow receiptA] := refl

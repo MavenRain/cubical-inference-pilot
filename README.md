@@ -45,7 +45,24 @@ langc run pathc.lang retrieve examples/recipient-sender-courier.json examples/sw
 
 The search skips candidate 1 because the sender and courier traded roles. It returns a path for candidate 2. Append `--bundle` with Rzk available to receive both checked proof programs per match. See the [alignment and retrieval guide](GUIDE.md#automatic-alignment) for live comparisons, file formats and tests.
 
-**What can transfer?** A disclosure setting indexed by a participant can follow that participant to a new slot. The result leaves event identity open. Two parcels can involve the same three people. The next experiment is to require separate evidence for the parcel before carrying its tracking number.
+### Dependent semantic fields
+
+**Can the receipt follow the path?** Suppose Paz received a book that Nora sent via courier Theo on Monday. On Friday, Theo delivered Nora's bicycle to Paz. The participants align perfectly. Copying Monday's receipt to Friday's delivery would be a mistake.
+
+Each field now has its own type of owner. The caller supplies parcel and delivery evidence separately from Qwen's role assignment. These examples all start with the [book record](examples/fields/book.json).
+
+| Target | Roles align | Tracking number | Receipt |
+|---|---|---|---|
+| [Same delivery, different word order](examples/fields/same-delivery.json) | Yes | `T-17` | `R-28` |
+| [Another delivery of the same parcel](examples/fields/later-delivery.json) | Yes | `T-17` | Withheld, different event |
+| [Bicycle](examples/fields/bicycle.json) | Yes | Withheld, different parcel | Withheld, different parcel |
+
+```sh
+langc run pathc.lang transferTracking examples/fields/book.json examples/fields/later-delivery.json
+langc run pathc.lang retrieveReceipt examples/fields/same-delivery.json examples/fields/bicycle.json examples/fields/later-delivery.json examples/fields/book.json
+```
+
+The search returns candidate 3 with a checked `PathP`. See [how to add evidence and inspect the proof](GUIDE.md#dependent-semantic-fields) or read the standalone [tracking](examples/fields/tracking.rzk) and [receipt](examples/fields/receipt.rzk) witnesses. A proof checks the consequences of the supplied evidence. Its accuracy still depends on the source of that evidence.
 
 ## Original loan experiment
 
@@ -121,6 +138,8 @@ The first five log columns are row ID, annotated lender, predicted lender, borro
 The original model-calling entry points are `main` in `probe.lang` and `compare` in `names.lang`. They use the shared service at `127.0.0.1:11434` and read their respective JSONL fixtures. Check the shared service and existing model workers before any live rerun. The labelled fixtures are for evaluation. Keep the saved measurements separate from new runs.
 
 ## Follow-up
+
+The next retrieval question is whether carrying a field from A to B and then to C agrees with the direct route from A to C. We also need a held-out comparison with vector retrieval that measures incorrect transfers as well as matches.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 
