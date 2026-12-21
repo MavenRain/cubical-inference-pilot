@@ -1,0 +1,23 @@
+import "names.lang" (renderNames)
+import "probe.lang" (stringField)
+import "emit.lang" (withFile)
+
+def paired : Text -> Prod Text Text := fun (s : Text) => pair (textConcat "classification: " (renderNames s "Alice" "Bob")) (textConcat "classification: " (renderNames s "Bob" "Alice"))
+
+def strings : Prod Text Text -> Text := fun (v : Prod Text Text) => "{jsonPrint (jsonText (first v))},{jsonPrint (jsonText (second v))}"
+
+def anchors : Text := textConcat (strings (paired "@A lent @B an item.")) (textConcat "," (strings (paired "@B borrowed an item from @A.")))
+
+def entryTail : Text -> Text -> Text := fun (row acc : Text) => boolIf (textEq row "") acc ((fun (s : Text) => boolIf (boolOr (textEq s "!") (textEq acc "!")) "!" ",{strings (paired s)}{acc}") (stringField row "template"))
+
+def inputs : Text -> Text := fun (data : Text) => fold entryTail "" (textSplit "\n" data)
+
+def send : Text -> Script ExitCode := fun (tail : Text) => boolIf (boolOr (textEq tail "!") (textEq tail "")) (scriptPure ExitCode (exitCodeOf 2)) (scriptBind (Result StdioErr Unit) ExitCode (writeStdout (textToBytes "\{\"model\":\"nomic-embed-text:latest\",\"truncate\":false,\"keep_alive\":\"60s\",\"input\":[{anchors}{tail}]}\n")) (fun (r : Result StdioErr Unit) => scriptPure ExitCode (resultCase StdioErr Unit ExitCode (fun (_ : StdioErr) => exitCodeOf 3) (fun (_ : Unit) => exitCodeOf 0) r)))
+
+def cancel : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+
+def prepare : Entry := entryOf 65536 4 (withFile b"second-set.jsonl" (fun (data : Text) => send (inputs data))) cancel
+
+def contrastLaw : Path (Prod Text Text) (paired "@A lent @B a pen") (pair "classification: Alice lent Bob a pen" "classification: Bob lent Alice a pen") := refl
+
+def anchorLaw : Path (Prod Text Text) (paired "@B borrowed an item from @A.") (pair "classification: Bob borrowed an item from Alice." "classification: Alice borrowed an item from Bob.") := refl

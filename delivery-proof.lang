@@ -1,0 +1,32 @@
+import "checking.lang"
+import "loan-proof.lang" (Package, sourceLiteral)
+import "permutation.lang"
+import "delivery-circuit.lang" (route3, controlName)
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Delivery, Roster, Assignment, readRoster, intended, exampleDelivery)
+
+def sourceRow : Roster -> Text := fun (x : Roster) => "(row3 PersonName {sourceLiteral (first x)} {sourceLiteral (first (second x))} {sourceLiteral (second (second x))})"
+
+def witness3 : Permutation -> Text := fun (p : Permutation) => "deliveryPayload {controlName p} PersonName assignment"
+
+def event3 : Permutation -> Roster -> Source := fun (p : Permutation) (v : Roster) => "def PersonName : Type 0 := Text\ndef Roster : Type 0 := Triple PersonName\n\ndef slotMap : Path Type 0 Position Position := permutationPath {controlName p}\n\ndef assignment : Position -> PersonName := pick3 PersonName {sourceRow v}\n\ndef event : PathP (fun (i : I) => slotMap @ i -> PersonName) (fun (s : Position) => assignment (destination {controlName p} s)) assignment := {witness3 p}\n"
+
+def endpoints3 : Roster -> Roster -> Source := fun (v w : Roster) => "def agreement : Path (Prod Roster Roster) (pair (columns PersonName (event @ i0)) (columns PersonName (event @ i1))) (pair {sourceRow v} {sourceRow w}) := refl\n"
+
+def roles3 : Roster -> Json := fun (r : Roster) => objectOf [pair "sender" (jsonText (first r)), pair "courier" (jsonText (first (second r))), pair "recipient" (jsonText (second (second r)))]
+
+def summary3 : Text -> Delivery -> Roster -> Json := fun (mode : Text) (d : Delivery) (v : Roster) => objectOf [pair "schema" (jsonText "cubical-embedding-v1"), pair "status" (jsonText "checked"), pair "mode" (jsonText mode), pair "frame" (jsonText "delivery"), pair "code" (jsonText (controlName (first d))), pair "mentions" (jsonArray [jsonText (first (second d)), jsonText (first (second (second d))), jsonText (second (second (second d)))]), pair "roles" (roles3 v), pair "path" (jsonText "permutationPath {controlName (first d)}"), pair "pathP" (jsonText (witness3 (first d))), pair "checker" (jsonText "errand")]
+
+def withTarget3 : Text -> Delivery -> Roster -> Package := fun (mode : Text) (d : Delivery) (v : Roster) => pair (summary3 mode d v) "{event3 (first d) v}\n{endpoints3 (second d) v}"
+
+def packageDelivery : Text -> Delivery -> Package := fun (mode : Text) (d : Delivery) => withTarget3 mode d (route3 PersonName (first d) (second d))
+
+def packagedRole : Json -> Prod Text Assignment := fun (j : Json) => pair (strField j "code") (readRoster (jsonPrint (fieldAt j "roles")))
+
+def packedDelivery : Path (Prod Text Assignment) (packagedRole (first (packageDelivery "demo" exampleDelivery))) (pair "cab" (resOk Text Roster intended)) := refl
+
+def printed3 : Path (Prod Text Text) (pair (sourceRow (second exampleDelivery)) (witness3 cab)) (pair "(row3 PersonName \"Paz\" \"Nora\" \"Theo\")" "deliveryPayload cab PersonName assignment") := refl
+
+def appears : Text -> Source -> Bool := fun (needle : Text) (s : Source) => boolNot (textEq (textReplace needle "" s) s)
+
+def deliveryShape : Path (List Bool) [appears "def event : PathP" (second (packageDelivery "demo" exampleDelivery)), appears "def agreement : Path (Prod Roster Roster)" (second (packageDelivery "demo" exampleDelivery))] [true, true] := refl

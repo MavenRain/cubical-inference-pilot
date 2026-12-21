@@ -1,0 +1,37 @@
+import "checking.lang"
+
+def Transcript : Type 0 := Prod ExitCode (Prod Text Text)
+def Outcome : Type 0 := Option Transcript
+def Case : Type 0 := Prod Text (Script Bool)
+
+def fromRun : Nat -> Bytes -> Bytes -> Outcome := fun (n : Nat) (out err : Bytes) => boolIf (intLt (natToInt n) 256) (bind (bytesToText out) (fun (o : Text) => bind (bytesToText err) (fun (e : Text) => some (pair (exitCodeClamp n) (pair o e))))) none
+
+def recorded : ProcResult -> Outcome := fun (p : ProcResult) => fold fromRun (fun (_ : Nat) (_ _ : Bytes) => none) (fun (_ : FsErr) => none) (fun (_ _ : Bytes) => none) none p
+
+def execTool : List Bytes -> Bytes -> Script Outcome := fun (args : List Bytes) (input : Bytes) => option (scriptPure Outcome none) (fun (sp : CmdSpec) => scriptBind ProcResult Outcome (procRun sp input) (fun (p : ProcResult) => scriptPure Outcome (recorded p))) (cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 30000000000) 32768 8192)
+
+def invoke : List Bytes -> Script Outcome := fun (args : List Bytes) => execTool (cons b"run" (cons b"pathc.lang" args)) b""
+
+def okExit : ExitCode -> Transcript -> Bool := fun (n : ExitCode) (t : Transcript) => intEq (natToInt (exitCodeNat (first t))) (natToInt (exitCodeNat n))
+
+def stdoutText : Transcript -> Text := fun (v : Transcript) => first (second v)
+def stderrText : Transcript -> Text := fun (v : Transcript) => second (second v)
+def cleanRun : Transcript -> Bool := fun (t : Transcript) => boolAnd (okExit (exitCodeOf 0) t) (textEq (stderrText t) "")
+
+def denied : ExitCode -> Text -> Transcript -> Bool := fun (n : ExitCode) (reason : Text) (t : Transcript) => every [okExit n t, textEq (stdoutText t) "", textEq (strField (asObject (stderrText t)) "reason") reason, textEq (strField (asObject (stderrText t)) "status") (boolIf (okExit (exitCodeOf 2) t) "abstained" "error")]
+
+def pathEndOnly : Json -> Bool := fun (j : Json) => option false (fun (xs : List Json) => boolAnd (intEq (natToInt (listLen xs)) 1) (option false (fun (d : Json) => boolAnd (textEq (strField d "code") "PATH_END") (textEq (strField d "def") "agreement")) (listGet xs 0))) (jsonAsArray j)
+
+def badEndpoint : Transcript -> Bool := fun (t : Transcript) => every [okExit (exitCodeOf 1) t, textEq (strField (asObject (stdoutText t)) "schema") "errand-check-v1", textEq (jsonPrint (fieldAt (asObject (stdoutText t)) "ok")) "false", pathEndOnly (fieldAt (asObject (stdoutText t)) "diagnostics")]
+
+def satisfies : (Transcript -> Bool) -> Outcome -> Bool := fun (f : Transcript -> Bool) (out : Outcome) => option false f out
+
+def goodRun : Transcript := pair (exitCodeOf 0) (pair "\{\"a\":1}\n" "")
+def abstainRun : Transcript := pair (exitCodeOf 2) (pair "" "\{\"status\":\"abstained\",\"reason\":\"unresolved\"}\n")
+def leakRun : Transcript := pair (exitCodeOf 2) (pair "leak" (second (second abstainRun)))
+
+def transcriptLaw : Path (List Bool) [cleanRun goodRun, cleanRun abstainRun, denied (exitCodeOf 2) "unresolved" abstainRun, denied (exitCodeOf 2) "unresolved" leakRun, denied (exitCodeOf 3) "unresolved" abstainRun] [true, false, true, false, false] := refl
+
+def mutatedProofLaw : Path (List Bool) [badEndpoint (pair (exitCodeOf 1) (pair "\{\"schema\":\"errand-check-v1\",\"ok\":false,\"diagnostics\":[\{\"code\":\"PATH_END\",\"def\":\"agreement\"}]}" "")), badEndpoint (pair (exitCodeOf 1) (pair "\{\"schema\":\"errand-check-v1\",\"ok\":false,\"diagnostics\":[\{\"code\":\"OOM\",\"def\":\"agreement\"}]}" "")), badEndpoint goodRun] [true, false, false] := refl
+
+def missingResults : Path (List Bool) [satisfies cleanRun none, satisfies cleanRun (some goodRun), satisfies cleanRun (some leakRun)] [false, true, false] := refl

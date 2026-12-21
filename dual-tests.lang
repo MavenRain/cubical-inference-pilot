@@ -1,0 +1,37 @@
+import "checking.lang"
+import "test-runner.lang"
+import "tests.lang" (checkCase, runAll, runFor, summaryIs, sameLoan, otherLoan, cycled, cycledBack, exampleReply, exampleReport, given3, interruptTests, mutate, Edit, proofCheck)
+import "rzk-proof.lang" (receiptRzk, rzkCommand)
+
+def prefix : Text := "display Field action mentions"
+
+def containsPart : Text -> Text -> Bool := fun (part s : Text) => boolNot (textEq (textReplace part "" s) s)
+def firstRzkError : Json -> Bool := fun (j : Json) => option false (fun (ds : List Json) => option false (fun (d : Json) => boolAnd (textEq (strField d "code") "TypeErrorUnifyTerms") (containsPart prefix (strField d "message"))) (listGet ds 0)) (jsonAsArray j)
+
+def classic : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--checker", b"classic", b"--json", b"/dev/stdin"] (durationOf 15000000000) 32768 8192
+
+def checkOne : Option CmdSpec -> Source -> Script Outcome := fun (cmd : Option CmdSpec) (s : Source) => option (scriptPure Outcome none) (fun (sp : CmdSpec) => scriptBind ProcResult Outcome (procRun sp (textToBytes s)) (fun (r : ProcResult) => scriptPure Outcome (recorded r))) cmd
+
+def classicPass : Transcript -> Bool := fun (r : Transcript) => boolAnd (okExit (exitCodeOf 0) r) (receiptRzk (textToBytes (stdoutText r)) (textToBytes (stderrText r)))
+
+def rejectedRzk : Transcript -> Bool := fun (r : Transcript) => boolAnd (okExit (exitCodeOf 1) r) (firstRzkError (asObject (stdoutText r)))
+
+def changeRoles : Edit := pair "roles : Field := (named-Nora , (named-Theo , named-Paz))" "roles : Field := (named-Paz , (named-Theo , named-Nora))"
+def changeLoan : Edit := pair "roles : Field := (named-Suri , named-Tao)" "roles : Field := (named-Tao , named-Suri)"
+
+def compareRzk : Edit -> Transcript -> Script Bool := fun (edit : Edit) (r : Transcript) => scriptBind Outcome Bool (checkOne classic (stdoutText r)) (fun (a : Outcome) => scriptBind Outcome Bool (checkOne rzkCommand (mutate (stdoutText r) edit)) (fun (b : Outcome) => scriptPure Bool (every [cleanRun r, satisfies classicPass a, satisfies rejectedRzk b])))
+
+def bothModes : Bytes -> Edit -> Script Bool := fun (name : Bytes) (edit : Edit) => scriptBind Outcome Bool (invoke [name, b"--rzk"]) (fun (v : Outcome) => option (scriptPure Bool false) (compareRzk edit) v)
+def badRzkLaw : Path (List Bool) [firstRzkError (asObject "[\{\"code\":\"TypeErrorUnifyTerms\",\"message\":\"cannot unify term\\n  display Field action mentions 1\"}]"), firstRzkError (asObject "[\{\"code\":\"TypeErrorUndefined\",\"message\":\"display Field action mentions\"}]"), firstRzkError (asObject "[]"), firstRzkError (asObject "[\{\"code\":\"TypeErrorUnifyTerms\",\"message\":\"unrelated\"}]")] [true, false, false, false] := refl
+
+def bundleMatches : Text -> Text -> Text -> Text -> Text -> Json -> Bool := fun (frame code roles action end : Text) (j : Json) => every [textEq (strField j "schema") "cubical-bundle-v1", textEq (jsonPrint (fieldAt j "checkedBy")) "[\"errand\",\"rzk\"]", summaryIs frame code roles (fieldAt j "embedding"), containsPart "def event : PathP" (strField j "errand"), containsPart "def agreement : Path" (strField j "errand"), containsPart "#define action : Field -> Field := {action} PersonName" (strField j "rzk"), containsPart "#define roles : Field := {end}" (strField j "rzk")]
+
+def checkBundle : Text -> Text -> Text -> Text -> Text -> Transcript -> Bool := fun (frame code roles action end : Text) (t : Transcript) => boolAnd (cleanRun t) (bundleMatches frame code roles action end (asObject (stdoutText t)))
+
+def deliveryBundle : Text -> Bytes -> Text -> Case := fun (code : Text) (s : Bytes) (again : Text) => pair "double check {code}" (runFor [b"replayDelivery", s, given3, textToBytes again, b"--bundle"] (checkBundle "delivery" code exampleReport code "(named-Nora , (named-Theo , named-Paz))"))
+
+def dualCases : List Case := [pair "double check F" (runFor [b"replay", b"Suri lent Tao a blanket.", sameLoan, otherLoan, b"--bundle"] (checkBundle "loan" "F" exampleReply "direct" "(named-Suri , named-Tao)")), pair "double check S" (runFor [b"demo", b"--bundle"] (checkBundle "loan" "S" exampleReply "reverse" "(named-Suri , named-Tao)")), deliveryBundle "abc" b"Nora Theo Paz" cycled, deliveryBundle "acb" b"Nora Paz Theo" cycledBack, deliveryBundle "bac" b"Theo Nora Paz" cycledBack, deliveryBundle "bca" b"Theo Paz Nora" cycled, deliveryBundle "cab" b"Paz Nora Theo" cycled, deliveryBundle "cba" b"Paz Theo Nora" cycledBack, pair "Rzk loan with both checkers and false endpoint" (bothModes b"demo" changeLoan), pair "Rzk delivery with both checkers and false endpoint" (bothModes b"demoDelivery" changeRoles)]
+
+def dual : Entry := entryOf 4194304 4 (runAll dualCases) interruptTests
+
+def dualCoverage : Path Nat (listLen dualCases) 10 := refl

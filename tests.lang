@@ -1,0 +1,61 @@
+import "checking.lang"
+import "test-runner.lang"
+
+def summaryIs : Text -> Text -> Text -> Json -> Bool := fun (frame code roles : Text) (j : Json) => every [textEq (strField j "status") "checked", textEq (strField j "checker") "errand", textEq (strField j "mode") "replay", textEq (strField j "schema") "cubical-embedding-v1", textEq (strField j "frame") frame, textEq (strField j "code") code, textEq (jsonPrint (fieldAt j "roles")) (jsonPrint (asObject roles))]
+
+def Edit : Type 0 := Prod Text Text
+def loanSwap : Edit := pair "(pair \"Suri\" \"Tao\")) := refl" "(pair \"Tao\" \"Suri\")) := refl"
+def parcelSwap : Edit := pair "(row3 PersonName \"Nora\" \"Theo\" \"Paz\")) := refl" "(row3 PersonName \"Paz\" \"Theo\" \"Nora\")) := refl"
+def mutate : Source -> Edit -> Source := fun (s : Source) (edit : Edit) => textReplace (first edit) (second edit) s
+
+def summarize : Bool -> ExitCode -> ExitCode := fun (ok : Bool) (other : ExitCode) => boolIf ok other (exitCodeOf 1)
+
+def runFor : List Bytes -> (Transcript -> Bool) -> Script Bool := fun (args : List Bytes) (f : Transcript -> Bool) => scriptBind Outcome Bool (invoke args) (fun (r : Outcome) => scriptPure Bool (satisfies f r))
+
+def checkFile : Bytes -> Script Bool := fun (file : Bytes) => scriptBind Outcome Bool (execTool [b"check", b"--json", file] b"") (fun (r : Outcome) => scriptPure Bool (satisfies (fun (t : Transcript) => boolAnd (cleanRun t) (passed (stdoutText t))) r))
+
+def proofCheck : Source -> Script Outcome := fun (s : Source) => execTool [b"check", b"--json", b"/dev/stdin"] (textToBytes s)
+
+def proofPair : Edit -> Transcript -> Script Bool := fun (edit : Edit) (t : Transcript) => boolIf (boolAnd (cleanRun t) (boolNot (textEq (stdoutText t) (mutate (stdoutText t) edit)))) (scriptBind Outcome Bool (proofCheck (stdoutText t)) (fun (a : Outcome) => scriptBind Outcome Bool (proofCheck (mutate (stdoutText t) edit)) (fun (b : Outcome) => scriptPure Bool (boolAnd (satisfies (fun (v : Transcript) => boolAnd (cleanRun v) (passed (stdoutText v))) a) (satisfies badEndpoint b))))) (scriptPure Bool false)
+
+def exportTest : Bytes -> Edit -> Script Bool := fun (entry : Bytes) (edit : Edit) => scriptBind Outcome Bool (invoke [entry, b"--source"]) (fun (o : Outcome) => option (scriptPure Bool false) (proofPair edit) o)
+
+def resultIs : Text -> Transcript -> Bool := fun (s : Text) (t : Transcript) => boolAnd (cleanRun t) (textEq (jsonPrint (asObject s)) (jsonPrint (asObject (stdoutText t))))
+
+def expects : Text -> Text -> Text -> Transcript -> Bool := fun (frame code roles : Text) (t : Transcript) => boolAnd (cleanRun t) (summaryIs frame code roles (asObject (stdoutText t)))
+
+def checkCase : Case -> Script ExitCode -> Script ExitCode := fun (c : Case) (rest : Script ExitCode) => scriptBind Bool ExitCode (second c) (fun (ok : Bool) => scriptBind (Result StdioErr Unit) ExitCode (writeStdout (textToBytes "{boolIf ok "ok" "FAIL"}  {first c}\n")) (fun (w : Result StdioErr Unit) => scriptBind ExitCode ExitCode rest (fun (later : ExitCode) => scriptPure ExitCode (summarize (resultCase StdioErr Unit Bool (fun (_ : StdioErr) => false) (fun (_ : Unit) => ok) w) later))))
+
+def runAll : List Case -> Script ExitCode := fun (cs : List Case) => fold checkCase (scriptPure ExitCode (exitCodeOf 0)) cs
+def interruptTests : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+
+def exampleReply : Text := "\{\"lender\":\"Suri\",\"borrower\":\"Tao\"}"
+def exampleReport : Text := "\{\"sender\":\"Nora\",\"courier\":\"Theo\",\"recipient\":\"Paz\"}"
+def cycled : Text := "\{\"sender\":\"Theo\",\"courier\":\"Paz\",\"recipient\":\"Nora\"}"
+def cycledBack : Text := "\{\"sender\":\"Paz\",\"courier\":\"Nora\",\"recipient\":\"Theo\"}"
+def goodProbe : Json := asObject "\{\"schema\":\"cubical-embedding-v1\",\"status\":\"checked\",\"checker\":\"errand\",\"mode\":\"replay\",\"frame\":\"loan\",\"code\":\"S\",\"roles\":{exampleReply}}"
+
+def sameLoan : Bytes := textToBytes exampleReply
+def otherLoan : Bytes := b"{\"lender\":\"Tao\",\"borrower\":\"Suri\"}"
+def given3 : Bytes := textToBytes exampleReport
+def loanSentence : Bytes := b"Tao borrowed a blanket from Suri."
+
+def replayCase : Text -> Bytes -> Text -> Case := fun (code : Text) (s : Bytes) (again : Text) => pair "delivery {code}" (runFor [b"replayDelivery", s, given3, textToBytes again] (expects "delivery" code exampleReport))
+
+def replays : List Case := [pair "loan replay" (runFor [b"demo"] (expects "loan" "S" exampleReply)), pair "loan direct" (runFor [b"replay", b"Suri lent Tao a blanket.", sameLoan, otherLoan] (expects "loan" "F" exampleReply)), pair "loan reverse" (runFor [b"replay", loanSentence, sameLoan, otherLoan] (expects "loan" "S" exampleReply)), pair "delivery replay" (runFor [b"demoDelivery"] (expects "delivery" "cab" exampleReport)), replayCase "abc" b"Nora sent a package via courier Theo to Paz." cycled, replayCase "acb" b"Nora sent a package to Paz through courier Theo." cycledBack, replayCase "bac" b"Theo delivered a letter from Nora to Paz." cycledBack, replayCase "bca" b"Theo handed Paz a letter from Nora." cycled, replayCase "cab" b"Paz received a parcel that Nora sent via courier Theo." cycled, replayCase "cba" b"Paz received a parcel delivered by Theo from Nora." cycledBack]
+
+def refusals : List Case := [pair "loan disagreement" (runFor [b"replay", loanSentence, sameLoan, sameLoan] (denied (exitCodeOf 2) "exchange-disagreement")), pair "unknown role" (runFor [b"replay", loanSentence, b"{\"lender\":\"?\",\"borrower\":\"Tao\"}", otherLoan] (denied (exitCodeOf 2) "unresolved")), pair "invalid JSON" (runFor [b"replay", loanSentence, b"bad", otherLoan] (denied (exitCodeOf 3) "invalid-response")), pair "repeated name" (runFor [b"replayDelivery", b"Nora Theo Paz Nora", given3, textToBytes cycled] (denied (exitCodeOf 2) "unconfirmed-names")), pair "delivery disagreement" (runFor [b"replayDelivery", b"Theo Paz Nora", given3, given3, b"--source"] (denied (exitCodeOf 2) "exchange-disagreement")), pair "invented name" (runFor [b"replayDelivery", b"Paz received mail through Theo.", given3, given3] (denied (exitCodeOf 2) "unconfirmed-names")), pair "invalid permutation" (runFor [b"applyDelivery", b"aab", b"1", b"2", b"3"] (denied (exitCodeOf 1) "usage")), pair "unknown option" (runFor [b"demo", b"--not-an-option"] (denied (exitCodeOf 1) "usage"))]
+
+def computations : List Case := [pair "apply loan" (runFor [b"applyLoan", b"S", b"green", b"amber"] (resultIs "\{\"borrower\":\"green\",\"lender\":\"amber\"}")), pair "apply delivery" (runFor [b"applyDelivery", b"cab", b"green", b"amber", b"red"] (resultIs "\{\"sender\":\"amber\",\"courier\":\"red\",\"recipient\":\"green\"}")), pair "compose left to right" (runFor [b"composeDelivery", b"bac", b"acb"] (resultIs "\{\"code\":\"cab\"}")), pair "compose in reverse order" (runFor [b"composeDelivery", b"acb", b"bac"] (resultIs "\{\"code\":\"bca\"}")), pair "loan certificate and false endpoint" (exportTest b"demo" loanSwap), pair "delivery certificate and false endpoint" (exportTest b"demoDelivery" parcelSwap), pair "original loan proofs" (checkFile b"certificates.lang"), pair "move disclosure settings between descriptions" (runFor [b"alignDelivery", b"cab", b"bac", b"omit", b"full", b"initials"] (resultIs "\{\"code\":\"cba\",\"values\":[\"initials\",\"full\",\"omit\"]}")), pair "path between orders for any role field" (checkFile b"reuse.lang"), pair "all transports and compositions" (checkFile b"delivery-test.lang")]
+
+def beforeCases : List Case -> List Case -> List Case := fun (xs ys : List Case) => fold (fun (x : Case) (rest : List Case) => cons x rest) ys xs
+
+def checks : Entry := entryOf 4194304 4 (runAll (beforeCases replays (beforeCases refusals computations))) interruptTests
+
+def coverage : Path (Prod Nat (Prod Nat Nat)) (pair (listLen replays) (pair (listLen refusals) (listLen computations))) (pair 10 (pair 8 10)) := refl
+
+def matchSummaryLaw : Path (List Bool) [summaryIs "loan" "S" exampleReply goodProbe, summaryIs "delivery" "S" exampleReply goodProbe, summaryIs "loan" "F" exampleReply goodProbe, summaryIs "loan" "S" cycled goodProbe] [true, false, false, false] := refl
+
+def substitutionLaw : Path (Prod Text Text) (pair (mutate "(pair \"Suri\" \"Tao\")) := refl" loanSwap) (mutate "(row3 PersonName \"Nora\" \"Theo\" \"Paz\")) := refl" parcelSwap)) (pair "(pair \"Tao\" \"Suri\")) := refl" "(row3 PersonName \"Paz\" \"Theo\" \"Nora\")) := refl") := refl
+
+def outcomeLaw : Path (List ExitCode) [summarize true (exitCodeOf 0), summarize false (exitCodeOf 0), summarize true (exitCodeOf 1), summarize false (exitCodeOf 1)] [exitCodeOf 0, exitCodeOf 1, exitCodeOf 1, exitCodeOf 1] := refl

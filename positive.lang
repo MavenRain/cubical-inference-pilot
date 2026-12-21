@@ -1,0 +1,34 @@
+-- Start with a chosen preimage of each value. Contraction at reflexivity
+-- determines contraction everywhere using two Kan fillings along an initial segment.
+
+def Center : (A : Type 0) -> (f : A -> A) -> Type 0 := fun (A : Type 0) (f : A -> A) => (y : A) -> fiber A A f y
+
+def AtRefl : (A : Type 0) -> (f : A -> A) -> Center A f -> A -> Type 0 := fun (A : Type 0) (f : A -> A) (c : Center A f) (x : A) => Path (fiber A A f (f x)) (c (f x)) (pack x refl)
+
+-- Fill the first projection and use its whole line as the lower face of the second.
+def capEnd : (A : Type 0) -> (f : A -> A) -> (c : Center A f) -> ((x : A) -> AtRefl A f c x) -> (x y : A) -> (p : Path A (f x) y) -> Path A (witness (c y)) x := fun (A : Type 0) (f : A -> A) (c : Center A f) (base : (x : A) -> AtRefl A f c x) (x y : A) (p : Path A (f x) y) (i : I) => hcomp A (~i \/ i \/ i0) (fun (m : I) => [ ~i -> witness (c (p @ m)), i -> x, i0 -> witness (base x @ i) ]) (witness (base x @ i))
+
+def liftCap : (A : Type 0) -> (f : A -> A) -> (c : Center A f) -> (base : (x : A) -> AtRefl A f c x) -> (x y : A) -> (p : Path A (f x) y) -> PathP (fun (k : I) => Path A (witness (c (p @ k))) x) (fun (i : I) => witness (base x @ i)) (capEnd A f c base x y p) := fun (A : Type 0) (f : A -> A) (c : Center A f) (base : (x : A) -> AtRefl A f c x) (x y : A) (p : Path A (f x) y) (k i : I) => hcomp A (~i \/ i \/ ~k) (fun (m : I) => [ ~i -> witness (c (p @ (k /\ m))), i -> x, ~k -> witness (base x @ i) ]) (witness (base x @ i))
+
+def contractFiber : (A : Type 0) -> (f : A -> A) -> (c : Center A f) -> ((x : A) -> AtRefl A f c x) -> (x y : A) -> (p : Path A (f x) y) -> Path (fiber A A f y) (c y) (pack x p) := fun (A : Type 0) (f : A -> A) (c : Center A f) (base : (x : A) -> AtRefl A f c x) (x y : A) (p : Path A (f x) y) (i : I) => pack (capEnd A f c base x y p @ i) (fun (j : I) => hcomp A (~i \/ i \/ ~j \/ j) (fun (k : I) => [ ~i -> payload (c (p @ k)) @ j, i -> p @ (k /\ j), ~j -> f (liftCap A f c base x y p @ k @ i), j -> p @ k ]) (payload (base x @ i) @ j))
+
+def fromCenter : (A : Type 0) -> (f : A -> A) -> (c : Center A f) -> ((x : A) -> AtRefl A f c x) -> Equiv A A := fun (A : Type 0) (f : A -> A) (c : Center A f) (base : (x : A) -> AtRefl A f c x) => pack f (fun (y : A) => pack (c y) (fun (z : fiber A A f y) => contractFiber A f c base (witness z) y (payload z)))
+
+def unitMap : (A : Type 0) -> Equiv A A := fun (A : Type 0) => fromCenter A (fun (s : A) => s) (fun (s : A) => pack s refl) (fun (s : A) => refl)
+
+-- In Errand the two face predicates below mean (i = 0) and (i = 1).
+-- No reversed dimension is passed to a path or a family.
+def glueLine : (A : Type 0) -> Equiv A A -> Path Type 0 A A := fun (A : Type 0) (e : Equiv A A) (i : I) => Glue A (~i \/ i) (fun (_ : I) => [ ~i -> pack A e, i -> pack A (unitMap A) ])
+
+def fieldAlong : (A : Type 0) -> (e : Equiv A A) -> (B : Type 0) -> (f : A -> B) -> PathP (fun (i : I) => glueLine A e @ i -> B) (fun (s : A) => f (witness e s)) f := fun (A : Type 0) (e : Equiv A A) (B : Type 0) (f : A -> B) (i : I) (x : glueLine A e @ i) => f (unglue x)
+
+-- A path of fields travels through the same change of slots, including all four edges.
+def fieldSquare : (A : Type 0) -> (e : Equiv A A) -> (B : Type 0) -> (f g : A -> B) -> (h : Path (A -> B) f g) -> PathP (fun (i : I) => Path (glueLine A e @ i -> B) (fieldAlong A e B f @ i) (fieldAlong A e B g @ i)) (fun (j : I) (s : A) => (h @ j) (witness e s)) h := fun (A : Type 0) (e : Equiv A A) (B : Type 0) (f g : A -> B) (h : Path (A -> B) f g) (i j : I) (x : glueLine A e @ i) => (h @ j) (unglue x)
+
+def squareLaw : (A : Type 0) -> (e : Equiv A A) -> (B : Type 0) -> (f g : A -> B) -> (h : Path (A -> B) f g) -> PathP (fun (i : I) => Path (glueLine A e @ i -> B) (fieldAlong A e B f @ i) (fieldAlong A e B g @ i)) (fun (j : I) (s : A) => (h @ j) (witness e s)) h := fun (A : Type 0) (e : Equiv A A) (B : Type 0) (f g : A -> B) (h : Path (A -> B) f g) => fieldSquare A e B f g h
+
+def positiveIdentity : (A : Type 0) -> (x : A) -> Path A (witness (unitMap A) x) x := fun (A : Type 0) (x : A) => refl
+
+def positiveLineLaw : (A : Type 0) -> (e : Equiv A A) -> Path Type 0 A A := fun (A : Type 0) (e : Equiv A A) => glueLine A e
+
+def positiveFieldLaw : (A : Type 0) -> (e : Equiv A A) -> (B : Type 0) -> (f : A -> B) -> PathP (fun (i : I) => glueLine A e @ i -> B) (fun (s : A) => f (witness e s)) f := fun (A : Type 0) (e : Equiv A A) (B : Type 0) (f : A -> B) => fieldAlong A e B f

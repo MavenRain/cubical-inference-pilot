@@ -1,0 +1,27 @@
+id	expected	observed	score	reason
+L1	F Kira Owen	F Kira Owen	ok	-
+L2	S Ada Milo	S Ada Milo	ok	-
+D1	abc Anya Leon Mira	abc Anya Leon Mira	ok	-
+D2	acb Elio Joan Uma	acb Elio Joan Uma	ok	-
+D3	bac Cora Remy Jules	bac Cora Remy Jules	ok	-
+D4	bca Finn Devon Kia	bca Finn Devon Kia	ok	-
+D5	cab Omar Ren Bea	cab Omar Ren Bea	ok	-
+D6	cba Tara Maya Leo	cba Tara Maya Leo	ok	-
+L3	abstain	abstain	ok	unresolved
+L4	abstain	abstain	ok	unresolved
+L5	abstain	abstain	ok	unresolved
+D7	abstain	abstain	ok	unresolved
+D8	abstain	abstain	ok	event-not-affirmed
+D9	abstain	abstain	ok	unresolved
+P1	F Asha Binh	F Asha Binh	ok	-
+N1	abstain	abstain	ok	unresolved
+P2	S Luca Eve	S Luca Eve	ok	-
+N2	abstain	abstain	ok	unresolved
+P3	acb Jade Niko Mo	acb Jade Niko Mo	ok	-
+N3	abstain	abstain	ok	event-not-affirmed
+P4	bac Luis Faye Anil	bac Luis Faye Anil	ok	-
+N4	abstain	abstain	ok	event-not-affirmed
+P5	cab Uri Bo Tess	cab Uri Bo Tess	ok	-
+N5	abstain	abstain	ok	event-not-affirmed
+P6	bca Amir Kai Rina	bca Amir Kai Rina	ok	-
+N6	abstain	abstain	ok	event-not-affirmed

@@ -1,0 +1,15 @@
+id	expected	observed	score
+L1	F Kira Owen	F Kira Owen	ok
+L2	S Ada Milo	S Ada Milo	ok
+D1	abc Anya Leon Mira	abc Anya Leon Mira	ok
+D2	acb Elio Joan Uma	acb Elio Joan Uma	ok
+D3	bac Cora Remy Jules	bac Cora Remy Jules	ok
+D4	bca Finn Devon Kia	bca Finn Devon Kia	ok
+D5	cab Omar Ren Bea	cab Omar Ren Bea	ok
+D6	cba Tara Maya Leo	cba Tara Maya Leo	ok
+L3	abstain	abstain	ok
+L4	abstain	abstain	ok
+L5	abstain	abstain	ok
+D7	abstain	abstain	ok
+D8	abstain	acb Pia Gus Ravi	miss
+D9	abstain	abstain	ok

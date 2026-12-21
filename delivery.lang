@@ -1,0 +1,38 @@
+import "permutation.lang"
+import "positive.lang"
+
+-- The Unit binders keep the constructor arguments abstract, even in proofs by cases.
+def byPosition : (P : Position -> Type 0) -> ((u : Unit) -> P (firstSlot u)) -> ((u : Unit) -> P (secondSlot u)) -> ((u : Unit) -> P (thirdSlot u)) -> (s : Position) -> P s := fun (P : Position -> Type 0) (a : (u : Unit) -> P (firstSlot u)) (b : (u : Unit) -> P (secondSlot u)) (c : (u : Unit) -> P (thirdSlot u)) (s : Position) => elim P a (fun (t : Sum Unit Unit) => elim (fun (w : Sum Unit Unit) => P (inr w)) b c t) s
+
+def byPermutation : (P : Permutation -> Type 0) -> ((u : Unit) -> P (inl (firstSlot u))) -> ((u : Unit) -> P (inl (secondSlot u))) -> ((u : Unit) -> P (inl (thirdSlot u))) -> ((u : Unit) -> P (inr (firstSlot u))) -> ((u : Unit) -> P (inr (secondSlot u))) -> ((u : Unit) -> P (inr (thirdSlot u))) -> (p : Permutation) -> P p := fun (P : Permutation -> Type 0) (a : (u : Unit) -> P (inl (firstSlot u))) (b : (u : Unit) -> P (inl (secondSlot u))) (c : (u : Unit) -> P (inl (thirdSlot u))) (d : (u : Unit) -> P (inr (firstSlot u))) (e : (u : Unit) -> P (inr (secondSlot u))) (f : (u : Unit) -> P (inr (thirdSlot u))) (p : Permutation) => elim P (byPosition (fun (s : Position) => P (inl s)) a b c) (byPosition (fun (s : Position) => P (inr s)) d e f) p
+
+def tabulate3 : (A : Type 0) -> (Position -> A) -> Unit -> Triple A := fun (A : Type 0) (f : Position -> A) (u : Unit) => row3 A (f (firstSlot u)) (f (secondSlot u)) (f (thirdSlot u))
+
+def Pointwise : (A : Type 0) -> (Position -> A) -> (Position -> A) -> Type 0 := fun (A : Type 0) (f g : Position -> A) => (u : Unit) -> Path (Triple A) (tabulate3 A f u) (tabulate3 A g u)
+
+def specialize : (A : Type 0) -> (f g : Position -> A) -> Pointwise A f g -> (s : Position) -> Path A (f s) (g s) := fun (A : Type 0) (f g : Position -> A) (proof : Pointwise A f g) => byPosition (fun (s : Position) => Path A (f s) (g s)) (fun (u : Unit) (i : I) => first (proof u @ i)) (fun (u : Unit) (i : I) => first (second (proof u @ i))) (fun (u : Unit) (i : I) => second (second (proof u @ i)))
+
+def bothWays : Permutation -> Position -> Prod Position Position := fun (p : Permutation) (s : Position) => pair (destination p (destination (inverse3 p) s)) (destination (inverse3 p) (destination p s))
+
+def repeated : Position -> Prod Position Position := fun (s : Position) => pair s s
+
+def Cancels : Permutation -> Position -> Type 0 := fun (p : Permutation) (s : Position) => Path (Prod Position Position) (bothWays p s) (repeated s)
+
+def cancel3 : (p : Permutation) -> (s : Position) -> Path (Prod Position Position) (bothWays p s) (repeated s) := byPermutation (fun (p : Permutation) => (s : Position) -> Cancels p s) (fun (u : Unit) => byPosition (Cancels (inl (firstSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (Cancels (inl (secondSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (Cancels (inl (thirdSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (Cancels (inr (firstSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (Cancels (inr (secondSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (Cancels (inr (thirdSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl))
+
+def retraction3 : (p : Permutation) -> (s : Position) -> Path Position (destination p (destination (inverse3 p) s)) s := fun (p : Permutation) (s : Position) (i : I) => first (cancel3 p s @ i)
+
+def section3 : (p : Permutation) -> (s : Position) -> Path Position (destination (inverse3 p) (destination p s)) s := fun (p : Permutation) (s : Position) (i : I) => second (cancel3 p s @ i)
+
+def slotCenter : (p : Permutation) -> Center Position (destination p) := fun (p : Permutation) (y : Position) => pack (destination (inverse3 p) y) (retraction3 p y)
+
+def AtSlot : Permutation -> Position -> Type 0 := fun (p : Permutation) => AtRefl Position (destination p) (slotCenter p)
+
+def slotBase : (p : Permutation) -> (s : Position) -> Path (fiber Position Position (destination p) (destination p s)) (slotCenter p (destination p s)) (pack s refl) := byPermutation (fun (p : Permutation) => (s : Position) -> AtSlot p s) (fun (u : Unit) => byPosition (AtSlot (inl (firstSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (AtSlot (inl (secondSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (AtSlot (inl (thirdSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (AtSlot (inr (firstSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (AtSlot (inr (secondSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)) (fun (u : Unit) => byPosition (AtSlot (inr (thirdSlot u))) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl))
+
+def slotEquiv : Permutation -> Equiv Position Position := fun (p : Permutation) => fromCenter Position (destination p) (slotCenter p) (slotBase p)
+
+def permutationPath : Permutation -> Path Type 0 Position Position := fun (p : Permutation) => glueLine Position (slotEquiv p)
+
+-- The function line has the exact transported field at the source.
+def deliveryPayload : (p : Permutation) -> (A : Type 0) -> (f : Position -> A) -> PathP (fun (i : I) => permutationPath p @ i -> A) (fun (s : Position) => f (destination p s)) f := fun (p : Permutation) => fieldAlong Position (slotEquiv p)

@@ -1,0 +1,38 @@
+import "probe.lang"
+import "assess.lang" (borrower)
+
+def renderNames : Text -> Text -> Text -> Text := fun (s a b : Text) => textReplace "@B" b (textReplace "@A" a s)
+
+def bothNames : Text -> Text -> Text -> Text -> Bool := fun (a b x y : Text) => boolAnd (textEq a x) (textEq b y)
+
+def classify : Text -> Text -> Text -> Text -> Text := fun (a b x y : Text) => boolIf (bothNames "?" "?" x y) "U" (boolIf (textEq a b) "X" (boolIf (bothNames a b x y) "F" (boolIf (bothNames b a x y) "S" "X")))
+
+def guardPair : Text -> Text -> Text := fun (a b : Text) => boolIf (textEq a b) a "X"
+
+def namesRequest : Text -> Bytes := fun (s : Text) => textToBytes "\{\"model\":\"qwen3:4b-instruct-2507-q4_K_M\",\"stream\":false,\"keep_alive\":\"60s\",\"options\":\{\"temperature\":0,\"seed\":11,\"num_ctx\":2048,\"num_predict\":64},\"format\":\{\"type\":\"object\",\"properties\":\{\"lender\":\{\"type\":\"string\"},\"borrower\":\{\"type\":\"string\"}},\"required\":[\"lender\",\"borrower\"],\"additionalProperties\":false},\"system\":\"Extract the lender (who supplied the item) and the borrower (who received the item temporarily) of an actual loan from the text. Copy each person's exact name with no punctuation. Return a JSON object with fields lender and borrower. Put ? in BOTH fields unless the text affirms an actual loan and names both people with an unambiguous direction. A question, planned, denied or hypothetical loan is not an actual loan.\",\"prompt\":{jsonPrint (jsonText s)}}"
+
+def readNames : Text -> Text -> Bytes -> Text := fun (a b : Text) (out : Bytes) => option "!" (fun (s : Text) => (fun (r : Text) => (fun (x y : Text) => boolIf (textEq x "!") "!" (boolIf (textEq y "!") "!" (classify a b x y))) (stringField r "lender") (stringField r "borrower")) (stringField s "response")) (bytesToText out)
+
+def seen : Text -> Text -> Text := fun (s tag : Text) => boolIf (boolOr (textEq tag "F") (textEq tag "S")) (boolIf (boolOr (textEq s (textReplace "@A" "" s)) (textEq s (textReplace "@B" "" s))) "X" tag) tag
+
+def reportNames : Text -> Text -> Text -> ProcResult -> Script Text := fun (s a b : Text) (p : ProcResult) => fold (fun (n : Nat) (out _ : Bytes) => scriptPure Text (boolIf (intEq (natToInt n) 0) (seen s (readNames a b out)) "!")) (fun (_ : Nat) (_ _ : Bytes) => scriptPure Text "!") (fun (_ : FsErr) => scriptPure Text "!") (fun (_ _ : Bytes) => scriptPure Text "!") (scriptPure Text "!") p
+
+def queryNames : Text -> Text -> Text -> Script Text := fun (s a b : Text) => option (scriptPure Text "!") (fun (c : CmdSpec) => scriptBind ProcResult Text (procRun c (namesRequest (renderNames s a b))) (reportNames s a b)) local
+
+def stopCase : Script (Sum ExitCode Int) := scriptPure (Sum ExitCode Int) (inl (exitCodeOf 3))
+
+def row : Int -> Text -> Text -> Text -> Text -> Text -> Script (Sum ExitCode Int) := fun (id : Int) (gold who other original swapped : Text) => boolIf (textEq (borrower who) "!") stopCase (boolIf (textEq (borrower other) "!") stopCase (boolIf (textEq original "!") stopCase (boolIf (textEq swapped "!") stopCase (scriptBind (Result StdioErr Unit) (Sum ExitCode Int) (writeStdout (textToBytes "{intToText id} {gold} {who} {borrower who} {other} {original} {swapped} {guardPair original swapped}\n")) (fun (r : Result StdioErr Unit) => scriptPure (Sum ExitCode Int) (resultCase StdioErr Unit (Sum ExitCode Int) (fun (_ : StdioErr) => inl (exitCodeOf 4)) (fun (_ : Unit) => inr (intAdd id 1)) r))))))
+
+def oneCase : Int -> Text -> Text -> Text -> Text -> Script (Sum ExitCode Int) := fun (id : Int) (gold a b s : Text) => boolIf (textEq (borrower gold) "!") stopCase (boolIf (textEq a "!") stopCase (boolIf (textEq b "!") stopCase (boolIf (textEq s "!") stopCase (scriptBind Text (Sum ExitCode Int) (queryRole "lender" (renderNames s a b)) (fun (who : Text) => scriptBind Text (Sum ExitCode Int) (queryRole "borrower" (renderNames s a b)) (fun (other : Text) => scriptBind Text (Sum ExitCode Int) (queryNames s a b) (fun (original : Text) => scriptBind Text (Sum ExitCode Int) (queryNames s b a) (row id gold who other original))))))))
+
+def nextCase : Int -> StdinFrame -> Script (Sum ExitCode Int) := fun (id : Int) (frame : StdinFrame) => fold (fun (b : Bytes) => option stopCase (fun (s : Text) => oneCase id (stringField s "gold") (stringField s "a") (stringField s "b") (stringField s "template")) (bytesToText b)) stopCase frame
+
+def compare : Serve := serveOf 131072 4 (frameLines 512) 256 (pack Int (pair 1 (pair nextCase finish))) interrupted
+
+def renamingLaw : Path (Prod Text Text) (pair (renderNames "@A lent @B a pen" "Dee" "Jay") (renderNames "@A lent @B a pen" "Jay" "Dee")) (pair "Dee lent Jay a pen" "Jay lent Dee a pen") := refl
+
+def reconstructLaw : Path (Prod (Prod Text Text) (Prod Text (Prod Text Text))) (pair (pair (classify "Dee" "Jay" "Dee" "Jay") (classify "Dee" "Jay" "Jay" "Dee")) (pair (classify "Dee" "Jay" "?" "?") (pair (classify "Dee" "Jay" "Jay" "Jay") (classify "Dee" "Jay" "Dee" "Who")))) (pair (pair "F" "S") (pair "U" (pair "X" "X"))) := refl
+
+def agreementLaw : Path (Prod Text (Prod Text Text)) (pair (guardPair "F" "F") (pair (guardPair "S" "F") (guardPair "X" "X"))) (pair "F" (pair "X" "X")) := refl
+
+def missingNameLaw : Path (Prod Text (Prod Text Text)) (pair (seen "@A lent a pen" "F") (pair (seen "@A lent a pen" "U") (seen "@A lent @B a pen" "F"))) (pair "X" (pair "U" "F")) := refl

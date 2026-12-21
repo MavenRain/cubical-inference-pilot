@@ -1,0 +1,21 @@
+def Order : Type 0 := Sum Unit Unit
+def direct : Order := inl unit
+def reverse : Order := inr unit
+def Route : Type 0 := Option Order
+
+def relu : Int -> Int := fun (x : Int) => boolIf (intLt x 0) 0 x
+
+def gate : Int -> Int -> Int := fun (x y : Int) => relu (intSub (intAdd x y) 1)
+
+def thresholdLaw : Path (Prod (Prod Int Int) (Prod Int Int)) (pair (pair (gate 0 0) (gate 0 1)) (pair (gate 1 1) (gate 2 1))) (pair (pair 0 0) (pair 1 2)) := refl
+
+def bits : Order -> Prod Int Int := fun (p : Order) => either (fun (_ : Unit) => pair 1 0) (fun (_ : Unit) => pair 0 1) p
+def circuit : Prod Int Int -> Prod Int Int -> Prod Int Int := fun (p q : Prod Int Int) => pair (intAdd (gate (first p) (first q)) (gate (second p) (second q))) (intAdd (gate (first p) (second q)) (gate (second p) (first q)))
+def decode : Prod Int Int -> Route := fun (v : Prod Int Int) => boolIf (intEq (first v) 1) (boolIf (intEq (second v) 0) (some direct) none) (boolIf (intEq (first v) 0) (boolIf (intEq (second v) 1) (some reverse) none) none)
+def compose : Route -> Order -> Route := fun (p : Route) (q : Order) => option none (fun (x : Order) => decode (circuit (bits x) (bits q))) p
+
+def reindex : (A : Type 0) -> Order -> Prod A A -> Prod A A := fun (A : Type 0) (p : Order) (v : Prod A A) => either (fun (_ : Unit) => v) (fun (_ : Unit) => pair (second v) (first v)) p
+
+def routeLaw : Path (Prod (Prod Route Route) (Prod (Prod Route Route) (Prod Route Route))) (pair (pair (compose (some direct) direct) (compose (some direct) reverse)) (pair (pair (compose (some reverse) direct) (compose (some reverse) reverse)) (pair (compose none direct) (compose none reverse)))) (pair (pair (some direct) (some reverse)) (pair (pair (some reverse) (some direct)) (pair none none))) := refl
+
+def transportLaw : (A : Type 0) -> (x y : A) -> Path (Prod (Prod A A) (Prod (Prod A A) (Prod A A))) (pair (reindex A direct (pair x y)) (pair (reindex A reverse (pair x y)) (reindex A reverse (reindex A reverse (pair x y))))) (pair (pair x y) (pair (pair y x) (pair x y))) := fun (A : Type 0) (x y : A) => refl

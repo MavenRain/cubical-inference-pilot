@@ -1,0 +1,10 @@
+import "permutation.lang"
+import "delivery.lang"
+
+def compositeAt : Permutation -> Permutation -> Position -> Position := fun (p q : Permutation) (s : Position) => destination q (destination p s)
+
+def Fits : Permutation -> Permutation -> Type 0 := fun (p q : Permutation) => Pointwise Position (destination (firstThen p q)) (compositeAt p q)
+
+def composePoints : (p q : Permutation) -> Fits p q := byPermutation (fun (p : Permutation) => (q : Permutation) -> Fits p q) (fun (u : Unit) => byPermutation (Fits (inl (firstSlot u))) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl)) (fun (u : Unit) => byPermutation (Fits (inl (secondSlot u))) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl)) (fun (u : Unit) => byPermutation (Fits (inl (thirdSlot u))) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl)) (fun (u : Unit) => byPermutation (Fits (inr (firstSlot u))) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl)) (fun (u : Unit) => byPermutation (Fits (inr (secondSlot u))) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl)) (fun (u : Unit) => byPermutation (Fits (inr (thirdSlot u))) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl) (fun (_ _ : Unit) => refl))
+
+def composite3 : (p q : Permutation) -> (s : Position) -> Path Position (destination (firstThen p q) s) (compositeAt p q s) := fun (p q : Permutation) => specialize Position (destination (firstThen p q)) (compositeAt p q) (composePoints p q)

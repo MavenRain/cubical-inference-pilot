@@ -1,0 +1,44 @@
+import "probe.lang" (stringField)
+import "score.lang" (cell)
+
+def orientation : Text -> Text := fun (c : Text) => boolIf (textEq c "F") "direct" (boolIf (textEq c "S") "reverse" "")
+
+def offset : Text -> Option Nat := fun (s : Text) => option none (fun (n : Int) => intToNat (intSub n 1)) (textToInt s)
+
+def orderLaw : Path (Prod Text (Prod Text Text)) (pair (orientation "F") (pair (orientation "S") (orientation "U"))) (pair "direct" (pair "reverse" "")) := refl
+
+def rowLaw : Path (Prod (Option Nat) (Prod (Option Nat) (Option Nat))) (pair (offset "1") (pair (offset "0") (offset "?"))) (pair (some 0) (pair none none)) := refl
+
+def eventDeclaration : Text -> Text -> Text -> Text -> Text := fun (id p a b : Text) => "def event{id} : PathP (fun (i : I) => chart {p} @ i) (surface {p} {a} {b}) (canonical {p} {a} {b}) := embed {p} {a} {b}\n"
+
+def certificate : Text -> Text -> Text -> Text -> Text -> Text := fun (id p a b expected : Text) => "{eventDeclaration id p a b}\ndef check{id} : Path (Prod Participants Participants) (ends (event{id} @ i0) (event{id} @ i1)) (pair (pair {a} {b}) {expected}) := refl\n"
+
+def expectedNames : Text -> Text -> Text -> Text := fun (a b g : Text) => boolIf (textEq g "F") "(pair {a} {b})" (boolIf (textEq g "S") "(pair {b} {a})" "noAffirmedLoan")
+
+def quoted : Text -> Text := fun (s : Text) => textReplace "\{" "\\\{" (jsonPrint (jsonText s))
+
+def render : Nat -> Text -> Text -> Text -> Text -> Text := fun (n : Nat) (c a b gold : Text) => boolIf (boolOr (textEq c "X") (textEq c "U")) "" (boolIf (boolOr (textEq (orientation c) "") (boolOr (textEq a "!") (textEq b "!"))) "!" (certificate (intToText (intAdd 1 (natToInt n))) (orientation c) (quoted a) (quoted b) (expectedNames (quoted a) (quoted b) gold)))
+
+def forRow : List Text -> Text -> Text := fun (cases : List Text) (line : Text) => boolIf (textEq line "") "" ((fun (l : List Text) => option "!" (fun (n : Nat) => option "!" (fun (j : Text) => boolIf (textEq (cell l 1) (stringField j "gold")) (render n (cell l 7) (stringField j "a") (stringField j "b") (stringField j "gold")) "!") (listGet cases n)) (offset (cell l 0))) (textSplit " " line))
+
+def joinRow : Text -> Text -> Text := fun (row rest : Text) => boolIf (boolOr (textEq row "!") (textEq rest "!")) "!" (boolIf (textEq row "") rest "\n{row}{rest}")
+
+def generate : Text -> Text -> Text := fun (data log : Text) => (fun (cases : List Text) => fold (fun (s tail : Text) => joinRow (forRow cases s) tail) "" (textSplit "\n" log)) (textSplit "\n" data)
+
+def failure : Script ExitCode := scriptPure ExitCode (exitCodeOf 2)
+
+def output : Text -> Script ExitCode := fun (s : Text) => boolIf (boolOr (textEq s "") (textEq s "!")) failure (scriptBind (Result StdioErr Unit) ExitCode (writeStdout (textToBytes "import \"roles.lang\" (direct, reverse)\nimport \"embedding.lang\"\n{s}")) (fun (r : Result StdioErr Unit) => scriptPure ExitCode (resultCase StdioErr Unit ExitCode (fun (_ : StdioErr) => exitCodeOf 3) (fun (_ : Unit) => exitCodeOf 0) r)))
+
+def withFile : Bytes -> (Text -> Script ExitCode) -> Script ExitCode := fun (b : Bytes) (k : Text -> Script ExitCode) => option failure (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead p 8192) (fun (r : Capped FsErr Bytes) => fold (fun (out : Bytes) => option failure k (bytesToText out)) failure (fun (_ : FsErr) => failure) r)) (fsPath b)
+
+def stopped : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+
+def emit : Entry := entryOf 65536 4 (withFile b"second-set.jsonl" (fun (data : Text) => withFile b"second-run.txt" (fun (log : Text) => output (generate data log)))) stopped
+
+def term : Text -> Text -> Text -> Option Text := fun (c a b : Text) => boolIf (boolOr (textEq (orientation c) "") (boolOr (textEq a b) (boolOr (textEq (textTrim a) "") (textEq (textTrim b) "")))) none (some (textConcat "\n" (eventDeclaration "" (orientation c) (quoted a) (quoted b))))
+
+def inputAt : List Bytes -> Nat -> Text := fun (args : List Bytes) (n : Nat) => option "" (fun (b : Bytes) => option "" (fun (t : Text) => textTrim t) (bytesToText b)) (listGet args n)
+
+def encode : Entry := entryOf 65536 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option failure output (term (inputAt args 0) (inputAt args 1) (inputAt args 2)))) stopped
+
+def unlabeledLaw : Path (Prod (Option Text) (Prod (Option Text) (Option Text))) (pair (term "U" "Tao" "Suri") (pair (term "F" "Tao" "Tao") (term "S" "Tao" "Suri"))) (pair none (pair none (some "\ndef event : PathP (fun (i : I) => chart reverse @ i) (surface reverse \"Tao\" \"Suri\") (canonical reverse \"Tao\" \"Suri\") := embed reverse \"Tao\" \"Suri\"\n"))) := refl

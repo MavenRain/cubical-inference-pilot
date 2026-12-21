@@ -1,0 +1,18 @@
+import "roles.lang"
+import "paths.lang"
+
+def PersonName : Type 0 := Text
+def Participants : Type 0 := Prod PersonName PersonName
+def Names : Type 0 := Order -> PersonName
+
+def chart : Order -> Path Type 0 Names Names := fun (p : Order) (i : I) => selected p @ i -> PersonName
+
+def canonical : Order -> PersonName -> PersonName -> Names := fun (p : Order) (a b : PersonName) (r : Order) => either (fun (_ : Unit) => first (reindex PersonName p (pair a b))) (fun (_ : Unit) => second (reindex PersonName p (pair a b))) r
+
+def surface : Order -> PersonName -> PersonName -> Names := fun (p : Order) (a b : PersonName) (r : Order) => canonical p a b (roleAt p r)
+
+def embed : (p : Order) -> (a b : PersonName) -> PathP (fun (i : I) => chart p @ i) (surface p a b) (canonical p a b) := fun (p : Order) (a b : PersonName) => carry p PersonName (canonical p a b)
+
+def ends : Names -> Names -> Prod Participants Participants := fun (x y : Names) => pair (pair (x direct) (x reverse)) (pair (y direct) (y reverse))
+
+def embedLaw : (a b : PersonName) -> Path (Prod (Prod Participants Participants) (Prod Participants Participants)) (pair (ends (embed direct a b @ i0) (embed direct a b @ i1)) (ends (embed reverse a b @ i0) (embed reverse a b @ i1))) (pair (pair (pair a b) (pair a b)) (pair (pair a b) (pair b a))) := fun (a b : PersonName) => refl

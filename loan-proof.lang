@@ -1,0 +1,38 @@
+import "roles.lang"
+import "embedding.lang" (Participants, PersonName)
+import "inference.lang" (Loan, move, exampleLoan)
+import "checking.lang"
+
+def Package : Type 0 := Prod Json Source
+
+def orderText : Order -> Text -> Text -> Text := fun (p : Order) (a b : Text) => either (fun (_ : Unit) => a) (fun (_ : Unit) => b) p
+
+def roleCode : Order -> Text := fun (p : Order) => orderText p "F" "S"
+def orderWord : Order -> Text := fun (p : Order) => orderText p "direct" "reverse"
+def interpretCode : Text -> Route := fun (code : Text) => boolIf (textEq code "F") (some direct) (boolIf (textEq code "S") (some reverse) none)
+
+def transportPayload : Text -> Prod Text Text -> Option (Prod Text Text) := fun (code : Text) (v : Prod Text Text) => bind (interpretCode code) (fun (p : Order) => move Text p v)
+
+def sourceLiteral : Text -> Text := fun (s : Text) => textReplace "\{" "\\\{" (jsonPrint (jsonText s))
+def sourcePair : Participants -> Text := fun (v : Participants) => "(pair {sourceLiteral (first v)} {sourceLiteral (second v)})"
+def arguments : Loan -> Text := fun (l : Loan) => "{orderWord (first l)} {sourceLiteral (first (second l))} {sourceLiteral (second (second l))}"
+def witnessText : Loan -> Text := fun (l : Loan) => "embed {arguments l}"
+
+-- The endpoint test compares the independently computed circuit output to actual transport.
+def sourceFor : Loan -> Participants -> Source := fun (l : Loan) (target : Participants) => "def slotMap : Path Type 0 Order Order := selected {orderWord (first l)}\n\ndef event : PathP (fun (i : I) => slotMap @ i -> PersonName) (surface {arguments l}) (canonical {arguments l}) := {witnessText l}\n\ndef agreement : Path (Prod Participants Participants) (ends (event @ i0) (event @ i1)) (pair {sourcePair (second l)} {sourcePair target}) := refl\n"
+
+def observation : Participants -> Json := fun (target : Participants) => objectOf [pair "lender" (jsonText (first target)), pair "borrower" (jsonText (second target))]
+
+def loanSummary : Text -> Loan -> Participants -> Json := fun (mode : Text) (l : Loan) (target : Participants) => objectOf [pair "schema" (jsonText "cubical-embedding-v1"), pair "status" (jsonText "checked"), pair "mode" (jsonText mode), pair "frame" (jsonText "loan"), pair "code" (jsonText (roleCode (first l))), pair "mentions" (jsonArray [jsonText (first (second l)), jsonText (second (second l))]), pair "roles" (observation target), pair "path" (jsonText "selected {orderWord (first l)}"), pair "pathP" (jsonText (witnessText l)), pair "checker" (jsonText "errand")]
+
+def packageLoan : Text -> Loan -> Option Package := fun (mode : Text) (l : Loan) => option none (fun (target : Participants) => some (pair (loanSummary mode l target) (sourceFor l target))) (move PersonName (first l) (second l))
+
+def loanFields : Option Package -> Prod Text (Prod Text Text) := fun (v : Option Package) => option (pair "" (pair "" "")) (fun (p : Package) => pair (strField (first p) "code") (pair (strField (fieldAt (first p) "roles") "lender") (strField (fieldAt (first p) "roles") "borrower"))) v
+
+def programLaw : Path (Prod Text Text) (pair (witnessText exampleLoan) (witnessText (pair direct (pair "Nora" "Amir")))) (pair "embed reverse \"Tao\" \"Suri\"" "embed direct \"Nora\" \"Amir\"") := refl
+
+def surfacesLaw : Path (Prod (Option Participants) (Prod (Option Participants) (Option Participants))) (pair (transportPayload "S" (pair "green" "amber")) (pair (transportPayload "F" (pair "green" "amber")) (transportPayload "U" (pair "green" "amber")))) (pair (some (pair "amber" "green")) (pair (some (pair "green" "amber")) none)) := refl
+
+def summaryLaw : Path (Prod Text (Prod Text Text)) (loanFields (packageLoan "replay" exampleLoan)) (pair "S" (pair "Suri" "Tao")) := refl
+
+def unitLaw : Path (Prod Bool Bool) (pair (textStartsWith "def slotMap : Path Type 0 Order Order := selected reverse" (sourceFor exampleLoan (pair "Suri" "Tao"))) (textEndsWith "(pair (pair \"Tao\" \"Suri\") (pair \"Suri\" \"Tao\")) := refl\n" (sourceFor exampleLoan (pair "Suri" "Tao")))) (pair true true) := refl

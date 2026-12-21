@@ -1,0 +1,30 @@
+import "roles.lang"
+import "positive.lang"
+
+def flipOrder : Order -> Order := fun (s : Order) => either (fun (u : Unit) => inr u) (fun (u : Unit) => inl u) s
+
+def flipTwice : (k : Order) -> Path Order (flipOrder (flipOrder k)) k := fun (k : Order) => elim (fun (x : Order) => Path Order (flipOrder (flipOrder x)) x) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl) k
+
+def flipCenter : Center Order flipOrder := fun (y : Order) => pack (flipOrder y) (flipTwice y)
+
+def flipBase : (x : Order) -> Path (fiber Order Order flipOrder (flipOrder x)) (flipCenter (flipOrder x)) (pack x refl) := elim (AtRefl Order flipOrder flipCenter) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)
+
+def flipEquiv : Equiv Order Order := fromCenter Order flipOrder flipCenter flipBase
+
+def flipPath : Path Type 0 Order Order := glueLine Order flipEquiv
+
+def fieldLine : (A : Type 0) -> (f : Order -> A) -> PathP (fun (i : I) => flipPath @ i -> A) (fun (s : Order) => f (flipOrder s)) f := fieldAlong Order flipEquiv
+
+def roleLaw : Path (Prod Order Order) (pair (transport Order Order flipPath direct) (transport Order Order flipPath reverse)) (pair reverse direct) := refl
+
+def payloadLaw : (A : Type 0) -> (f : Order -> A) -> PathP (fun (i : I) => flipPath @ i -> A) (fun (s : Order) => f (flipOrder s)) f := fun (A : Type 0) (f : Order -> A) => fieldLine A f
+
+def selected : Order -> Path Type 0 Order Order := fun (p : Order) => either (fun (_ : Unit) => refl) (fun (_ : Unit) => flipPath) p
+
+def roleAt : Order -> Order -> Order := fun (p s : Order) => either (fun (_ : Unit) => s) (fun (_ : Unit) => flipOrder s) p
+
+def carry : (p : Order) -> (A : Type 0) -> (f : Order -> A) -> PathP (fun (i : I) => selected p @ i -> A) (fun (s : Order) => f (roleAt p s)) f := fun (p : Order) (A : Type 0) (f : Order -> A) => elim (fun (o : Order) => PathP (fun (i : I) => selected o @ i -> A) (fun (s : Order) => f (roleAt o s)) f) (fun (_ : Unit) (i : I) (s : Order) => f s) (fun (_ : Unit) => fieldLine A f) p
+
+def carryLaw : (p : Order) -> (A : Type 0) -> (f : Order -> A) -> PathP (fun (i : I) => selected p @ i -> A) (fun (s : Order) => f (roleAt p s)) f := fun (p : Order) (A : Type 0) (f : Order -> A) => carry p A f
+
+def agreementWithTransport : Path (Prod (Prod Route Route) (Prod Route Route)) (pair (pair (compose (some direct) direct) (compose (some direct) reverse)) (pair (compose (some reverse) direct) (compose (some reverse) reverse))) (pair (pair (some (transport Order Order (selected direct) direct)) (some (transport Order Order (selected direct) reverse))) (pair (some (transport Order Order (selected reverse) direct)) (some (transport Order Order (selected reverse) reverse)))) := refl

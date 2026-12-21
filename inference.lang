@@ -1,0 +1,49 @@
+import "roles.lang"
+import "embedding.lang" (PersonName, Participants)
+import "spans.lang" (inspectLoan)
+
+def Loan : Type 0 := Prod Order Participants
+def Review : Type 0 := Prod Loan Text
+def Decision : Type 0 := Result Text Loan
+def Readout : Type 0 := Result Text Participants
+def Pending : Type 0 := Result Text Review
+
+def stringAt : Json -> Text -> Option Text := fun (obj : Json) (k : Text) => bind (jsonField obj k) jsonAsText
+
+def sizedObject : Json -> Int -> Bool := fun (obj : Json) (n : Int) => option false (fun (m : Map Text Json) => intEq (natToInt (mapSize m)) n) (jsonAsObject obj)
+
+def pairOf : Text -> Text -> Readout := fun (l b : Text) => boolIf (boolOr (textEq l "?") (textEq b "?")) (resErr Text Participants "unresolved") (resOk Text Participants (pair l b))
+
+def malformed : Readout := resErr Text Participants "invalid-response"
+
+def readPair : Text -> Readout := fun (raw : Text) => resultCase JsonErr Json Readout (fun (_ : JsonErr) => malformed) (fun (j : Json) => boolIf (sizedObject j 2) (option malformed (fun (l : Text) => option malformed (pairOf l) (stringAt j "borrower")) (stringAt j "lender")) malformed) (jsonParse raw)
+
+def propose : Text -> Text -> Pending := fun (s raw : Text) => resultCase Text Participants Pending (fun (e : Text) => resErr Text Review e) (fun (p : Participants) => option (resErr Text Review "unconfirmed-names") (fun (review : Review) => resOk Text Review review) (inspectLoan s p)) (readPair raw)
+
+def atRole : (A : Type 0) -> Order -> Order -> Prod A A -> Option A := fun (A : Type 0) (p q : Order) (v : Prod A A) => option none (fun (position : Order) => some (either (fun (_ : Unit) => first v) (fun (_ : Unit) => second v) position)) (compose (some p) q)
+
+def move : (A : Type 0) -> Order -> Prod A A -> Option (Prod A A) := fun (A : Type 0) (p : Order) (v : Prod A A) => bind (atRole A p direct v) (fun (x : A) => bind (atRole A p reverse v) (fun (y : A) => some (pair x y)))
+
+def bothEqual : Participants -> Participants -> Bool := fun (a b : Participants) => boolAnd (textEq (first a) (first b)) (textEq (second a) (second b))
+
+def mismatch : Decision := resErr Text Loan "exchange-disagreement"
+
+def agree : Loan -> Participants -> Decision := fun (l : Loan) (observed : Participants) => option (resErr Text Loan "invalid-circuit") (fun (v : Participants) => boolIf (bothEqual (pair (second v) (first v)) observed) (resOk Text Loan l) mismatch) (move PersonName (first l) (second l))
+
+def confirm : Review -> Text -> Decision := fun (q : Review) (raw : Text) => resultCase Text Participants Decision (fun (e : Text) => boolIf (textEq e "unresolved") mismatch (resErr Text Loan e)) (agree (first q)) (readPair raw)
+
+def decide : Text -> Text -> Text -> Decision := fun (s raw again : Text) => resultCase Text Review Decision (fun (e : Text) => resErr Text Loan e) (fun (q : Review) => confirm q again) (propose s raw)
+
+def original : Text := "\{\"lender\":\"Suri\",\"borrower\":\"Tao\"}"
+def renamed : Text := "\{\"lender\":\"Tao\",\"borrower\":\"Suri\"}"
+def unknownPair : Text := "\{\"lender\":\"?\",\"borrower\":\"?\"}"
+def sentence : Text := "Tao borrowed a blanket from Suri."
+def exampleLoan : Loan := pair reverse (pair "Tao" "Suri")
+
+def decodeLaw : Path (List Readout) [readPair original, readPair unknownPair, readPair "\{}", readPair "bad", readPair "\{\"lender\":\"Tao\",\"borrower\":5}", readPair "\{\"lender\":\"A\",\"borrower\":\"B\",\"extra\":1}"] [resOk Text Participants (pair "Suri" "Tao"), resErr Text Participants "unresolved", resErr Text Participants "invalid-response", resErr Text Participants "invalid-response", resErr Text Participants "invalid-response", resErr Text Participants "invalid-response"] := refl
+
+def counterfactualLaw : Path (Prod Pending Decision) (pair (propose sentence original) (decide sentence original renamed)) (pair (resOk Text Review (pair exampleLoan "Suri borrowed a blanket from Tao.")) (resOk Text Loan exampleLoan)) := refl
+
+def proposalLaw : Path (List Decision) [decide sentence unknownPair renamed, decide sentence original original, decide sentence original unknownPair, decide sentence original "\{}", decide "Tao left." original renamed] [resErr Text Loan "unresolved", resErr Text Loan "exchange-disagreement", resErr Text Loan "exchange-disagreement", resErr Text Loan "invalid-response", resErr Text Loan "unconfirmed-names"] := refl
+
+def moveLaw : (A : Type 0) -> (x y : A) -> Path (Prod (Option (Prod A A)) (Option (Prod A A))) (pair (move A direct (pair x y)) (move A reverse (pair x y))) (pair (some (pair x y)) (some (pair y x))) := fun (A : Type 0) (x y : A) => refl

@@ -1,0 +1,4 @@
+import "roles.lang" (direct, reverse)
+import "embedding.lang"
+
+def event : PathP (fun (i : I) => chart reverse @ i) (surface reverse "Tao" "Suri") (canonical reverse "Tao" "Suri") := embed reverse "Tao" "Suri"

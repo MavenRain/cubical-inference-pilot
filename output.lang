@@ -1,0 +1,58 @@
+import "checking.lang"
+import "loan-proof.lang" (Package)
+import "rzk-proof.lang" (checkRzk, hasEvent)
+
+def Output : Type 0 := Prod Text ExitCode
+def Format : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def summaryOnly : Format := inl (inl unit)
+def showErrand : Format := inl (inr unit)
+def showRzk : Format := inr (inl unit)
+def showBundle : Format := inr (inr unit)
+
+def memberOf : Text -> List Text -> Bool := fun (s : Text) (xs : List Text) => fold (fun (x : Text) (rest : Bool) => boolOr (textEq s x) rest) false xs
+
+def declined : Text -> Bool := fun (e : Text) => memberOf e ["unresolved", "unconfirmed-names", "exchange-disagreement", "unsupported-permutation", "event-not-affirmed"]
+
+def statusCode : Text -> ExitCode := fun (e : Text) => boolIf (textEq e "usage") (exitCodeOf 1) (boolIf (declined e) (exitCodeOf 2) (boolIf (textStartsWith "service-" e) (exitCodeOf 5) (boolIf (boolOr (textStartsWith "checker-" e) (memberOf e ["missing-module", "invalid-module", "module-too-large", "proof-rejected", "invalid-checker-response", "invalid-circuit"])) (exitCodeOf 4) (exitCodeOf 3))))
+
+def eventExit : Path (Prod Bool ExitCode) (pair (declined "event-not-affirmed") (statusCode "event-not-affirmed")) (pair true (exitCodeOf 2)) := refl
+
+def problem : Text -> Output := fun (e : Text) => pair "{jsonPrint (objectOf [pair "status" (jsonText (boolIf (declined e) "abstained" "error")), pair "reason" (jsonText e)])}\n" (statusCode e)
+
+def lineOutput : Json -> Output := fun (j : Json) => pair "{jsonPrint j}\n" (exitCodeOf 0)
+
+def publish : Bool -> Json -> CheckedSource -> Output := fun (asSource : Bool) (j : Json) (r : CheckedSource) => resultCase Text Source Output problem (fun (s : Source) => boolIf asSource (pair s (exitCodeOf 0)) (lineOutput j)) r
+
+def writeResult : Output -> Script ExitCode := fun (out : Output) => scriptBind (Result StdioErr Unit) ExitCode (boolIf (intEq (natToInt (exitCodeNat (second out))) 0) (writeStdout (textToBytes (first out))) (writeStderr (textToBytes (first out)))) (fun (r : Result StdioErr Unit) => scriptPure ExitCode (resultCase StdioErr Unit ExitCode (fun (_ : StdioErr) => exitCodeOf 6) (fun (_ : Unit) => second out) r))
+
+def stopWith : Text -> Script ExitCode := fun (e : Text) => writeResult (problem e)
+
+def moduleText : Bytes -> (Source -> Script ExitCode) -> Script ExitCode := fun (file : Bytes) (k : Source -> Script ExitCode) => option (stopWith "missing-module") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead p 32768) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => option (stopWith "invalid-module") (fun (v : Text) => k (flatten v)) (bytesToText b)) (stopWith "module-too-large") (fun (_ : FsErr) => stopWith "missing-module") r)) (fsPath file)
+
+def standalone : Source -> Source -> Source -> Source := fun (core frame claim : Source) => "{core}\n{frame}\n{claim}"
+
+def bundle : Json -> Source -> Source -> Json := fun (j : Json) (errand rzk : Source) => objectOf [pair "schema" (jsonText "cubical-bundle-v1"), pair "embedding" j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText errand), pair "rzk" (jsonText rzk)]
+
+def withRzk : Bool -> Json -> Source -> CheckedSource -> Output := fun (asBundle : Bool) (j : Json) (proof : Source) (r : CheckedSource) => resultCase Text Source Output problem (fun (s : Source) => boolIf asBundle (lineOutput (bundle j proof s)) (pair s (exitCodeOf 0))) r
+
+def includeRzk : Bool -> Json -> Source -> Source -> Script ExitCode := fun (asBundle : Bool) (j : Json) (proof extra : Source) => boolIf (hasEvent extra) (moduleText b"presentation.rzk" (fun (rzk : Source) => scriptBind CheckedSource ExitCode (checkRzk "{rzk}\n{extra}") (fun (r : CheckedSource) => writeResult (withRzk asBundle j proof r)))) (stopWith "invalid-circuit")
+
+def supplement : Sum Unit Unit -> Bool := either (fun (_ : Unit) => false) (fun (_ : Unit) => true)
+
+def afterErrand : Format -> Json -> Source -> CheckedSource -> Script ExitCode := fun (fmt : Format) (j : Json) (extra : Source) (r : CheckedSource) => either (fun (choice : Sum Unit Unit) => writeResult (publish (supplement choice) j r)) (fun (choice : Sum Unit Unit) => resultCase Text Source (Script ExitCode) stopWith (fun (proof : Source) => includeRzk (supplement choice) j proof extra) r) fmt
+
+def doubleCheckLaw : Path (Prod Output Output) (pair (withRzk false jsonNull "proof" (resOk Text Source "rzk")) (withRzk true jsonNull "proof" (failed "checker-rzk-rejected"))) (pair (pair "rzk" (exitCodeOf 0)) (problem "checker-rzk-rejected")) := refl
+
+def bundleLaw : Path (Prod Source Source) (pair (strField (bundle jsonNull "proof" "checked") "errand") (strField (bundle jsonNull "proof" "checked") "rzk")) (pair "proof" "checked") := refl
+
+def stackedModules : Path Source (standalone "glue" "frames" "claim") "glue\nframes\nclaim" := refl
+
+def seal : Format -> Source -> Package -> Source -> Script ExitCode := fun (fmt : Format) (prefix : Source) (p : Package) (extra : Source) => moduleText b"positive.lang" (fun (core : Source) => scriptBind CheckedSource ExitCode (checkSource (standalone core prefix (second p))) (afterErrand fmt (first p) extra))
+
+def certifyLoan : Format -> Source -> Package -> Script ExitCode := fun (fmt : Format) (extra : Source) (p : Package) => moduleText b"roles.lang" (fun (a : Source) => moduleText b"paths.lang" (fun (b : Source) => moduleText b"embedding.lang" (fun (c : Source) => seal fmt "{a}\n{b}\n{c}" p extra)))
+
+def errorLaw : Path (List ExitCode) [second (problem "unresolved"), second (problem "exchange-disagreement"), second (problem "invalid-response"), second (problem "proof-rejected"), second (problem "service-busy")] [exitCodeOf 2, exitCodeOf 2, exitCodeOf 3, exitCodeOf 4, exitCodeOf 5] := refl
+
+def packLaw : Path (Prod Output Output) (pair (publish false (jsonText "ok") (resOk Text Source "proof")) (publish true (jsonText "ok") (resOk Text Source "proof"))) (pair (pair "\"ok\"\n" (exitCodeOf 0)) (pair "proof" (exitCodeOf 0))) := refl
+
+def failClosed : Path Output (publish false (jsonText "must stay hidden") (failed "proof-rejected")) (problem "proof-rejected") := refl

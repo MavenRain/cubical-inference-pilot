@@ -1,0 +1,20 @@
+import "permutation.lang"
+
+def controlName : Permutation -> Text := either (choose3 Text "abc" "bca" "cab") (choose3 Text "acb" "bac" "cba")
+
+def readControl : Text -> Option Permutation := fun (s : Text) => fold (fun (p : Permutation) (next : Option Permutation) => boolIf (textEq (controlName p) s) (some p) next) none group
+
+-- Sparse permutation matrices stored by the input column of each output row.
+-- This table is independent of the dihedral action used to construct the paths.
+def wires : Permutation -> Images := either (choose3 Images (row3 Position p0 p1 p2) (row3 Position p2 p0 p1) (row3 Position p1 p2 p0)) (choose3 Images (row3 Position p0 p2 p1) (row3 Position p1 p0 p2) (row3 Position p2 p1 p0))
+
+def route3 : (A : Type 0) -> Permutation -> Triple A -> Triple A := fun (A : Type 0) (p : Permutation) (v : Triple A) => columns A (fun (s : Position) => pick3 A v (pick3 Position (wires p) s))
+
+-- The six controls are the entire admissible set of routing matrices.
+def controlLabels : Path (Prod (List Text) (List (Option Permutation))) (pair (overGroup Text controlName group) (overGroup (Option Permutation) (fun (p : Permutation) => readControl (controlName p)) group)) (pair ["abc", "acb", "bac", "bca", "cab", "cba"] [some abc, some acb, some bac, some bca, some cab, some cba]) := refl
+
+def rejectBadControl : Path (Option Permutation) (readControl "abb") none := refl
+
+def allWires : (A : Type 0) -> (v : Triple A) -> Path (List (Triple A)) (overGroup (Triple A) (fun (p : Permutation) => route3 A p v) group) (overGroup (Triple A) (fun (p : Permutation) => place A p v) group) := fun (A : Type 0) (v : Triple A) => refl
+
+def allReuses : (A : Type 0) -> (v : Triple A) -> Path (List (List (Triple A))) (overGroup (List (Triple A)) (fun (p : Permutation) => overGroup (Triple A) (fun (q : Permutation) => route3 A (firstThen p q) v) group) group) (overGroup (List (Triple A)) (fun (p : Permutation) => overGroup (Triple A) (fun (q : Permutation) => route3 A q (route3 A p v)) group) group) := fun (A : Type 0) (v : Triple A) => refl

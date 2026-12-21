@@ -1,0 +1,13 @@
+import "roles.lang"
+
+def Response : Type 0 := Option Route
+
+def label : Text -> Response := fun (s : Text) => boolIf (textEq s "F") (some (some direct)) (boolIf (textEq s "S") (some (some reverse)) (boolIf (textEq s "U") (some none) none))
+
+def showRoute : Route -> Text := fun (p : Route) => option "U" (fun (o : Order) => either (fun (_ : Unit) => "F") (fun (_ : Unit) => "S") o) p
+
+def borrower : Text -> Text := fun (s : Text) => option "!" (fun (p : Route) => showRoute (compose p reverse)) (label s)
+
+def labelsLaw : Path (Prod (Prod Response Response) (Prod Response Response)) (pair (pair (label "F") (label "S")) (pair (label "U") (label "?"))) (pair (pair (some (some direct)) (some (some reverse))) (pair (some none) none)) := refl
+
+def inferredLaw : Path (Prod (Prod Text Text) (Prod Text Text)) (pair (pair (borrower "F") (borrower "S")) (pair (borrower "U") (borrower "?"))) (pair (pair "S" "F") (pair "U" "!")) := refl

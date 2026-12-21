@@ -1,0 +1,62 @@
+import "roles.lang" (direct, reverse)
+import "embedding.lang"
+
+def event1 : PathP (fun (i : I) => chart reverse @ i) (surface reverse "Tao" "Suri") (canonical reverse "Tao" "Suri") := embed reverse "Tao" "Suri"
+
+def check1 : Path (Prod Participants Participants) (ends (event1 @ i0) (event1 @ i1)) (pair (pair "Tao" "Suri") (pair "Suri" "Tao")) := refl
+
+def event3 : PathP (fun (i : I) => chart direct @ i) (surface direct "Nora" "Amir") (canonical direct "Nora" "Amir") := embed direct "Nora" "Amir"
+
+def check3 : Path (Prod Participants Participants) (ends (event3 @ i0) (event3 @ i1)) (pair (pair "Nora" "Amir") (pair "Nora" "Amir")) := refl
+
+def event4 : PathP (fun (i : I) => chart direct @ i) (surface direct "Jo" "Ren") (canonical direct "Jo" "Ren") := embed direct "Jo" "Ren"
+
+def check4 : Path (Prod Participants Participants) (ends (event4 @ i0) (event4 @ i1)) (pair (pair "Jo" "Ren") (pair "Jo" "Ren")) := refl
+
+def event5 : PathP (fun (i : I) => chart reverse @ i) (surface reverse "Bo" "Emi") (canonical reverse "Bo" "Emi") := embed reverse "Bo" "Emi"
+
+def check5 : Path (Prod Participants Participants) (ends (event5 @ i0) (event5 @ i1)) (pair (pair "Bo" "Emi") (pair "Emi" "Bo")) := refl
+
+def event7 : PathP (fun (i : I) => chart reverse @ i) (surface reverse "Ken" "Mika") (canonical reverse "Ken" "Mika") := embed reverse "Ken" "Mika"
+
+def check7 : Path (Prod Participants Participants) (ends (event7 @ i0) (event7 @ i1)) (pair (pair "Ken" "Mika") (pair "Mika" "Ken")) := refl
+
+def event8 : PathP (fun (i : I) => chart direct @ i) (surface direct "Ivy" "Marc") (canonical direct "Ivy" "Marc") := embed direct "Ivy" "Marc"
+
+def check8 : Path (Prod Participants Participants) (ends (event8 @ i0) (event8 @ i1)) (pair (pair "Ivy" "Marc") (pair "Ivy" "Marc")) := refl
+
+def event10 : PathP (fun (i : I) => chart reverse @ i) (surface reverse "Drew" "Indra") (canonical reverse "Drew" "Indra") := embed reverse "Drew" "Indra"
+
+def check10 : Path (Prod Participants Participants) (ends (event10 @ i0) (event10 @ i1)) (pair (pair "Drew" "Indra") (pair "Indra" "Drew")) := refl
+
+def event11 : PathP (fun (i : I) => chart direct @ i) (surface direct "Jill" "Hugo") (canonical direct "Jill" "Hugo") := embed direct "Jill" "Hugo"
+
+def check11 : Path (Prod Participants Participants) (ends (event11 @ i0) (event11 @ i1)) (pair (pair "Jill" "Hugo") (pair "Jill" "Hugo")) := refl
+
+def event13 : PathP (fun (i : I) => chart direct @ i) (surface direct "Ezra" "Jin") (canonical direct "Ezra" "Jin") := embed direct "Ezra" "Jin"
+
+def check13 : Path (Prod Participants Participants) (ends (event13 @ i0) (event13 @ i1)) (pair (pair "Ezra" "Jin") (pair "Ezra" "Jin")) := refl
+
+def event14 : PathP (fun (i : I) => chart reverse @ i) (surface reverse "Alba" "Gil") (canonical reverse "Alba" "Gil") := embed reverse "Alba" "Gil"
+
+def check14 : Path (Prod Participants Participants) (ends (event14 @ i0) (event14 @ i1)) (pair (pair "Alba" "Gil") (pair "Gil" "Alba")) := refl
+
+def event17 : PathP (fun (i : I) => chart direct @ i) (surface direct "Yara" "Zed") (canonical direct "Yara" "Zed") := embed direct "Yara" "Zed"
+
+def check17 : Path (Prod Participants Participants) (ends (event17 @ i0) (event17 @ i1)) (pair (pair "Yara" "Zed") (pair "Yara" "Zed")) := refl
+
+def event18 : PathP (fun (i : I) => chart reverse @ i) (surface reverse "Paz" "Ali") (canonical reverse "Paz" "Ali") := embed reverse "Paz" "Ali"
+
+def check18 : Path (Prod Participants Participants) (ends (event18 @ i0) (event18 @ i1)) (pair (pair "Paz" "Ali") (pair "Ali" "Paz")) := refl
+
+def event19 : PathP (fun (i : I) => chart direct @ i) (surface direct "Faye" "Sal") (canonical direct "Faye" "Sal") := embed direct "Faye" "Sal"
+
+def check19 : Path (Prod Participants Participants) (ends (event19 @ i0) (event19 @ i1)) (pair (pair "Faye" "Sal") (pair "Faye" "Sal")) := refl
+
+def event21 : PathP (fun (i : I) => chart reverse @ i) (surface reverse "Jim" "Riya") (canonical reverse "Jim" "Riya") := embed reverse "Jim" "Riya"
+
+def check21 : Path (Prod Participants Participants) (ends (event21 @ i0) (event21 @ i1)) (pair (pair "Jim" "Riya") (pair "Riya" "Jim")) := refl
+
+def event22 : PathP (fun (i : I) => chart direct @ i) (surface direct "Maeve" "Ruiz") (canonical direct "Maeve" "Ruiz") := embed direct "Maeve" "Ruiz"
+
+def check22 : Path (Prod Participants Participants) (ends (event22 @ i0) (event22 @ i1)) (pair (pair "Maeve" "Ruiz") (pair "Maeve" "Ruiz")) := refl

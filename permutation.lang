@@ -1,0 +1,62 @@
+-- A delivery has three surface positions and three ordered roles.
+-- A permutation records the destination of each source position.
+def Position : Type 0 := Sum Unit (Sum Unit Unit)
+def p0 : Position := inl unit
+def p1 : Position := inr (inl unit)
+def p2 : Position := inr (inr unit)
+
+-- The two summands distinguish cyclic order and its reflection.
+def Permutation : Type 0 := Sum Position Position
+def abc : Permutation := inl p0
+def acb : Permutation := inr p0
+def bac : Permutation := inr p1
+def bca : Permutation := inl p1
+def cab : Permutation := inl p2
+def cba : Permutation := inr p2
+
+def Triple : Type 0 -> Type 0 := fun (A : Type 0) => Prod A (Prod A A)
+def row3 : (A : Type 0) -> A -> A -> A -> Triple A := fun (A : Type 0) (x y z : A) => pair x (pair y z)
+def Images : Type 0 := Triple Position
+def Controls : Type 0 := List Permutation
+def group : Controls := [abc, acb, bac, bca, cab, cba]
+
+def choose3 : (A : Type 0) -> A -> A -> A -> Position -> A := fun (A : Type 0) (a b c : A) (s : Position) => either (fun (_ : Unit) => a) (fun (t : Sum Unit Unit) => either (fun (_ : Unit) => b) (fun (_ : Unit) => c) t) s
+
+def firstSlot : Unit -> Position := fun (u : Unit) => inl u
+def secondSlot : Unit -> Position := fun (u : Unit) => inr (inl u)
+def thirdSlot : Unit -> Position := fun (u : Unit) => inr (inr u)
+
+def rotate : Position -> Position := fun (s : Position) => either secondSlot (fun (t : Sum Unit Unit) => either thirdSlot firstSlot t) s
+
+def reflect : Position -> Position := fun (s : Position) => either firstSlot (fun (t : Sum Unit Unit) => either thirdSlot secondSlot t) s
+
+def writeSlot : Position -> Unit -> Position := fun (k : Position) (u : Unit) => choose3 Position (firstSlot u) (secondSlot u) (thirdSlot u) k
+
+def image0 : Permutation -> Position := fun (p : Permutation) => either (fun (k : Position) => k) (fun (k : Position) => k) p
+
+def image1 : Permutation -> Position := fun (p : Permutation) => either rotate (fun (k : Position) => rotate (rotate k)) p
+
+def image2 : Permutation -> Position := fun (p : Permutation) => either (fun (k : Position) => rotate (rotate k)) rotate p
+
+def destination : Permutation -> Position -> Position := fun (p : Permutation) (s : Position) => either (writeSlot (image0 p)) (fun (t : Sum Unit Unit) => either (writeSlot (image1 p)) (writeSlot (image2 p)) t) s
+
+def inverse3 : Permutation -> Permutation := fun (p : Permutation) => either (fun (k : Position) => inl (reflect k)) (fun (k : Position) => inr k) p
+
+-- Apply p first, then q. A reflection reverses the cyclic order.
+def firstThen : Permutation -> Permutation -> Permutation := fun (p q : Permutation) => either (fun (k : Position) => either (fun (_ : Position) => inl (destination q k)) (fun (_ : Position) => inr (destination q k)) q) (fun (k : Position) => either (fun (_ : Position) => inr (destination q k)) (fun (_ : Position) => inl (destination q k)) q) p
+
+-- Express a field from the first mention order in the second mention order.
+def chartChange : Permutation -> Permutation -> Permutation := fun (p q : Permutation) => firstThen p (inverse3 q)
+
+def pick3 : (A : Type 0) -> Triple A -> Position -> A := fun (A : Type 0) (v : Triple A) => choose3 A (first v) (first (second v)) (second (second v))
+
+def columns : (A : Type 0) -> (Position -> A) -> Triple A := fun (A : Type 0) (f : Position -> A) => row3 A (f p0) (f p1) (f p2)
+
+-- To read a destination field, look up the source by the inverse.
+def place : (A : Type 0) -> Permutation -> Triple A -> Triple A := fun (A : Type 0) (p : Permutation) (v : Triple A) => columns A (fun (s : Position) => pick3 A v (destination (inverse3 p) s))
+
+def overGroup : (A : Type 0) -> (Permutation -> A) -> Controls -> List A := fun (A : Type 0) (f : Permutation -> A) (ps : Controls) => fold (fun (p : Permutation) (xs : List A) => cons (f p) xs) nil ps
+
+def allImages : Controls -> List Images := overGroup Images (fun (p : Permutation) => columns Position (destination p))
+def allInverses : Controls -> Controls := overGroup Permutation inverse3
+def allProducts : Controls -> List Controls := fun (ps : Controls) => overGroup Controls (fun (p : Permutation) => overGroup Permutation (firstThen p) ps) ps

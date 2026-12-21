@@ -1,0 +1,117 @@
+# Cubical inference pilot
+
+This experiment turns a sentence about a loan or delivery into a checked change of coordinates. Frozen Qwen proposes who did what. A small circuit outside the model maps the order in which people appear to their roles. A dependent path (`PathP`) carries a field through that change. There is no training or weight editing.
+
+> Paz received a parcel that Nora sent via courier Theo.
+
+| Field | In the sentence | In sender, courier, recipient order |
+|---|---|---|
+| Names | Paz, Nora, Theo | Nora, Theo, Paz |
+| Disclosure settings | omit, full, initials | full, initials, omit |
+
+The same map, `cab`, works on both rows. The second row can be computed after inference without another model call.
+
+## Try it offline
+
+Use the [Errand compiler build instructions](https://github.com/MavenRain/errand-lang/blob/2d780b6979a82f694330d180a5b9863e51c69ec1/README.md#building-the-compiler) and put `build/langc` on `PATH`. Run these commands from the root of this repository. They need no model server.
+
+```sh
+langc run pathc.lang demoDelivery
+langc run pathc.lang applyDelivery cab omit full initials
+langc run tests.lang checks
+```
+
+Browse the [loan](example-loan.rzk) and [delivery](example-delivery.rzk) proofs directly, or put [Rzk 0.11.5](https://github.com/rzk-lang/rzk/releases/tag/v0.11.5) on `PATH` to regenerate them.
+
+```sh
+langc run pathc.lang demoDelivery --rzk
+langc run pathc.lang demoDelivery --bundle
+langc run dual-tests.lang dual
+```
+
+The bundle contains two distinct witnesses. Rzk checks a dependent line of presentations over its Dedekind interval. Errand checks transport along a loop of slot types with a De Morgan interval. The [guide](GUIDE.md) explains both constructions, their limits, and how to run live inference locally.
+
+**What does a checked result mean?** The action carries the exact inputs to the declared outputs. Qwen can still misread a sentence. In the [first diagnostic](diagnostic-baseline.tsv) it treated a planned delivery as completed, and both proofs passed. A separate occurrence check caught that case. The [guarded diagnostic](diagnostic-guarded.tsv) matched all 14 original examples and 12 fresh examples. These are small, hand-written tests.
+
+## Next experiment
+
+Can we decide when two descriptions support reusing a field? Today `alignDelivery` assumes that both descriptions refer to the same participants in the same roles. A useful next step is to compare two bundles, return a checked alignment when the evidence supports it, and abstain on conflicts. A hard test is two deliveries with the same three people but different parcels. The disclosure policy for a person may transfer while the tracking number must stay with its parcel.
+
+## Original loan experiment
+
+This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
+
+No fine-tuning, fitted probe, learned threshold, weight edit or new server was used. The frames, prompts, four contrast sentences and circuit are hand-written. The pilot uses public outputs of local models. It did not inspect hidden activations or install computation into Qwen.
+
+### What ran
+
+The shared Ollama service supplied `qwen3:4b-instruct-2507-q4_K_M` (local ID `0edcdef34593`) and `nomic-embed-text:latest` (`0a109f422b47`). Qwen used separate zero-example calls, temperature 0, seed 11, 2,048 tokens of context and a JSON schema. Only synthetic text was sent. Each set has eight affirmed loans in each orientation and eight cases without an identifiable, affirmed loan. In these fixtures each participant is referred to by a name, where available.
+
+| Procedure | First 24 | Fresh 24 |
+|---|---:|---:|
+| Ask for borrower by mention order | 15 | 13 |
+| Ask for lender by mention order, compute borrower | 16 | 17 |
+| Correct among agreements between those two answers | 9/10 | 9/9 |
+| Extract names and reconstruct the role map | untested | 22 |
+| Require the same orientation after exchanging names | untested | 22 |
+
+The first run motivated the name method. The fresh set was written before running that comparison. This is a small, hand-authored diagnostic with related constructions. It cannot establish population accuracy. Name matching had supplied candidate names and mention order from templates, and the extraction prompt used a different schema. The gain cannot be attributed to cubical typing.
+
+The name method issued 15 paths, all correct on this set. It identified seven of eight cases where no path was warranted. Row 12 had a missing participant and was rejected as an invalid pair. Row 23 was an actual loan classified as unknown. Neither answer changed on renaming. The score counts both as misses. A correct unknown is a classification, not a path. The name method checks who played each role. It makes no assertion about the item, date, event identity or the truth of the input.
+
+### What the circuit proves
+
+`roles.lang` uses the two-element permutation group acting on its two slots. A route is the identity, the transposition or no map. Let p encode the map and q the requested role, both one-hot. The first layer has four units. The second layer returns the selected mention.
+
+```text
+h[i,j] = ReLU(p[i] + q[j] - 1)
+out    = (h[0,0] + h[1,1], h[0,1] + h[1,0])
+```
+
+The live probe used the equivalent binary test for a sum of two. The saved implementation makes the ReLU explicit. The offline scorer replayed every recorded prediction through it with zero mismatches. This circuit runs outside Qwen.
+
+`paths.lang` chooses reflexivity or a Glue line for an involution on the two-slot type. Transport distinguishes the paths even though their endpoints coincide. `agreementWithTransport` checks every circuit input. `carry` gives a dependent path for an arbitrary field indexed by the slots. `embedding.lang` specializes it to names. The source and target of each generated term depend only on the proposed order and names. Only the separate endpoint tests use the human labels.
+
+The original experiment used Errand’s univalence library. The current [proof core](positive.lang) constructs the equivalences and Glue line directly. Errand uses a De Morgan interval. The [Rzk construction](presentation.rzk) checks a separate dependent path of presentations over its Dedekind interval. See the [guide](GUIDE.md) for the precise distinction.
+
+## Frozen embedding contrast
+
+The [Ollama embedding endpoint](https://docs.ollama.com/capabilities/embeddings) produced 52 normalized vectors of width 768. `contrast.lang` uses the same classification prefix for every string. Define D by adding two differences.
+
+```text
+D = E(Alice lent Bob an item.) - E(Bob lent Alice an item.)
+  + E(Bob borrowed an item from Alice.) - E(Alice borrowed an item from Bob.)
+
+m(x) = dot(E(x[Alice,Bob]) - E(x[Bob,Alice]), D)
+```
+
+A positive margin chooses the first mention as lender, a negative one the second. A tie rejects. The relational query in `contrast.sql` computes predictions before joining the labels. On the 16 affirmed loans the contrast got 12 right, 4/8 first and 8/8 second. It does not solve loan detection. The contrast uses known name positions. It is a diagnostic on the same second set, with no fitted parameters. The embedding response is kept for audit. Neither the encoder nor certificate checking needs it.
+
+## Offline replay
+
+Run each command from this directory with the installed Errand guest compiler on PATH. The local run used `~/.local/bin/langc` and SQLite 3.51.0. None of these commands loads a model.
+
+| Command | Expected result |
+|---|---|
+| `langc run emit.lang encode S Tao Suri` | Prints the source in [example.lang](example.lang). F selects the first name as lender and S selects the second. |
+| `langc run emit.lang encode U Tao Suri` | Exit 2 and no term. Duplicate or missing names also fail. |
+| `langc check --json example.lang` | The unlabelled dependent path checks. |
+| `langc run score.lang main < first-run.txt` | 24 rows, 16 via lender, 15 direct, 10 agreements and zero replay errors. Name columns are absent and score as zero. |
+| `langc run score.lang main < second-run.txt` | 24 rows, 17 via lender, 13 direct, 22 correct by names, 15 correct paths and zero replay errors. |
+| `langc run emit.lang emit` | Prints all 15 accepted terms and their separate checks from `second-set.jsonl` and `second-run.txt`. |
+| `langc check --json certificates.lang` | All definitions type-check, including the imports, 15 dependent paths and 15 endpoint checks. |
+| `langc check --json wrong-order.negative` | Expected exit 1 with `PATH_END` in `wrongEnds`. The wrong path is well typed, then fails the independent endpoint comparison. |
+| `langc run contrast.lang prepare` | Prints the saved embedding request from the four anchors and the templates. |
+| `sqlite3 -header :memory: < contrast.sql` | Reproduces [contrast-results.txt](contrast-results.txt) from the saved vectors and the second set. |
+
+Errand guest programs declare proofs with `def`. The current compiler reports these among `counts.typed`. Its `counts.laws` field counts a different declaration form and reads zero here. The negative control shows the endpoint check is enforced.
+
+The first five log columns are row ID, annotated lender, predicted lender, borrower via circuit and borrower via a separate direct call. The second log adds lender by name, lender after renaming, and the guarded order. F and S always refer to mention position for the role in that column. U means unknown or no affirmed loan. X marks rejection. The logs store parsed choices rather than complete model responses. The scoring utility assumes this fixed log format.
+
+The original model-calling entry points are `main` in `probe.lang` and `compare` in `names.lang`. They use the shared service at `127.0.0.1:11434` and read their respective JSONL fixtures. Check the shared service and existing model workers before any live rerun. The labelled fixtures are for evaluation. Keep the saved measurements separate from new runs.
+
+## Follow-up
+
+The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
+
+For a future neural implementation, [Qwenputer](https://github.com/divagr18/qwenputer) illustrates compilation into additional layers on a DeltaNet architecture. A [Tracr-style compiler](https://arxiv.org/abs/2301.05062) or a separate exact circuit is a closer match to the bounded operation tested here. A [representation engineering](https://arxiv.org/abs/2310.01405) experiment could apply matched contrasts to a frozen model's intermediate activations. That would require access beyond the local response interface used here.

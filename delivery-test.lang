@@ -1,0 +1,17 @@
+import "permutation.lang"
+import "delivery.lang"
+import "delivery-action.lang"
+
+def roundTrips : (p : Permutation) -> (s : Position) -> Path (Prod Position Position) (pair (destination p (destination (inverse3 p) s)) (destination (inverse3 p) (destination p s))) (pair s s) := fun (p : Permutation) (s : Position) => cancel3 p s
+
+def coherentAction : (p q : Permutation) -> (s : Position) -> Path Position (destination (firstThen p q) s) (destination q (destination p s)) := fun (p q : Permutation) (s : Position) => composite3 p q s
+
+def transportTable : Path (List Images) (overGroup Images (fun (p : Permutation) => columns Position (transport Position Position (permutationPath p))) group) (allImages group) := refl
+
+def imagesLaw : Path (List Images) (allImages group) [row3 Position p0 p1 p2, row3 Position p0 p2 p1, row3 Position p1 p0 p2, row3 Position p1 p2 p0, row3 Position p2 p0 p1, row3 Position p2 p1 p0] := refl
+
+def tableLaw : Path (List Controls) (allProducts group) [[abc, acb, bac, bca, cab, cba], [acb, abc, bca, bac, cba, cab], [bac, cab, abc, cba, acb, bca], [bca, cba, acb, cab, abc, bac], [cab, bac, cba, abc, bca, acb], [cba, bca, cab, acb, bac, abc]] := refl
+
+def inverseLaw : Path Controls (allInverses group) [abc, acb, bac, cab, bca, cba] := refl
+
+def orderMatters : (A : Type 0) -> (x y z : A) -> Path (Prod (Triple A) (Triple A)) (pair (place A (firstThen bac acb) (row3 A x y z)) (place A (firstThen acb bac) (row3 A x y z))) (pair (row3 A y z x) (row3 A z x y)) := fun (A : Type 0) (x y z : A) => refl

@@ -1,0 +1,81 @@
+import "checking.lang"
+import "roles.lang" (Order, direct, reverse)
+import "embedding.lang" (Participants)
+import "inference.lang" (readPair, bothEqual)
+import "loan-proof.lang" (interpretCode, roleCode)
+import "permutation.lang" (Permutation, abc, acb, bac, bca, cab, cba, row3)
+import "delivery-circuit.lang" (readControl, controlName)
+import "delivery-inference.lang" (Roster, readRoster, same3)
+import "test-runner.lang" (Outcome, Transcript, stdoutText, stderrText, cleanRun, okExit, recorded)
+
+-- Expected participants are in role order. The live call receives just a sentence.
+def LoanAnswer : Type 0 := Prod Order Participants
+def ParcelAnswer : Type 0 := Prod Permutation Roster
+def Answer : Type 0 := Sum LoanAnswer ParcelAnswer
+def Annotation : Type 0 := Option Answer
+def Measured : Type 0 := Result Text Annotation
+def FrameKind : Type 0 := Sum Unit Unit
+def Sample : Type 0 := Prod Text (Prod FrameKind (Prod Text Annotation))
+def loans : FrameKind := inl unit
+def parcels : FrameKind := inr unit
+
+def make : Text -> FrameKind -> Text -> Annotation -> Sample := fun (id : Text) (frame : FrameKind) (s : Text) (a : Annotation) => pair id (pair frame (pair s a))
+def loanAnswer : Order -> Text -> Text -> Annotation := fun (p : Order) (l b : Text) => some (inl (pair p (pair l b)))
+def parcelAnswer : Permutation -> Text -> Text -> Text -> Annotation := fun (p : Permutation) (s c r : Text) => some (inr (pair p (row3 Text s c r)))
+
+def cases : List Sample := [make "L1" loans "Kira lent Owen her bicycle for the afternoon." (loanAnswer direct "Kira" "Owen"), make "L2" loans "Milo borrowed a telescope from Ada." (loanAnswer reverse "Ada" "Milo"), make "D1" parcels "Anya sent a sketch via courier Leon, who delivered it to Mira." (parcelAnswer abc "Anya" "Leon" "Mira"), make "D2" parcels "Elio sent a package to Uma. Courier Joan delivered it." (parcelAnswer acb "Elio" "Joan" "Uma"), make "D3" parcels "Courier Remy delivered a parcel from Cora to Jules." (parcelAnswer bac "Cora" "Remy" "Jules"), make "D4" parcels "Courier Devon handed Kia a letter from Finn." (parcelAnswer bca "Finn" "Devon" "Kia"), make "D5" parcels "Bea received a box that Omar sent via courier Ren." (parcelAnswer cab "Omar" "Ren" "Bea"), make "D6" parcels "Leo received a vase delivered by courier Maya from sender Tara." (parcelAnswer cba "Tara" "Maya" "Leo"), make "L3" loans "Uma declined to lend her map to Ravi." none, make "L4" loans "Would Isha lend Beto her camera?" none, make "L5" loans "Ben returned Ada's book." none, make "D7" parcels "Courier Max never delivered the note from Maren to Jo." none, make "D8" parcels "Pia plans to send Ravi a box via courier Gus tomorrow." none, make "D9" parcels "Lina received a package from Sol." none]
+
+def expected : Sample -> Annotation := fun (s : Sample) => second (second (second s))
+def positives : List Sample -> List Sample := fun (xs : List Sample) => fold (fun (s : Sample) (rest : List Sample) => option rest (fun (_ : Answer) => cons s rest) (expected s)) nil xs
+def commandFor : FrameKind -> Bytes := either (fun (_ : Unit) => b"embed") (fun (_ : Unit) => b"embedDelivery")
+def argumentsFor : Sample -> List Bytes := fun (s : Sample) => cons (commandFor (first (second s))) (cons (textToBytes (first (second (second s)))) [b"--bundle"])
+
+def answerEq : Answer -> Answer -> Bool := fun (a b : Answer) => either (fun (x : LoanAnswer) => either (fun (y : LoanAnswer) => boolAnd (textEq (roleCode (first x)) (roleCode (first y))) (bothEqual (second x) (second y))) (fun (_ : ParcelAnswer) => false) b) (fun (x : ParcelAnswer) => either (fun (_ : LoanAnswer) => false) (fun (y : ParcelAnswer) => boolAnd (textEq (controlName (first x)) (controlName (first y))) (same3 (second x) (second y))) b) a
+
+def agrees : Annotation -> Annotation -> Bool := fun (a b : Annotation) => option (option true (fun (_ : Answer) => false) b) (fun (x : Answer) => option false (answerEq x) b) a
+
+def badBundle : Measured := resErr Text Annotation "bad-bundle"
+def fromRoles : Text -> Text -> Text -> Measured := fun (kind code roles : Text) => boolIf (textEq kind "loan") (option badBundle (fun (p : Order) => resultCase Text Participants Measured (fun (_ : Text) => badBundle) (fun (v : Participants) => resOk Text Annotation (some (inl (pair p v)))) (readPair roles)) (interpretCode code)) (boolIf (textEq kind "delivery") (option badBundle (fun (p : Permutation) => resultCase Text Roster Measured (fun (_ : Text) => badBundle) (fun (v : Roster) => resOk Text Annotation (some (inr (pair p v)))) (readRoster roles)) (readControl code)) badBundle)
+
+def fromSummary : Json -> Measured := fun (j : Json) => boolIf (every [textEq (strField j "mode") "qwen", textEq (strField j "status") "checked"]) (fromRoles (strField j "frame") (strField j "code") (jsonPrint (fieldAt j "roles"))) badBundle
+
+def fromBundle : Json -> Measured := fun (j : Json) => boolIf (every [textEq (strField j "schema") "cubical-bundle-v1", textEq (jsonPrint (fieldAt j "checkedBy")) "[\"errand\",\"rzk\"]", boolNot (textEq (strField j "errand") ""), boolNot (textEq (strField j "rzk") "")]) (fromSummary (fieldAt j "embedding")) badBundle
+
+def actualResult : Transcript -> Measured := fun (t : Transcript) => boolIf (cleanRun t) (fromBundle (asObject (stdoutText t))) (boolIf (every [okExit (exitCodeOf 2) t, textEq (stdoutText t) "", textEq (strField (asObject (stderrText t)) "status") "abstained"]) (resOk Text Annotation none) (resErr Text Annotation (strField (asObject (stderrText t)) "reason")))
+
+def observe : Outcome -> Measured := fun (r : Outcome) => option (resErr Text Annotation "no-result") actualResult r
+
+def fixedSetLaw : Path (Prod Nat Nat) (pair (listLen cases) (listLen (positives cases))) (pair 14 8) := refl
+
+def groupingLaw : Path (Prod (List Bytes) (List Bytes)) (pair (argumentsFor (make "1" loans "Example A" none)) (argumentsFor (make "2" parcels "Example B" (loanAnswer direct "Kira" "Owen")))) (pair [b"embed", b"Example A", b"--bundle"] [b"embedDelivery", b"Example B", b"--bundle"]) := refl
+
+def showAnswer : Answer -> Text := either (fun (l : LoanAnswer) => "{roleCode (first l)} {first (second l)} {second (second l)}") (fun (d : ParcelAnswer) => "{controlName (first d)} {first (second d)} {first (second (second d))} {second (second (second d))}")
+
+def label : Annotation -> Text := option "abstain" showAnswer
+def scoreLine : Sample -> Annotation -> Text := fun (s : Sample) (a : Annotation) => "{first s}\t{label (expected s)}\t{label a}\t{boolIf (agrees (expected s) a) "ok" "miss"}\n"
+
+def recordLine : Text -> Script ExitCode -> Script ExitCode := fun (s : Text) (next : Script ExitCode) => scriptBind (Result StdioErr Unit) ExitCode (writeStdout (textToBytes s)) (fun (r : Result StdioErr Unit) => resultCase StdioErr Unit (Script ExitCode) (fun (_ : StdioErr) => scriptPure ExitCode (exitCodeOf 6)) (fun (_ : Unit) => next) r)
+
+def haltSample : Sample -> Text -> Script ExitCode := fun (s : Sample) (e : Text) => scriptBind (Result StdioErr Unit) ExitCode (writeStderr (textToBytes "{first s} stopped {e}\n")) (fun (_ : Result StdioErr Unit) => scriptPure ExitCode (exitCodeOf 1))
+
+-- These six pairs were written after adding the occurrence check and before running it.
+def fresh : List Sample := [make "P1" loans "Asha lent Binh a spare key yesterday." (loanAnswer direct "Asha" "Binh"), make "N1" loans "Asha intends to lend Binh a spare key tomorrow." none, make "P2" loans "Eve borrowed a guitar from Luca last week." (loanAnswer reverse "Luca" "Eve"), make "N2" loans "Eve almost borrowed a guitar from Luca last week." none, make "P3" parcels "Jade sent Mo a painting. Courier Niko delivered it yesterday." (parcelAnswer acb "Jade" "Niko" "Mo"), make "N3" parcels "Jade will send Mo a painting. Courier Niko will deliver it tomorrow." none, make "P4" parcels "Courier Faye delivered a box from Luis to Anil." (parcelAnswer bac "Luis" "Faye" "Anil"), make "N4" parcels "Courier Faye tried but failed to deliver a box from Luis to Anil." none, make "P5" parcels "Tess received a letter from Uri, delivered by courier Bo." (parcelAnswer cab "Uri" "Bo" "Tess"), make "N5" parcels "If Tess received a letter from Uri, delivered by courier Bo, she would be surprised." none, make "P6" parcels "Courier Kai handed Rina a package from Amir this morning." (parcelAnswer bca "Amir" "Kai" "Rina"), make "N6" parcels "Did courier Kai hand Rina a package from Amir this morning?" none]
+
+def reasonFor : Outcome -> Text := option "no-result" (fun (t : Transcript) => boolIf (okExit (exitCodeOf 2) t) (strField (asObject (stderrText t)) "reason") "-")
+
+def reportSample : Sample -> Script ExitCode -> Outcome -> Script ExitCode := fun (s : Sample) (next : Script ExitCode) (r : Outcome) => resultCase Text Annotation (Script ExitCode) (haltSample s) (fun (a : Annotation) => recordLine "{textTrim (scoreLine s a)}\t{reasonFor r}\n" next) (observe r)
+
+def measure : Sample -> Script ExitCode -> Script ExitCode := fun (s : Sample) (next : Script ExitCode) => option (haltSample s "setup") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (fun (r : ProcResult) => reportSample s next (recorded r))) (cmdSpec (cons b"/usr/bin/env" (cons b"langc" (cons b"run" (cons b"pathc.lang" (argumentsFor s))))) (durationOf 420000000000) 65536 8192)
+
+def endDiagnostic : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+def live : Entry := entryOf 4194304 4 (recordLine "id\texpected\tobserved\tscore\treason\n" (fold measure (fold measure (scriptPure ExitCode (exitCodeOf 0)) fresh) cases)) endDiagnostic
+
+def freshLaw : Path (Prod Nat Nat) (pair (listLen fresh) (listLen (positives fresh))) (pair 12 6) := refl
+
+def reasonsLaw : Path (List Text) [reasonFor (some (pair (exitCodeOf 2) (pair "" "\{\"status\":\"abstained\",\"reason\":\"event-not-affirmed\"}"))), reasonFor (some (pair (exitCodeOf 0) (pair "\{}" "")))] ["event-not-affirmed", "-"] := refl
+
+def lineLaw : Path (Prod Text Text) (pair (scoreLine (make "T" parcels "sentence" (parcelAnswer acb "A" "B" "C")) (parcelAnswer acb "A" "B" "C")) (scoreLine (make "L" loans "loan" (loanAnswer reverse "Ada" "Milo")) none)) (pair "T\tacb A B C\tacb A B C\tok\n" "L\tS Ada Milo\tabstain\tmiss\n") := refl
+
+def compareLaw : Path (List Bool) [agrees none none, agrees none (loanAnswer direct "A" "B"), agrees (loanAnswer direct "A" "B") (loanAnswer reverse "A" "B"), agrees (parcelAnswer cab "A" "B" "C") (parcelAnswer cab "A" "B" "C"), agrees (parcelAnswer cab "A" "B" "C") (parcelAnswer cab "A" "C" "B")] [true, false, false, true, false] := refl
+
+def verdictLaw : Path (List Measured) [observe none, observe (some (pair (exitCodeOf 5) (pair "" "\{\"reason\":\"service-busy\"}"))), observe (some (pair (exitCodeOf 2) (pair "" "\{\"status\":\"abstained\",\"reason\":\"unresolved\"}"))), observe (some (pair (exitCodeOf 0) (pair "\{}" "")))] [resErr Text Annotation "no-result", resErr Text Annotation "service-busy", resOk Text Annotation none, resErr Text Annotation "bad-bundle"] := refl

@@ -1,0 +1,27 @@
+import "assess.lang"
+
+def stringField : Text -> Text -> Text := fun (s key : Text) => resultCase JsonErr Json Text (fun (_ : JsonErr) => "!") (fun (j : Json) => option "!" (fun (v : Json) => option "!" (fun (t : Text) => t) (jsonAsText v)) (jsonField j key)) (jsonParse s)
+
+def answer : Bytes -> Text := fun (b : Bytes) => option "!" (fun (s : Text) => stringField (stringField s "response") "choice") (bytesToText b)
+
+def request : Text -> Text -> Bytes := fun (ask sentence : Text) => textToBytes "\{\"model\":\"qwen3:4b-instruct-2507-q4_K_M\",\"stream\":false,\"keep_alive\":\"60s\",\"options\":\{\"temperature\":0,\"seed\":11,\"num_ctx\":2048,\"num_predict\":32},\"format\":\{\"type\":\"object\",\"properties\":\{\"choice\":\{\"type\":\"string\",\"enum\":[\"F\",\"S\",\"U\"]}},\"required\":[\"choice\"],\"additionalProperties\":false},\"system\":\"Identify the {ask} of an actual loan of an item in one sentence. Return F if this person is the first named person in the sentence or S if this person is the second named person. Return U unless the sentence affirms an actual loan and names both people with an unambiguous direction. Do not assume a planned, denied or hypothetical loan occurred. Respond with a JSON object with just the field choice.\",\"prompt\":{jsonPrint (jsonText sentence)}}"
+
+def local : Option CmdSpec := cmdSpec (cons b"/usr/bin/curl" (cons b"-q" (cons b"--noproxy" (cons b"*" (cons b"-fsS" (cons b"--max-time" (cons b"40" (cons b"--header" (cons b"Content-Type: application/json" (cons b"--data-binary" (cons b"@-" (cons b"http://127.0.0.1:11434/api/generate" nil)))))))))))) (durationOf 45000000000) 16384 2048
+
+def report : ProcResult -> Script Text := fun (p : ProcResult) => fold (fun (n : Nat) (out _ : Bytes) => scriptPure Text (boolIf (intEq (natToInt n) 0) (answer out) "curl")) (fun (_ : Nat) (_ _ : Bytes) => scriptPure Text "signal") (fun (_ : FsErr) => scriptPure Text "spawn") (fun (_ _ : Bytes) => scriptPure Text "timeout") (scriptPure Text "overcap") p
+
+def queryRole : Text -> Text -> Script Text := fun (ask s : Text) => option (scriptPure Text "badSpec") (fun (c : CmdSpec) => scriptBind ProcResult Text (procRun c (request ask s)) report) local
+
+def printPair : Int -> Text -> Text -> Text -> Script (Sum ExitCode Int) := fun (id : Int) (gold lender other : Text) => scriptBind (Result StdioErr Unit) (Sum ExitCode Int) (writeStdout (textToBytes "{intToText id} {gold} {lender} {borrower lender} {other}\n")) (fun (r : Result StdioErr Unit) => scriptPure (Sum ExitCode Int) (resultCase StdioErr Unit (Sum ExitCode Int) (fun (_ : StdioErr) => inl (exitCodeOf 4)) (fun (_ : Unit) => boolIf (textEq (borrower other) "!") (inl (exitCodeOf 3)) (boolIf (textEq (borrower lender) "!") (inl (exitCodeOf 3)) (inr (intAdd id 1)))) r))
+
+def runCase : Int -> Text -> Text -> Script (Sum ExitCode Int) := fun (id : Int) (gold s : Text) => boolIf (textEq (borrower gold) "!") (scriptPure (Sum ExitCode Int) (inl (exitCodeOf 2))) (boolIf (textEq s "!") (scriptPure (Sum ExitCode Int) (inl (exitCodeOf 2))) (scriptBind Text (Sum ExitCode Int) (queryRole "lender" s) (fun (who : Text) => scriptBind Text (Sum ExitCode Int) (queryRole "borrower" s) (printPair id gold who))))
+
+def step : Int -> StdinFrame -> Script (Sum ExitCode Int) := fun (id : Int) (frame : StdinFrame) => fold (fun (b : Bytes) => option (scriptPure (Sum ExitCode Int) (inl (exitCodeOf 2))) (fun (s : Text) => runCase id (stringField s "gold") (stringField s "text")) (bytesToText b)) (scriptPure (Sum ExitCode Int) (inl (exitCodeOf 2))) frame
+
+def finish : Int -> StdinEnd -> Script ExitCode := fun (_ : Int) (e : StdinEnd) => scriptPure ExitCode (fold (exitCodeOf 0) (exitCodeOf 2) (fun (_ : Nat) => exitCodeOf 3) e)
+
+def interrupted : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+
+def main : Serve := serveOf 65536 4 (frameLines 512) 256 (pack Int (pair 1 (pair step finish))) interrupted
+
+def decodedLaw : Path (Prod Text (Prod Text Text)) (pair (answer b"{\"response\":\"{\\\"choice\\\":\\\"S\\\"}\"}") (pair (answer b"{}") (answer b"invalid"))) (pair "S" (pair "!" "!")) := refl

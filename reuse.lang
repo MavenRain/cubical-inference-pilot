@@ -1,0 +1,28 @@
+import "permutation.lang"
+import "delivery.lang" (retraction3, permutationPath, deliveryPayload)
+import "delivery-action.lang" (composite3)
+import "delivery-circuit.lang" (route3)
+
+def follow : (A : Type 0) -> (x y z : A) -> Path A x y -> Path A y z -> Path A x z := fun (A : Type 0) (x y z : A) (a : Path A x y) (b : Path A y z) (i : I) => hcomp A (~i \/ i) (fun (j : I) => [ ~i -> x, i -> b @ j ]) (a @ i)
+
+-- Both charts must refer to the same ordered roles.
+def alignment : (p q : Permutation) -> (s : Position) -> Path Position (destination q (destination (chartChange p q) s)) (destination p s) := fun (p q : Permutation) (s : Position) => follow Position (destination q (destination (chartChange p q) s)) (destination q (destination (inverse3 q) (destination p s))) (destination p s) (fun (i : I) => destination q (composite3 p (inverse3 q) s @ i)) (retraction3 q (destination p s))
+
+-- Adjust the left edge of a dependent line while keeping its right edge fixed.
+def adjustSource : (D : Type 0) -> (T : Path Type 0 D D) -> (x y z : D) -> Path D x y -> PathP (fun (i : I) => T @ i) x z -> PathP (fun (i : I) => T @ i) y z := fun (D : Type 0) (T : Path Type 0 D D) (x y z : D) (a : Path D x y) (b : PathP (fun (i : I) => T @ i) x z) (i : I) => hcomp (T @ i) (~i \/ i) (fun (j : I) => [ ~i -> a @ j, i -> z ]) (b @ i)
+
+def acrossCharts : (p q : Permutation) -> (A : Type 0) -> (f : Position -> A) -> PathP (fun (i : I) => permutationPath (chartChange p q) @ i -> A) (fun (s : Position) => f (destination p s)) (fun (s : Position) => f (destination q s)) := fun (p q : Permutation) (A : Type 0) (f : Position -> A) => adjustSource (Position -> A) (fun (i : I) => permutationPath (chartChange p q) @ i -> A) (fun (s : Position) => f (destination q (destination (chartChange p q) s))) (fun (s : Position) => f (destination p s)) (fun (s : Position) => f (destination q s)) (fun (i : I) (s : Position) => f (alignment p q s @ i)) (deliveryPayload (chartChange p q) A (fun (s : Position) => f (destination q s)))
+
+def allAlignments : (A : Type 0) -> (v : Triple A) -> Path (List (List (Triple A))) (overGroup (List (Triple A)) (fun (p : Permutation) => overGroup (Triple A) (fun (q : Permutation) => route3 A q (route3 A (chartChange p q) v)) group) group) (overGroup (List (Triple A)) (fun (p : Permutation) => overGroup (Triple A) (fun (_ : Permutation) => route3 A p v) group) group) := fun (A : Type 0) (v : Triple A) => refl
+
+def Disclosure : Type 0 := Sum Unit (Sum Unit Unit)
+def omit : Disclosure := inl unit
+def initials : Disclosure := inr (inl unit)
+def fullName : Disclosure := inr (inr unit)
+
+def byRole : Position -> Disclosure := choose3 Disclosure fullName initials omit
+
+def policy : PathP (fun (i : I) => permutationPath (chartChange cab bac) @ i -> Disclosure) (fun (s : Position) => byRole (destination cab s)) (fun (s : Position) => byRole (destination bac s)) := acrossCharts cab bac Disclosure byRole
+
+-- Source [Paz, Nora, Theo]. Target [Theo, Nora, Paz].
+def disclosureLaw : Path (Prod Permutation (Prod (Triple Disclosure) (Triple Disclosure))) (pair (chartChange cab bac) (pair (columns Disclosure (policy @ i0)) (columns Disclosure (policy @ i1)))) (pair cba (pair (row3 Disclosure omit fullName initials) (row3 Disclosure initials fullName omit))) := refl

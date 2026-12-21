@@ -1,0 +1,55 @@
+import "assess.lang" (borrower)
+
+def inverseLabel : Text -> Text := fun (s : Text) => boolIf (textEq s "F") "S" (boolIf (textEq s "S") "F" (boolIf (textEq s "U") "U" "!"))
+
+def inverseLabelLaw : Path (Prod Text (Prod Text Text)) (pair (inverseLabel "F") (pair (inverseLabel "S") (inverseLabel "U"))) (pair "S" (pair "F" "U")) := refl
+
+def Four : Type 0 := Prod (Prod Int Int) (Prod Int Int)
+
+def Summary : Type 0 := Prod (Prod Four Four) (Prod Four Four)
+
+def flagCount : Bool -> Int := fun (v : Bool) => boolIf v 1 0
+
+def matchCount : Text -> Text -> Int := fun (s t : Text) => flagCount (textEq s t)
+
+def valid : Text -> Bool := fun (s : Text) => boolOr (textEq s "U") (boolOr (textEq s "S") (textEq s "F"))
+
+def issued : Text -> Bool := fun (s : Text) => boolOr (textEq s "F") (textEq s "S")
+
+def cell : List Text -> Nat -> Text := fun (l : List Text) (n : Nat) => option "-" (fun (s : Text) => s) (listGet l n)
+
+def counts : Text -> Text -> Text -> Text -> Text -> Text -> Text -> Summary := fun (g p v d n r z : Text) => pair (pair (pair (pair 1 (matchCount v (inverseLabel g))) (pair (matchCount d (inverseLabel g)) (matchCount v d))) (pair (pair (flagCount (boolAnd (textEq d v) (textEq v (inverseLabel g)))) (flagCount (valid n))) (pair (matchCount n g) (matchCount r g)))) (pair (pair (pair (flagCount (valid z)) (matchCount z g)) (pair (flagCount (issued z)) (flagCount (boolAnd (issued z) (textEq z g))))) (pair (pair (flagCount (issued g)) (boolIf (textEq r n) 0 1)) (pair (matchCount n "X") (boolIf (textEq v (borrower p)) 0 1))))
+
+def metrics : Text -> Summary := fun (line : Text) => (fun (l : List Text) => counts (cell l 1) (cell l 2) (cell l 3) (cell l 4) (cell l 5) (cell l 6) (cell l 7)) (textSplit " " line)
+
+def plus2 : Prod Int Int -> Prod Int Int -> Prod Int Int := fun (a b : Prod Int Int) => pair (intAdd (first a) (first b)) (intAdd (second a) (second b))
+
+def plus4 : Four -> Four -> Four := fun (a b : Four) => pair (plus2 (first a) (first b)) (plus2 (second a) (second b))
+
+def plus8 : Prod Four Four -> Prod Four Four -> Prod Four Four := fun (a b : Prod Four Four) => pair (plus4 (first a) (first b)) (plus4 (second a) (second b))
+
+def plus : Summary -> Summary -> Summary := fun (a b : Summary) => pair (plus8 (first a) (first b)) (plus8 (second a) (second b))
+
+def zeros : Four := pair (pair 0 0) (pair 0 0)
+
+def initial : Summary := pair (pair zeros zeros) (pair zeros zeros)
+
+def bad : Script (Sum ExitCode Summary) := scriptPure (Sum ExitCode Summary) (inl (exitCodeOf 2))
+
+def readRow : Summary -> Text -> Script (Sum ExitCode Summary) := fun (v : Summary) (line : Text) => (fun (l : List Text) => boolIf (boolAnd (boolAnd (valid (cell l 1)) (valid (cell l 2))) (boolAnd (valid (cell l 3)) (valid (cell l 4)))) (scriptPure (Sum ExitCode Summary) (inr (plus v (metrics line)))) bad) (textSplit " " line)
+
+def step : Summary -> StdinFrame -> Script (Sum ExitCode Summary) := fun (v : Summary) (f : StdinFrame) => fold (fun (b : Bytes) => option bad (readRow v) (bytesToText b)) bad f
+
+def show4 : Four -> Text := fun (s : Four) => "{intToText (first (first s))} {intToText (second (first s))} {intToText (first (second s))} {intToText (second (second s))}"
+
+def show : Summary -> Bytes := fun (v : Summary) => textToBytes "rows via direct agree = {show4 (first (first v))}\nagreeRight namedValid namedRight renamedRight = {show4 (second (first v))}\nguardValid guardRight paths pathsRight = {show4 (first (second v))}\nloans renameChanges rawRejected replayErrors = {show4 (second (second v))}\n"
+
+def finish : Summary -> StdinEnd -> Script ExitCode := fun (v : Summary) (e : StdinEnd) => scriptBind (Result StdioErr Unit) ExitCode (writeStdout (show v)) (fun (r : Result StdioErr Unit) => scriptPure ExitCode (resultCase StdioErr Unit ExitCode (fun (_ : StdioErr) => exitCodeOf 1) (fun (_ : Unit) => fold (boolIf (intEq (second (second (second (second v)))) 0) (exitCodeOf 0) (exitCodeOf 5)) (exitCodeOf 2) (fun (_ : Nat) => exitCodeOf 3) e) r))
+
+def interrupted : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+
+def main : Serve := serveOf 131072 4 (frameLines 256) 65536 (pack Summary (pair initial (pair step finish))) interrupted
+
+def countingLaw : Path Summary (metrics "1 S S F F S S S") (pair (pair (pair (pair 1 1) (pair 1 1)) (pair (pair 1 1) (pair 1 1))) (pair (pair (pair 1 1) (pair 1 1)) (pair (pair 1 0) (pair 0 0)))) := refl
+
+def refusalLaw : Path Summary (metrics "12 U F S S X X X") (pair (pair (pair (pair 1 0) (pair 0 1)) (pair (pair 0 0) (pair 0 0))) (pair (pair (pair 0 0) (pair 0 0)) (pair (pair 0 0) (pair 1 0)))) := refl

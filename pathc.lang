@@ -1,0 +1,111 @@
+import "checking.lang"
+import "output.lang"
+import "inference.lang"
+import "loan-proof.lang"
+import "local-model.lang" (Reply, askLoan)
+import "permutation.lang" (Permutation, Triple, firstThen, row3, chartChange)
+import "delivery-circuit.lang" (controlName, readControl, route3)
+import "delivery-inference.lang" (Delivery, Followup, Verdict, parcel, report3, again3, decide3, propose3, confirm3)
+import "delivery-proof.lang" (roles3, packageDelivery)
+import "delivery-model.lang" (ask3)
+import "rzk-proof.lang" (loanRzk, deliveryRzk)
+import "occurrence.lang" (EventKind, loanKind, deliveryKind, gate, licensed, askEvent)
+
+def arg : List Bytes -> Nat -> Text := fun (xs : List Bytes) (n : Nat) => option "" (fun (b : Bytes) => option "" (fun (s : Text) => s) (bytesToText b)) (listGet xs n)
+
+def arity : List Bytes -> Int -> Bool := fun (xs : List Bytes) (count : Int) => intEq (natToInt (listLen xs)) count
+
+def form : List Bytes -> Nat -> Option Bool := fun (xs : List Bytes) (count : Nat) => boolIf (arity xs (natToInt count)) (some false) (boolIf (boolAnd (arity xs (intAdd 1 (natToInt count))) (textEq (arg xs count) "--source")) (some true) none)
+
+def requested : List Bytes -> Nat -> Option Format := fun (xs : List Bytes) (n : Nat) => option (boolIf (arity xs (intAdd 1 (natToInt n))) (boolIf (textEq (arg xs n) "--rzk") (some showRzk) (boolIf (textEq (arg xs n) "--bundle") (some showBundle) none)) none) (fun (show : Bool) => some (boolIf show showErrand summaryOnly)) (form xs n)
+
+def inputOK : Text -> Bool := fun (s : Text) => boolAnd (boolNot (textEq (textTrim s) "")) (intLt (natToInt (textByteLen s)) 1025)
+
+def carryValue : Text -> Prod Text Text -> Json := fun (code : Text) (v : Prod Text Text) => option jsonNull observation (transportPayload code v)
+
+def carryOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => boolIf (boolAnd (arity xs 3) (memberOf (arg xs 0) ["F", "S"])) (writeResult (lineOutput (carryValue (arg xs 0) (pair (arg xs 1) (arg xs 2))))) (stopWith "usage")
+
+def processLoan : Text -> Format -> Decision -> Script ExitCode := fun (mode : Text) (fmt : Format) (d : Decision) => resultCase Text Loan (Script ExitCode) stopWith (fun (l : Loan) => option (stopWith "invalid-circuit") (certifyLoan fmt (loanRzk l)) (packageLoan mode l)) d
+
+def replayOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => boolIf (every [inputOK (arg xs 0), inputOK (arg xs 1), inputOK (arg xs 2)]) (option (stopWith "usage") (fun (fmt : Format) => processLoan "replay" fmt (decide (arg xs 0) (arg xs 1) (arg xs 2))) (requested xs 3)) (stopWith "usage")
+
+def sampleOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (fmt : Format) => processLoan "replay" fmt (decide sentence original renamed)) (requested xs 0)
+
+def dispatch : (List Bytes -> Script ExitCode) -> Script ExitCode := fun (f : List Bytes -> Script ExitCode) => scriptBind (List Bytes) ExitCode argv f
+def onStop : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+
+def replay : Entry := entryOf 262144 4 (dispatch replayOut) onStop
+def demo : Entry := entryOf 262144 4 (dispatch sampleOut) onStop
+def applyLoan : Entry := entryOf 0 0 (dispatch carryOut) onStop
+
+def liveArgs : List Bytes -> Option (Prod Text Format) := fun (xs : List Bytes) => boolIf (inputOK (arg xs 0)) (option none (fun (v : Format) => some (pair (textTrim (arg xs 0)) v)) (requested xs 1)) none
+
+def withResponse : Script Reply -> (Text -> Script ExitCode) -> Script ExitCode := fun (op : Script Reply) (k : Text -> Script ExitCode) => scriptBind Reply ExitCode op (resultCase Text Text (Script ExitCode) stopWith k)
+
+def validateEvent : (A : Type 0) -> EventKind -> Text -> Result Text A -> (Result Text A -> Script ExitCode) -> Script ExitCode := fun (A : Type 0) (kind : EventKind) (s : Text) (result : Result Text A) (k : Result Text A -> Script ExitCode) => resultCase Text A (Script ExitCode) stopWith (fun (x : A) => withResponse (askEvent kind s) (fun (raw : Text) => k (licensed A x (gate raw)))) result
+
+def completeLoan : Text -> Format -> Review -> Script ExitCode := fun (s : Text) (fmt : Format) (review : Review) => withResponse (askLoan (second review)) (fun (reply : Text) => validateEvent Loan loanKind s (confirm review reply) (processLoan "qwen" fmt))
+
+def embedOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (in : Prod Text Format) => withResponse (askLoan (first in)) (fun (body : Text) => resultCase Text Review (Script ExitCode) stopWith (completeLoan (first in) (second in)) (propose (first in) body))) (liveArgs xs)
+
+def embed : Entry := entryOf 524288 4 (dispatch embedOut) onStop
+
+def composeControl : Text -> Text -> Option Text := fun (x y : Text) => bind (readControl x) (fun (p : Permutation) => bind (readControl y) (fun (q : Permutation) => some (controlName (firstThen p q))))
+
+def composeOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => boolIf (arity xs 2) (option (stopWith "usage") (fun (v : Text) => writeResult (lineOutput (objectOf [pair "code" (jsonText v)]))) (composeControl (arg xs 0) (arg xs 1))) (stopWith "usage")
+
+def routeArgs : List Bytes -> Option Json := fun (xs : List Bytes) => boolIf (arity xs 4) (bind (readControl (arg xs 0)) (fun (p : Permutation) => some (roles3 (route3 Text p (row3 Text (arg xs 1) (arg xs 2) (arg xs 3)))))) none
+
+def deliveryValues : Option Json -> Prod Text (Prod Text Text) := fun (v : Option Json) => option (row3 Text "" "" "") (fun (j : Json) => row3 Text (strField j "sender") (strField j "courier") (strField j "recipient")) v
+
+def routeOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (v : Json) => writeResult (lineOutput v)) (routeArgs xs)
+
+def certify3 : Format -> Source -> Package -> Script ExitCode := fun (fmt : Format) (extra : Source) (pkg : Package) => moduleText b"permutation.lang" (fun (a : Source) => moduleText b"delivery.lang" (fun (b : Source) => seal fmt "{a}\n{b}" pkg extra))
+
+def process3 : Text -> Format -> Verdict -> Script ExitCode := fun (mode : Text) (fmt : Format) (v : Verdict) => resultCase Text Delivery (Script ExitCode) stopWith (fun (d : Delivery) => certify3 fmt (deliveryRzk d) (packageDelivery mode d)) v
+
+def fromReplay3 : List Bytes -> Option Verdict := fun (xs : List Bytes) => boolIf (every [inputOK (arg xs 0), inputOK (arg xs 1), inputOK (arg xs 2)]) (some (decide3 (arg xs 0) (arg xs 1) (arg xs 2))) none
+
+def replay3Out : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (fmt : Format) => option (stopWith "usage") (process3 "replay" fmt) (fromReplay3 xs)) (requested xs 3)
+
+def demo3Out : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (fmt : Format) => process3 "replay" fmt (decide3 parcel report3 again3)) (requested xs 0)
+
+def applyDelivery : Entry := entryOf 0 0 (dispatch routeOut) onStop
+def composeDelivery : Entry := entryOf 0 0 (dispatch composeOut) onStop
+def replayDelivery : Entry := entryOf 262144 4 (dispatch replay3Out) onStop
+def demoDelivery : Entry := entryOf 262144 4 (dispatch demo3Out) onStop
+
+def complete3 : Text -> Format -> Followup -> Script ExitCode := fun (s : Text) (fmt : Format) (q : Followup) => withResponse (ask3 (second q)) (fun (r : Text) => validateEvent Delivery deliveryKind s (confirm3 q r) (process3 "qwen" fmt))
+
+def embed3Out : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (in : Prod Text Format) => withResponse (ask3 (first in)) (fun (r : Text) => resultCase Text Followup (Script ExitCode) stopWith (complete3 (first in) (second in)) (propose3 (first in) r))) (liveArgs xs)
+
+def embedDelivery : Entry := entryOf 524288 4 (dispatch embed3Out) onStop
+
+def requestedFormatLaw : Path (List (Option Format)) [requested [b"x"] 1, requested [b"x", b"--source"] 1, requested [b"x", b"--rzk"] 1, requested [b"x", b"--bundle"] 1, requested [b"x", b"--rzk", b"--source"] 1, requested [b"x", b"--bad"] 1] [some summaryOnly, some showErrand, some showRzk, some showBundle, none, none] := refl
+
+def Aligned : Type 0 := Prod Text (Triple Text)
+def alignWith : Permutation -> Triple Text -> Aligned := fun (p : Permutation) (v : Triple Text) => pair (controlName p) (route3 Text p v)
+
+def alignArgs : List Bytes -> Option Aligned := fun (xs : List Bytes) => boolIf (arity xs 5) (bind (readControl (arg xs 0)) (fun (p : Permutation) => bind (readControl (arg xs 1)) (fun (q : Permutation) => some (alignWith (chartChange p q) (row3 Text (arg xs 2) (arg xs 3) (arg xs 4)))))) none
+
+def announceAlignment : Aligned -> Json := fun (item : Aligned) => objectOf [pair "code" (jsonText (first item)), pair "values" (jsonArray [jsonText (first (second item)), jsonText (first (second (second item))), jsonText (second (second (second item)))])]
+
+def alignOut : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") (fun (r : Aligned) => writeResult (lineOutput (announceAlignment r))) (alignArgs xs)
+
+def alignDelivery : Entry := entryOf 0 0 (dispatch alignOut) onStop
+
+def alignedLaw : Path (Prod (Option Aligned) (Option Aligned)) (pair (alignArgs [b"cab", b"bac", b"omit", b"full", b"initials"]) (alignArgs [b"cab", b"bad", b"omit", b"full", b"initials"])) (pair (some (pair "cba" (row3 Text "initials" "full" "omit"))) none) := refl
+
+def composeControlLaw : Path (List (Option Text)) [composeControl "bac" "acb", composeControl "acb" "bac", composeControl "abc" "bad"] [some "cab", some "bca", none] := refl
+
+def applyControlLaw : Path (Prod Text (Prod Text Text)) (deliveryValues (routeArgs [b"cab", b"green", b"amber", b"red"])) (pair "amber" (pair "red" "green")) := refl
+
+def replay3Law : Path (Prod (Option Verdict) (Option Verdict)) (pair (fromReplay3 [textToBytes parcel, textToBytes report3, textToBytes again3]) (fromReplay3 [b"no"])) (pair (some (decide3 parcel report3 again3)) none) := refl
+
+def liveSyntaxLaw : Path (Prod (Option (Prod Text Format)) (List (Option (Prod Text Format)))) (pair (liveArgs [b"  Loan input.  ", b"--source"]) [liveArgs [], liveArgs [b" "], liveArgs [b"x", b"extra"]]) (pair (some (pair "Loan input." showErrand)) [none, none, none]) := refl
+
+def argsLaw : Path (List (Option Bool)) [form [b"x"] 1, form [b"x", b"--source"] 1, form [b"x", b"bad"] 1, form [] 1, form [b"x", b"y", b"--source"] 1] [some false, some true, none, none, none] := refl
+
+def rawLaw : Path (List Bool) [inputOK sentence, inputOK " ", inputOK "", inputOK "Jo lent Ann a bicycle."] [true, false, false, true] := refl
+
+def carryOutputLaw : Path (Prod Text Text) (pair (strField (carryValue "S" (pair "red" "green")) "lender") (strField (carryValue "S" (pair "red" "green")) "borrower")) (pair "green" "red") := refl

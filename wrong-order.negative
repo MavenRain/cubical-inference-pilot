@@ -1,0 +1,6 @@
+import "roles.lang" (direct)
+import "embedding.lang"
+
+def wrong : PathP (fun (i : I) => chart direct @ i) (surface direct "Tao" "Suri") (canonical direct "Tao" "Suri") := embed direct "Tao" "Suri"
+
+def wrongEnds : Path (Prod Participants Participants) (ends (wrong @ i0) (wrong @ i1)) (pair (pair "Tao" "Suri") (pair "Suri" "Tao")) := refl

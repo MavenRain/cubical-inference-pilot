@@ -1,0 +1,41 @@
+import "roles.lang" (Order, Route, direct, reverse)
+import "embedding.lang" (Participants, PersonName)
+
+def Slot : Type 0 := Found PersonName
+def Mentions : Type 0 := Prod Slot Slot
+def Grounded : Type 0 := Prod Order Mentions
+
+-- A name has a single, exact occurrence. Keep punctuation around it when renaming.
+def validName : PersonName -> Bool := fun (s : PersonName) => boolAnd (intLt (natToInt (textByteLen s)) 65) (option false (fun (_ : Text) => true) (patMatchWhole (matched (then (oneOrMore letter) (zeroOrMore (then (oneOf "-'") (oneOrMore letter))))) s))
+
+def tokenHits : Text -> List Slot := fun (s : Text) => patFindAll (matched (oneOrMore (anyCharExcept (oneOf " \t\r\n.,!?()[]:;\"/")))) s
+
+def addHit : PersonName -> Slot -> List Slot -> List Slot := fun (name : PersonName) (h : Slot) (rest : List Slot) => boolIf (textEq (foundValue h) name) (cons h rest) (boolIf (boolOr (textEq (foundValue h) "{name}'s") (textEq (foundValue h) "{name}’s")) (option rest (fun (n : Nat) => cons (found (foundStart h) n name) rest) (intToNat (intAdd (natToInt (foundStart h)) (natToInt (textLen name))))) rest)
+
+def singletonHit : List Slot -> Option Slot := fun (xs : List Slot) => boolIf (intEq (natToInt (listLen xs)) 1) (listGet xs 0) none
+
+def uniqueHit : List Slot -> PersonName -> Option Slot := fun (xs : List Slot) (name : PersonName) => boolIf (validName name) (singletonHit (fold (addHit name) nil xs)) none
+
+def precedes : Slot -> Slot -> Bool := fun (a b : Slot) => intLt (natToInt (foundStart a)) (natToInt (foundStart b))
+
+def ordered : Slot -> Slot -> Option Grounded := fun (l b : Slot) => boolIf (precedes l b) (some (pair direct (pair l b))) (boolIf (precedes b l) (some (pair reverse (pair b l))) none)
+
+def locateLoan : List Slot -> Participants -> Option Grounded := fun (xs : List Slot) (v : Participants) => boolIf (textEq (textLower (first v)) (textLower (second v))) none (bind (uniqueHit xs (first v)) (fun (l : Slot) => bind (uniqueHit xs (second v)) (ordered l)))
+
+def compact : Grounded -> Prod Order Participants := fun (m : Grounded) => pair (first m) (pair (foundValue (first (second m))) (foundValue (second (second m))))
+
+def groundNames : Text -> Participants -> Option (Prod Order Participants) := fun (s : Text) (v : Participants) => option none (fun (m : Grounded) => some (compact m)) (locateLoan (tokenHits s) v)
+
+def exchange : Text -> Slot -> Slot -> Text := fun (s : Text) (a b : Slot) => "{textSlice s 0 (foundStart a)}{foundValue b}{textSlice s (foundEnd a) (foundStart b)}{foundValue a}{textSlice s (foundEnd b) (textLen s)}"
+
+def inspectLoan : Text -> Participants -> Option (Prod (Prod Order Participants) Text) := fun (s : Text) (v : Participants) => option none (fun (m : Grounded) => some (pair (compact m) (exchange s (first (second m)) (second (second m))))) (locateLoan (tokenHits s) v)
+
+def groundingLaw : Path (Option (Prod Order Participants)) (groundNames "Tao borrowed a book from Suri." (pair "Suri" "Tao")) (some (pair reverse (pair "Tao" "Suri"))) := refl
+
+def exchangeLaw : Path (Option (Prod (Prod Order Participants) Text)) (inspectLoan "Jo, not Joelle, lent Lee's pen back to LeeAnn." (pair "Jo" "Lee")) (some (pair (pair direct (pair "Jo" "Lee")) "Lee, not Joelle, lent Jo's pen back to LeeAnn.")) := refl
+
+def distinctLaw : Path (List (Option (Prod Order Participants))) [groundNames "Joa lent Oma a bike." (pair "Jo" "Oma"), groundNames "Joa lent Oma a bike." (pair "Joa" "Joa"), groundNames "Joa lent Oma a bike." (pair "Joa" "Dale"), groundNames "Joa told Oma that Joa lent a bike." (pair "Joa" "Oma"), groundNames "Oma lent Lee-Ann a coat." (pair "Oma" "Ann"), groundNames "Joa lent Oma a bike." (pair "" "Oma")] [none, none, none, none, none, none] := refl
+
+def namesLaw : Path (Option (Prod Order Participants)) (groundNames "O'Neil lent Jean-Luc his book." (pair "O'Neil" "Jean-Luc")) (some (pair direct (pair "O'Neil" "Jean-Luc"))) := refl
+
+def closedLaw : Path (List Bool) [validName "A", validName "Mary-Jane", validName "O'Neill", validName "?", validName "x1", validName "Sue\n", validName "Liu\{", validName "Sue\""] [true, true, true, false, false, false, false, false] := refl

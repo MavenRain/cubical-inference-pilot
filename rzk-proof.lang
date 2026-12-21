@@ -1,0 +1,39 @@
+import "checking.lang"
+import "embedding.lang" (PersonName, Participants)
+import "inference.lang" (Loan, move, exampleLoan)
+import "loan-proof.lang" (orderWord)
+import "spans.lang" (validName)
+import "delivery-inference.lang" (Delivery, Roster, exampleDelivery)
+import "delivery-circuit.lang" (route3, controlName)
+
+-- No free text is inserted into a proof. The escape delimiter is excluded by validName.
+def tag : PersonName -> Text := fun (s : PersonName) => boolIf (validName s) "named-{textReplace "'" "_ap_" (textReplace "-" "_hy_" s)}" ""
+
+def rzkPair : Participants -> Text := fun (x : Participants) => "({tag (first x)} , {tag (second x)})"
+def rzkTriple : Roster -> Text := fun (x : Roster) => "({tag (first x)} , {rzkPair (second x)})"
+
+def statement : Text -> Text -> Text -> Text -> Text -> Source := fun (tags arity p source target : Text) => "#data PersonName := {tags}\n#define Field : U := {arity} PersonName\n#define action : Field -> Field := {p} PersonName\n#define mentions : Field := {source}\n#define roles : Field := {target}\n\n#define event\n  : PathP (chart-line Field action) (mentions , \\ k -> mentions) (mentions , \\ k -> roles)\n  := carry Field action mentions\n\n#define agreement\n  : (second (event 0_I) *_1 , second (event 1_I) *_1) =_\{Pair Field} (mentions , roles)\n  := refl\n"
+
+def loanRzk : Loan -> Source := fun (l : Loan) => option "" (fun (w : Participants) => statement "{tag (first (second l))} | {tag (second (second l))}" "Pair" (orderWord (first l)) (rzkPair (second l)) (rzkPair w)) (move PersonName (first l) (second l))
+
+def deliveryRzk : Delivery -> Source := fun (d : Delivery) => statement "{tag (first (second d))} | {tag (first (second (second d)))} | {tag (second (second (second d)))}" "Triple" (controlName (first d)) (rzkTriple (second d)) (rzkTriple (route3 PersonName (first d) (second d)))
+
+def hasEvent : Source -> Bool := fun (s : Source) => every [textStartsWith "#data PersonName := " s, boolNot (textEq s (textReplace "#define event\n  : PathP (chart-line Field action)" "" s)), textEndsWith "  := refl\n" s]
+
+def receiptRzk : Bytes -> Bytes -> Bool := fun (out err : Bytes) => boolAnd (option false (fun (s : Text) => noItems (asObject s)) (bytesToText out)) (option false (fun (s : Text) => textEndsWith "Checking #define agreement" (textTrim s)) (bytesToText err))
+
+def afterRzk : Source -> Nat -> Bytes -> Bytes -> CheckedSource := fun (s : Source) (n : Nat) (out err : Bytes) => boolIf (intEq (natToInt n) 0) (boolIf (receiptRzk out err) (resOk Text Source s) (failed "checker-rzk-receipt")) (boolIf (intEq (natToInt n) 1) (failed "checker-rzk-rejected") (failed "checker-rzk-unavailable"))
+
+def rzkResult : Source -> ProcResult -> CheckedSource := fun (s : Source) (p : ProcResult) => fold (afterRzk s) (fun (_ : Nat) (_ _ : Bytes) => failed "checker-rzk-interrupted") (fun (_ : FsErr) => failed "checker-rzk-unavailable") (fun (_ _ : Bytes) => failed "checker-rzk-timeout") (failed "checker-rzk-cap") p
+
+def rzkCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 32768 8192
+
+def checkRzk : Source -> Script CheckedSource := fun (s : Source) => option (scriptPure CheckedSource (failed "checker-rzk-setup")) (fun (sp : CmdSpec) => scriptBind ProcResult CheckedSource (procRun sp (textToBytes s)) (fun (p : ProcResult) => scriptPure CheckedSource (rzkResult s p))) rzkCommand
+
+def tokenLaw : Path (List Text) [tag "O'Neil", tag "Jean-Luc", tag "Nora", tag "x_1", tag "n\n#postulate x"] ["named-O_ap_Neil", "named-Jean_hy_Luc", "named-Nora", "", ""] := refl
+
+def renderedLaw : Path (Prod Text Text) (pair (rzkPair (second exampleLoan)) (rzkTriple (second exampleDelivery))) (pair "(named-Tao , named-Suri)" "(named-Paz , (named-Nora , named-Theo))") := refl
+
+def eventShapeLaw : Path (Prod Bool Bool) (pair (hasEvent (loanRzk exampleLoan)) (hasEvent (deliveryRzk exampleDelivery))) (pair true true) := refl
+
+def rzkReceiptLaw : Path (List CheckedSource) [afterRzk "cert" 0 b"[]\n" b"[ 31 out of 31 ] Checking #define agreement\n", afterRzk "cert" 0 b"[]" b"", afterRzk "cert" 0 b"[1]" b"Checking #define agreement\n", afterRzk "cert" 1 b"[]" b"", afterRzk "cert" 127 b"" b""] [resOk Text Source "cert", failed "checker-rzk-receipt", failed "checker-rzk-receipt", failed "checker-rzk-rejected", failed "checker-rzk-unavailable"] := refl

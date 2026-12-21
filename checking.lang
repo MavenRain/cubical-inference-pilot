@@ -1,0 +1,40 @@
+def Source : Type 0 := Text
+def CheckedSource : Type 0 := Result Text Source
+
+def objectOf : List (Prod Text Json) -> Json := fun (fields : List (Prod Text Json)) => jsonObject (fold (fun (item : Prod Text Json) (m : Map Text Json) => mapInsert m (first item) (second item)) mapEmpty fields)
+
+def asObject : Text -> Json := fun (s : Text) => option jsonNull (fun (j : Json) => j) (jsonDecode s)
+
+def fieldAt : Json -> Text -> Json := fun (obj : Json) (k : Text) => option jsonNull (fun (v : Json) => v) (jsonField obj k)
+
+def boolField : Json -> Text -> Bool := fun (obj : Json) (k : Text) => option false (fun (v : Bool) => v) (jsonAsBool (fieldAt obj k))
+def intField : Json -> Text -> Int := fun (obj : Json) (k : Text) => option 0 (fun (v : Int) => v) (jsonAsInt (fieldAt obj k))
+def strField : Json -> Text -> Text := fun (obj : Json) (k : Text) => option "" (fun (v : Text) => v) (jsonAsText (fieldAt obj k))
+def noItems : Json -> Bool := fun (j : Json) => option false (fun (xs : List Json) => intEq (natToInt (listLen xs)) 0) (jsonAsArray j)
+def every : List Bool -> Bool := fun (xs : List Bool) => fold (fun (a b : Bool) => boolAnd a b) true xs
+
+-- Only the fixed local proof modules are flattened. The model never supplies source.
+def flatten : Source -> Source := fun (s : Source) => textJoin "\n" (fold (fun (line : Text) (tail : List Text) => boolIf (textStartsWith "import " line) tail (cons line tail)) nil (textSplit "\n" s))
+
+def positiveCounts : Json -> Bool := fun (c : Json) => boolAnd (intLt 0 (intField c "typed")) (intEq (intField c "parsed") (intField c "typed"))
+
+def receipt : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "errand-check-v1", boolField j "ok", positiveCounts (fieldAt j "counts"), noItems (fieldAt j "entries"), noItems (fieldAt j "diagnostics")]
+
+def passed : Text -> Bool := fun (s : Text) => receipt (asObject s)
+
+def failed : Text -> CheckedSource := fun (msg : Text) => resErr Text Source msg
+
+def afterCheck : Source -> Nat -> Bytes -> CheckedSource := fun (s : Source) (n : Nat) (out : Bytes) => boolIf (intEq (natToInt n) 0) (boolIf (option false passed (bytesToText out)) (resOk Text Source s) (failed "invalid-checker-response")) (boolIf (intEq (natToInt n) 1) (failed "proof-rejected") (failed "checker-failed"))
+
+def checked : Source -> ProcResult -> CheckedSource := fun (s : Source) (p : ProcResult) => fold (fun (n : Nat) (out _ : Bytes) => afterCheck s n out) (fun (_ : Nat) (_ _ : Bytes) => failed "checker-interrupted") (fun (_ : FsErr) => failed "checker-unavailable") (fun (_ _ : Bytes) => failed "checker-timeout") (failed "checker-cap") p
+
+def checkCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"langc", b"check", b"--json", b"/dev/stdin"] (durationOf 15000000000) 8192 4096
+
+def checkSource : Source -> Script CheckedSource := fun (s : Source) => option (scriptPure CheckedSource (failed "checker-setup")) (fun (sp : CmdSpec) => scriptBind ProcResult CheckedSource (procRun sp (textToBytes s)) (fun (p : ProcResult) => scriptPure CheckedSource (checked s p))) checkCommand
+
+def kitLaw : Path Source (flatten "import \"roles.lang\"\n\ndef marker : Nat := 3\n") "\ndef marker : Nat := 3\n" := refl
+
+def mockCheck : Text := "\{\"schema\":\"errand-check-v1\",\"ok\":true,\"counts\":\{\"parsed\":2,\"typed\":2},\"entries\":[],\"diagnostics\":[]}"
+def receiptLaw : Path (List Bool) [passed mockCheck, passed (textReplace "true" "false" mockCheck), passed (textReplace "\"typed\":2" "\"typed\":1" mockCheck), passed "bad", passed (textReplace "[]" "[1]" mockCheck), passed (textReplace "errand-check-v1" "other" mockCheck)] [true, false, false, false, false, false] := refl
+
+def checkResultLaw : Path (List CheckedSource) [afterCheck "term" 0 (textToBytes mockCheck), afterCheck "term" 1 (textToBytes mockCheck), afterCheck "term" 0 b"!", afterCheck "term" 2 b""] [resOk Text Source "term", resErr Text Source "proof-rejected", resErr Text Source "invalid-checker-response", resErr Text Source "checker-failed"] := refl

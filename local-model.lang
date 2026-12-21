@@ -1,0 +1,85 @@
+import "checking.lang"
+import "names.lang" (namesRequest)
+
+def Reply : Type 0 := Result Text Text
+def allowedModel : Text := "qwen3:4b-instruct-2507-q4_K_M"
+def columns : Text := "NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL \n"
+def sameRunning : Text := "{columns}{allowedModel}  0edcdef34593  2.5 GB  100% GPU  2048  123  58 seconds from now\n"
+def otherRunning : Text := "{columns}nomic-embed-text:latest  a123  260MB  GPU  8192  124  Forever\n"
+def stoppedModel : Text := textReplace "58 seconds from now" "Stopping..." sameRunning
+
+def refusal : Text -> Reply := fun (s : Text) => resErr Text Text s
+def ready : Reply := resOk Text Text "ready"
+def busy : Reply := refusal "service-busy"
+def unclear : Reply := refusal "service-unknown"
+
+def containsPart : Text -> Text -> Bool := fun (part s : Text) => boolNot (textEq s (textReplace part "" s))
+def lineAt : List Text -> Nat -> Text := fun (xs : List Text) (i : Nat) => option "" textTrim (listGet xs i)
+
+def available : Text -> Reply := fun (s : Text) => boolIf (textEq s allowedModel) unclear (boolIf (boolOr (textStartsWith "{allowedModel} " s) (textStartsWith "{allowedModel}\t" s)) (boolIf (containsPart "stopping" (textLower s)) busy (boolIf (boolOr (textEndsWith " from now" (textLower s)) (textEndsWith " forever" (textLower s))) ready unclear)) busy)
+
+def serviceRows : List Text -> Reply := fun (xs : List Text) => boolIf (every [textStartsWith "NAME" (lineAt xs 0), containsPart "ID" (lineAt xs 0), containsPart "PROCESSOR" (lineAt xs 0), textEndsWith "UNTIL" (lineAt xs 0)]) (boolIf (intEq (natToInt (listLen xs)) 1) ready (boolIf (intEq (natToInt (listLen xs)) 2) (available (lineAt xs 1)) busy)) unclear
+def service : Text -> Reply := fun (s : Text) => serviceRows (textSplit "\n" (textTrim s))
+
+def workers : Nat -> Bytes -> Bytes -> Reply := fun (code : Nat) (out err : Bytes) => boolIf (intEq (natToInt code) 0) busy (boolIf (every [intEq (natToInt code) 1, intEq (natToInt (bytesLen out)) 0, intEq (natToInt (bytesLen err)) 0]) ready unclear)
+
+def bodyText : Json -> Reply := fun (j : Json) => boolIf (textEq (strField j "model") "") (refusal "invalid-response") (boolIf (textEq (strField j "model") allowedModel) (boolIf (boolAnd (boolField j "done") (textEq (strField j "done_reason") "stop")) (boolIf (textEq (strField j "response") "") (refusal "invalid-response") (resOk Text Text (strField j "response"))) (refusal "incomplete-generation")) (refusal "unexpected-model"))
+def modelReply : Text -> Reply := fun (s : Text) => bodyText (asObject s)
+
+def runningModel : Text -> Reply := fun (s : Text) => resultCase Text Text Reply refusal (fun (_ : Text) => boolIf (containsPart "\n" (textTrim s)) (resOk Text Text "active") ready) (service s)
+
+def hostState : Nat -> Bytes -> Bytes -> Reply := fun (code : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt code) 0) (intEq (natToInt (bytesLen err)) 0)) (option unclear runningModel (bytesToText out)) unclear
+
+def onePID : Bytes -> Reply := fun (b : Bytes) => option unclear (fun (s : Text) => option busy (fun (id : Text) => boolIf (textEq id "0") unclear (resOk Text Text id)) (patMatchWhole (matched (oneOrMore digit)) (textTrim s))) (bytesToText b)
+
+def workerPID : Text -> Nat -> Bytes -> Bytes -> Reply := fun (hostStatus : Text) (n : Nat) (out err : Bytes) => boolIf (every [textEq hostStatus "active", intEq (natToInt n) 0, intEq (natToInt (bytesLen err)) 0]) (onePID out) (workers n out err)
+
+def listenerPID : Nat -> Bytes -> Bytes -> Reply := fun (n : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt n) 0) (intEq (natToInt (bytesLen err)) 0)) (onePID out) unclear
+
+def liveState : Text -> Bool := fun (stat : Text) => boolOr (textStartsWith "S" stat) (boolOr (textStartsWith "R" stat) (textStartsWith "I" stat))
+
+def owner : Text -> Text -> Reply := fun (listener row : Text) => (fun (fields : List Text) => boolIf (every [boolNot (containsPart "\n" (textTrim row)), textEndsWith "/llama-server" (textTrim row), liveState (lineAt fields 1)]) (boolIf (textEq listener (lineAt fields 0)) ready busy) unclear) (patSplit (oneOrMore whitespace) (textTrim row))
+
+def checkOwner : Text -> Nat -> Bytes -> Bytes -> Reply := fun (listener : Text) (n : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt n) 0) (intEq (natToInt (bytesLen err)) 0)) (option unclear (owner listener) (bytesToText out)) unclear
+
+def curlFailure : Int -> Reply := fun (n : Int) => refusal (boolIf (intEq n 28) "request-timeout" (boolIf (intEq n 22) "request-http-error" (boolIf (intEq n 7) "request-unreachable" "request-failed")))
+
+def httpState : Nat -> Bytes -> Bytes -> Reply := fun (code : Nat) (out _ : Bytes) => boolIf (intEq (natToInt code) 0) (option (refusal "invalid-response") modelReply (bytesToText out)) (curlFailure (natToInt code))
+
+def resultOf : (Nat -> Bytes -> Bytes -> Reply) -> Reply -> ProcResult -> Reply := fun (f : Nat -> Bytes -> Bytes -> Reply) (err : Reply) (r : ProcResult) => fold f (fun (_ : Nat) (_ _ : Bytes) => err) (fun (_ : FsErr) => err) (fun (_ _ : Bytes) => err) err r
+
+def perform : Option CmdSpec -> Bytes -> (Nat -> Bytes -> Bytes -> Reply) -> Reply -> Script Reply := fun (spec : Option CmdSpec) (body : Bytes) (f : Nat -> Bytes -> Bytes -> Reply) (err : Reply) => option (scriptPure Reply err) (fun (sp : CmdSpec) => scriptBind ProcResult Reply (procRun sp body) (fun (r : ProcResult) => scriptPure Reply (resultOf f err r))) spec
+
+def failureKindLaw : Path (List Reply) [httpState 28 b"" b"timeout", httpState 22 b"" b"http", httpState 7 b"" b"connection", httpState 2 b"" b"error"] [refusal "request-timeout", refusal "request-http-error", refusal "request-unreachable", refusal "request-failed"] := refl
+
+def modelState : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"OLLAMA_HOST=127.0.0.1:11434", b"ollama", b"ps"] (durationOf 6000000000) 16384 2048
+def otherWorkers : Option CmdSpec := cmdSpec [b"/usr/bin/pgrep", b"-x", b"llama-server"] (durationOf 4000000000) 1024 1024
+
+def proceed : Script Reply -> (Text -> Script Reply) -> Script Reply := fun (op : Script Reply) (k : Text -> Script Reply) => scriptBind Reply Reply op (resultCase Text Text (Script Reply) (fun (e : Text) => scriptPure Reply (refusal e)) k)
+
+def portOwner : Option CmdSpec := cmdSpec [b"/usr/sbin/lsof", b"-nP", b"-t", b"-iTCP:11434", b"-sTCP:LISTEN"] (durationOf 4000000000) 1024 2048
+def childInfo : Text -> Option CmdSpec := fun (pid : Text) => cmdSpec [b"/bin/ps", b"-p", textToBytes pid, b"-o", b"ppid=,stat=,comm="] (durationOf 4000000000) 2048 1024
+
+def verifyWorker : Text -> Script Reply := fun (pid : Text) => boolIf (textEq pid "ready") (scriptPure Reply ready) (proceed (perform portOwner b"" listenerPID unclear) (fun (parent : Text) => perform (childInfo pid) b"" (checkOwner parent) unclear))
+
+def availableHost : Script Reply := proceed (perform modelState b"" hostState unclear) (fun (hostStatus : Text) => proceed (perform otherWorkers b"" (workerPID hostStatus) unclear) verifyWorker)
+
+-- Every generation gets a fresh workload check, including the renamed confirmation.
+def generateCmd : Option CmdSpec := cmdSpec [b"/usr/bin/curl", b"-q", b"--noproxy", b"*", b"-fsS", b"--connect-timeout", b"5", b"--max-time", b"90", b"--header", b"Content-Type: application/json", b"--data-binary", b"@-", b"http://127.0.0.1:11434/api/generate"] (durationOf 95000000000) 16384 2048
+
+def localCall : Bytes -> Script Reply := fun (body : Bytes) => proceed availableHost (fun (_ : Text) => perform generateCmd body httpState (refusal "request-failed"))
+
+def askLoan : Text -> Script Reply := fun (s : Text) => localCall (namesRequest s)
+
+def ownedLaw : Path (List Reply) [owner "123" "123 S /opt/ollama/llama-server", owner "123" "123   R    /bin/llama-server", owner "123" "456 S /bin/llama-server", owner "123" "123 Z /bin/llama-server", owner "123" "123 T /bin/llama-server", owner "123" "unknown"] [ready, ready, busy, unclear, unclear, unclear] := refl
+
+def workerListLaw : Path (List Reply) [workerPID "active" 0 b"456\n" b"", workerPID "ready" 0 b"456\n" b"", workerPID "active" 0 b"456\n789\n" b"", workerPID "active" 1 b"" b"", workerPID "active" 3 b"" b"ps unavailable"] [resOk Text Text "456", busy, busy, ready, unclear] := refl
+
+def liveHostLaw : Path (List Reply) [hostState 0 (textToBytes sameRunning) b"", hostState 0 (textToBytes columns) b"", hostState 0 (textToBytes stoppedModel) b""] [resOk Text Text "active", ready, busy] := refl
+
+def statusLaw : Path (List Reply) [service columns, service sameRunning, service stoppedModel, service otherRunning, service (textConcat sameRunning otherRunning), service "", service "NAME broken", service "{columns}{allowedModel}"] [resOk Text Text "ready", resOk Text Text "ready", resErr Text Text "service-busy", resErr Text Text "service-busy", resErr Text Text "service-busy", resErr Text Text "service-unknown", resErr Text Text "service-unknown", resErr Text Text "service-unknown"] := refl
+
+def workersLaw : Path (List Reply) [workers 1 b"" b"", workers 0 b"42" b"", workers 3 b"" b"denied", workers 1 b"" b"unknown"] [resOk Text Text "ready", resErr Text Text "service-busy", resErr Text Text "service-unknown", resErr Text Text "service-unknown"] := refl
+
+def stopped : Text := "\{\"model\":\"{allowedModel}\",\"done\":true,\"done_reason\":\"stop\",\"response\":\"pair\"}"
+def responseLaw : Path (List Reply) [modelReply stopped, modelReply (textReplace "stop" "length" stopped), modelReply (textReplace "true" "false" stopped), modelReply (textReplace allowedModel "other" stopped), modelReply ""] [resOk Text Text "pair", resErr Text Text "incomplete-generation", resErr Text Text "incomplete-generation", resErr Text Text "unexpected-model", resErr Text Text "invalid-response"] := refl

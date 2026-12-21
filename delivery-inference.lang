@@ -1,0 +1,60 @@
+import "permutation.lang"
+import "delivery-circuit.lang" (route3)
+import "embedding.lang" (PersonName)
+import "spans.lang" (Slot, tokenHits, uniqueHit, precedes)
+import "inference.lang" (stringAt, sizedObject)
+
+def Roster : Type 0 := Triple PersonName
+def Delivery : Type 0 := Prod Permutation Roster
+def Followup : Type 0 := Prod Delivery Text
+def Assignment : Type 0 := Result Text Roster
+def Inquiry : Type 0 := Result Text Followup
+def Verdict : Type 0 := Result Text Delivery
+
+def Spans3 : Type 0 := Prod Permutation (Triple Slot)
+def orderSpans : Slot -> Slot -> Slot -> Spans3 := fun (s c r : Slot) => boolIf (precedes s c) (boolIf (precedes c r) (pair abc (row3 Slot s c r)) (boolIf (precedes s r) (pair acb (row3 Slot s r c)) (pair cab (row3 Slot r s c)))) (boolIf (precedes s r) (pair bac (row3 Slot c s r)) (boolIf (precedes c r) (pair bca (row3 Slot c r s)) (pair cba (row3 Slot r c s))))
+
+def different3 : PersonName -> PersonName -> PersonName -> Bool := fun (s c r : PersonName) => boolNot (boolOr (textEq (textLower s) (textLower c)) (boolOr (textEq (textLower c) (textLower r)) (textEq (textLower r) (textLower s))))
+
+def matchSpans : List Slot -> PersonName -> PersonName -> PersonName -> Option Spans3 := fun (hits : List Slot) (s c r : PersonName) => boolIf (different3 s c r) (bind (uniqueHit hits s) (fun (a : Slot) => bind (uniqueHit hits c) (fun (b : Slot) => bind (uniqueHit hits r) (fun (d : Slot) => some (orderSpans a b d))))) none
+
+def find3 : Text -> Roster -> Option Spans3 := fun (s : Text) (v : Roster) => matchSpans (tokenHits s) (first v) (first (second v)) (second (second v))
+
+def fromSpans : Spans3 -> Delivery := fun (g : Spans3) => pair (first g) (columns PersonName (fun (p : Position) => foundValue (pick3 Slot (second g) p)))
+
+def locate3 : Text -> Roster -> Option Delivery := fun (s : Text) (v : Roster) => option none (fun (g : Spans3) => some (fromSpans g)) (find3 s v)
+
+def cycleText : Text -> Slot -> Slot -> Slot -> Text := fun (s : Text) (a b c : Slot) => "{textSlice s 0 (foundStart a)}{foundValue b}{textSlice s (foundEnd a) (foundStart b)}{foundValue c}{textSlice s (foundEnd b) (foundStart c)}{foundValue a}{textSlice s (foundEnd c) (textLen s)}"
+
+def cycling : Text -> Spans3 -> Followup := fun (s : Text) (g : Spans3) => pair (fromSpans g) (cycleText s (pick3 Slot (second g) p0) (pick3 Slot (second g) p1) (pick3 Slot (second g) p2))
+
+def rosterOf : PersonName -> PersonName -> PersonName -> Assignment := fun (s c r : PersonName) => boolIf (boolOr (textEq s "?") (boolOr (textEq c "?") (textEq r "?"))) (resErr Text Roster "unresolved") (resOk Text Roster (row3 PersonName s c r))
+
+def badRoster : Assignment := resErr Text Roster "invalid-response"
+def readRoster : Text -> Assignment := fun (raw : Text) => resultCase JsonErr Json Assignment (fun (_ : JsonErr) => badRoster) (fun (j : Json) => boolIf (sizedObject j 3) (option badRoster (fun (s : Text) => option badRoster (fun (c : Text) => option badRoster (rosterOf s c) (stringAt j "recipient")) (stringAt j "courier")) (stringAt j "sender")) badRoster) (jsonParse raw)
+
+def propose3 : Text -> Text -> Inquiry := fun (s raw : Text) => resultCase Text Roster Inquiry (fun (e : Text) => resErr Text Followup e) (fun (v : Roster) => option (resErr Text Followup "unconfirmed-names") (fun (g : Spans3) => resOk Text Followup (cycling s g)) (find3 s v)) (readRoster raw)
+
+def same3 : Roster -> Roster -> Bool := fun (v w : Roster) => boolAnd (textEq (first v) (first w)) (boolAnd (textEq (first (second v)) (first (second w))) (textEq (second (second v)) (second (second w))))
+
+def disagree3 : Verdict := resErr Text Delivery "exchange-disagreement"
+
+def expected3 : Delivery -> Roster := fun (d : Delivery) => route3 PersonName (first d) (route3 PersonName cab (second d))
+
+def confirm3 : Followup -> Text -> Verdict := fun (q : Followup) (raw : Text) => resultCase Text Roster Verdict (fun (e : Text) => boolIf (textEq e "unresolved") disagree3 (resErr Text Delivery e)) (fun (v : Roster) => boolIf (same3 (expected3 (first q)) v) (resOk Text Delivery (first q)) disagree3) (readRoster raw)
+
+def decide3 : Text -> Text -> Text -> Verdict := fun (s raw again : Text) => resultCase Text Followup Verdict (fun (e : Text) => resErr Text Delivery e) (fun (q : Followup) => confirm3 q again) (propose3 s raw)
+
+def parcel : Text := "Paz received a parcel that Nora sent via courier Theo."
+def report3 : Text := "\{\"sender\":\"Nora\",\"courier\":\"Theo\",\"recipient\":\"Paz\"}"
+def again3 : Text := "\{\"sender\":\"Theo\",\"courier\":\"Paz\",\"recipient\":\"Nora\"}"
+def intended : Roster := row3 PersonName "Nora" "Theo" "Paz"
+def exampleDelivery : Delivery := pair cab (row3 PersonName "Paz" "Nora" "Theo")
+
+def sixOrders : Path (List (Option Delivery)) [locate3 "Nora Theo Paz" intended, locate3 "Nora Paz Theo" intended, locate3 "Theo Nora Paz" intended, locate3 "Theo Paz Nora" intended, locate3 "Paz Nora Theo" intended, locate3 "Paz Theo Nora" intended] [some (pair abc intended), some (pair acb (row3 PersonName "Nora" "Paz" "Theo")), some (pair bac (row3 PersonName "Theo" "Nora" "Paz")), some (pair bca (row3 PersonName "Theo" "Paz" "Nora")), some exampleDelivery, some (pair cba (row3 PersonName "Paz" "Theo" "Nora"))] := refl
+
+def readout3 : Path (List Assignment) [readRoster report3, readRoster "\{}", readRoster "\{\"sender\":\"?\",\"courier\":\"Paz\",\"recipient\":\"Nora\"}", readRoster "\{\"sender\":\"A\",\"courier\":7,\"recipient\":\"B\"}", readRoster "\{\"sender\":\"A\",\"courier\":\"T\",\"recipient\":\"B\",\"extra\":1}"] [resOk Text Roster intended, resErr Text Roster "invalid-response", resErr Text Roster "unresolved", resErr Text Roster "invalid-response", resErr Text Roster "invalid-response"] := refl
+
+def cyclicReview : Path (Prod Inquiry Verdict) (pair (propose3 parcel report3) (decide3 parcel report3 again3)) (pair (resOk Text Followup (pair exampleDelivery "Nora received a parcel that Theo sent via courier Paz.")) (resOk Text Delivery exampleDelivery)) := refl
+
+def badReports : Path (List Verdict) [decide3 parcel report3 report3, decide3 parcel report3 "?", decide3 "Paz Nora Theo Theo" report3 again3, decide3 "Nora sent a letter." report3 again3, decide3 parcel "\{\"sender\":\"Nora\",\"courier\":\"Nora\",\"recipient\":\"Paz\"}" again3] [resErr Text Delivery "exchange-disagreement", resErr Text Delivery "invalid-response", resErr Text Delivery "unconfirmed-names", resErr Text Delivery "unconfirmed-names", resErr Text Delivery "unconfirmed-names"] := refl
