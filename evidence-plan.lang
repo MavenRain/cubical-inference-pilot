@@ -1,0 +1,27 @@
+import "evidence-index.lang" (ParcelIndex, OccurrenceIndex, Names, names, nameIf, reserve, bucket, matchEvent, parcels, events, contains)
+import "hybrid-rank.lang" (Catalog, Shortlist)
+import "hybrid-core.lang" (documents)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (SourceRow)
+import "field-data.lang" (Evidence)
+
+def VectorMode : Type 0 := Sum Unit Unit
+def vector : VectorMode := inl unit
+def guided : VectorMode := inr unit
+def KeyMode : Type 0 := Sum Unit Unit
+def parcel : KeyMode := inl unit
+def occurrence : KeyMode := inr unit
+def Method : Type 0 := Sum VectorMode KeyMode
+def Base : Type 0 := Sum Shortlist Catalog
+def Plan : Type 0 := Prod Base (Option SourceRow)
+def Trace : Type 0 := Prod Names (Prod (Option SampleId) (Option SampleId))
+def VIndex : Type 0 := Option ParcelIndex
+def KIndex : Type 0 := Prod ParcelIndex (Option OccurrenceIndex)
+def vectorIndex : VectorMode -> Catalog -> VIndex := fun (m : VectorMode) (ds : Catalog) => either (fun (_ : Unit) => none) (fun (_ : Unit) => some (parcels ds)) m
+def keyIndex : KeyMode -> Catalog -> KIndex := fun (m : KeyMode) (ds : Catalog) => pair (parcels ds) (either (fun (_ : Unit) => none) (fun (_ : Unit) => some (events ds)) m)
+def vectorPlan : VIndex -> Evidence -> Shortlist -> Plan := fun (m : VIndex) (e : Evidence) (xs : Shortlist) => pair (inl xs) (bind m (fun (p : ParcelIndex) => listGet (bucket p e) 0))
+def keyPlan : KIndex -> Evidence -> Plan := fun (m : KIndex) (e : Evidence) => pair (inr (bucket (first m) e)) (bind (second m) (fun (ev : OccurrenceIndex) => matchEvent ev e))
+def initial : Plan -> Catalog := fun (p : Plan) => either documents (fun (xs : Catalog) => xs) (first p)
+def picks : Plan -> Catalog := fun (p : Plan) => reserve (initial p) (second p)
+def displaced : Catalog -> Catalog -> Option SourceRow := fun (before after : Catalog) => fold (fun (d : SourceRow) (rest : Option SourceRow) => boolIf (contains d after) rest (some d)) none before
+def trace : Plan -> Trace := fun (p : Plan) => pair (names (picks p)) (pair (nameIf (second p)) (nameIf (displaced (initial p) (picks p))))

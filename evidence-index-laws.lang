@@ -1,0 +1,18 @@
+import "evidence-bank.lang" (trialBank, fileJ, fileB, fileL, fileE, fileK, north)
+import "evidence-index.lang" (Names, names, nameIf, bucket, parcels, matchEvent, events, reserve)
+import "bench-data.lang" (SampleId, delivered, occurrence, Example, publicFields, packageOnly, facts)
+import "bench-corpus.lang" (firstStored, rowC02, rowC04, rowC05, w1, w2, devDocs, rowC03)
+import "field-types.lang" (cancelled)
+import "bench-search.lang" (SourceRow, rowOf, collect)
+import "hybrid-rank.lang" (Catalog)
+import "field-data.lang" (Evidence, noEvidence)
+
+def Lookup : Type 0 := Prod Names (Option SampleId)
+def exampleLookup : List Example -> Evidence -> Option Lookup := fun (xs : List Example) (e : Evidence) => bind (collect Example SourceRow rowOf xs) (fun (ds : Catalog) => some (pair (names (bucket (parcels ds) e)) (nameIf (matchEvent (events ds) e))))
+def reserveIds : List Example -> Option Example -> Option Names := fun (xs : List Example) (q : Option Example) => bind (collect Example SourceRow rowOf xs) (fun (ds : Catalog) => some (names (reserve ds (bind q rowOf))))
+def parcelLaw : Path (List (Option Lookup)) [exampleLookup devDocs (publicFields (facts firstStored)), exampleLookup devDocs (publicFields (facts rowC03)), exampleLookup devDocs (packageOnly (pair "JET" "C-10")), exampleLookup devDocs (packageOnly (pair "FOX" "C-10")), exampleLookup devDocs noEvidence, exampleLookup devDocs (delivered (pair "JET" "C-10") "E-101" w2), exampleLookup devDocs (occurrence (pair "JET" "C-10") "E-101" w1 cancelled)] [some (pair ["C01", "C03"] (some "C01")), some (pair ["C01", "C03"] (some "C03")), some (pair ["C01", "C03"] none), some (pair nil none), some (pair nil none), some (pair ["C01", "C03"] none), some (pair ["C01", "C03"] none)] := refl
+def reservationLaw : Path (List (Option Names)) [reserveIds devDocs none, reserveIds devDocs (some firstStored), reserveIds devDocs (some rowC04), reserveIds devDocs (some rowC05), reserveIds [rowC04, firstStored] (some firstStored), reserveIds [rowC02, rowC03] (some firstStored), reserveIds nil (some firstStored), reserveIds nil none] [some ["C01", "C02", "C03", "C04"], some ["C01", "C02", "C03", "C04"], some ["C01", "C02", "C03", "C04"], some ["C01", "C02", "C03", "C05"], some ["C04", "C01"], some ["C02", "C03", "C01"], some ["C01"], some nil] := refl
+
+def storedLookup : Example -> Option Lookup := fun (q : Example) => exampleLookup (first trialBank) (publicFields (facts q))
+
+def orderingLaw : Path (List (Option Lookup)) [storedLookup (fileJ north), storedLookup (fileB north), storedLookup (fileL north), storedLookup (fileE north), storedLookup (fileK north)] [some (pair ["D-NF", "D-NG", "D-NH", "D-NI"] (some "D-NJ")), some (pair ["D-NB", "D-NL"] (some "D-NB")), some (pair ["D-NB", "D-NL"] (some "D-NB")), some (pair ["D-NE"] (some "D-NE")), some (pair ["D-NK"] (some "D-NK"))] := refl

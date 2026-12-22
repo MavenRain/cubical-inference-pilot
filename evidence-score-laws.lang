@@ -1,0 +1,21 @@
+import "delivery-inference.lang" (Roster)
+import "evidence-bank.lang" (crew, swapped, inquiry, north)
+import "bench-data.lang" (Example, facts, lineOf, sid)
+import "hybrid-input.lang" (Question, question, bindRoles)
+import "hybrid-roles.lang" (verified, decline)
+import "bench-search.lang" (SourceRow)
+import "evidence-report.lang" (Experiment, methods, Audit, auditOne, audit)
+import "evidence-pairs.lang" (sampleKey, mixed, alternative)
+import "hybrid-gold.lang" (Label)
+import "checking.lang" (fieldAt)
+
+def stat : List Label -> Experiment -> Text -> Text -> Option Json := fun (ys : List Label) (v : Experiment) (method key : Text) => bind (methods ys v) (fun (j : Json) => jsonField (fieldAt (fieldAt j method) "combined") key)
+def sample : Experiment := pair mixed (pair (pair alternative mixed) (pair mixed alternative))
+def scoreLaw : Path (List (Option Json)) [stat sampleKey sample "vector" "correctTransfers", stat sampleKey sample "parcel" "correctTransfers", stat sampleKey sample "guided" "correctTransfers", stat sampleKey sample "occurrence" "correctTransfers", stat sampleKey sample "exhaustive" "correctTransfers", stat sampleKey sample "vector" "falseTransfers", stat nil sample "guided" "requests"] [some (jsonInt 1), some (jsonInt 3), some (jsonInt 3), some (jsonInt 3), some (jsonInt 1), some (jsonInt 4), none] := refl
+
+def original : Example := inquiry "01" "1" "A" north
+def blind : Question := question (sid original) (lineOf original) (facts original) none
+def prior : Audit := pair ["U"] ["W"]
+def trialRoles : Option Roster -> Option Audit := fun (r : Option Roster) => option (some (auditOne (pair original (pair blind (decline "unresolved"))) prior)) (fun (v : Roster) => bind (bindRoles blind v) (fun (q : SourceRow) => some (auditOne (pair original (pair blind (verified q))) prior))) r
+
+def auditLaw : Path (List (Option Audit)) [trialRoles (some (crew north)), trialRoles (some (swapped north)), trialRoles none, audit nil] [some (pair ["U"] ["W"]), some (pair ["U"] ["Q-N01", "W"]), some (pair ["Q-N01", "U"] ["W"]), none] := refl

@@ -1,0 +1,22 @@
+import "evidence-index.lang" (Names)
+import "bench-data.lang" (Example, publicFields, packageOnly, sid, validExample, facts, lineOf)
+import "bench-corpus.lang" (devDocs, rowC03, devSet, testSet, sizes, validRows, allRows, distinctSets, distinctIds)
+import "field-types.lang" (ParcelClaim, OccurrenceCode)
+import "evidence-plan.lang" (Method, VectorMode, KeyMode, Trace, trace, vectorPlan, vectorIndex, keyPlan, keyIndex, vector, guided, parcel, occurrence)
+import "bench-search.lang" (SourceRow, rowOf, collect)
+import "hybrid-rank.lang" (rankFour, Catalog, Shortlist)
+import "field-data.lang" (Evidence, noEvidence, parcelOf, eventOf)
+import "evidence-bank.lang" (trialBank, fileA, fileE, fileF, fileG, fileJ, fileK, north, east)
+
+-- Whole-bank normalization runs in its own check to leave room for native
+-- compilation of the retriever and scoring entry points.
+
+def badRows : Bool -> List Example -> Names := fun (stored : Bool) (xs : List Example) => fold (fun (x : Example) (ids : Names) => boolIf (validExample stored x) ids (cons (sid x) ids)) nil xs
+def identityLaw : Path (Prod (List (Option ParcelClaim)) (List (Option OccurrenceCode))) (pair [parcelOf (facts (fileE north)), parcelOf (facts (fileK north)), parcelOf (facts (fileF north)), parcelOf (facts (fileJ north))] [eventOf (facts (fileF north)), eventOf (facts (fileJ north))]) (pair [some (pair "KESTREL" "N-5"), some (pair "ORIOLE" "N-5"), some (pair "KESTREL" "N-6"), some (pair "KESTREL" "N-6")] [some "N-F6", some "N-J6"]) := refl
+def invalidLaw : Path (Prod Names Names) (pair (badRows true (first trialBank)) (badRows false (second trialBank))) (pair nil nil) := refl
+def bankLaw : Path (Prod (Prod Nat Nat) (List Bool)) (pair (sizes trialBank) [distinctSets devSet trialBank, distinctSets testSet trialBank, distinctIds (allRows trialBank), validRows true (first trialBank), validRows false (second trialBank)]) (pair (pair 48 96) [true, true, true, true, true]) := refl
+def designLaw : Path (List Bool) [textEq (lineOf (fileA north)) (lineOf (fileE north)), textEq (lineOf (fileG north)) (lineOf (fileJ north)), textEq (lineOf (fileG east)) (lineOf (fileJ east)), textEq (lineOf (fileF north)) (lineOf (fileJ north))] [true, true, false, false] := refl
+
+def presentKey : Evidence := publicFields (facts rowC03)
+def tryPlan : Method -> Evidence -> Option Trace := fun (method : Method) (e : Evidence) => bind (collect Example SourceRow rowOf devDocs) (fun (ds : Catalog) => either (fun (m : VectorMode) => bind (rankFour ds [1, 2, 3, 4, 5, 6, 7, 8]) (fun (xs : Shortlist) => some (trace (vectorPlan (vectorIndex m ds) e xs)))) (fun (m : KeyMode) => some (trace (keyPlan (keyIndex m ds) e))) method)
+def methodLaw : Path (List (Option Trace)) [tryPlan (inl vector) presentKey, tryPlan (inl guided) presentKey, tryPlan (inr parcel) presentKey, tryPlan (inr occurrence) presentKey, tryPlan (inl guided) noEvidence, tryPlan (inr occurrence) noEvidence, tryPlan (inl guided) (packageOnly (pair "JET" "C-12"))] [some (pair ["C08", "C07", "C06", "C05"] (pair none none)), some (pair ["C08", "C07", "C06", "C01"] (pair (some "C01") (some "C05"))), some (pair ["C01", "C03"] (pair none none)), some (pair ["C01", "C03"] (pair (some "C03") none)), some (pair ["C08", "C07", "C06", "C05"] (pair none none)), some (pair nil (pair none none)), some (pair ["C08", "C07", "C06", "C04"] (pair (some "C04") (some "C05")))] := refl

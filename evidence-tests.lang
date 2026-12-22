@@ -1,0 +1,51 @@
+import "hybrid-tests.lang" (run, test, fails, snapshot, sameRows, read, policyOK, hasRows, sourceField, compact, record)
+import "test-runner.lang" (Case, Transcript, cleanRun, stdoutText)
+import "tests.lang" (runAll)
+import "checking.lang" (objectOf, fieldAt, every, strField, asObject)
+import "bench-input.lang" (cancelledRun)
+import "bench-sim.lang" (readAsset)
+
+def smallReport : Json := objectOf [pair "roles" (jsonText "supplied"), pair "methods" (objectOf [pair "guided" (objectOf [pair "predictions" (jsonArray [compact])])])]
+def smallResult : Text -> Text -> List Json -> Json := fun (m r : Text) (xs : List Json) => objectOf [pair "roles" (jsonText r), pair "method" (jsonText m), pair "verification" (jsonText "dual"), pair "queries" (jsonArray xs)]
+def agrees : Text -> Json -> Json -> Bool := fun (method : Text) (report result : Json) => every [textEq method (strField result "method"), textEq (strField result "verification") "dual", textEq (strField report "roles") (strField result "roles"), option false (fun (ps : List Json) => option false (sameRows ps) (jsonAsArray (fieldAt result "queries"))) (jsonAsArray (fieldAt (fieldAt (fieldAt report "methods") method) "predictions"))]
+
+def agreeLaw : Path (List Bool) [agrees "guided" smallReport (smallResult "guided" "supplied" [record]), agrees "vector" smallReport (smallResult "guided" "supplied" [record]), agrees "guided" smallReport (smallResult "parcel" "supplied" [record]), agrees "guided" smallReport (smallResult "guided" "qwen-replay" [record]), agrees "guided" smallReport (smallResult "guided" "supplied" nil), agrees "guided" smallReport (smallResult "guided" "supplied" [compact]), agrees "guided" smallReport jsonNull] [true, false, false, false, false, false, false] := refl
+
+def labeled : Bytes := b"evidence/labeled.json"
+def blind : Bytes := b"evidence/blind.json"
+def cache : Bytes := b"evidence/nomic.json"
+def seal : Bytes := b"evidence/seal.json"
+def roles : Bytes := b"evidence/qwen.json"
+def truth : Bytes := b"evidence/key.json"
+def given : List Bytes := [labeled, cache, seal]
+def replayed : List Bytes := [blind, cache, seal, roles]
+def search : Bytes -> List Bytes -> List Bytes := run b"evidence.lang"
+def inspect : List Bytes -> List Bytes := search b"inspect"
+def compare : List Bytes -> List Bytes := run b"evidence-report.lang" b"compare"
+def fixture : Bytes -> List Bytes := fun (name : Bytes) => run b"evidence-fixtures.lang" name nil
+def exportOne : Bytes -> List Bytes -> List Bytes := fun (id : Bytes) (xs : List Bytes) => search b"exportProofs" (cons id xs)
+def safety : List Case := [fails "unknown method" (inspect [b"typo", labeled]) "usage", fails "missing vector files" (inspect [b"guided", labeled]) "usage", fails "no implicit vector argument for parcel lookup" (inspect (cons b"parcel" given)) "usage", fails "wrong bank shape" (inspect [b"parcel", truth]) "invalid-hybrid-bank", fails "blind query needs roles" (inspect [b"occurrence", blind]) "missing-query-roles", fails "no implicit replay" (inspect [b"guided", blind, cache, seal]) "missing-query-roles", fails "replay from another bank" (inspect [b"parcel", blind, b"hybrid/qwen.json"]) "invalid-query-replay", fails "stale vectors stop before checking" (search b"dual" [b"guided", labeled, b"hybrid/nomic.json", seal]) "stale-hybrid-cache", fails "wrong manifest" (inspect [b"vector", labeled, cache, b"hybrid/seal.json"]) "stale-hybrid-cache", fails "fixed evaluation bank" (compare [b"hybrid/labeled.json", cache, seal]) "unexpected-evaluation-bank", fails "cannot feed the report labeled roles plus replay" (compare [labeled, cache, seal, roles]) "unexpected-evaluation-bank", fails "unknown query" (exportOne b"Q-no-such-row" [b"parcel", labeled]) "unknown-query", test "metadata needs no vectors" (inspect [b"occurrence", blind, roles]) (policyOK 96), test "guided inspection makes no proof claim" (inspect (cons b"guided" given)) (policyOK 96)]
+def checks : Entry := entryOf 67108864 4 (runAll safety) cancelledRun
+
+def suppliedResults : Bytes := b"evidence/results.json"
+def replayResults : Bytes := b"evidence/qwen-results.json"
+def consistent : Text -> Bytes -> Bytes -> Case := fun (name : Text) (report result : Bytes) => pair (option name (fun (t : Text) => t) (bytesToText result)) (read report (fun (r : Json) => read result (fun (s : Json) => scriptPure Bool (agrees name r s))))
+def replayCases : List Case := [snapshot "fixed labeled bank" (fixture b"labeled") labeled, snapshot "fixed blind bank" (fixture b"blind") blind, snapshot "fixed key" (fixture b"key") truth, snapshot "supplied roles comparison" (compare given) suppliedResults, snapshot "Qwen replay comparison" (compare replayed) replayResults, consistent "vector" suppliedResults b"evidence/vector-dual.json", consistent "parcel" suppliedResults b"evidence/parcel-dual.json", consistent "guided" suppliedResults b"evidence/guided-dual.json", consistent "occurrence" suppliedResults b"evidence/occurrence-dual.json", consistent "vector" replayResults b"evidence/qwen-vector-dual.json", consistent "parcel" replayResults b"evidence/qwen-parcel-dual.json", consistent "guided" replayResults b"evidence/qwen-guided-dual.json", consistent "occurrence" replayResults b"evidence/qwen-occurrence-dual.json"]
+def replay : Entry := entryOf 134217728 4 (runAll replayCases) cancelledRun
+
+def tiny : Json := asObject "\{\"source\":\"D-NE\",\"proof\":\{\"transfer\":\{\"field\":\"receipt\",\"value\":\"R-N0E\"},\"rzk\":\"program\"}}"
+def sameProof : Bytes -> Json -> Bool := fun (src : Bytes) (j : Json) => boolAnd (sourceField "D-NE" "receipt" "R-N0E" j) (bytesEq src (textToBytes (strField (fieldAt j "proof") "rzk")))
+
+def bundleLaw : Path (List Bool) [sameProof b"program" tiny, sameProof b"wrong" tiny, sameProof b"program" jsonNull, sameProof b"" jsonNull] [true, false, false, false] := refl
+
+def bundle : Int -> Transcript -> Bool := fun (n : Int) (t : Transcript) => every [cleanRun t, hasRows "witnesses" n t, textEq (strField (asObject (stdoutText t)) "schema") "evidence-bundle-v1"]
+def recovered : Bytes -> Transcript -> Bool := fun (src : Bytes) (t : Transcript) => boolAnd (bundle 2 t) (option false (fun (ws : List Json) => every [option false (sourceField "D-NE" "tracking" "T-N05") (listGet ws 0), option false (sameProof src) (listGet ws 1)]) (jsonAsArray (fieldAt (asObject (stdoutText t)) "witnesses")))
+def displaced : Transcript -> Bool := fun (t : Transcript) => boolAnd (bundle 4 t) (textEq "no-match" (strField (fieldAt (fieldAt (asObject (stdoutText t)) "result") "receipt") "status"))
+def restored : Transcript -> Bool := fun (t : Transcript) => boolAnd (bundle 5 t) (option false (fun (ws : List Json) => option false (sourceField "D-NJ" "receipt" "R-N0J") (listGet ws 4)) (jsonAsArray (fieldAt (asObject (stdoutText t)) "witnesses")))
+def examples : Entry := entryOf 67108864 4 (readAsset b"evidence/Q-N05-receipt.rzk" (fun (src : Bytes) => runAll [test "reservation recovers both fields" (exportOne b"Q-N05" (cons b"guided" given)) (recovered src), test "reservation displaces the receipt" (exportOne b"Q-N10" (cons b"guided" given)) displaced, test "exact event restores the receipt" (exportOne b"Q-N10" [b"occurrence", labeled]) restored, test "no proof with an unknown parcel" (exportOne b"Q-N15" [b"parcel", labeled]) (bundle 0)])) cancelledRun
+def dual : Bytes -> List Bytes -> List Bytes := fun (method : Bytes) (xs : List Bytes) => search b"dual" (cons method xs)
+def pairProofs : Bytes -> List Bytes -> List Bytes -> Bytes -> Bytes -> Script ExitCode := fun (m : Bytes) (xs ys : List Bytes) (a b : Bytes) => runAll [snapshot "both checkers with supplied roles" (dual m xs) a, snapshot "both checkers with Qwen replay" (dual m ys) b]
+def vectorProofs : Entry := entryOf 67108864 4 (pairProofs b"vector" given replayed b"evidence/vector-dual.json" b"evidence/qwen-vector-dual.json") cancelledRun
+def guidedProofs : Entry := entryOf 67108864 4 (pairProofs b"guided" given replayed b"evidence/guided-dual.json" b"evidence/qwen-guided-dual.json") cancelledRun
+def parcelProofs : Entry := entryOf 67108864 4 (pairProofs b"parcel" [labeled] [blind, roles] b"evidence/parcel-dual.json" b"evidence/qwen-parcel-dual.json") cancelledRun
+def occurrenceProofs : Entry := entryOf 67108864 4 (pairProofs b"occurrence" [labeled] [blind, roles] b"evidence/occurrence-dual.json" b"evidence/qwen-occurrence-dual.json") cancelledRun

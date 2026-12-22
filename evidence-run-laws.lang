@@ -1,0 +1,22 @@
+import "evidence-run.lang" (Queries, Orders, Slates, Slate, Decision, queries, rank, vectors, keys, select)
+import "evidence-plan.lang" (vector, guided, parcel, occurrence, vectorIndex, keyIndex)
+import "hybrid-run.lang" (TransferRow)
+import "hybrid-input.lang" (Bank, readBank, bankJSON)
+import "hybrid-roles.lang" (Binding, provided, decline)
+import "hybrid-index.lang" (buildIndex)
+import "hybrid-core.lang" (Decisions, decisions)
+import "hybrid-rank.lang" (Catalog)
+import "bench-sim.lang" (Matrix)
+import "bench-corpus.lang" (devDocs)
+import "bench-search.lang" (correctTarget, collect, mapList)
+
+def Observation : Type 0 := Result Text Decisions
+def oneMatch : Observation := resOk Text Decisions (pair (some ["C01"]) (some ["C01"]))
+def noMatch : Observation := resOk Text Decisions (pair (some nil) (some nil))
+def multiple : Observation := resOk Text Decisions (pair (some ["C01", "C03"]) (some ["C01"]))
+def declineBoth : Observation := resErr Text Decisions "unresolved"
+def observe : Decision -> Observation := fun (d : Decision) => resultCase Text TransferRow Observation (resErr Text Decisions) (fun (r : TransferRow) => resOk Text Decisions (decisions (second r))) (second d)
+def testSlates : Catalog -> Queries -> Orders -> Option Slates := fun (ds : Catalog) (qs : Queries) (rs : Orders) => collect Slates Slate (fun (xs : Slates) => listGet xs 0) [vectors (vectorIndex vector ds) rs, vectors (vectorIndex guided ds) rs, keys (keyIndex parcel ds) qs, keys (keyIndex occurrence ds) qs]
+def testPolicies : Catalog -> Queries -> Matrix -> Option (List Observation) := fun (ds : Catalog) (qs : Queries) (m : Matrix) => bind (rank ds qs m) (fun (rs : Orders) => bind (testSlates ds qs rs) (fun (ss : Slates) => some (mapList Decision Observation observe (select (buildIndex ds) ss))))
+def trial : Matrix -> Bool -> Option (List Observation) := fun (m : Matrix) (deny : Bool) => bind (readBank (bankJSON true devDocs [correctTarget])) (fun (b : Bank) => bind (boolIf deny (some [decline "unresolved"]) (provided (second b))) (fun (rs : List Binding) => bind (queries b rs) (fun (qs : Queries) => testPolicies (first b) qs m)))
+def policiesLaw : Path (List (Option (List Observation))) [trial [[1, 2, 3, 4, 5, 6, 7, 8]] false, trial [[1, 2, 3, 4, 5, 6, 7, 8]] true, trial nil false, trial [[1, 2]] false] [some [noMatch, oneMatch, multiple, multiple], some [declineBoth, declineBoth, declineBoth, declineBoth], none, none] := refl

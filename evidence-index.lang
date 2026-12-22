@@ -1,0 +1,30 @@
+import "bench-data.lang" (SampleId, sid, facts, publicFields)
+import "bench-search.lang" (SourceRow, mapList)
+import "field-types.lang" (ParcelClaim)
+import "field-data.lang" (Evidence, parcelOf, parcelJSON, hasOccurrence, evidenceJSON)
+import "hybrid-rank.lang" (Catalog, width)
+
+def Names : Type 0 := List SampleId
+def ParcelIndex : Type 0 := Map Text Catalog
+def OccurrenceIndex : Type 0 := Map Text SourceRow
+def nameOf : SourceRow -> SampleId := fun (d : SourceRow) => sid (first d)
+def names : Catalog -> Names := mapList SourceRow SampleId nameOf
+def nameIf : Option SourceRow -> Option SampleId := fun (x : Option SourceRow) => bind x (fun (d : SourceRow) => some (nameOf d))
+def noMore : Int -> Catalog := fun (_ : Int) => nil
+def takeSlot : SourceRow -> (Int -> Catalog) -> Int -> Catalog := fun (d : SourceRow) (rest : Int -> Catalog) (n : Int) => boolIf (intLt 0 n) (cons d (rest (intSub n 1))) nil
+def prefix : Int -> Catalog -> Catalog := fun (n : Int) (ds : Catalog) => fold takeSlot noMore ds n
+def contains : SourceRow -> Catalog -> Bool := fun (d : SourceRow) (ds : Catalog) => fold (fun (x : SourceRow) (found : Bool) => boolOr found (textEq (nameOf x) (nameOf d))) false ds
+def include : Catalog -> SourceRow -> Catalog := fun (ds : Catalog) (d : SourceRow) => boolIf (contains d ds) ds (fold (fun (x : SourceRow) (tail : Catalog) => cons x tail) [d] (prefix (intSub width 1) ds))
+def reserve : Catalog -> Option SourceRow -> Catalog := fun (base : Catalog) (guide : Option SourceRow) => option (prefix width base) (include (prefix width base)) guide
+
+-- Serialize typed keys only at the map boundary. Neither key contains roles
+-- or payloads. The right fold makes earlier reports win in both indexes.
+def parcelKey : ParcelClaim -> Text := fun (p : ParcelClaim) => jsonPrint (parcelJSON p)
+def eventKey : Evidence -> Option Text := fun (e : Evidence) => boolIf (hasOccurrence e) (some (jsonPrint (evidenceJSON (publicFields e)))) none
+def lookup : ParcelIndex -> ParcelClaim -> Catalog := fun (m : ParcelIndex) (p : ParcelClaim) => option nil (fun (ds : Catalog) => ds) (mapLookup m (parcelKey p))
+def addParcel : SourceRow -> ParcelIndex -> ParcelIndex := fun (d : SourceRow) (m : ParcelIndex) => option m (fun (p : ParcelClaim) => mapInsert m (parcelKey p) (cons d (prefix (intSub width 1) (lookup m p)))) (parcelOf (facts (first d)))
+def parcels : Catalog -> ParcelIndex := fun (ds : Catalog) => fold addParcel mapEmpty ds
+def bucket : ParcelIndex -> Evidence -> Catalog := fun (m : ParcelIndex) (e : Evidence) => option nil (lookup m) (parcelOf e)
+def addOccurrence : SourceRow -> OccurrenceIndex -> OccurrenceIndex := fun (d : SourceRow) (m : OccurrenceIndex) => option m (fun (key : Text) => mapInsert m key d) (eventKey (facts (first d)))
+def events : Catalog -> OccurrenceIndex := fun (ds : Catalog) => fold addOccurrence mapEmpty ds
+def matchEvent : OccurrenceIndex -> Evidence -> Option SourceRow := fun (m : OccurrenceIndex) (e : Evidence) => bind (eventKey e) (fun (key : Text) => mapLookup m key)

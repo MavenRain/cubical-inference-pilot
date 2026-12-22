@@ -1,0 +1,44 @@
+import "evidence-load.lang" (Request, parse, methodOf, rolesOf, methodName, execute, tail)
+import "evidence-plan.lang" (Plan, Base, initial, picks, displaced)
+import "evidence-index.lang" (nameOf, nameIf, names)
+import "evidence-run.lang" (Search, Decision, Answered)
+import "hybrid-certify.lang" (WorkList, fieldJobs, verifyJobs)
+import "hybrid-run.lang" (TransferRow)
+import "hybrid-rank.lang" (Candidate, Shortlist, Catalog, width)
+import "hybrid.lang" (fieldJSON, policyField, fieldResult, tag, candidateJSON, findBy, proofItem, noProofs, witnessHits)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "bench-input.lang" (cancelledRun)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (Hits, SourceRow, mapList)
+import "retrieval.lang" (SearchFormat, summaries, witnesses)
+import "checking.lang" (fieldAt, objectOf, strField)
+import "output.lang" (stopWith)
+
+def Mode : Type 0 := Option SearchFormat
+def requestId : Decision -> SampleId := fun (s : Decision) => first (first s)
+def planOf : Decision -> Plan := fun (s : Decision) => second (first s)
+def baseJSON : Base -> Json := either (fun (xs : Shortlist) => jsonArray (mapList Candidate Json candidateJSON xs)) (fun (ds : Catalog) => jsonArray (mapList SourceRow Json (fun (d : SourceRow) => objectOf [pair "id" (jsonText (nameOf d))]) ds))
+def choice : Option SourceRow -> Json := fun (d : Option SourceRow) => option jsonNull jsonText (nameIf d)
+def result : Decision -> Json -> Json -> Json -> Json := fun (s : Decision) (why t r : Json) => objectOf [pair "query" (jsonText (requestId s)), pair "base" (baseJSON (first (planOf s))), pair "reserved" (choice (second (planOf s))), pair "displaced" (choice (displaced (initial (planOf s)) (picks (planOf s)))), pair "shortlist" (jsonArray (mapList SampleId Json jsonText (names (picks (planOf s))))), pair "roleError" why, pair "tracking" t, pair "receipt" r]
+def fields : Mode -> Option Hits -> Json := fun (mode : Mode) => option policyField (fun (_ : SearchFormat) => fieldJSON) mode
+def render : Mode -> Decision -> Json := fun (mode : Mode) (s : Decision) => resultCase Text TransferRow Json (fun (err : Text) => result s (jsonText err) (fieldResult "unbound" nil) (fieldResult "unbound" nil)) (fun (r : TransferRow) => result s jsonNull (fields mode (first (second r))) (fields mode (second (second r)))) (second s)
+def envelope : Mode -> Request -> Search -> Json := fun (mode : Mode) (r : Request) (xs : Search) => objectOf [pair "schema" (jsonText "evidence-retrieval-v1"), pair "direction" (jsonText "candidate-to-query"), pair "method" (jsonText (methodName (methodOf r))), pair "verification" (jsonText (tag mode)), pair "roles" (jsonText (rolesOf (first r))), pair "budget" (jsonInt width), pair "queries" (jsonArray (mapList Decision Json (render mode) xs))]
+def jobs : Search -> Option WorkList := fun (xs : Search) => fold (fun (d : Decision) (rest : Option WorkList) => fieldJobs (picks (planOf d)) (second d) rest) (some nil) xs
+def verify : Mode -> Search -> Script ExitCode -> Script ExitCode := fun (m : Mode) (xs : Search) (k : Script ExitCode) => option k (fun (fmt : SearchFormat) => verifyJobs fmt (jobs xs) k) m
+def publish : Mode -> Request -> Search -> Script ExitCode := fun (mode : Mode) (r : Request) (xs : Search) => verify mode xs (emitJSON (envelope mode r xs))
+def runAs : Mode -> Script ExitCode := fun (mode : Mode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (r : Request) => execute r (publish mode r)) (parse args))
+def inspect : Entry := entryOf 134217728 4 (runAs none) cancelledRun
+def search : Entry := entryOf 134217728 4 (runAs (some summaries)) cancelledRun
+def dual : Entry := entryOf 134217728 4 (runAs (some witnesses)) cancelledRun
+
+def support : Decision -> Hits := fun (s : Decision) => resultCase Text TransferRow Hits (fun (_ : Text) => nil) (fun (r : TransferRow) => witnessHits (second r)) (second s)
+def emitBundle : Request -> Decision -> List Json -> Script ExitCode := fun (r : Request) (s : Decision) (ps : List Json) => emitJSON (objectOf [pair "schema" (jsonText "evidence-bundle-v1"), pair "method" (jsonText (methodName (methodOf r))), pair "roles" (jsonText (rolesOf (first r))), pair "direction" (jsonText "candidate-to-query"), pair "result" (render (some witnesses) s), pair "witnesses" (jsonArray ps)])
+def bundle : Request -> Decision -> Script ExitCode := fun (r : Request) (s : Decision) => fold proofItem noProofs (support s) (emitBundle r s)
+def exportOne : SampleId -> Request -> Search -> Script ExitCode := fun (id : SampleId) (r : Request) (xs : Search) => option (stopWith "unknown-query") (bundle r) (findBy Decision requestId id xs)
+def exportArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (r : Request) => option usage (fun (id : Text) => execute r (exportOne id r)) (bind (listGet args 0) bytesToText)) (parse (tail args))
+def exportProofs : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv exportArgs) cancelledRun
+
+def noPlan : Plan := pair (inr nil) none
+def refused : Decision := pair (pair "Q" noPlan) (resErr Text TransferRow "unresolved")
+def refusalLaw : Path (List Json) [fieldAt (render none refused) "query", fieldAt (render none refused) "roleError", fieldAt (render (some witnesses) refused) "shortlist", fieldAt (fieldAt (render (some witnesses) refused) "tracking") "status", fieldAt (fieldAt (render (some summaries) refused) "receipt") "value", fieldAt (render (some summaries) refused) "reserved"] [jsonText "Q", jsonText "unresolved", jsonArray nil, jsonText "unbound", jsonNull, jsonNull] := refl
+def skipLaw : Path (Option WorkList) (jobs [refused]) (some nil) := refl

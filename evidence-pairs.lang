@@ -1,0 +1,25 @@
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (zipExact, collect, mapList)
+import "bench-score.lang" (Answer, observe, hit)
+import "hybrid-gold.lang" (Label, expectedPair, both, noAnswer)
+import "hybrid-eval.lang" (Answers, Prediction, Refusal, target, distractor)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "checking.lang" (objectOf)
+
+-- Compare the very same field requests, with the guided method first.
+def Request : Type 0 := Prod SampleId ReferenceKind
+def Changes : Type 0 := Prod (List Request) (List Request)
+def Matched : Type 0 := Prod Label (Prod Prediction Prediction)
+def Rows : Type 0 := List Prediction
+def correct : Answer -> Answer -> Bool := fun (gold actual : Answer) => intEq (hit (observe gold actual)) 1
+def change : Request -> Answer -> Answer -> Answer -> Changes -> Changes := fun (key : Request) (gold a b : Answer) (c : Changes) => boolIf (correct gold a) (boolIf (correct gold b) c (pair (cons key (first c)) (second c))) (boolIf (correct gold b) (pair (first c) (cons key (second c))) c)
+def record : SampleId -> Answers -> Answers -> Answers -> Changes -> Changes := fun (id : SampleId) (truth a b : Answers) (c : Changes) => change (pair id trackingKind) (first truth) (first a) (first b) (change (pair id receiptKind) (second truth) (second a) (second b) c)
+def pairRow : Matched -> Option Changes -> Option Changes := fun (v : Matched) (acc : Option Changes) => boolIf (boolAnd (textEq (first (first v)) (first (first (second v)))) (textEq (first (first v)) (first (second (second v))))) (bind acc (fun (c : Changes) => some (record (first (first v)) (expectedPair (second (first v))) (second (first (second v))) (second (second (second v))) c))) none
+def compareRows : List Label -> Rows -> Rows -> Option Changes := fun (ys : List Label) (a b : Rows) => bind (zipExact Prediction Prediction a b) (fun (ps : List (Prod Prediction Prediction)) => bind (zipExact Label (Prod Prediction Prediction) ys ps) (fun (zs : List Matched) => fold pairRow (some (pair nil nil)) zs))
+def item : Request -> Json := fun (x : Request) => objectOf [pair "query" (jsonText (first x)), pair "field" (jsonText (either (fun (_ : Unit) => "tracking") (fun (_ : Unit) => "receipt") (second x)))]
+def changesJSON : Changes -> Json := fun (c : Changes) => objectOf [pair "gained" (jsonArray (mapList Request Json item (first c))), pair "lost" (jsonArray (mapList Request Json item (second c)))]
+
+def sampleKey : List Label := [pair "A" (both "301" "901"), pair "B" (both "301" "901"), pair "C" noAnswer]
+def mixed : Rows := [pair "A" (pair (first target) none), pair "B" target, pair "C" Refusal]
+def alternative : Rows := [pair "A" (pair none (second target)), pair "B" distractor, pair "C" distractor]
+def comparisonLaw : Path (List (Option Changes)) [compareRows sampleKey mixed alternative, compareRows sampleKey alternative mixed, compareRows sampleKey mixed mixed, compareRows sampleKey nil alternative, compareRows [pair "Y" noAnswer] [pair "A" Refusal] [pair "Y" Refusal], compareRows [pair "Y" noAnswer] [pair "Y" Refusal] [pair "A" Refusal]] [some (pair [pair "A" trackingKind, pair "B" trackingKind, pair "B" receiptKind] [pair "A" receiptKind]), some (pair [pair "A" receiptKind] [pair "A" trackingKind, pair "B" trackingKind, pair "B" receiptKind]), some (pair nil nil), none, none, none] := refl

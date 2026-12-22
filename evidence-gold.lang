@@ -1,0 +1,17 @@
+import "hybrid-gold.lang" (Label, Expected, Expectation, labelId, conflict, noAnswer, onlyTracking, both, value, goldCount, Census)
+import "bench-search.lang" (mapList)
+import "bench-data.lang" (Example, SampleId, sid)
+import "bench-corpus.lang" (distinctSets)
+import "evidence-bank.lang" (trialBank)
+import "hybrid-bank.lang" (freshBank)
+
+-- The answer table uses only the group letter and a declared dispute.
+-- Neither retrieval code nor source records participate in labeling.
+def keepTracking : Text -> Expected := fun (g : Text) => pair (value (inl "T-{g}02")) conflict
+def keepReceipt : Text -> Expected := fun (g : Text) => pair conflict (value (inr "R-{g}0B"))
+def examples : Text -> Expected -> List Label -> List Label := fun (g : Text) (b : Expected) (rest : List Label) => fold (fun (l : Label) (xs : List Label) => cons (pair "Q-{g}{first l}" (second l)) xs) rest [pair "01" (both "{g}01" "{g}0A"), pair "02" b, pair "03" (both "{g}03" "{g}0C"), pair "04" (both "{g}04" "{g}0D"), pair "05" (both "{g}05" "{g}0E"), pair "06" (both "{g}06" "{g}0F"), pair "07" (both "{g}06" "{g}0G"), pair "08" (both "{g}06" "{g}0H"), pair "09" (both "{g}06" "{g}0I"), pair "10" (both "{g}06" "{g}0J"), pair "11" (both "{g}07" "{g}0K"), pair "12" b, pair "13" (onlyTracking "{g}06"), pair "14" noAnswer, pair "15" noAnswer, pair "16" noAnswer, pair "17" noAnswer, pair "18" (onlyTracking "{g}05"), pair "19" (onlyTracking "{g}05"), pair "20" (onlyTracking "{g}06"), pair "21" (onlyTracking "{g}06"), pair "22" noAnswer, pair "23" (both "{g}06" "{g}0J"), pair "24" noAnswer]
+def labels : List Label := examples "N" (keepTracking "N") (examples "E" (keepReceipt "E") (examples "S" (keepReceipt "S") (examples "W" (keepTracking "W") nil)))
+
+def censusLaw : Path (Prod Census Census) (pair (goldCount true labels) (goldCount false labels)) (pair (pair 68 (pair 4 24)) (pair 48 (pair 4 44))) := refl
+def keysLaw : Path (List SampleId) (mapList Label SampleId labelId labels) (mapList Example SampleId sid (second trialBank)) := refl
+def freshLaw : Path Bool (distinctSets freshBank trialBank) true := refl

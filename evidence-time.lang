@@ -1,0 +1,42 @@
+import "evidence.lang" (Mode, verify, planOf, refused)
+import "evidence-load.lang" (Request, Assets, Loaded, parse, methodName, methodOf, rolesOf, load)
+import "evidence-run.lang" (Queries, Orders, Slates, rank, vectors, keys, select, Decision, Search, proofs)
+import "evidence-plan.lang" (VectorMode, KeyMode, VIndex, KIndex, vectorIndex, keyIndex, picks)
+import "hybrid-time.lang" (Watch, lap)
+import "hybrid-run.lang" (TransferRow)
+import "hybrid-input.lang" (Bank)
+import "hybrid-vectors.lang" (useCache, emitJSON, usage)
+import "hybrid-index.lang" (buildIndex, DisputeIndex)
+import "hybrid-rank.lang" (Catalog)
+import "bench-search.lang" (Scan, proofCount)
+import "bench-input.lang" (cancelledRun)
+import "bench-sim.lang" (Matrix)
+import "field-types.lang" (trackingKind, receiptKind)
+import "retrieval.lang" (SearchFormat, witnesses)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+
+-- Numbers of selected and actually inspected candidate records.
+def Counts : Type 0 := Prod Int Int
+def Work : Type 0 := Prod Counts (Prod Int Int)
+def count : Decision -> Counts -> Counts := fun (d : Decision) (t : Counts) => (fun (n : Int) => pair (intAdd n (first t)) (resultCase Text TransferRow Int (fun (_ : Text) => second t) (fun (_ : TransferRow) => intAdd n (second t)) (second d))) (natToInt (listLen (picks (planOf d))))
+def tally : Search -> Counts := fun (xs : Search) => fold count (pair 0 0) xs
+def work : Bool -> Int -> Int -> Counts -> Work := fun (scored : Bool) (docs queries : Int) (counts : Counts) => pair counts (pair (boolIf scored (intMul docs queries) 0) (intMul 2 (second counts)))
+
+def costLaw : Path (List Work) [work true 48 96 (pair 384 364), work false 48 96 (pair 116 107), work false 48 1 (tally [refused]), work true 2 0 (tally nil)] [pair (pair 384 364) (pair 4608 728), pair (pair 116 107) (pair 0 214), pair (pair 0 0) (pair 0 0), pair (pair 0 0) (pair 0 0)] := refl
+
+def Context : Type 0 := Prod (Prod Request Mode) Catalog
+def useVectors : Request -> Bool := fun (r : Request) => either (fun (_ : Prod VectorMode Assets) => true) (fun (_ : KeyMode) => false) (second r)
+def costs : Work -> Json := fun (w : Work) => objectOf [pair "candidates" (jsonInt (first (first w))), pair "inspected" (jsonInt (second (first w))), pair "cosines" (jsonInt (first (second w))), pair "fieldSlots" (jsonInt (second (second w)))]
+def summary : Request -> Mode -> Work -> Scan -> Watch -> Script ExitCode := fun (r : Request) (m : Mode) (cost : Work) (xs : Scan) (w : Watch) => emitJSON (objectOf [pair "method" (jsonText (methodName (methodOf r))), pair "roles" (jsonText (rolesOf (first r))), pair "verification" (jsonText (option "policy" (fun (_ : SearchFormat) => "dual") m)), pair "nanoseconds" (objectOf (second w)), pair "boundQueries" (jsonInt (natToInt (listLen xs))), pair "work" (costs cost), pair "sources" (jsonInt (intAdd (proofCount trackingKind xs) (proofCount receiptKind xs)))])
+def finish : Context -> Search -> Watch -> Script ExitCode := fun (c : Context) (xs : Search) (w : Watch) => summary (first (first c)) (second (first c)) (work (useVectors (first (first c))) (natToInt (listLen (second c))) (natToInt (listLen xs)) (tally xs)) (proofs xs) w
+def afterFields : Context -> Watch -> Search -> Script ExitCode := fun (c : Context) (w : Watch) (xs : Search) => lap w "fields" (fun (t : Watch) => option (finish c xs t) (fun (f : SearchFormat) => verify (some f) xs (lap t "verify" (finish c xs))) (second (first c)))
+def afterLookup : Context -> Watch -> Slates -> Script ExitCode := fun (c : Context) (w : Watch) (ss : Slates) => lap w "lookup" (fun (t : Watch) => (fun (m : DisputeIndex) => lap t "disputeIndex" (fun (u : Watch) => afterFields c u (select m ss))) (buildIndex (second c)))
+def timedKeys : Context -> Queries -> Watch -> KIndex -> Script ExitCode := fun (c : Context) (qs : Queries) (w : Watch) (i : KIndex) => lap w "candidateIndex" (fun (t : Watch) => afterLookup c t (keys i qs))
+def timedVectors : Context -> Orders -> Watch -> VIndex -> Script ExitCode := fun (c : Context) (rs : Orders) (w : Watch) (i : VIndex) => lap w "candidateIndex" (fun (t : Watch) => afterLookup c t (vectors i rs))
+def timedMatrix : Context -> Queries -> VectorMode -> Watch -> Matrix -> Script ExitCode := fun (c : Context) (qs : Queries) (v : VectorMode) (w : Watch) (m : Matrix) => lap w "validateAndScore" (fun (t : Watch) => option (stopWith "invalid-query-ranking") (fun (rs : Orders) => lap t "rank" (fun (u : Watch) => timedVectors c rs u (vectorIndex v (second c)))) (rank (second c) qs m))
+def begin : Context -> Bank -> Queries -> Watch -> Script ExitCode := fun (c : Context) (b : Bank) (qs : Queries) (w : Watch) => either (fun (v : Prod VectorMode Assets) => useCache b (first (second v)) (second (second v)) (timedMatrix c qs (first v) w)) (fun (k : KeyMode) => timedKeys c qs w (keyIndex k (second c))) (second (first (first c)))
+def timer : Mode -> Request -> Loaded := fun (m : Mode) (r : Request) (b : Bank) (qs : Queries) => scriptBind Instant ExitCode monotonicNow (fun (t : Instant) => begin (pair (pair r m) (first b)) b qs (pair t nil))
+def profile : Mode -> Script ExitCode := fun (m : Mode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (r : Request) => load (first r) (timer m r)) (parse args))
+def measure : Entry := entryOf 134217728 4 (profile none) cancelledRun
+def measureDual : Entry := entryOf 134217728 4 (profile (some witnesses)) cancelledRun

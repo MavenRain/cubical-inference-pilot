@@ -1,0 +1,527 @@
+{
+  "schema": "evidence-times-v1",
+  "runs": [
+    {
+      "boundQueries": 96,
+      "method": "vector",
+      "nanoseconds": {
+        "candidateIndex": 20000,
+        "disputeIndex": 1463000,
+        "fields": 96055000,
+        "lookup": 127000,
+        "rank": 83934000,
+        "validateAndScore": 2550439000
+      },
+      "roles": "supplied",
+      "sources": 188,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "parcel",
+      "nanoseconds": {
+        "candidateIndex": 314000,
+        "disputeIndex": 1421000,
+        "fields": 56297000,
+        "lookup": 295000
+      },
+      "roles": "supplied",
+      "sources": 224,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 392,
+        "inspected": 196
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "guided",
+      "nanoseconds": {
+        "candidateIndex": 313000,
+        "disputeIndex": 1357000,
+        "fields": 100935000,
+        "lookup": 375000,
+        "rank": 83375000,
+        "validateAndScore": 2594928000
+      },
+      "roles": "supplied",
+      "sources": 224,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "occurrence",
+      "nanoseconds": {
+        "candidateIndex": 1052000,
+        "disputeIndex": 1316000,
+        "fields": 58010000,
+        "lookup": 1577000
+      },
+      "roles": "supplied",
+      "sources": 232,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 392,
+        "inspected": 196
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "vector",
+      "nanoseconds": {
+        "candidateIndex": 29000,
+        "disputeIndex": 1313000,
+        "fields": 89188000,
+        "lookup": 105000,
+        "rank": 83155000,
+        "validateAndScore": 2561454000
+      },
+      "roles": "qwen-replay",
+      "sources": 183,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 728,
+        "inspected": 364
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "parcel",
+      "nanoseconds": {
+        "candidateIndex": 312000,
+        "disputeIndex": 1456000,
+        "fields": 52695000,
+        "lookup": 304000
+      },
+      "roles": "qwen-replay",
+      "sources": 216,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 376,
+        "inspected": 188
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "guided",
+      "nanoseconds": {
+        "candidateIndex": 340000,
+        "disputeIndex": 1333000,
+        "fields": 93419000,
+        "lookup": 389000,
+        "rank": 81894000,
+        "validateAndScore": 2552844000
+      },
+      "roles": "qwen-replay",
+      "sources": 215,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 728,
+        "inspected": 364
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "occurrence",
+      "nanoseconds": {
+        "candidateIndex": 986000,
+        "disputeIndex": 1399000,
+        "fields": 64969000,
+        "lookup": 1768000
+      },
+      "roles": "qwen-replay",
+      "sources": 223,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 376,
+        "inspected": 188
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "occurrence",
+      "nanoseconds": {
+        "candidateIndex": 954000,
+        "disputeIndex": 1355000,
+        "fields": 53347000,
+        "lookup": 1674000
+      },
+      "roles": "qwen-replay",
+      "sources": 223,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 376,
+        "inspected": 188
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "guided",
+      "nanoseconds": {
+        "candidateIndex": 296000,
+        "disputeIndex": 1373000,
+        "fields": 93715000,
+        "lookup": 371000,
+        "rank": 84157000,
+        "validateAndScore": 2935926000
+      },
+      "roles": "qwen-replay",
+      "sources": 215,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 728,
+        "inspected": 364
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "parcel",
+      "nanoseconds": {
+        "candidateIndex": 318000,
+        "disputeIndex": 1347000,
+        "fields": 53524000,
+        "lookup": 299000
+      },
+      "roles": "qwen-replay",
+      "sources": 216,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 376,
+        "inspected": 188
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "vector",
+      "nanoseconds": {
+        "candidateIndex": 20000,
+        "disputeIndex": 1461000,
+        "fields": 92294000,
+        "lookup": 142000,
+        "rank": 95111000,
+        "validateAndScore": 2560631000
+      },
+      "roles": "qwen-replay",
+      "sources": 183,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 728,
+        "inspected": 364
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "occurrence",
+      "nanoseconds": {
+        "candidateIndex": 968000,
+        "disputeIndex": 1427000,
+        "fields": 57388000,
+        "lookup": 1693000
+      },
+      "roles": "supplied",
+      "sources": 232,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 392,
+        "inspected": 196
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "guided",
+      "nanoseconds": {
+        "candidateIndex": 316000,
+        "disputeIndex": 1300000,
+        "fields": 100744000,
+        "lookup": 346000,
+        "rank": 83075000,
+        "validateAndScore": 2585827000
+      },
+      "roles": "supplied",
+      "sources": 224,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "parcel",
+      "nanoseconds": {
+        "candidateIndex": 334000,
+        "disputeIndex": 1501000,
+        "fields": 56957000,
+        "lookup": 279000
+      },
+      "roles": "supplied",
+      "sources": 224,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 392,
+        "inspected": 196
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "vector",
+      "nanoseconds": {
+        "candidateIndex": 34000,
+        "disputeIndex": 1477000,
+        "fields": 96763000,
+        "lookup": 156000,
+        "rank": 83048000,
+        "validateAndScore": 2638104000
+      },
+      "roles": "supplied",
+      "sources": 188,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "guided",
+      "nanoseconds": {
+        "candidateIndex": 375000,
+        "disputeIndex": 1320000,
+        "fields": 101407000,
+        "lookup": 450000,
+        "rank": 83550000,
+        "validateAndScore": 2713002000
+      },
+      "roles": "supplied",
+      "sources": 224,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "occurrence",
+      "nanoseconds": {
+        "candidateIndex": 960000,
+        "disputeIndex": 1448000,
+        "fields": 52961000,
+        "lookup": 1709000
+      },
+      "roles": "qwen-replay",
+      "sources": 223,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 376,
+        "inspected": 188
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "vector",
+      "nanoseconds": {
+        "candidateIndex": 20000,
+        "disputeIndex": 1313000,
+        "fields": 90557000,
+        "lookup": 113000,
+        "rank": 81308000,
+        "validateAndScore": 2665440000
+      },
+      "roles": "qwen-replay",
+      "sources": 183,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 728,
+        "inspected": 364
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "parcel",
+      "nanoseconds": {
+        "candidateIndex": 290000,
+        "disputeIndex": 1516000,
+        "fields": 57948000,
+        "lookup": 278000
+      },
+      "roles": "supplied",
+      "sources": 224,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 392,
+        "inspected": 196
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "guided",
+      "nanoseconds": {
+        "candidateIndex": 295000,
+        "disputeIndex": 1293000,
+        "fields": 96491000,
+        "lookup": 333000,
+        "rank": 83976000,
+        "validateAndScore": 2700591000
+      },
+      "roles": "qwen-replay",
+      "sources": 215,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 728,
+        "inspected": 364
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "occurrence",
+      "nanoseconds": {
+        "candidateIndex": 1027000,
+        "disputeIndex": 1434000,
+        "fields": 58846000,
+        "lookup": 1621000
+      },
+      "roles": "supplied",
+      "sources": 232,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 392,
+        "inspected": 196
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "vector",
+      "nanoseconds": {
+        "candidateIndex": 21000,
+        "disputeIndex": 1367000,
+        "fields": 97230000,
+        "lookup": 115000,
+        "rank": 82854000,
+        "validateAndScore": 2665081000
+      },
+      "roles": "supplied",
+      "sources": 188,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 91,
+      "method": "parcel",
+      "nanoseconds": {
+        "candidateIndex": 433000,
+        "disputeIndex": 1301000,
+        "fields": 52418000,
+        "lookup": 298000
+      },
+      "roles": "qwen-replay",
+      "sources": 216,
+      "verification": "policy",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 376,
+        "inspected": 188
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "guided",
+      "nanoseconds": {
+        "candidateIndex": 296000,
+        "disputeIndex": 1353000,
+        "fields": 102148000,
+        "lookup": 350000,
+        "rank": 84034000,
+        "validateAndScore": 2657670000,
+        "verify": 82756563000
+      },
+      "roles": "supplied",
+      "sources": 224,
+      "verification": "dual",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "method": "occurrence",
+      "nanoseconds": {
+        "candidateIndex": 1062000,
+        "disputeIndex": 1375000,
+        "fields": 59477000,
+        "lookup": 1644000,
+        "verify": 82045474000
+      },
+      "roles": "supplied",
+      "sources": 232,
+      "verification": "dual",
+      "work": {
+        "candidates": 196,
+        "cosines": 0,
+        "fieldSlots": 392,
+        "inspected": 196
+      }
+    }
+  ]
+}

@@ -306,6 +306,36 @@ For `Q-1101` the highest-ranked document concerns the right parcel on a differen
 
 In [the checked run](hybrid/checked.json), `Q-1102` receives tracking and refuses a disputed receipt. `Q-1105` receives neither field because the right document ranked fifth. An off-list source can prevent a transfer but cannot contribute a value. See [the replay instructions](hybrid/README.md#run-offline) for the evaluation, test suites and input format.
 
+## Evidence-guided retrieval
+
+Use the [second 48-source bank](evidence/README.md) to compare candidate selection with the field checks held fixed. The four policies share a limit of four sources for both fields. Try the same query with and without a reserved parcel slot.
+
+```sh
+langc run evidence.lang inspect vector evidence/labeled.json evidence/nomic.json evidence/seal.json
+langc run evidence.lang inspect guided evidence/labeled.json evidence/nomic.json evidence/seal.json
+langc run evidence.lang inspect parcel evidence/labeled.json
+langc run evidence.lang inspect occurrence evidence/labeled.json
+```
+
+In each row, `base` is the initial ranking. Only vector methods expose `cosineE9`, a cosine rounded to billionths. `reserved` identifies a key match even if it is already present. `displaced` names the source it removed, if any. `shortlist` gives the final ordered IDs. A key match never bypasses role, field or conflict checks.
+
+For `Q-N05`, [guided retrieval](evidence/guided-dual.json) adds `D-NE` and recovers both fields. For `Q-N10` the guide adds the first delivery of a case and drops the one with its receipt. [Occurrence retrieval](evidence/occurrence-dual.json) retains the exact event and recovers the receipt. Inspect the difference with Rzk on `PATH`.
+
+```sh
+langc run evidence.lang exportProofs Q-N10 guided evidence/labeled.json evidence/nomic.json evidence/seal.json
+langc run evidence.lang exportProofs Q-N10 occurrence evidence/labeled.json
+langc run evidence.lang dual occurrence evidence/blind.json evidence/qwen.json
+```
+
+| Entry | What it checks |
+|---|---|
+| `inspect` | Reports field eligibility and candidate selection. It makes no proof claim. |
+| `search` | Runs the Errand checker on every supporting source before emitting transfers. |
+| `dual` | Requires both Errand and Rzk for every supporting source. |
+| `exportProofs` | Takes the query ID before the method and returns both proof programs for each match of that query. |
+
+The optional final Qwen transcript must match the query bank. `unbound` records a role abstention, `conflict` a disputed value and `no-match` an absence of eligible support. All three leave the field empty. A missing checker fails a required proof. The [comparison report](evidence/README.md#results) counts abstentions in the original denominator.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

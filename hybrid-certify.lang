@@ -1,9 +1,10 @@
+import "bench-corpus.lang" (firstStored, rowC02)
 import "hybrid-check.lang" (Ticket, batchCap, acceptedSize, receiptFor, matchesReply, jobJSON)
-import "hybrid-rank.lang" (Candidate, Shortlist, rankedId)
+import "hybrid-rank.lang" (Catalog)
 import "hybrid-run.lang" (Selection, Batch, TransferRow)
-import "hybrid-core.lang" (accepted)
-import "bench-data.lang" (sid)
-import "bench-search.lang" (SourceRow, Hit, Hits, mapList)
+import "hybrid-core.lang" (accepted, documents, inspectAll)
+import "bench-data.lang" (sid, SampleId, Example)
+import "bench-search.lang" (SourceRow, Hit, Hits, mapList, rowOf, correctTarget, collect)
 import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
 import "retrieval.lang" (SearchFormat)
 import "checking.lang" (strField, asObject)
@@ -17,9 +18,10 @@ def acceptable : Nat -> Bool := acceptedSize
 
 def WorkItem : Type 0 := Prod Json Ticket
 def WorkList : Type 0 := List WorkItem
-def sourceFor : Hit -> Shortlist -> Option SourceRow := fun (h : Hit) (xs : Shortlist) => fold (fun (c : Candidate) (prior : Option SourceRow) => boolIf (textEq (rankedId c) (first h)) (some (second c)) prior) none xs
-def prependJobs : ReferenceKind -> SourceRow -> Shortlist -> Hits -> Option WorkList -> Option WorkList := fun (k : ReferenceKind) (q : SourceRow) (xs : Shortlist) (hs : Hits) (rest : Option WorkList) => fold (fun (h : Hit) (acc : Option WorkList) => bind acc (fun (ws : WorkList) => bind (sourceFor h xs) (fun (d : SourceRow) => some (cons (pair (jobJSON k (first q) (first d)) (pair (sid (first q)) h)) ws)))) rest hs
-def rowJobs : Selection -> Option WorkList -> Option WorkList := fun (s : Selection) (rest : Option WorkList) => resultCase Text TransferRow (Option WorkList) (fun (_ : Text) => rest) (fun (r : TransferRow) => prependJobs trackingKind (first r) (second (first s)) (accepted (first (second r))) (prependJobs receiptKind (first r) (second (first s)) (accepted (second (second r))) rest)) (second s)
+def sourceFor : Hit -> Catalog -> Option SourceRow := fun (h : Hit) (xs : Catalog) => fold (fun (c : SourceRow) (prior : Option SourceRow) => boolIf (textEq (sid (first c)) (first h)) (some c) prior) none xs
+def prependJobs : ReferenceKind -> SourceRow -> Catalog -> Hits -> Option WorkList -> Option WorkList := fun (k : ReferenceKind) (q : SourceRow) (xs : Catalog) (hs : Hits) (rest : Option WorkList) => fold (fun (h : Hit) (acc : Option WorkList) => bind acc (fun (ws : WorkList) => bind (sourceFor h xs) (fun (d : SourceRow) => some (cons (pair (jobJSON k (first q) (first d)) (pair (sid (first q)) h)) ws)))) rest hs
+def fieldJobs : Catalog -> Result Text TransferRow -> Option WorkList -> Option WorkList := fun (ds : Catalog) (result : Result Text TransferRow) (rest : Option WorkList) => resultCase Text TransferRow (Option WorkList) (fun (_ : Text) => rest) (fun (r : TransferRow) => prependJobs trackingKind (first r) ds (accepted (first (second r))) (prependJobs receiptKind (first r) ds (accepted (second (second r))) rest)) result
+def rowJobs : Selection -> Option WorkList -> Option WorkList := fun (s : Selection) => fieldJobs (documents (second (first s))) (second s)
 def workItems : Batch -> Option WorkList := fun (xs : Batch) => fold rowJobs (some nil) xs
 def childInput : WorkList -> Bytes := fun (xs : WorkList) => bytesConcat (textToBytes (jsonPrint (jsonArray (mapList WorkItem Json (fun (w : WorkItem) => first w) xs)))) b"\n"
 def expectedReply : SearchFormat -> WorkList -> Text := fun (fmt : SearchFormat) (xs : WorkList) => jsonPrint (receiptFor fmt (mapList WorkItem Ticket (fun (w : WorkItem) => second w) xs))
@@ -28,8 +30,12 @@ def worker : SearchFormat -> Option CmdSpec := fun (fmt : SearchFormat) => cmdSp
 def badReply : Script ExitCode := stopWith "checker-batch-failed"
 def childFinished : Text -> Script ExitCode -> Nat -> Bytes -> Bytes -> Script ExitCode := fun (expected : Text) (k : Script ExitCode) (n : Nat) (out err : Bytes) => boolIf (matchesReply expected n out err) k (boolIf (intEq (natToInt n) 0) (stopWith "checker-transfer-mismatch") (option badReply (fun (s : Text) => boolIf (textStartsWith "checker-" (strField (asObject s) "reason")) (stopWith (strField (asObject s) "reason")) badReply) (bytesToText err)))
 def runGroup : SearchFormat -> WorkList -> Script ExitCode -> Script ExitCode := fun (fmt : SearchFormat) (xs : WorkList) (k : Script ExitCode) => boolIf (acceptable (listLen xs)) (option badReply (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd (childInput xs)) (fun (p : ProcResult) => fold (childFinished (expectedReply fmt xs) k) (fun (_ : Nat) (_ _ : Bytes) => badReply) (fun (_ : FsErr) => badReply) (fun (_ _ : Bytes) => badReply) badReply p)) (worker fmt)) badReply
-def verifyBatch : Option SearchFormat -> Batch -> Script ExitCode -> Script ExitCode := fun (mode : Option SearchFormat) (xs : Batch) (k : Script ExitCode) => option k (fun (fmt : SearchFormat) => option (stopWith "checker-missing-source") (fun (jobs : WorkList) => fold (runGroup fmt) k (packGroups WorkItem batchCap jobs)) (workItems xs)) mode
+def verifyJobs : SearchFormat -> Option WorkList -> Script ExitCode -> Script ExitCode := fun (fmt : SearchFormat) (ws : Option WorkList) (k : Script ExitCode) => option (stopWith "checker-missing-source") (fun (jobs : WorkList) => fold (runGroup fmt) k (packGroups WorkItem batchCap jobs)) ws
+def verifyBatch : Option SearchFormat -> Batch -> Script ExitCode -> Script ExitCode := fun (mode : Option SearchFormat) (xs : Batch) (k : Script ExitCode) => option k (fun (fmt : SearchFormat) => verifyJobs fmt (workItems xs) k) mode
 
 def packingLaw : Path (List (List (List Int))) [packGroups Int 2 [1, 2, 3, 4, 5], packGroups Int 2 [1, 2, 3, 4], packGroups Int 4 [7], packGroups Int 3 nil] [[[1], [2, 3], [4, 5]], [[1, 2], [3, 4]], [[7]], nil] := refl
 
 def boundsLaw : Path (List Bool) [acceptable 0, acceptable 15, acceptable 16, acceptable 17] [false, true, true, false] := refl
+
+def supportExample : List Example -> Option (List SampleId) := fun (xs : List Example) => bind (collect Example SourceRow rowOf xs) (fun (ds : Catalog) => bind (rowOf correctTarget) (fun (q : SourceRow) => bind (rowOf firstStored) (fun (d : SourceRow) => bind (fieldJobs ds (resOk Text TransferRow (pair q (inspectAll [d] q))) (some nil)) (fun (ws : WorkList) => some (mapList WorkItem SampleId (fun (w : WorkItem) => first (second (second w))) ws)))))
+def supportLaw : Path (List (Option (List SampleId))) [supportExample [firstStored], supportExample [rowC02, firstStored], supportExample [rowC02], supportExample nil] [some ["C01", "C01"], some ["C01", "C01"], none, none] := refl

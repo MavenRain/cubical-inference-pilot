@@ -1,0 +1,17 @@
+import "evidence-bank.lang" (trialBank)
+import "evidence-gold.lang" (labels)
+import "hybrid-gold.lang" (Label)
+import "hybrid-fixtures.lang" (labelJSON)
+import "hybrid-input.lang" (bankJSON)
+import "bench-input.lang" (cancelledRun)
+import "bench-export.lang" (arrayOf)
+import "checking.lang" (fieldAt)
+import "output.lang" (lineOutput, writeResult)
+
+def fixture : Bool -> Json := fun (withRoles : Bool) => bankJSON withRoles (first trialBank) (second trialBank)
+def labeled : Entry := entryOf 2097152 4 (writeResult (lineOutput (fixture true))) cancelledRun
+def blind : Entry := entryOf 2097152 4 (writeResult (lineOutput (fixture false))) cancelledRun
+def key : Entry := entryOf 2097152 4 (writeResult (lineOutput (arrayOf Label labelJSON labels))) cancelledRun
+
+def sample : Json -> Text -> Nat -> Text -> Json := fun (j : Json) (xs : Text) (n : Nat) (k : Text) => option jsonNull (fun (r : Json) => fieldAt r k) (bind (jsonAsArray (fieldAt j xs)) (fun (rows : List Json) => listGet rows n))
+def hideLaw : Path (List Json) [sample (fixture false) "queries" 0 "roles", sample (fixture false) "sources" 4 "id", fieldAt (sample (fixture true) "queries" 0 "roles") "sender", fieldAt (sample (fixture false) "sources" 4 "roles") "sender", sample (fixture true) "queries" 95 "id"] [jsonNull, jsonText "D-NE", jsonText "Lionel", jsonText "Lionel", jsonText "Q-W24"] := refl

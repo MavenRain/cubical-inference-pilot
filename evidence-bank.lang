@@ -1,0 +1,73 @@
+import "bench-data.lang" (Example, Collection, trio, makeRow, supplied, delivered, occurrence, packageOnly, lineOf)
+import "field-types.lang" (ParcelClaim, planned, cancelled, IntervalBounds)
+import "field-data.lang" (Evidence, noEvidence)
+import "delivery-inference.lang" (Roster)
+
+-- IDs are scoped to a group. The two independent switches cross the style
+-- of repeated delivery descriptions with the type of disagreement.
+def Wording : Type 0 := Sum Unit Unit
+def uniform : Wording := inl unit
+def descriptive : Wording := inr unit
+def Disagreement : Type 0 := Sum Unit Unit
+def tracking : Disagreement := inl unit
+def receipt : Disagreement := inr unit
+def Group : Type 0 := Prod Text (Prod Roster (Prod Text (Prod Wording Disagreement)))
+def makeGroup : Text -> Roster -> Text -> Wording -> Disagreement -> Group := fun (id : Text) (p : Roster) (thing : Text) (w : Wording) (d : Disagreement) => pair id (pair p (pair thing (pair w d)))
+def north : Group := makeGroup "N" (trio "Lionel" "Briar" "Noemi") "sextant" uniform receipt
+def east : Group := makeGroup "E" (trio "Gunnar" "Celia" "Rafael") "barometer" descriptive tracking
+def south : Group := makeGroup "S" (trio "Ursula" "Nikos" "Elodie") "metronome" uniform tracking
+def west : Group := makeGroup "W" (trio "Astrid" "Malcolm" "Soraya") "theodolite" descriptive receipt
+def groups : List Group := [north, east, south, west]
+def crew : Group -> Roster := fun (g : Group) => first (second g)
+def sender : Group -> Text := fun (g : Group) => first (crew g)
+def courier : Group -> Text := fun (g : Group) => first (second (crew g))
+def recipient : Group -> Text := fun (g : Group) => second (second (crew g))
+def swapped : Group -> Roster := fun (g : Group) => trio (courier g) (sender g) (recipient g)
+def item : Group -> Text := fun (g : Group) => first (second (second g))
+def dispute : Group -> Disagreement := fun (g : Group) => second (second (second (second g)))
+def parcel : Group -> Text -> ParcelClaim := fun (g : Group) (n : Text) => pair "KESTREL" "{first g}-{n}"
+def otherCarrier : Group -> ParcelClaim := fun (g : Group) => pair "ORIOLE" "{first g}-5"
+def window : Int -> IntervalBounds := fun (day : Int) => pair (intAdd 1850000000 (intMul day 86400)) (intAdd 1850003600 (intMul day 86400))
+def atEvent : Group -> Text -> Text -> Int -> Evidence := fun (g : Group) (p code : Text) (day : Int) => delivered (parcel g p) "{first g}-{code}{p}" (window day)
+def otherEvent : Group -> Evidence := fun (g : Group) => delivered (otherCarrier g) "{first g}-K5" (window 6)
+def common : Group -> Text := fun (g : Group) => "{courier g} delivered the {item g} from {sender g} to {recipient g}."
+def history : Group -> Text -> Text := fun (g : Group) (place : Text) => either (fun (_ : Unit) => "{recipient g} received the reusable case from {sender g} via courier {courier g} at the tram depot.") (fun (_ : Unit) => "{recipient g} received the reusable case from {sender g} via courier {courier g} at the {place}.") (first (second (second (second g))))
+def swappedLine : Group -> Text := fun (g : Group) => "{sender g} delivered the {item g} from {courier g} to {recipient g}."
+
+def stored : Group -> Text -> Text -> Roster -> Text -> Text -> Evidence -> Example := fun (g : Group) (letter text : Text) (r : Roster) (t v : Text) (e : Evidence) => makeRow "D-{first g}{letter}" text r (supplied "T-{first g}0{t}" "R-{first g}0{v}" e)
+def separate : Group -> Text -> Text -> Example := fun (g : Group) (letter n : Text) => stored g letter (common g) (crew g) n letter (atEvent g n letter 0)
+def fileA : Group -> Example := fun (g : Group) => separate g "A" "1"
+def fileB : Group -> Example := fun (g : Group) => separate g "B" "2"
+def fileC : Group -> Example := fun (g : Group) => separate g "C" "3"
+def fileD : Group -> Example := fun (g : Group) => separate g "D" "4"
+def fileE : Group -> Example := fun (g : Group) => separate g "E" "5"
+def recurrent : Group -> Text -> Text -> Int -> Example := fun (g : Group) (letter s : Text) (day : Int) => stored g letter s (crew g) "6" letter (atEvent g "6" letter day)
+def fileF : Group -> Example := fun (g : Group) => recurrent g "F" "{courier g} brought a reusable case from {sender g} to {recipient g} at the botanical gardens." 1
+def fileG : Group -> Example := fun (g : Group) => recurrent g "G" (history g "maritime museum") 2
+def fileH : Group -> Example := fun (g : Group) => recurrent g "H" (history g "university stadium") 3
+def fileI : Group -> Example := fun (g : Group) => recurrent g "I" (history g "mountain observatory") 4
+def fileJ : Group -> Example := fun (g : Group) => recurrent g "J" (history g "railway station") 5
+def fileK : Group -> Example := fun (g : Group) => stored g "K" (swappedLine g) (swapped g) "7" "K" (otherEvent g)
+def fileL : Group -> Example := fun (g : Group) => stored g "L" "{sender g} sent a {item g} to {recipient g}. The courier was {courier g}." (crew g) (either (fun (_ : Unit) => "X") (fun (_ : Unit) => "2") (dispute g)) (either (fun (_ : Unit) => "B") (fun (_ : Unit) => "X") (dispute g)) (atEvent g "2" "B" 0)
+def files : List (Group -> Example) := [fileA, fileB, fileC, fileD, fileE, fileF, fileG, fileH, fileI, fileJ, fileK, fileL]
+def populate : List (Group -> Example) -> List Example := fun (fs : List (Group -> Example)) => fold (fun (g : Group) (xs : List Example) => fold (fun (f : Group -> Example) (rs : List Example) => cons (f g) rs) xs fs) nil groups
+
+def ask : Text -> Group -> Text -> Roster -> Evidence -> Example := fun (n : Text) (g : Group) (s : Text) (r : Roster) (e : Evidence) => makeRow "Q-{first g}{n}" s r e
+def inquiry : Text -> Text -> Text -> Group -> Example := fun (i p letter : Text) (g : Group) => ask i g "{recipient g} received a {item g} sent by {sender g} via courier {courier g}." (crew g) (atEvent g p letter 0)
+def delivery : Text -> Text -> Int -> (Group -> Example) -> Group -> Example := fun (i letter : Text) (day : Int) (row : Group -> Example) (g : Group) => ask i g (lineOf (row g)) (crew g) (atEvent g "6" letter day)
+def alternate : Group -> Example := fun (g : Group) => ask "11" g "{courier g} sent the {item g} to {recipient g} via {sender g}." (swapped g) (otherEvent g)
+def disputed : Group -> Example := fun (g : Group) => ask "12" g (common g) (crew g) (atEvent g "2" "B" 0)
+def shifted : Group -> Example := fun (g : Group) => ask "13" g (lineOf (fileH g)) (crew g) (delivered (parcel g "6") "{first g}-H6" (pair 1850260100 1850263700))
+def missing : Group -> Example := fun (g : Group) => ask "14" g (common g) (crew g) noEvidence
+def unknown : Group -> Example := fun (g : Group) => ask "15" g (common g) (crew g) (atEvent g "8" "E" 0)
+def wrongCarrier : Group -> Example := fun (g : Group) => ask "16" g (common g) (crew g) (delivered (pair "SWIFT" "{first g}-5") "{first g}-E5" (window 0))
+def wrongRoles : Group -> Example := fun (g : Group) => ask "17" g (swappedLine g) (swapped g) (atEvent g "5" "E" 0)
+def plan : Group -> Example := fun (g : Group) => ask "18" g "{courier g} plans to deliver the {item g} from {sender g} to {recipient g}." (crew g) (occurrence (parcel g "5") "{first g}-E5" (window 0) planned)
+def stopped : Group -> Example := fun (g : Group) => ask "19" g "{sender g} cancelled the delivery of the {item g} to {recipient g} by {courier g}." (crew g) (occurrence (parcel g "5") "{first g}-E5" (window 0) cancelled)
+def newEvent : Group -> Example := fun (g : Group) => ask "20" g (lineOf (fileJ g)) (crew g) (atEvent g "6" "Z" 5)
+def onlyParcel : Group -> Example := fun (g : Group) => ask "21" g (lineOf (fileF g)) (crew g) (packageOnly (parcel g "6"))
+def reversed : Group -> Example := fun (g : Group) => ask "22" g "{courier g} delivered the {item g} from {recipient g} to {sender g}." (trio (recipient g) (courier g) (sender g)) (atEvent g "4" "D" 0)
+def paraphrase : Group -> Example := fun (g : Group) => ask "23" g "{courier g} handed the reusable case from {sender g} to {recipient g} at the {either (fun (_ : Unit) => "tram depot") (fun (_ : Unit) => "railway station") (first (second (second (second g))))}." (crew g) (atEvent g "6" "J" 5)
+def noHistory : Group -> Example := fun (g : Group) => ask "24" g (lineOf (fileJ g)) (crew g) noEvidence
+def questions : List (Group -> Example) := [inquiry "01" "1" "A", inquiry "02" "2" "B", inquiry "03" "3" "C", inquiry "04" "4" "D", inquiry "05" "5" "E", delivery "06" "F" 1 fileF, delivery "07" "G" 2 fileG, delivery "08" "H" 3 fileH, delivery "09" "I" 4 fileI, delivery "10" "J" 5 fileJ, alternate, disputed, shifted, missing, unknown, wrongCarrier, wrongRoles, plan, stopped, newEvent, onlyParcel, reversed, paraphrase, noHistory]
+def trialBank : Collection := pair (populate files) (populate questions)

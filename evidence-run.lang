@@ -1,0 +1,30 @@
+import "evidence-plan.lang" (Plan, VIndex, KIndex, keyPlan, vectorPlan, picks)
+import "hybrid-run.lang" (ModelRun, aligned, TransferRow)
+import "hybrid-input.lang" (Question, Bank, evidenceOf)
+import "hybrid-roles.lang" (Binding)
+import "hybrid-index.lang" (DisputeIndex)
+import "hybrid-core.lang" (inspectAll, protect, toSearchRow)
+import "hybrid-rank.lang" (Catalog, Shortlist, rankFour)
+import "bench-data.lang" (SampleId)
+import "bench-sim.lang" (Matrix, Similarities)
+import "bench-search.lang" (SourceRow, Scan, zipExact, collect, mapList)
+
+def Queries : Type 0 := List ModelRun
+def Order : Type 0 := Prod ModelRun Shortlist
+def Orders : Type 0 := List Order
+def Slate : Type 0 := Prod (Prod SampleId Plan) Binding
+def Slates : Type 0 := List Slate
+def Answered : Type 0 := Result Text TransferRow
+def Decision : Type 0 := Prod (Prod SampleId Plan) Answered
+def Search : Type 0 := List Decision
+def queries : Bank -> List Binding -> Option Queries := fun (bank : Bank) (rs : List Binding) => bind (zipExact Question Binding (second bank) rs) (fun (qs : Queries) => boolIf (fold (fun (q : ModelRun) (ok : Bool) => boolAnd ok (aligned q)) true qs) (some qs) none)
+def order : Catalog -> Prod ModelRun Similarities -> Option Order := fun (ds : Catalog) (v : Prod ModelRun Similarities) => bind (rankFour ds (second v)) (fun (xs : Shortlist) => some (pair (first v) xs))
+def rank : Catalog -> Queries -> Matrix -> Option Orders := fun (ds : Catalog) (qs : Queries) (m : Matrix) => bind (zipExact ModelRun Similarities qs m) (collect (Prod ModelRun Similarities) Order (order ds))
+def slate : ModelRun -> Plan -> Slate := fun (q : ModelRun) (p : Plan) => pair (pair (first (first q)) p) (second q)
+def vectors : VIndex -> Orders -> Slates := fun (i : VIndex) => mapList Order Slate (fun (r : Order) => slate (first r) (vectorPlan i (evidenceOf (first (first r))) (second r)))
+def keys : KIndex -> Queries -> Slates := fun (i : KIndex) => mapList ModelRun Slate (fun (q : ModelRun) => slate q (keyPlan i (evidenceOf (first q))))
+def inspect : DisputeIndex -> Plan -> SourceRow -> TransferRow := fun (m : DisputeIndex) (p : Plan) (q : SourceRow) => pair q (protect m q (inspectAll (picks p) q))
+def choose : DisputeIndex -> Slate -> Decision := fun (m : DisputeIndex) (s : Slate) => pair (first s) (resultCase Text SourceRow Answered (resErr Text TransferRow) (fun (q : SourceRow) => resOk Text TransferRow (inspect m (second (first s)) q)) (second s))
+def select : DisputeIndex -> Slates -> Search := fun (m : DisputeIndex) => mapList Slate Decision (choose m)
+def exhaustive : Catalog -> ModelRun -> Answered := fun (ds : Catalog) (r : ModelRun) => resultCase Text SourceRow Answered (resErr Text TransferRow) (fun (q : SourceRow) => resOk Text TransferRow (pair q (inspectAll ds q))) (second r)
+def proofs : Search -> Scan := fun (xs : Search) => fold (fun (d : Decision) (rest : Scan) => resultCase Text TransferRow Scan (fun (_ : Text) => rest) (fun (r : TransferRow) => cons (toSearchRow (first r) (second r)) rest) (second d)) nil xs

@@ -1,0 +1,127 @@
+#lang rzk-1
+
+-- A dependent line over the Dedekind interval.
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I)
+  : U
+  := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+-- The source field is available all along the line. Its display on each
+-- boundary is determined by the change of coordinates.
+#define display (A : U) (p : A -> A) (x : A) (i : II)
+  : (k : 1 | (i === 0_I) \/ (i === 1_I)) -> A
+  := \ k -> recOR (i === 0_I |-> x , i === 1_I |-> p x)
+
+#define Chart (A : U) (p : A -> A) (i : II)
+  : U
+  := Σ (source : A) ,
+       (k : 1 | (i === 0_I) \/ (i === 1_I)) -> A
+         [ TOP |-> display A p source i k ]
+
+#define carry (A : U) (p : A -> A) (x : A)
+  : PathP (Chart A p) (x , \ k -> x) (x , \ k -> p x)
+  := \ i -> (x , \ k -> display A p x i k)
+
+#define start (A : U) (p : A -> A) (x : A)
+  : second (carry A p x 0_I) *_1 = x
+  := refl
+
+#define finish (A : U) (p : A -> A) (x : A)
+  : second (carry A p x 1_I) *_1 = p x
+  := refl
+
+-- This type line runs between two presentations of an unchanged field.
+#define chart-line (A : U) (p : A -> A)
+  : (i : II) -> U
+    [ i === 0_I |-> Chart A p 0_I , i === 1_I |-> Chart A p 1_I ]
+  := \ i -> Chart A p i
+
+#define Pair (A : U) : U := Σ (a : A) , A
+#define Triple (A : U) : U := Σ (a : A) , Pair A
+
+-- Each code gives the destination of each input, in input order.
+#define direct (A : U) (v : Pair A) : Pair A := v
+#define reverse (A : U) (v : Pair A) : Pair A := (second v , first v)
+#define abc (A : U) (v : Triple A) : Triple A := v
+#define acb (A : U) (v : Triple A) : Triple A
+  := (first v , (second (second v) , first (second v)))
+#define bac (A : U) (v : Triple A) : Triple A
+  := (first (second v) , (first v , second (second v)))
+#define bca (A : U) (v : Triple A) : Triple A
+  := (second (second v) , (first v , first (second v)))
+#define cab (A : U) (v : Triple A) : Triple A
+  := (first (second v) , (second (second v) , first v))
+#define cba (A : U) (v : Triple A) : Triple A
+  := (second (second v) , (first (second v) , first v))
+
+#define undo-reverse (A : U) (v : Pair A)
+  : reverse A (reverse A v) = v := refl
+#define undo-acb (A : U) (v : Triple A) : acb A (acb A v) = v := refl
+#define undo-bac (A : U) (v : Triple A) : bac A (bac A v) = v := refl
+#define undo-bca (A : U) (v : Triple A) : cab A (bca A v) = v := refl
+#define undo-cab (A : U) (v : Triple A) : bca A (cab A v) = v := refl
+#define undo-cba (A : U) (v : Triple A) : cba A (cba A v) = v := refl
+
+#define order-matters (A : U) (v : Triple A)
+  : (acb A (bac A v) , bac A (acb A v)) =_{Pair (Triple A)} (cab A v , bca A v)
+  := refl
+
+#data PersonName := named-Briar | named-Lionel | named-Noemi
+#define Field : U := Triple PersonName
+#define action : Field -> Field := cba PersonName
+#define mentions : Field := (named-Briar , (named-Lionel , named-Noemi))
+#define aligned : Field := (named-Noemi , (named-Lionel , named-Briar))
+#define shared : Field := (named-Lionel , (named-Briar , named-Noemi))
+
+#define commutes (A : U) (v : Triple A)
+  : cab A (cba A v) =_{Triple A} bac A v
+  := refl
+
+#define event
+  : PathP (chart-line Field action) (mentions , \ k -> mentions) (mentions , \ k -> aligned)
+  := carry Field action mentions
+
+#define Indexed (K A : U) (k : K)
+  : U
+  := Σ (v : Σ (owner : K) , A) , first v =_{K} k
+
+#define at-key (K A : U) (k : K) (x : A)
+  : Indexed K A k
+  := ((k , x) , refl)
+
+#define along-key (K A : U) (p : (i : II) -> K) (v : A)
+  : PathP (\ i -> Indexed K A (p i)) (at-key K A (p 0_I) v) (at-key K A (p 1_I) v)
+  := \ i -> at-key K A (p i) v
+
+#data CarrierCode := carrier-KESTREL
+#data ParcelCode := parcel-N_hy_5
+#define ParcelIdentity : U := Σ (c : CarrierCode) , ParcelCode
+#data OccurrenceId := occurrence-N_hy_E5
+#data UtcSecond := utc-1850000000 | utc-1850003600
+#data EventStatus := completed | planned | cancelled
+#define TimeInterval : U := Pair UtcSecond
+#define Completed : U := Σ (s : EventStatus) , s =_{EventStatus} completed
+#define DeliveryIdentity : U := Σ (p : ParcelIdentity) , Σ (d : OccurrenceId) , Σ (t : TimeInterval) , Completed
+#define source-key : DeliveryIdentity := ((carrier-KESTREL , parcel-N_hy_5) , (occurrence-N_hy_E5 , ((utc-1850000000 , utc-1850003600) , (completed , refl))))
+#define target-key : DeliveryIdentity := ((carrier-KESTREL , parcel-N_hy_5) , (occurrence-N_hy_E5 , ((utc-1850000000 , utc-1850003600) , (completed , refl))))
+#define index-path : PathP (\ i -> DeliveryIdentity) source-key target-key := \ i -> source-key
+#data DeliveryReceipt := receipt-R_hy_N0E
+#define source-value : DeliveryReceipt := receipt-R_hy_N0E
+#define target-value : DeliveryReceipt := receipt-R_hy_N0E
+#define ReceiptAt : DeliveryIdentity -> U := Indexed DeliveryIdentity DeliveryReceipt
+#define before : ReceiptAt source-key := at-key DeliveryIdentity DeliveryReceipt source-key source-value
+#define after : ReceiptAt target-key := at-key DeliveryIdentity DeliveryReceipt target-key target-value
+
+#define indexed-field
+  : PathP (\ i -> ReceiptAt (index-path i)) before after
+  := along-key DeliveryIdentity DeliveryReceipt index-path source-value
+
+#define transfer
+  : PathP (\ i -> Σ (view : Chart Field action i) , ReceiptAt (index-path i))
+      (event 0_I , before) (event 1_I , after)
+  := \ i -> (event i , indexed-field i)
+
+#define agreement
+  : ((second (event 0_I) *_1 , second (event 1_I) *_1) ,
+     (bac PersonName mentions , cab PersonName aligned))
+    =_{Pair (Pair Field)} ((mentions , aligned) , (shared , shared))
+  := refl

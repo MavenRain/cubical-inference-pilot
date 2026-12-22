@@ -107,6 +107,27 @@ Both commands replay offline. The shortlist reduced field checks, but computing 
 
 Read the [standalone Dedekind receipt witness](hybrid/Q-1101-receipt.rzk#L103-L127) for a query whose nearest source supplied tracking but could not supply the receipt.
 
+### Evidence-guided retrieval
+
+What if one of the four slots goes to the first source with the right carrier and parcel ID? On a [new synthetic bank](evidence/README.md) this recovered **40 fields and lost four** relative to vector ranking with supplied roles. The lost receipts all belonged to later deliveries of a reusable parcel.
+
+| Method | Correct transfers with supplied roles | With frozen Qwen roles |
+|---|---:|---:|
+| Vector | 76 / 116 | 74 / 116 |
+| Parcel | 108 / 116 | 103 / 116 |
+| Guided | 112 / 116 | 106 / 116 |
+| Occurrence | 116 / 116 | 110 / 116 |
+| Exhaustive scan | 116 / 116 | 110 / 116 |
+
+All five methods refused all 76 unanswerable fields in each setting. Exact occurrence lookup matched the full scan without vectors on this bank. Errand and Rzk checked the 1,705 supporting source transfers across the eight bounded runs. The exhaustive scan is a policy reference.
+
+```sh
+langc run evidence.lang search occurrence evidence/labeled.json
+langc run evidence-report.lang compare evidence/blind.json evidence/nomic.json evidence/seal.json evidence/qwen.json
+```
+
+See the [candidate lists and paths](GUIDE.md#evidence-guided-retrieval), [checked receipt](evidence/Q-N05-receipt.rzk) and [breakdown by query type](evidence/README.md#where-the-differences-came-from).
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -182,7 +203,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, test a parcel index alongside vector search on another fresh bank. Identical sentences about different parcels tied at the four-candidate boundary in the [hybrid experiment](hybrid/README.md). Compare the same budget with and without an evidence-based candidate, include a metadata-only baseline and keep the field checks and proof obligations fixed.
+Next, test [incomplete source metadata](evidence/README.md#next-experiment). Give some sources a verified alias instead of the direct parcel key. Compare exact lookup, alias lookup and vector proposals. Require a checked link before carrying a value, and measure refusals on ambiguous and missing links.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

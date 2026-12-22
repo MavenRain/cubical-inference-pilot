@@ -1,0 +1,38 @@
+import "evidence-plan.lang" (Method, VectorMode, KeyMode, vector, guided, parcel, occurrence, keyIndex, vectorIndex)
+import "evidence-run.lang" (Queries, Orders, Slates, Search, queries, rank, vectors, keys, select)
+import "hybrid-run.lang" (Files, paths, useBindings)
+import "hybrid-roles.lang" (Binding)
+import "hybrid-vectors.lang" (withBank, useCache)
+import "hybrid-input.lang" (Bank)
+import "hybrid-index.lang" (buildIndex)
+import "hybrid-rank.lang" (Catalog)
+import "bench-sim.lang" (Matrix)
+import "output.lang" (stopWith)
+
+-- Metadata requests carry no vector paths.
+def Assets : Type 0 := Prod Bytes Bytes
+def Access : Type 0 := Sum (Prod VectorMode Assets) KeyMode
+def Inputs : Type 0 := Prod Bytes (Option Bytes)
+def Request : Type 0 := Prod Inputs Access
+def emptyArgs : List Bytes := nil
+def methodName : Method -> Text := either (either (fun (_ : Unit) => "vector") (fun (_ : Unit) => "guided")) (either (fun (_ : Unit) => "parcel") (fun (_ : Unit) => "occurrence"))
+def methodOf : Request -> Method := fun (r : Request) => either (fun (v : Prod VectorMode Assets) => inl (first v)) (fun (k : KeyMode) => inr k) (second r)
+def rolesOf : Inputs -> Text := fun (ps : Inputs) => option "supplied" (fun (_ : Bytes) => "qwen-replay") (second ps)
+def tail : List Bytes -> List Bytes := fun (xs : List Bytes) => second (fold (fun (x : Bytes) (p : Prod (List Bytes) (List Bytes)) => pair (cons x (first p)) (first p)) (pair emptyArgs emptyArgs) xs)
+def vectorRequest : VectorMode -> Files -> Request := fun (m : VectorMode) (ps : Files) => pair (pair (first (first ps)) (second (second ps))) (inl (pair m (pair (second (first ps)) (first (second ps)))))
+def vectorArgs : VectorMode -> List Bytes -> Option Request := fun (m : VectorMode) (args : List Bytes) => bind (paths args) (fun (ps : Files) => some (vectorRequest m ps))
+def keyArgs : KeyMode -> List Bytes -> Option Request := fun (m : KeyMode) (args : List Bytes) => boolIf (intLe (natToInt (listLen args)) 2) (bind (listGet args 0) (fun (p : Bytes) => some (pair (pair p (listGet args 1)) (inr m)))) none
+def parse : List Bytes -> Option Request := fun (args : List Bytes) => bind (listGet args 0) (fun (s : Bytes) => boolIf (bytesEq s b"guided") (vectorArgs guided (tail args)) (boolIf (bytesEq s b"vector") (vectorArgs vector (tail args)) (boolIf (bytesEq s b"parcel") (keyArgs parcel (tail args)) (boolIf (bytesEq s b"occurrence") (keyArgs occurrence (tail args)) none))))
+def Loaded : Type 0 := Bank -> Queries -> Script ExitCode
+def loadQueries : Inputs -> Bank -> Loaded -> Script ExitCode := fun (ps : Inputs) (b : Bank) (k : Loaded) => useBindings b (second ps) (fun (rs : List Binding) => option (stopWith "invalid-query-alignment") (k b) (queries b rs))
+def load : Inputs -> Loaded -> Script ExitCode := fun (ps : Inputs) (k : Loaded) => withBank (first ps) (fun (b : Bank) => loadQueries ps b k)
+def rankCached : Assets -> Bank -> Queries -> (Orders -> Script ExitCode) -> Script ExitCode := fun (vs : Assets) (b : Bank) (qs : Queries) (k : Orders -> Script ExitCode) => useCache b (first vs) (second vs) (fun (scores : Matrix) => option (stopWith "invalid-query-ranking") k (rank (first b) qs scores))
+def screen : Catalog -> (Search -> Script ExitCode) -> Slates -> Script ExitCode := fun (ds : Catalog) (k : Search -> Script ExitCode) (xs : Slates) => k (select (buildIndex ds) xs)
+def dispatch : Access -> (Search -> Script ExitCode) -> Loaded := fun (a : Access) (k : Search -> Script ExitCode) (b : Bank) (qs : Queries) => either (fun (v : Prod VectorMode Assets) => rankCached (second v) b qs (fun (rs : Orders) => screen (first b) k (vectors (vectorIndex (first v) (first b)) rs))) (fun (m : KeyMode) => screen (first b) k (keys (keyIndex m (first b)) qs)) a
+def execute : Request -> (Search -> Script ExitCode) -> Script ExitCode := fun (r : Request) (k : Search -> Script ExitCode) => load (first r) (dispatch (second r) k)
+
+def plain : Inputs := pair b"bank" none
+def withRoles : Inputs := pair b"bank" (some b"q")
+def cache : Assets := pair b"vec" b"seal"
+def parseLaw : Path (List (Option Request)) [parse [b"vector", b"bank", b"vec", b"seal"], parse [b"guided", b"bank", b"vec", b"seal", b"q"], parse [b"parcel", b"bank"], parse [b"occurrence", b"bank", b"q"], parse [b"parcel", b"bank", b"vec", b"seal"], parse [b"guided", b"bank"], parse [b"guided", b"bank", b"vec", b"seal", b"q", b"x"], parse [b"random", b"bank"], parse [b"parcel"], parse nil] [some (pair plain (inl (pair vector cache))), some (pair withRoles (inl (pair guided cache))), some (pair plain (inr parcel)), some (pair withRoles (inr occurrence)), none, none, none, none, none, none] := refl
+def namesLaw : Path (List Text) [methodName (inl vector), methodName (inl guided), methodName (inr parcel), methodName (inr occurrence)] ["vector", "guided", "parcel", "occurrence"] := refl

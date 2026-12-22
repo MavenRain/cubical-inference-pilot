@@ -159,6 +159,6 @@ On 22 December 2026 the local model tags resolved to the following digests.
 
 The single Nomic request reported 2,469 input tokens and 4.007 s, including 2.735 s of loading. The [seal](seal.json) applies to either bank. The 187 Qwen calls took 264.02 s wall time, including process and workload checks. These one-time costs are outside the replay timings. Model tags can move and fresh inference can differ. The committed responses define this experiment.
 
-## Next experiment
+## Follow-up experiment
 
-Compare three ways to fill the same four slots on a new bank. Use text similarity, a parcel index, and a mixture that reserves one slot for a matching parcel. Keep identical evidence checks and proof obligations. Measure misses on ties, unseen parcels and missing identifiers, and charge each method for building and looking up its index. A metadata-only control will show whether vectors contribute anything once reliable keys are available.
+The [evidence-guided experiment](../evidence/README.md) compares the same four-slot budget on another bank. Reserving a parcel slot recovered 40 fields and lost four relative to vector-only ranking with supplied roles. The occurrence index matched the exhaustive scan in both role settings.
