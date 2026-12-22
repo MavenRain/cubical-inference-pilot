@@ -1,0 +1,173 @@
+{
+  "schema": "hybrid-times-v1",
+  "runs": [
+    {
+      "boundQueries": 96,
+      "exhaustiveSources": 146,
+      "hybridSources": 108,
+      "nanoseconds": {
+        "exhaustive": 544189000,
+        "hybrid": 86820000,
+        "index": 1329000,
+        "rank": 84164000,
+        "validateAndScore": 2623477000,
+        "verifyHybrid": 42585037000
+      },
+      "roles": "supplied",
+      "verification": "dual",
+      "work": {
+        "cosines": 4608,
+        "exhaustiveFieldSlots": 9216,
+        "hybridFieldSlots": 768,
+        "indexFields": 96
+      }
+    },
+    {
+      "boundQueries": 89,
+      "exhaustiveSources": 135,
+      "hybridSources": 103,
+      "nanoseconds": {
+        "exhaustive": 506566000,
+        "hybrid": 79979000,
+        "index": 1294000,
+        "rank": 87051000,
+        "validateAndScore": 3013068000,
+        "verifyHybrid": 38554890000
+      },
+      "roles": "qwen-replay",
+      "verification": "dual",
+      "work": {
+        "cosines": 4608,
+        "exhaustiveFieldSlots": 8544,
+        "hybridFieldSlots": 712,
+        "indexFields": 96
+      }
+    },
+    {
+      "boundQueries": 96,
+      "exhaustiveSources": 146,
+      "hybridSources": 108,
+      "nanoseconds": {
+        "exhaustive": 547970000,
+        "hybrid": 88685000,
+        "index": 1406000,
+        "rank": 87618000,
+        "validateAndScore": 2589908000,
+        "verifyHybrid": 278000
+      },
+      "roles": "supplied",
+      "verification": "policy",
+      "work": {
+        "cosines": 4608,
+        "exhaustiveFieldSlots": 9216,
+        "hybridFieldSlots": 768,
+        "indexFields": 96
+      }
+    },
+    {
+      "boundQueries": 89,
+      "exhaustiveSources": 135,
+      "hybridSources": 103,
+      "nanoseconds": {
+        "exhaustive": 505587000,
+        "hybrid": 80875000,
+        "index": 1405000,
+        "rank": 86293000,
+        "validateAndScore": 2578105000,
+        "verifyHybrid": 258000
+      },
+      "roles": "qwen-replay",
+      "verification": "policy",
+      "work": {
+        "cosines": 4608,
+        "exhaustiveFieldSlots": 8544,
+        "hybridFieldSlots": 712,
+        "indexFields": 96
+      }
+    },
+    {
+      "boundQueries": 96,
+      "exhaustiveSources": 146,
+      "hybridSources": 108,
+      "nanoseconds": {
+        "exhaustive": 541617000,
+        "hybrid": 87750000,
+        "index": 1389000,
+        "rank": 89091000,
+        "validateAndScore": 2675071000,
+        "verifyHybrid": 277000
+      },
+      "roles": "supplied",
+      "verification": "policy",
+      "work": {
+        "cosines": 4608,
+        "exhaustiveFieldSlots": 9216,
+        "hybridFieldSlots": 768,
+        "indexFields": 96
+      }
+    },
+    {
+      "boundQueries": 89,
+      "exhaustiveSources": 135,
+      "hybridSources": 103,
+      "nanoseconds": {
+        "exhaustive": 522128000,
+        "hybrid": 80300000,
+        "index": 1396000,
+        "rank": 85321000,
+        "validateAndScore": 2571133000,
+        "verifyHybrid": 255000
+      },
+      "roles": "qwen-replay",
+      "verification": "policy",
+      "work": {
+        "cosines": 4608,
+        "exhaustiveFieldSlots": 8544,
+        "hybridFieldSlots": 712,
+        "indexFields": 96
+      }
+    },
+    {
+      "boundQueries": 96,
+      "exhaustiveSources": 146,
+      "hybridSources": 108,
+      "nanoseconds": {
+        "exhaustive": 554926000,
+        "hybrid": 88054000,
+        "index": 1335000,
+        "rank": 86141000,
+        "validateAndScore": 2679404000,
+        "verifyHybrid": 286000
+      },
+      "roles": "supplied",
+      "verification": "policy",
+      "work": {
+        "cosines": 4608,
+        "exhaustiveFieldSlots": 9216,
+        "hybridFieldSlots": 768,
+        "indexFields": 96
+      }
+    },
+    {
+      "boundQueries": 89,
+      "exhaustiveSources": 135,
+      "hybridSources": 103,
+      "nanoseconds": {
+        "exhaustive": 502749000,
+        "hybrid": 80190000,
+        "index": 1322000,
+        "rank": 86823000,
+        "validateAndScore": 2582587000,
+        "verifyHybrid": 282000
+      },
+      "roles": "qwen-replay",
+      "verification": "policy",
+      "work": {
+        "cosines": 4608,
+        "exhaustiveFieldSlots": 8544,
+        "hybridFieldSlots": 712,
+        "indexFields": 96
+      }
+    }
+  ]
+}

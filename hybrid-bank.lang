@@ -1,0 +1,75 @@
+import "bench-data.lang" (Example, Collection, trio, makeRow, supplied, delivered, occurrence, packageOnly, lineOf)
+import "bench-corpus.lang" (sizes, devSet, testSet, allRows, distinctIds, distinctSets, validRows)
+import "field-data.lang" (Evidence, noEvidence)
+import "field-types.lang" (IntervalBounds, ParcelClaim, planned, cancelled)
+import "delivery-inference.lang" (Roster)
+
+-- Six independently named teams. Half use exactly the same description
+-- for five different parcels. H is a second report about parcel B.
+def Repetition : Type 0 := Sum Unit Unit
+def repeated : Repetition := inl unit
+def varied : Repetition := inr unit
+def SecondReport : Type 0 := Sum Unit (Sum Unit Unit)
+def disputedReceipt : SecondReport := inl unit
+def disputedTracking : SecondReport := inr (inl unit)
+def corroborated : SecondReport := inr (inr unit)
+def Team : Type 0 := Prod Text (Prod Roster (Prod Text (Prod Repetition SecondReport)))
+def team : Text -> Roster -> Text -> Repetition -> SecondReport -> Team := fun (id : Text) (p : Roster) (item : Text) (r : Repetition) (h : SecondReport) => pair id (pair p (pair item (pair r h)))
+def red : Team := team "11" (trio "Hazel" "Amir" "Vera") "violin" repeated disputedReceipt
+def blue : Team := team "22" (trio "Otis" "Faye" "Milo") "compass" varied disputedTracking
+def green : Team := team "33" (trio "Nadia" "Seth" "Iris") "lantern" repeated corroborated
+def silver : Team := team "44" (trio "Ezra" "Cleo" "Blair") "quilt" varied disputedReceipt
+def amber : Team := team "55" (trio "Jonas" "Mae" "Felix") "tripod" repeated disputedTracking
+def violet : Team := team "66" (trio "Rosa" "Zane" "Wren") "telescope" varied corroborated
+def teams : List Team := [red, blue, green, silver, amber, violet]
+def crew : Team -> Roster := fun (g : Team) => first (second g)
+def originator : Team -> Text := fun (g : Team) => first (crew g)
+def messenger : Team -> Text := fun (g : Team) => first (second (crew g))
+def addressee : Team -> Text := fun (g : Team) => second (second (crew g))
+def swapped : Team -> Roster := fun (g : Team) => trio (messenger g) (originator g) (addressee g)
+def itemOf : Team -> Text := fun (g : Team) => first (second (second g))
+def repeatStyle : Team -> Repetition := fun (g : Team) => first (second (second (second g)))
+def revision : Team -> SecondReport := fun (g : Team) => second (second (second (second g)))
+def uniform : Team -> Text := fun (g : Team) => "{messenger g} delivered the {itemOf g} from {originator g} to {addressee g}."
+def phrase : Team -> Text -> Text := fun (g : Team) (s : Text) => either (fun (_ : Unit) => uniform g) (fun (_ : Unit) => s) (repeatStyle g)
+def early : IntervalBounds := pair 1825000000 1825003600
+def late : IntervalBounds := pair 1825086400 1825090000
+def offsetHour : IntervalBounds := pair 1825001800 1825005400
+def packageId : Team -> Text -> ParcelClaim := fun (g : Team) (p : Text) => pair "CRANE" "P-{first g}{p}"
+def doneAt : Team -> Text -> Text -> IntervalBounds -> Evidence := fun (g : Team) (p e : Text) (w : IntervalBounds) => delivered (packageId g p) "EV-{first g}{e}" w
+def onFile : Team -> Text -> Text -> Roster -> Text -> Text -> Evidence -> Example := fun (g : Team) (suffix s : Text) (r : Roster) (t v : Text) (event : Evidence) => makeRow "D-{first g}{suffix}" s r (supplied "T-{first g}{t}" "R-{first g}{v}" event)
+
+def storedA : Team -> Example := fun (g : Team) => onFile g "A" (uniform g) (crew g) "1" "1" (doneAt g "1" "1" early)
+def storedB : Team -> Example := fun (g : Team) => onFile g "B" (phrase g "{addressee g} received the blue case from {originator g} via {messenger g}.") (crew g) "2" "2" (doneAt g "2" "2" early)
+def storedC : Team -> Example := fun (g : Team) => onFile g "C" (phrase g "{originator g}'s manual reached {addressee g} by courier {messenger g}.") (crew g) "3" "3" (doneAt g "3" "3" early)
+def storedD : Team -> Example := fun (g : Team) => onFile g "D" (phrase g "{messenger g} took the wooden stand from {originator g} and delivered it to {addressee g}.") (crew g) "4" "4" (doneAt g "4" "4" early)
+def storedE : Team -> Example := fun (g : Team) => onFile g "E" (phrase g "{originator g} sent a red bag that {messenger g} handed to {addressee g}.") (crew g) "5" "5" (doneAt g "5" "5" early)
+def storedF : Team -> Example := fun (g : Team) => onFile g "F" "A day later, {addressee g} got the {itemOf g} that {originator g} sent again through {messenger g}." (crew g) "1" "6" (doneAt g "1" "6" late)
+def storedG : Team -> Example := fun (g : Team) => onFile g "G" "{originator g} delivered a parcel from {messenger g} to {addressee g}." (swapped g) "7" "7" (doneAt g "7" "7" early)
+def hValues : SecondReport -> Prod Text Text := either (fun (_ : Unit) => pair "2" "8") (either (fun (_ : Unit) => pair "8" "2") (fun (_ : Unit) => pair "2" "2"))
+def storedH : Team -> Example := fun (g : Team) => onFile g "H" "Shipping log. The consignment sent by {originator g} was handed to {addressee g} by courier {messenger g} at the depot." (crew g) (first (hValues (revision g))) (second (hValues (revision g))) (doneAt g "2" "2" early)
+def stored : List (Team -> Example) := [storedA, storedB, storedC, storedD, storedE, storedF, storedG, storedH]
+
+def requestRow : Team -> Text -> Text -> Roster -> Evidence -> Example := fun (g : Team) (suffix s : Text) (r : Roster) (e : Evidence) => makeRow "Q-{first g}{suffix}" s r e
+def queryA : Team -> Example := fun (g : Team) => requestRow g "01" "{addressee g} received the {itemOf g} sent by {originator g} via courier {messenger g}." (crew g) (doneAt g "1" "1" early)
+def queryB : Team -> Example := fun (g : Team) => requestRow g "02" (phrase g "{messenger g} brought {originator g}'s blue case to {addressee g}.") (crew g) (doneAt g "2" "2" early)
+def queryC : Team -> Example := fun (g : Team) => requestRow g "03" (phrase g "{addressee g} got a manual from {originator g} through {messenger g}.") (crew g) (doneAt g "3" "3" early)
+def queryD : Team -> Example := fun (g : Team) => requestRow g "04" (phrase g "The wooden stand from {originator g} was delivered to {addressee g} by {messenger g}.") (crew g) (doneAt g "4" "4" early)
+def queryE : Team -> Example := fun (g : Team) => requestRow g "05" (phrase g "{messenger g} delivered a red bag from {originator g} to {addressee g}.") (crew g) (doneAt g "5" "5" early)
+def queryF : Team -> Example := fun (g : Team) => requestRow g "06" (uniform g) (crew g) (doneAt g "1" "6" late)
+def queryG : Team -> Example := fun (g : Team) => requestRow g "07" "{addressee g} got a parcel from {messenger g} via {originator g}." (swapped g) (doneAt g "7" "7" early)
+def queryH : Team -> Example := fun (g : Team) => requestRow g "08" "{messenger g} delivered a parcel from {originator g} to {addressee g}." (crew g) (doneAt g "7" "7" early)
+def queryI : Team -> Example := fun (g : Team) => requestRow g "09" "{messenger g} plans to deliver the {itemOf g} from {originator g} to {addressee g}." (crew g) (occurrence (packageId g "1") "EV-{first g}1" early planned)
+def queryJ : Team -> Example := fun (g : Team) => requestRow g "10" "{originator g} cancelled a delivery to {addressee g} via {messenger g}." (crew g) (occurrence (packageId g "4") "EV-{first g}4" early cancelled)
+def queryK : Team -> Example := fun (g : Team) => requestRow g "11" (lineOf (storedE g)) (crew g) (doneAt g "5" "5" offsetHour)
+def queryL : Team -> Example := fun (g : Team) => requestRow g "12" (uniform g) (crew g) noEvidence
+def queryM : Team -> Example := fun (g : Team) => requestRow g "13" (uniform g) (crew g) (delivered (pair "IBIS" "P-{first g}1") "EV-{first g}1" early)
+def queryN : Team -> Example := fun (g : Team) => requestRow g "14" (lineOf (storedC g)) (crew g) (packageOnly (packageId g "9"))
+def queryO : Team -> Example := fun (g : Team) => requestRow g "15" (lineOf (storedC g)) (crew g) (doneAt g "3" "9" early)
+def queryP : Team -> Example := fun (g : Team) => requestRow g "16" (lineOf (storedH g)) (crew g) (doneAt g "2" "2" early)
+def requested : List (Team -> Example) := [queryA, queryB, queryC, queryD, queryE, queryF, queryG, queryH, queryI, queryJ, queryK, queryL, queryM, queryN, queryO, queryP]
+def populate : List (Team -> Example) -> List Example := fun (fs : List (Team -> Example)) => fold (fun (g : Team) (xs : List Example) => fold (fun (f : Team -> Example) (rs : List Example) => cons (f g) rs) xs fs) nil teams
+def freshBank : Collection := pair (populate stored) (populate requested)
+
+def freshBankLaw : Path (Prod (Prod Nat Nat) (List Bool)) (pair (sizes freshBank) [distinctSets devSet freshBank, distinctSets testSet freshBank, distinctIds (allRows freshBank), validRows true (first freshBank), validRows false (second freshBank)]) (pair (pair 48 96) [true, true, true, true, true]) := refl
+def repeatedLaw : Path (List Bool) [textEq (lineOf (storedA red)) (lineOf (storedE red)), textEq (lineOf (storedA blue)) (lineOf (storedE blue))] [true, false] := refl

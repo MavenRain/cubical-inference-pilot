@@ -1,0 +1,26 @@
+import "bench-data.lang" (Example, SampleId, sid)
+import "bench-corpus.lang" (devDocs, firstStored, rowC02, rowC03, rowC04, rowC05)
+import "bench-sim.lang" (Cosine, Similarities, validCosine)
+import "bench-search.lang" (SourceRow, rowOf, zipExact, collect, mapList)
+import "checking.lang" (every)
+
+def Catalog : Type 0 := List SourceRow
+def Candidate : Type 0 := Prod Cosine SourceRow
+def Shortlist : Type 0 := List Candidate
+def Placement : Type 0 := Candidate -> Int -> Shortlist
+def width : Int := 4
+def endPlacement : Placement := fun (c : Candidate) (leftCount : Int) => boolIf (intLt 0 leftCount) [c] nil
+-- A right fold visits earlier sources last. On equality keep the incoming
+-- candidate first. Stop carrying displaced candidates at the fourth slot.
+def place : Candidate -> Placement -> Placement := fun (x : Candidate) (rest : Placement) (c : Candidate) (n : Int) => boolIf (intLt 0 n) (boolIf (intLt (first c) (first x)) (cons x (rest c (intSub n 1))) (cons c (rest x (intSub n 1)))) nil
+def insertRanked : Candidate -> Shortlist -> Shortlist := fun (x : Candidate) (xs : Shortlist) => fold place endPlacement xs x width
+def validScores : Similarities -> Bool := fun (xs : Similarities) => fold (fun (s : Cosine) (ok : Bool) => boolAnd ok (validCosine s)) true xs
+def rankFour : Catalog -> Similarities -> Option Shortlist := fun (docs : Catalog) (xs : Similarities) => boolIf (every [intLt 0 (natToInt (listLen xs)), validScores xs]) (bind (zipExact Cosine SourceRow xs docs) (fun (rs : Shortlist) => some (fold insertRanked nil rs))) none
+def rankedId : Candidate -> SampleId := fun (c : Candidate) => sid (first (second c))
+def rankedIds : Shortlist -> List SampleId := mapList Candidate SampleId rankedId
+def rankIds : List Example -> Similarities -> Option (List SampleId) := fun (ds : List Example) (xs : Similarities) => bind (collect Example SourceRow rowOf ds) (fun (docs : Catalog) => bind (rankFour docs xs) (fun (rs : Shortlist) => some (rankedIds rs)))
+
+def fourLaw : Path (List (Option (List SampleId))) [rankIds devDocs [1, 2, 3, 4, 5, 6, 7, 8], rankIds devDocs [8, 7, 6, 5, 4, 3, 2, 1], rankIds devDocs [1, 7, 4, 4, 7, 4, 1, 4], rankIds devDocs [0, 0, 0, 0, 0, 0, 0, 0], rankIds [firstStored, rowC02, rowC03, rowC04, rowC05] [0, intSub 0 2, intSub 0 1, 0, intSub 0 3]] [some ["C08", "C07", "C06", "C05"], some ["C01", "C02", "C03", "C04"], some ["C02", "C05", "C03", "C04"], some ["C01", "C02", "C03", "C04"], some ["C01", "C04", "C03", "C02"]] := refl
+def lengthsLaw : Path (List (Option (List SampleId))) [rankIds [firstStored] [1000000000], rankIds [firstStored, rowC02, rowC03] [3, 3, 4], rankIds [firstStored, rowC02, rowC03, rowC04] [1, 2, 3, 4], rankIds nil nil, rankIds [firstStored] nil, rankIds [firstStored] [0, 0], rankIds [firstStored] [1000000001]] [some ["C01"], some ["C03", "C01", "C02"], some ["C04", "C03", "C02", "C01"], none, none, none, none] := refl
+
+def noRoomLaw : Path (Candidate -> Placement -> Candidate -> Shortlist) (fun (x : Candidate) (rest : Placement) (c : Candidate) => place x rest c 0) (fun (_ : Candidate) (_ : Placement) (_ : Candidate) => nil) := refl

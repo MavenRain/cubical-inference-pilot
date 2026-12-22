@@ -1,0 +1,37 @@
+import "hybrid-gold.lang" (Label, expectedPair, both, onlyTracking, conflict, unavailable, noAnswer)
+import "hybrid-core.lang" (accepted, inspectAll, inspectFour)
+import "hybrid-run.lang" (RankedQuery, Selection, TransferRow, prepareRanking, fourPolicy, Policy, applyPolicy)
+import "hybrid-input.lang" (Bank, bankJSON, readBank)
+import "hybrid-roles.lang" (Binding, provided, decline)
+import "hybrid-index.lang" (DisputeIndex, buildIndex)
+import "hybrid-rank.lang" (Catalog, Candidate, Shortlist)
+import "bench-data.lang" (SampleId)
+import "bench-score.lang" (Answer, Outcomes, counts, observe, emptyScore, combineScores)
+import "bench-corpus.lang" (firstStored, rowC02)
+import "bench-search.lang" (correctTarget, SourceRow, offered, answer, collect, zipExact)
+import "bench-sim.lang" (Similarities)
+import "field-types.lang" (trackingKind, receiptKind)
+
+def Answers : Type 0 := Prod Answer Answer
+def Prediction : Type 0 := Prod SampleId Answers
+def Totals : Type 0 := Prod Outcomes Outcomes
+def Refusal : Answers := pair none none
+def target : Answers := pair (some (inl "T-301")) (some (inr "R-901"))
+def distractor : Answers := pair (some (inl "T-302")) (some (inr "R-902"))
+def Sweep : Type 0 := Prod (Prod Answers Answers) (Prod Answers Answers)
+-- Raw nearest intentionally ignores role extraction, including abstentions.
+def nearest : RankedQuery -> Answers := fun (r : RankedQuery) => option Refusal (fun (c : Candidate) => pair (offered trackingKind (first (second c))) (offered receiptKind (first (second c)))) (listGet (second (first r)) 0)
+def onePolicy : DisputeIndex -> Policy := fun (m : DisputeIndex) (xs : Shortlist) (q : SourceRow) => inspectFour m q (option nil (fun (c : Candidate) => cons c nil) (listGet xs 0))
+def exhaustive : Catalog -> Policy := fun (ds : Catalog) (_ : Shortlist) (q : SourceRow) => inspectAll ds q
+def resultOf : Selection -> Answers := fun (s : Selection) => resultCase Text TransferRow Answers (fun (_ : Text) => Refusal) (fun (r : TransferRow) => pair (answer (accepted (first (second r)))) (answer (accepted (second (second r))))) (second s)
+def screened : Policy -> RankedQuery -> Answers := fun (p : Policy) (r : RankedQuery) => resultOf (applyPolicy p r)
+def sweep : Catalog -> DisputeIndex -> RankedQuery -> Sweep := fun (ds : Catalog) (m : DisputeIndex) (r : RankedQuery) => pair (pair (nearest r) (screened (onePolicy m) r)) (pair (screened (fourPolicy m) r) (screened (exhaustive ds) r))
+def tinySweep : Similarities -> Bool -> Option Sweep := fun (scores : Similarities) (unbound : Bool) => bind (readBank (bankJSON true [firstStored, rowC02] [correctTarget])) (fun (b : Bank) => bind (boolIf unbound (some [decline "unresolved"]) (provided (second b))) (fun (rs : List Binding) => bind (prepareRanking b rs [scores]) (fun (xs : List RankedQuery) => bind (listGet xs 0) (fun (r : RankedQuery) => some (sweep (first b) (buildIndex (first b)) r)))))
+
+def add : Totals -> Totals -> Totals := fun (x y : Totals) => pair (combineScores (first x) (first y)) (combineScores (second x) (second y))
+def scorePair : Answers -> Answers -> Totals := fun (x y : Answers) => pair (observe (first x) (first y)) (observe (second x) (second y))
+def scoreRow : Prod Label Prediction -> Option Totals := fun (z : Prod Label Prediction) => boolIf (textEq (first (first z)) (first (second z))) (some (scorePair (expectedPair (second (first z))) (second (second z)))) none
+def measureRows : List Label -> List Prediction -> Option Totals := fun (ys : List Label) (ps : List Prediction) => bind (zipExact Label Prediction ys ps) (fun (zs : List (Prod Label Prediction)) => bind (collect (Prod Label Prediction) Totals scoreRow zs) (fun (cs : List Totals) => some (fold add (pair emptyScore emptyScore) cs)))
+
+def rankingLaw : Path (List (Option Sweep)) [tinySweep [1, 2] false, tinySweep [2, 1] false, tinySweep [1, 2] true] [some (pair (pair distractor Refusal) (pair target target)), some (pair (pair target target) (pair target target)), some (pair (pair distractor Refusal) (pair Refusal Refusal))] := refl
+def scoringLaw : Path (List (Option Totals)) [measureRows [pair "A" (both "301" "901"), pair "B" (pair conflict unavailable)] [pair "A" target, pair "B" distractor], measureRows [pair "A" (onlyTracking "301")] [pair "A" Refusal], measureRows [pair "A" noAnswer] [pair "B" Refusal], measureRows nil [pair "A" Refusal], measureRows [pair "C" noAnswer] nil] [some (pair (counts 1 0 1 0 0) (counts 1 0 1 0 0)), some (pair (counts 0 0 0 1 0) (counts 0 0 0 0 1)), none, none, none] := refl

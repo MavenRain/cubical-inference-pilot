@@ -1,0 +1,39 @@
+import "hybrid-pipe.lang" (FrameState, readFrame, onEnd)
+import "hybrid-input.lang" (readSource, readQuestion, suppliedRow)
+import "hybrid-vectors.lang" (digest, emitJSON)
+import "bench-data.lang" (Example, SampleId, sid)
+import "bench-search.lang" (SourceRow, Hit, certifyOne, summaryOf, collect, mapList, attempt, correctTarget, wrongOwner)
+import "bench-input.lang" (cancelledRun)
+import "bench-export.lang" (recordJSON)
+import "bench-corpus.lang" (firstStored)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "retrieval.lang" (SearchFormat, summaries, witnesses)
+import "checking.lang" (every, strField, fieldAt, objectOf)
+import "output.lang" (stopWith)
+
+-- The child reconstructs each candidate-to-query transfer, then certifies
+-- it independently. Its only success output binds the mode, order, IDs
+-- and complete verified transfer summaries to the parent's selections.
+def Ticket : Type 0 := Prod SampleId Hit
+def kindText : ReferenceKind -> Text := either (fun (_ : Unit) => "tracking") (fun (_ : Unit) => "receipt")
+def fieldKind : Text -> Option ReferenceKind := fun (s : Text) => boolIf (textEq s "tracking") (some trackingKind) (boolIf (textEq s "receipt") (some receiptKind) none)
+def jobJSON : ReferenceKind -> Example -> Example -> Json := fun (k : ReferenceKind) (q d : Example) => objectOf [pair "field" (jsonText (kindText k)), pair "source" (recordJSON d), pair "query" (recordJSON q)]
+def readJob : Json -> Option Ticket := fun (j : Json) => bind (fieldKind (strField j "field")) (fun (k : ReferenceKind) => bind (readSource (fieldAt j "source")) (fun (d : SourceRow) => bind (bind (readQuestion (fieldAt j "query")) suppliedRow) (fun (q : SourceRow) => bind (attempt k q d) (fun (h : Hit) => some (pair (sid (first q)) h)))))
+def taskId : Json -> Option SampleId := fun (j : Json) => bind (readJob j) (fun (t : Ticket) => some (first (second t)))
+def batchCap : Int := 16
+def acceptedSize : Nat -> Bool := fun (n : Nat) => boolAnd (intLt 0 (natToInt n)) (intLe (natToInt n) batchCap)
+def matchesReply : Text -> Nat -> Bytes -> Bytes -> Bool := fun (expected : Text) (status : Nat) (out err : Bytes) => every [intEq (natToInt status) 0, intEq (natToInt (bytesLen err)) 0, option false (textEq "{expected}\n") (bytesToText out)]
+def ticketJSON : Ticket -> Json := fun (t : Ticket) => jsonArray [jsonText (first t), jsonText (first (second t)), summaryOf (second (second t))]
+def receiptFor : SearchFormat -> List Ticket -> Json := fun (fmt : SearchFormat) (ts : List Ticket) => objectOf [pair "mode" (jsonText (either (fun (_ : Unit) => "errand") (fun (_ : Unit) => "dual") fmt)), pair "sha256" (jsonText (digest (textToBytes (jsonPrint (jsonArray (mapList Ticket Json ticketJSON ts))))))]
+def checkTickets : SearchFormat -> List Ticket -> Script ExitCode := fun (fmt : SearchFormat) (ts : List Ticket) => fold (fun (t : Ticket) (k : Script ExitCode) => certifyOne fmt (second t) k) (emitJSON (receiptFor fmt ts)) ts
+def decodeJobs : Json -> Option (List Ticket) := fun (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (acceptedSize (listLen xs)) (collect Json Ticket readJob xs) none)
+def child : SearchFormat -> Json -> Script ExitCode := fun (fmt : SearchFormat) (j : Json) => option (stopWith "checker-invalid-batch") (checkTickets fmt) (decodeJobs j)
+def errandBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd (child summaries))))) cancelledRun
+def dualBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd (child witnesses))))) cancelledRun
+def specimen : Entry := entryOf 65536 4 (emitJSON (jsonArray [jobJSON trackingKind correctTarget firstStored])) cancelledRun
+
+def jobLaw : Path (List (Option SampleId)) [taskId (jobJSON trackingKind correctTarget firstStored), taskId (jobJSON receiptKind correctTarget firstStored), taskId (jobJSON receiptKind wrongOwner firstStored), taskId (jobJSON trackingKind firstStored correctTarget), taskId jsonNull] [some "C01", some "C01", none, none, none] := refl
+def sizeLaw : Path (List Bool) [acceptedSize 0, acceptedSize 1, acceptedSize 15, acceptedSize 16, acceptedSize 17] [false, true, true, true, false] := refl
+def replyLaw : Path (List Bool) [matchesReply "verified" 0 b"verified\n" b"", matchesReply "verified" 1 b"verified\n" b"", matchesReply "verified" 0 b"forged\n" b"", matchesReply "verified" 0 b"verified\n" b"error", matchesReply "verified" 0 b"" b""] [true, false, false, false, false] := refl
+
+def encodingLaw : Path Bool (matchesReply "verified" 0 b"\xff" b"") false := refl

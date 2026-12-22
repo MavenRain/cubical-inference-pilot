@@ -1,0 +1,51 @@
+import "hybrid-input.lang" (Question, question, Bank, readBank, bankJSON, sentence, evidenceOf)
+import "hybrid-vectors.lang" (readJson, withBank, useCache)
+import "hybrid-roles.lang" (Binding, readExchanges, provided, decline)
+import "hybrid-rank.lang" (Catalog, Shortlist, rankFour)
+import "hybrid-index.lang" (DisputeIndex, buildIndex)
+import "hybrid-core.lang" (CheckedFields, inspectFour, Decisions, decisions, toSearchRow)
+import "bench-data.lang" (Example, makeRow, people, SampleId, sid, lineOf, facts)
+import "bench-corpus.lang" (firstStored, rowC02)
+import "bench-search.lang" (SourceRow, rowOf, collect, mapList, zipExact, Scan, correctTarget, wrongOwner)
+import "bench-sim.lang" (Matrix, Similarities)
+import "field-data.lang" (evidenceJSON)
+import "checking.lang" (every)
+import "output.lang" (stopWith)
+
+def Files : Type 0 := Prod (Prod Bytes Bytes) (Prod Bytes (Option Bytes))
+def paths : List Bytes -> Option Files := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 4) (bind (listGet xs 0) (fun (d : Bytes) => bind (listGet xs 1) (fun (v : Bytes) => bind (listGet xs 2) (fun (m : Bytes) => some (pair (pair d v) (pair m (listGet xs 3))))))) none
+def ModelRun : Type 0 := Prod Question Binding
+def Ranking : Type 0 := Prod SampleId Shortlist
+def RankedQuery : Type 0 := Prod Ranking Binding
+def TransferRow : Type 0 := Prod SourceRow CheckedFields
+def Selection : Type 0 := Prod Ranking (Result Text TransferRow)
+def Batch : Type 0 := List Selection
+def readyFor : Question -> SourceRow -> Bool := fun (q : Question) (d : SourceRow) => every [textEq (first q) (sid (first d)), textEq (sentence q) (lineOf (first d)), textEq (jsonPrint (evidenceJSON (evidenceOf q))) (jsonPrint (evidenceJSON (facts (first d))))]
+def aligned : ModelRun -> Bool := fun (m : ModelRun) => resultCase Text SourceRow Bool (fun (_ : Text) => true) (readyFor (first m)) (second m)
+def joinRank : ModelRun -> Shortlist -> Option RankedQuery := fun (m : ModelRun) (rs : Shortlist) => boolIf (aligned m) (some (pair (pair (first (first m)) rs) (second m))) none
+def rankMany : Catalog -> List ModelRun -> Matrix -> Option (List RankedQuery) := fun (ds : Catalog) (ms : List ModelRun) (scores : Matrix) => bind (zipExact ModelRun Similarities ms scores) (collect (Prod ModelRun Similarities) RankedQuery (fun (p : Prod ModelRun Similarities) => bind (rankFour ds (second p)) (joinRank (first p))))
+def prepareRanking : Bank -> List Binding -> Matrix -> Option (List RankedQuery) := fun (b : Bank) (roles : List Binding) (scores : Matrix) => bind (zipExact Question Binding (second b) roles) (fun (xs : List ModelRun) => rankMany (first b) xs scores)
+def Policy : Type 0 := Shortlist -> SourceRow -> CheckedFields
+def fourPolicy : DisputeIndex -> Policy := fun (m : DisputeIndex) (rs : Shortlist) (q : SourceRow) => inspectFour m q rs
+def applyPolicy : Policy -> RankedQuery -> Selection := fun (f : Policy) (x : RankedQuery) => pair (first x) (resultCase Text SourceRow (Result Text TransferRow) (resErr Text TransferRow) (fun (q : SourceRow) => resOk Text TransferRow (pair q (f (second (first x)) q))) (second x))
+def selectBatch : Policy -> List RankedQuery -> Batch := fun (f : Policy) => mapList RankedQuery Selection (applyPolicy f)
+def proofRows : Batch -> Scan := fun (xs : Batch) => fold (fun (s : Selection) (rs : Scan) => resultCase Text TransferRow Scan (fun (_ : Text) => rs) (fun (row : TransferRow) => cons (toSearchRow (first row) (second row)) rs) (second s)) nil xs
+
+def Verdicts : Type 0 := List (Result Text Decisions)
+def decisionOf : Selection -> Result Text Decisions := fun (s : Selection) => resultCase Text TransferRow (Result Text Decisions) (resErr Text Decisions) (fun (v : TransferRow) => resOk Text Decisions (decisions (second v))) (second s)
+def smallBatch : Matrix -> Bool -> Option Verdicts := fun (m : Matrix) (reject : Bool) => bind (readBank (bankJSON true [firstStored, rowC02] [correctTarget, wrongOwner])) (fun (b : Bank) => bind (boolIf reject (some [decline "unresolved", decline "unresolved"]) (provided (second b))) (fun (roles : List Binding) => bind (prepareRanking b roles m) (fun (rs : List RankedQuery) => some (mapList Selection (Result Text Decisions) decisionOf (selectBatch (fourPolicy (buildIndex (first b))) rs)))))
+
+def Load : Type 0 := Bank -> List Binding -> Matrix -> Script ExitCode
+def useBindings : Bank -> Option Bytes -> (List Binding -> Script ExitCode) -> Script ExitCode := fun (b : Bank) (r : Option Bytes) (k : List Binding -> Script ExitCode) => option (option (stopWith "missing-query-roles") k (provided (second b))) (fun (p : Bytes) => readJson p (fun (j : Json) => option (stopWith "invalid-query-replay") k (readExchanges (second b) j))) r
+def loadBank : Files -> Load -> Script ExitCode := fun (ps : Files) (k : Load) => withBank (first (first ps)) (fun (b : Bank) => useBindings b (second (second ps)) (fun (bindings : List Binding) => useCache b (second (first ps)) (first (second ps)) (k b bindings)))
+def runBatch : (Batch -> Script ExitCode) -> Load := fun (k : Batch -> Script ExitCode) (b : Bank) (bindings : List Binding) (m : Matrix) => option (stopWith "invalid-query-ranking") (fun (rs : List RankedQuery) => k (selectBatch (fourPolicy (buildIndex (first b))) rs)) (prepareRanking b bindings m)
+def roleSource : Files -> Text := fun (ps : Files) => option "supplied" (fun (_ : Bytes) => "qwen-replay") (second (second ps))
+
+def syntaxLaw : Path (List (Option Files)) [paths [b"d", b"v", b"m"], paths [b"d", b"v", b"m", b"r"], paths [b"d", b"v"], paths [b"d", b"v", b"m", b"r", b"x"], paths nil] [some (pair (pair b"d" b"v") (pair b"m" none)), some (pair (pair b"d" b"v") (pair b"m" (some b"r"))), none, none, none] := refl
+def batchLaw : Path (List (Option (List (Result Text Decisions)))) [smallBatch [[2, 3], [1, 5]] false, smallBatch [[2, 3], [1, 5]] true, smallBatch [[2, 3]] false, smallBatch [[2, 3], [1]] false] [some [resOk Text Decisions (pair (some ["C01"]) (some ["C01"])), resOk Text Decisions (pair (some nil) (some nil))], some [resErr Text Decisions "unresolved", resErr Text Decisions "unresolved"], none, none] := refl
+
+def consistentBinding : Example -> Example -> Option Bool := fun (q d : Example) => bind (rowOf d) (fun (r : SourceRow) => some (readyFor (question (sid q) (lineOf q) (facts q) none) r))
+def renamedQuery : Example := makeRow "B" (lineOf correctTarget) (people correctTarget) (facts correctTarget)
+def movedQuery : Example := makeRow "A" (lineOf firstStored) (people correctTarget) (facts correctTarget)
+def otherFacts : Example := makeRow "A" (lineOf correctTarget) (people correctTarget) (facts wrongOwner)
+def alignmentLaw : Path (List (Option Bool)) [consistentBinding correctTarget correctTarget, consistentBinding correctTarget wrongOwner, consistentBinding correctTarget movedQuery, consistentBinding correctTarget renamedQuery, consistentBinding correctTarget otherFacts] [some true, some false, some false, some false, some false] := refl

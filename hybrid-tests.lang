@@ -1,0 +1,64 @@
+import "bench-search.lang" (zipExact)
+import "bench-sim.lang" (readAsset)
+import "bench-input.lang" (cancelledRun)
+import "test-runner.lang" (Transcript, Case, Outcome, goodRun, cleanRun, denied, stdoutText, recorded, satisfies, execTool)
+import "tests.lang" (runAll)
+import "checking.lang" (asObject, fieldAt, strField, every)
+import "output.lang" (statusCode)
+
+def golden : Bytes := b"{\"a\":1}\n"
+def workerOutput : Transcript := pair (exitCodeOf 0) (pair "\{\"mode\":\"errand\",\"sha256\":\"abc\"}\n" "")
+def asSaved : Bytes -> Transcript -> Bool := fun (expected : Bytes) (t : Transcript) => boolAnd (cleanRun t) (bytesEq expected (textToBytes (stdoutText t)))
+def workerOK : Text -> Text -> Transcript -> Bool := fun (mode hash : Text) (t : Transcript) => every [cleanRun t, textEq mode (strField (asObject (stdoutText t)) "mode"), textEq hash (strField (asObject (stdoutText t)) "sha256")]
+def given : List Bytes := [b"hybrid/labeled.json", b"hybrid/nomic.json", b"hybrid/seal.json"]
+def replayed : List Bytes := [b"hybrid/blind.json", b"hybrid/nomic.json", b"hybrid/seal.json", b"hybrid/qwen.json"]
+def run : Bytes -> Bytes -> List Bytes -> List Bytes := fun (file name : Bytes) (args : List Bytes) => cons b"run" (cons file (cons name args))
+def checked : Bytes -> List Bytes -> List Bytes := run b"hybrid.lang"
+def execute : List Bytes -> Script Outcome := fun (args : List Bytes) => option (scriptPure Outcome none) (fun (sp : CmdSpec) => scriptMap ProcResult Outcome recorded (procRun sp b"")) (cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 300000000000) 262144 8192)
+def test : Text -> List Bytes -> (Transcript -> Bool) -> Case := fun (name : Text) (args : List Bytes) (ok : Transcript -> Bool) => pair name (scriptMap Outcome Bool (satisfies ok) (execute args))
+def snapshot : Text -> List Bytes -> Bytes -> Case := fun (name : Text) (args : List Bytes) (file : Bytes) => pair name (option (scriptPure Bool false) (fun (path : FsPath) => scriptBind (Capped FsErr Bytes) Bool (fsRead path 262144) (fun (r : Capped FsErr Bytes) => fold (fun (expected : Bytes) => scriptMap Outcome Bool (satisfies (asSaved expected)) (execute args)) (scriptPure Bool false) (fun (_ : FsErr) => scriptPure Bool false) r)) (fsPath file))
+def fails : Text -> List Bytes -> Text -> Case := fun (name : Text) (args : List Bytes) (why : Text) => test name args (denied (statusCode why) why)
+
+-- Exercise the pipe used by the parent, including a real proof check.
+def batchTool : List Bytes := run b"hybrid-check.lang" b"errandBatch" nil
+def pipeTest : Transcript -> Script Bool := fun (t : Transcript) => boolIf (cleanRun t) (scriptMap Outcome Bool (satisfies (workerOK "errand" "a57dab8d5cb66419284d91a6baa7e518ce05ce2649a2e1a6e902480cb37f0506")) (execTool batchTool (textToBytes (stdoutText t)))) (scriptPure Bool false)
+def realPipe : Case := pair "verify one piped witness" (scriptBind Outcome Bool (execTool (run b"hybrid-check.lang" b"specimen" nil) b"") (option (scriptPure Bool false) pipeTest))
+def refuseInput : Text -> Bytes -> Text -> Case := fun (title : Text) (b : Bytes) (why : Text) => pair title (scriptMap Outcome Bool (satisfies (denied (statusCode why) why)) (execTool batchTool b))
+
+def exactLaw : Path (List Bool) [asSaved golden goodRun, asSaved b"{}" goodRun, asSaved golden (pair (exitCodeOf 3) (second goodRun)), asSaved golden (pair (exitCodeOf 0) (pair (stdoutText goodRun) "unexpected"))] [true, false, false, false] := refl
+def digestLaw : Path (List Bool) [workerOK "errand" "abc" workerOutput, workerOK "dual" "abc" workerOutput, workerOK "errand" "xyz" workerOutput, workerOK "errand" "abc" goodRun] [true, false, false, false] := refl
+
+def policyRun : Transcript := pair (exitCodeOf 0) (pair "\{\"verification\":\"policy\",\"queries\":[\{\"status\":\"eligible\"}]}\n" "")
+def falseClaim : Transcript := pair (exitCodeOf 0) (pair "\{\"verification\":\"policy\",\"queries\":[\{\"status\":\"checked\"}]}\n" "")
+def hasRows : Text -> Int -> Transcript -> Bool := fun (name : Text) (n : Int) (t : Transcript) => option false (fun (xs : List Json) => intEq n (natToInt (listLen xs))) (jsonAsArray (fieldAt (asObject (stdoutText t)) name))
+def policyOK : Int -> Transcript -> Bool := fun (n : Int) (t : Transcript) => every [cleanRun t, hasRows "queries" n t, textEq (strField (asObject (stdoutText t)) "verification") "policy", textEq (stdoutText t) (textReplace "\"checked\"" "" (stdoutText t)), textEq (stdoutText t) (textReplace "\"transferred\"" "" (stdoutText t))]
+def hasWitnesses : Int -> Transcript -> Bool := fun (n : Int) (t : Transcript) => every [cleanRun t, hasRows "witnesses" n t, textEq (strField (asObject (stdoutText t)) "schema") "hybrid-bundle-v1"]
+
+def outputLaw : Path (List Bool) [policyOK 1 policyRun, policyOK 2 policyRun, policyOK 1 falseClaim, policyOK 1 goodRun, hasWitnesses 3 goodRun, hasWitnesses 0 goodRun] [true, false, false, false, false, false] := refl
+
+def fixture : Bytes -> List Bytes := fun (mode : Bytes) => run b"hybrid-fixtures.lang" mode nil
+def compare : List Bytes -> List Bytes := run b"hybrid-report.lang" b"compare"
+def safety : List Case := [realPipe, refuseInput "empty pipe" b"" "checker-invalid-frame", refuseInput "zero witnesses" b"[]\n" "checker-invalid-batch", refuseInput "invalid witness" b"[{}]\n" "checker-invalid-batch", refuseInput "invalid JSON" b"[\n" "invalid-json", fails "missing paths" (checked b"dual" nil) "usage", fails "wrong bank shape" (checked b"inspect" [b"hybrid/key.json", b"hybrid/nomic.json", b"hybrid/seal.json"]) "invalid-hybrid-bank", fails "no implicit query roles" (checked b"inspect" [b"hybrid/blind.json", b"hybrid/nomic.json", b"hybrid/seal.json"]) "missing-query-roles", fails "wrong query replay" (checked b"inspect" [b"hybrid/blind.json", b"hybrid/nomic.json", b"hybrid/seal.json", b"hybrid/key.json"]) "invalid-query-replay", fails "stale vectors stop before proof" (checked b"dual" [b"hybrid/labeled.json", b"hybrid/qwen.json", b"hybrid/seal.json"]) "stale-hybrid-cache", fails "wrong manifest" (checked b"inspect" [b"hybrid/labeled.json", b"hybrid/nomic.json", b"hybrid/key.json"]) "stale-hybrid-cache", fails "reject nonvectors" (run b"hybrid-vectors.lang" b"seal" [b"hybrid/labeled.json", b"hybrid/key.json"]) "invalid-hybrid-vectors", fails "fixed evaluation bank" (compare [b"hybrid/labeled.json", b"hybrid/nomic.json", b"hybrid/seal.json", b"hybrid/qwen.json"]) "unexpected-evaluation-bank"]
+def checks : Entry := entryOf 33554432 4 (runAll safety) cancelledRun
+
+def compact : Json := asObject "\{\"id\":\"Q\",\"tracking\":\"T\",\"receipt\":null}"
+def record : Json := asObject "\{\"query\":\"Q\",\"tracking\":\{\"value\":\"T\"},\"receipt\":\{\"value\":null}}"
+def fieldEquals : Json -> Json -> Text -> Bool := fun (p r : Json) (field : Text) => option false (fun (a : Json) => option false (fun (b : Json) => textEq (jsonPrint a) (jsonPrint b)) (jsonField (fieldAt r field) "value")) (jsonField p field)
+def equalAnswer : Json -> Json -> Bool := fun (p r : Json) => every [boolNot (textEq (strField p "id") ""), textEq (strField p "id") (strField r "query"), fieldEquals p r "tracking", fieldEquals p r "receipt"]
+def sameRows : List Json -> List Json -> Bool := fun (ps rs : List Json) => option false (fun (pairs : List (Prod Json Json)) => fold (fun (z : Prod Json Json) (ok : Bool) => boolAnd ok (equalAnswer (first z) (second z))) true pairs) (zipExact Json Json ps rs)
+def agrees : Json -> Json -> Bool := fun (report result : Json) => every [textEq (strField result "verification") "dual", textEq (strField report "roles") (strField result "roles"), option false (fun (ps : List Json) => option false (sameRows ps) (jsonAsArray (fieldAt result "queries"))) (jsonAsArray (fieldAt (fieldAt (fieldAt report "methods") "hybrid") "predictions"))]
+def read : Bytes -> (Json -> Script Bool) -> Script Bool := fun (name : Bytes) (k : Json -> Script Bool) => option (scriptPure Bool false) (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) Bool (fsRead p 262144) (fun (r : Capped FsErr Bytes) => fold (fun (raw : Bytes) => option (scriptPure Bool false) k (bind (bytesToText raw) jsonDecode)) (scriptPure Bool false) (fun (_ : FsErr) => scriptPure Bool false) r)) (fsPath name)
+def consistent : Text -> Bytes -> Bytes -> Case := fun (title : Text) (report result : Bytes) => pair title (read report (fun (r : Json) => read result (fun (s : Json) => scriptPure Bool (agrees r s))))
+
+def matchingLaw : Path (List Bool) [sameRows [compact] [record], sameRows [compact] nil, sameRows nil [record], sameRows [compact] [jsonNull], sameRows [compact] [asObject "\{\"query\":\"Y\",\"tracking\":\{\"value\":\"T\"},\"receipt\":\{\"value\":null}}"], sameRows [compact] [asObject "\{\"query\":\"Q\",\"tracking\":\{\"value\":\"X\"},\"receipt\":\{\"value\":null}}"], sameRows [compact] [asObject "\{\"query\":\"Q\",\"tracking\":\{\"value\":\"T\"},\"receipt\":\{\"value\":\"R\"}}"]] [true, false, false, false, false, false, false] := refl
+
+def replayCases : List Case := [snapshot "stored bank and supplied roles" (fixture b"labeled") b"hybrid/labeled.json", snapshot "stored bank and hidden query roles" (fixture b"blind") b"hybrid/blind.json", snapshot "independent answer key" (fixture b"key") b"hybrid/key.json", snapshot "vector seal" (run b"hybrid-vectors.lang" b"seal" [b"hybrid/labeled.json", b"hybrid/nomic.json"]) b"hybrid/seal.json", snapshot "identical hidden-role seal" (run b"hybrid-vectors.lang" b"seal" [b"hybrid/blind.json", b"hybrid/nomic.json"]) b"hybrid/seal.json", snapshot "all four policies" (compare given) b"hybrid/results.json", snapshot "all four policies on Qwen" (compare replayed) b"hybrid/qwen-results.json", consistent "supplied predictions equal released transfers" b"hybrid/results.json" b"hybrid/checked.json", consistent "Qwen predictions equal released transfers" b"hybrid/qwen-results.json" b"hybrid/qwen-checked.json", test "policy inspection makes no proof claim" (checked b"inspect" replayed) (policyOK 96), fails "unknown query" (checked b"exportProofs" (cons b"absent" given)) "unknown-query"]
+def sourceField : Text -> Text -> Text -> Json -> Bool := fun (id field value : Text) (j : Json) => every [textEq id (strField j "source"), textEq field (strField (fieldAt (fieldAt j "proof") "transfer") "field"), textEq value (strField (fieldAt (fieldAt j "proof") "transfer") "value")]
+def matchesReceipt : Bytes -> Json -> Bool := fun (src : Bytes) (j : Json) => boolAnd (sourceField "D-11A" "receipt" "R-111" j) (bytesEq src (textToBytes (strField (fieldAt j "proof") "rzk")))
+def exampleOK : Bytes -> Transcript -> Bool := fun (src : Bytes) (t : Transcript) => boolAnd (hasWitnesses 3 t) (option false (fun (ws : List Json) => every [option false (sourceField "D-11F" "tracking" "T-111") (listGet ws 0), option false (sourceField "D-11A" "tracking" "T-111") (listGet ws 1), option false (matchesReceipt src) (listGet ws 2)]) (jsonAsArray (fieldAt (asObject (stdoutText t)) "witnesses")))
+def proofCases : Bytes -> List Case := fun (src : Bytes) => ([snapshot "dual verification with supplied roles" (checked b"dual" given) b"hybrid/checked.json", snapshot "dual verification with Qwen replay" (checked b"dual" replayed) b"hybrid/qwen-checked.json", test "two tracking witnesses and one receipt" (checked b"exportProofs" (cons b"Q-1101" given)) (exampleOK src), test "no witness for a miss" (checked b"exportProofs" (cons b"Q-1105" given)) (hasWitnesses 0)])
+def replay : Entry := entryOf 67108864 4 (runAll replayCases) cancelledRun
+def dual : Entry := entryOf 67108864 4 (readAsset b"hybrid/Q-1101-receipt.rzk" (fun (src : Bytes) => runAll (proofCases src))) cancelledRun
+
+def tinyProof : Json := asObject "\{\"source\":\"D-11A\",\"proof\":\{\"transfer\":\{\"field\":\"receipt\",\"value\":\"R-111\"},\"rzk\":\"program\"}}"
+def exampleLaw : Path (List Bool) [matchesReceipt b"program" tinyProof, matchesReceipt b"other" tinyProof, matchesReceipt b"program" jsonNull, matchesReceipt b"program" (asObject "\{\"source\":\"D-11A\",\"proof\":\{\"transfer\":\{\"field\":\"tracking\",\"value\":\"T-111\"},\"rzk\":\"program\"}}")] [true, false, false, false] := refl

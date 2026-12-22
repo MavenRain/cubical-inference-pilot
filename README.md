@@ -87,6 +87,26 @@ langc run bench-tests.lang replay
 
 These commands use cached vectors and SQLite. The benchmark supplies roles and evidence to isolate retrieval from extraction. The policy determines eligibility. Proof checking verifies each accepted transformation under those assumptions. See the [protocol](benchmark/PROTOCOL.md), [audit](benchmark/audit.json) and [cost measurements](benchmark/README.md#where-the-time-went).
 
+### Hybrid vector-to-path retrieval
+
+In a [fresh test with 48 sources and 96 queries](hybrid/README.md), a frozen Nomic embedding picks **four** candidates per query. A delivery can share a parcel with the query and still refer to a different event. The retriever can carry the tracking number along a dependent path while refusing the receipt. A catalog-wide conflict check can veto a field even when a disagreeing record ranks fifth or lower.
+
+| Query roles | Screen nearest | Screen four | Scan all 48 |
+|---|---:|---:|---:|
+| Supplied | 68 | **97** | 112 |
+| Frozen Qwen | 65 | **92** | 104 |
+
+Counts are correct transfers out of 112 answerable requests. Each screened method refused all 80 unanswerable requests. Unconditional nearest-neighbor copying made 124 false transfers. Errand and Rzk checked all 211 source transfers supporting the two four-candidate runs.
+
+```sh
+langc run hybrid.lang search hybrid/labeled.json hybrid/nomic.json hybrid/seal.json
+langc run hybrid-report.lang compare hybrid/blind.json hybrid/nomic.json hybrid/seal.json hybrid/qwen.json
+```
+
+Both commands replay offline. The shortlist reduced field checks, but computing exact cosine scores in SQLite cost more time than scanning all 48 sources. See [the worked example and timing breakdown](hybrid/README.md).
+
+Read the [standalone Dedekind receipt witness](hybrid/Q-1101-receipt.rzk#L103-L127) for a query whose nearest source supplied tracking but could not supply the receipt.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -162,7 +182,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, test a fixed four-candidate shortlist against a full scan on a larger, fresh bank. Measure missed answers, conflicting records and end-to-end time. Repeat with roles extracted by frozen Qwen to separate mistakes in role binding from mistakes in retrieval.
+Next, test a parcel index alongside vector search on another fresh bank. Identical sentences about different parcels tied at the four-candidate boundary in the [hybrid experiment](hybrid/README.md). Compare the same budget with and without an evidence-based candidate, include a metadata-only baseline and keep the field checks and proof obligations fixed.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

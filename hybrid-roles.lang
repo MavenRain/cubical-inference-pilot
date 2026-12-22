@@ -1,0 +1,44 @@
+import "hybrid-input.lang" (Question, Bank, question, sentence, bindRoles, suppliedRow)
+import "hybrid-vectors.lang" (digest, emitJSON, withBank, oneArgument)
+import "bench-input.lang" (cancelledRun)
+import "bench-data.lang" (demoFact, exampleSource, lineOf)
+import "bench-search.lang" (SourceRow, zipExact, collect)
+import "local-model.lang" (Reply, allowedModel)
+import "delivery-model.lang" (ask3, deliveryRequest)
+import "delivery-inference.lang" (Delivery, Followup, Roster, parcel, report3, again3, intended, propose3, confirm3, readRoster)
+import "checking.lang" (objectOf, fieldAt, every)
+import "output.lang" (stopWith)
+
+-- Invalid replay data fails the run. A genuine semantic abstention stays
+-- in the evaluation as two unanswered field requests.
+def Binding : Type 0 := Result Text SourceRow
+def verified : SourceRow -> Binding := resOk Text SourceRow
+def decline : Text -> Binding := resErr Text SourceRow
+def promptHash : Text -> Json := fun (s : Text) => jsonText (digest (textToBytes (deliveryRequest s)))
+def secondHash : Question -> Text -> Json := fun (q : Question) (raw : Text) => resultCase Text Followup Json (fun (_ : Text) => jsonNull) (fun (f : Followup) => promptHash (second f)) (propose3 (sentence q) raw)
+def exchange : Question -> Text -> Option Text -> Json := fun (q : Question) (raw : Text) (review : Option Text) => objectOf [pair "id" (jsonText (first q)), pair "request" (promptHash (sentence q)), pair "reply" (jsonText raw), pair "reviewRequest" (secondHash q raw), pair "review" (option jsonNull jsonText review)]
+def abstained : Text -> Option Binding := fun (e : Text) => some (decline e)
+def confirmBinding : Question -> Text -> Followup -> Text -> Option Binding := fun (q : Question) (raw : Text) (f : Followup) (s : Text) => resultCase Text Delivery (Option Binding) abstained (fun (_ : Delivery) => resultCase Text Roster (Option Binding) abstained (fun (r : Roster) => bind (bindRoles q r) (fun (v : SourceRow) => some (verified v))) (readRoster raw)) (confirm3 f s)
+def replayOne : Question -> Text -> Option Text -> Option Binding := fun (q : Question) (raw : Text) (review : Option Text) => resultCase Text Followup (Option Binding) (fun (e : Text) => option (abstained e) (fun (_ : Text) => none) review) (fun (f : Followup) => bind review (confirmBinding q raw f)) (propose3 (sentence q) raw)
+def restoreParts : Question -> Json -> Text -> Option Text -> Option Binding := fun (q : Question) (j : Json) (raw : Text) (review : Option Text) => boolIf (textEq (jsonPrint j) (jsonPrint (exchange q raw review))) (replayOne q raw review) none
+def restore : Question -> Json -> Option Binding := fun (q : Question) (j : Json) => bind (jsonAsText (fieldAt j "reply")) (fun (raw : Text) => restoreParts q j raw (jsonAsText (fieldAt j "review")))
+
+def demoQuestion : Question := question "Q" parcel demoFact none
+def missing : Text := "\{\"sender\":\"?\",\"courier\":\"?\",\"recipient\":\"?\"}"
+def modelBindingsLaw : Path (List (Option Binding)) [restore demoQuestion (exchange demoQuestion report3 (some again3)), restore demoQuestion (exchange demoQuestion report3 (some report3)), restore demoQuestion (exchange demoQuestion missing none)] [bind (bindRoles demoQuestion intended) (fun (q : SourceRow) => some (resOk Text SourceRow q)), some (resErr Text SourceRow "exchange-disagreement"), some (resErr Text SourceRow "unresolved")] := refl
+def transcriptLaw : Path (List (Option Binding)) [restore demoQuestion (exchange demoQuestion report3 none), restore demoQuestion (exchange demoQuestion missing (some again3)), restore demoQuestion (exchange (question "Q" (lineOf exampleSource) demoFact none) report3 (some again3)), restore demoQuestion (exchange (question "X" parcel demoFact none) report3 (some again3)), restore demoQuestion jsonNull] [none, none, none, none, none] := refl
+
+def provided : List Question -> Option (List Binding) := collect Question Binding (fun (q : Question) => bind (suppliedRow q) (fun (v : SourceRow) => some (verified v)))
+def transcript : List Json -> Json := fun (xs : List Json) => objectOf [pair "schema" (jsonText "hybrid-query-roles-v1"), pair "model" (jsonText allowedModel), pair "queries" (jsonArray xs)]
+def readExchanges : List Question -> Json -> Option (List Binding) := fun (qs : List Question) (j : Json) => bind (jsonAsArray (fieldAt j "queries")) (fun (xs : List Json) => boolIf (textEq (jsonPrint j) (jsonPrint (transcript xs))) (bind (zipExact Question Json qs xs) (collect (Prod Question Json) Binding (fun (v : Prod Question Json) => restore (first v) (second v)))) none)
+
+-- ask3 checks the shared service and any local worker before every call.
+def Recorder : Type 0 := (List Json -> Script ExitCode) -> Script ExitCode
+def send : Text -> (Text -> Script ExitCode) -> Script ExitCode := fun (s : Text) (k : Text -> Script ExitCode) => scriptBind Reply ExitCode (ask3 s) (resultCase Text Text (Script ExitCode) stopWith k)
+def recordSecond : Question -> Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (q : Question) (raw : Text) (k : Json -> Script ExitCode) => resultCase Text Followup (Script ExitCode) (fun (_ : Text) => k (exchange q raw none)) (fun (f : Followup) => send (second f) (fun (review : Text) => k (exchange q raw (some review)))) (propose3 (sentence q) raw)
+def recordOne : Question -> Recorder -> Recorder := fun (q : Question) (rest : Recorder) (k : List Json -> Script ExitCode) => send (sentence q) (fun (raw : Text) => recordSecond q raw (fun (entry : Json) => rest (fun (xs : List Json) => k (cons entry xs))))
+def endRecording : Recorder := fun (k : List Json -> Script ExitCode) => k nil
+def recordAll : Bank -> Script ExitCode := fun (b : Bank) => fold recordOne endRecording (second b) (fun (xs : List Json) => emitJSON (transcript xs))
+def extract : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fun (p : Bytes) => withBank p recordAll))) cancelledRun
+
+def batchLaw : Path (List (Option (List Binding))) [readExchanges [demoQuestion] (transcript [exchange demoQuestion missing none]), readExchanges [demoQuestion] (transcript nil), readExchanges [demoQuestion] (transcript [exchange demoQuestion missing none, exchange demoQuestion missing none]), readExchanges [demoQuestion] jsonNull, provided [demoQuestion]] [some [decline "unresolved"], none, none, none, none] := refl

@@ -1,0 +1,58 @@
+import "hybrid-certify.lang" (verifyBatch)
+import "hybrid-run.lang" (Files, Ranking, paths, runBatch, Batch, Selection, TransferRow, roleSource, loadBank)
+import "hybrid-rank.lang" (Candidate, rankedId, width)
+import "hybrid-vectors.lang" (usage, emitJSON)
+import "bench-input.lang" (cancelledRun)
+import "bench-search.lang" (Hit, Hits, answer, summaryOf, mapList, sameProof, promised)
+import "bench-report.lang" (referenceJSON)
+import "retrieval.lang" (SearchFormat, summaries, witnesses, proveHit)
+import "field-match.lang" (Refusal, reason, proveMove)
+import "checking.lang" (objectOf, fieldAt)
+import "output.lang" (stopWith, bundle)
+import "hybrid-core.lang" (accepted, CheckedFields)
+
+def tag : Option SearchFormat -> Text := option "policy" (fun (s : SearchFormat) => either (fun (_ : Unit) => "errand") (fun (_ : Unit) => "dual") s)
+def candidateJSON : Candidate -> Json := fun (x : Candidate) => objectOf [pair "id" (jsonText (rankedId x)), pair "cosineE9" (jsonInt (first x))]
+def hitJSON : Hit -> Json := fun (h : Hit) => objectOf [pair "source" (jsonText (first h)), pair "transfer" (summaryOf (second h))]
+def fieldResult : Text -> Hits -> Json := fun (status : Text) (hs : Hits) => objectOf [pair "status" (jsonText status), pair "value" (referenceJSON (answer hs)), pair "matches" (jsonArray (mapList Hit Json hitJSON hs))]
+def fieldJSON : Option Hits -> Json := option (fieldResult "conflict" nil) (fun (hs : Hits) => fieldResult (boolIf (intEq (natToInt (listLen hs)) 0) "no-match" "transferred") hs)
+-- Inspection shares the policy, but has no certificate and must make no proof claims.
+def policyField : Option Hits -> Json := option (fieldResult "conflict" nil) (fun (hs : Hits) => objectOf [pair "status" (jsonText (boolIf (intEq (natToInt (listLen hs)) 0) "no-match" "eligible")), pair "value" (referenceJSON (answer hs)), pair "matches" (jsonArray (mapList Hit Json (fun (h : Hit) => objectOf [pair "source" (jsonText (first h))]) hs))])
+def resultRow : Ranking -> Json -> Json -> Json -> Json := fun (r : Ranking) (why t v : Json) => objectOf [pair "query" (jsonText (first r)), pair "shortlist" (jsonArray (mapList Candidate Json candidateJSON (second r))), pair "roleError" why, pair "tracking" t, pair "receipt" v]
+def rowJSON : (Option Hits -> Json) -> Selection -> Json := fun (renderField : Option Hits -> Json) (s : Selection) => resultCase Text TransferRow Json (fun (why : Text) => resultRow (first s) (jsonText why) (fieldResult "unbound" nil) (fieldResult "unbound" nil)) (fun (r : TransferRow) => resultRow (first s) jsonNull (renderField (first (second r))) (renderField (second (second r)))) (second s)
+def envelope : Option SearchFormat -> Text -> Batch -> Json := fun (mode : Option SearchFormat) (roles : Text) (xs : Batch) => objectOf [pair "schema" (jsonText "hybrid-retrieval-v1"), pair "direction" (jsonText "candidate-to-query"), pair "verification" (jsonText (tag mode)), pair "roles" (jsonText roles), pair "budget" (jsonInt width), pair "queries" (jsonArray (mapList Selection Json (rowJSON (option policyField (fun (_ : SearchFormat) => fieldJSON) mode)) xs))]
+def publish : Option SearchFormat -> Text -> Batch -> Script ExitCode := fun (mode : Option SearchFormat) (roles : Text) (xs : Batch) => verifyBatch mode xs (emitJSON (envelope mode roles xs))
+def launch : Option SearchFormat -> List Bytes -> Script ExitCode := fun (mode : Option SearchFormat) (args : List Bytes) => option usage (fun (ps : Files) => loadBank ps (runBatch (publish mode (roleSource ps)))) (paths args)
+def runAs : Option SearchFormat -> Script ExitCode := fun (mode : Option SearchFormat) => scriptBind (List Bytes) ExitCode argv (launch mode)
+def inspect : Entry := entryOf 134217728 4 (runAs none) cancelledRun
+def search : Entry := entryOf 134217728 4 (runAs (some summaries)) cancelledRun
+def dual : Entry := entryOf 134217728 4 (runAs (some witnesses)) cancelledRun
+def emptyArgs : List Bytes := nil
+def bundleFiles : List Bytes -> Option Files := fun (xs : List Bytes) => paths (second (fold (fun (x : Bytes) (rest : Prod (List Bytes) (List Bytes)) => pair (cons x (first rest)) (first rest)) (pair emptyArgs emptyArgs) xs))
+
+def statusesLaw : Path (List Json) [fieldAt (fieldJSON none) "status", fieldAt (fieldJSON (some nil)) "status", fieldAt (fieldJSON (some [pair "K" promised])) "status", fieldAt (fieldJSON (some [pair "K" promised])) "value", fieldAt (fieldJSON none) "value"] [jsonText "conflict", jsonText "no-match", jsonText "transferred", jsonText "T-17", jsonNull] := refl
+def modeLaw : Path (List Text) [tag none, tag (some summaries), tag (some witnesses)] ["policy", "errand", "dual"] := refl
+def selectLaw : Path (List (Option Files)) [bundleFiles [b"Q", b"d", b"v", b"m"], bundleFiles [b"Q", b"d", b"v", b"m", b"r"], bundleFiles [b"Q", b"d", b"v"], bundleFiles nil] [paths [b"d", b"v", b"m"], paths [b"d", b"v", b"m", b"r"], none, none] := refl
+
+def nonProofLaw : Path (List Json) [fieldAt (policyField (some [pair "K" promised])) "matches", fieldAt (policyField (some [pair "K" promised])) "status", fieldAt (policyField (some [pair "K" promised])) "value", fieldAt (policyField (some nil)) "status", fieldAt (policyField none) "status"] [jsonArray [objectOf [pair "source" (jsonText "K")]], jsonText "eligible", jsonText "T-17", jsonText "no-match", jsonText "conflict"] := refl
+
+def findBy : (A : Type 0) -> (A -> Text) -> Text -> List A -> Option A := fun (A : Type 0) (id : A -> Text) (q : Text) (xs : List A) => fold (fun (x : A) (rest : Option A) => boolIf (textEq q (id x)) (some x) rest) none xs
+def findRequest : Text -> List Text -> Option Text := findBy Text (fun (x : Text) => x)
+def witnessOutput : Hit -> Json -> Option Json := fun (h : Hit) (j : Json) => boolIf (sameProof witnesses (second h) j) (some (objectOf [pair "source" (jsonText (first h)), pair "proof" j])) none
+def ProofList : Type 0 := (List Json -> Script ExitCode) -> Script ExitCode
+def proofItem : Hit -> ProofList -> ProofList := fun (h : Hit) (rest : ProofList) (k : List Json -> Script ExitCode) => proveMove (proveHit witnesses (resultCase Refusal Json (Script ExitCode) (fun (e : Refusal) => stopWith (reason e)) (fun (j : Json) => option (stopWith "checker-transfer-mismatch") (fun (item : Json) => rest (fun (xs : List Json) => k (cons item xs))) (witnessOutput h j)))) (second h)
+def noProofs : ProofList := fun (k : List Json -> Script ExitCode) => k nil
+def witnessHits : CheckedFields -> Hits := fun (r : CheckedFields) => fold (fun (h : Hit) (hs : Hits) => cons h hs) (accepted (second r)) (accepted (first r))
+def selectedHits : Selection -> Hits := fun (s : Selection) => resultCase Text TransferRow Hits (fun (_ : Text) => nil) (fun (r : TransferRow) => witnessHits (second r)) (second s)
+def forQuery : Selection -> ProofList := fun (s : Selection) => fold proofItem noProofs (selectedHits s)
+def proveSelected : Text -> Selection -> Script ExitCode := fun (roles : Text) (s : Selection) => forQuery s (fun (ps : List Json) => emitJSON (objectOf [pair "schema" (jsonText "hybrid-bundle-v1"), pair "roles" (jsonText roles), pair "direction" (jsonText "candidate-to-query"), pair "result" (rowJSON fieldJSON s), pair "witnesses" (jsonArray ps)]))
+def selectById : Text -> Text -> Batch -> Script ExitCode := fun (roles id : Text) (xs : Batch) => option (stopWith "unknown-query") (proveSelected roles) (findBy Selection (fun (s : Selection) => first (first s)) id xs)
+def proofArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (ps : Files) => option usage (fun (id : Text) => loadBank ps (runBatch (selectById (roleSource ps) id))) (bind (listGet args 0) bytesToText)) (bundleFiles args)
+def exportProofs : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv proofArgs) cancelledRun
+
+def demoHit : Hit := pair "K" promised
+def sampleProof : Json := bundle (summaryOf promised) "programE" "programR"
+def bindWitnessLaw : Path (List (Option Json)) [witnessOutput demoHit sampleProof, witnessOutput demoHit (bundle jsonNull "bad" "other"), witnessOutput demoHit (summaryOf promised)] [some (objectOf [pair "source" (jsonText "K"), pair "proof" sampleProof]), none, none] := refl
+def lookupLaw : Path (List (Option Text)) [findRequest "X" ["A", "X", "B"], findRequest "Q" ["K", "Z"], findRequest "Z" nil] [some "X", none, none] := refl
+
+def bothHitsLaw : Path (List Hits) [witnessHits (pair (some [demoHit]) (some [pair "J" promised])), witnessHits (pair none (some [demoHit])), witnessHits (pair (some [demoHit]) none), witnessHits (pair none none)] [[demoHit, pair "J" promised], [demoHit], [demoHit], nil] := refl

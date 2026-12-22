@@ -1,0 +1,29 @@
+import "hybrid-rank.lang" (Catalog, Candidate, Shortlist, rankFour)
+import "hybrid-index.lang" (DisputeIndex, buildIndex, disputed, otherTracking)
+import "bench-data.lang" (Example, SampleId, facts, lineOf, people, makeRow)
+import "bench-corpus.lang" (firstStored, rowC02, rowC03, rowC04, rowC05, rowC06)
+import "bench-search.lang" (SourceRow, rowOf, SearchRow, Hits, hitIds, scanField, collect, mapList, correctTarget, laterTarget, contradiction)
+import "bench-sim.lang" (Similarities)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+
+-- none is a conflict. An empty list is a clean search with no match.
+def CheckedFields : Type 0 := Prod (Option Hits) (Option Hits)
+def Decisions : Type 0 := Prod (Option (List SampleId)) (Option (List SampleId))
+def documents : Shortlist -> Catalog := mapList Candidate SourceRow (fun (c : Candidate) => second c)
+def inspectAll : Catalog -> SourceRow -> CheckedFields := fun (ds : Catalog) (q : SourceRow) => pair (scanField trackingKind ds q) (scanField receiptKind ds q)
+def applyVeto : DisputeIndex -> SourceRow -> ReferenceKind -> Option Hits -> Option Hits := fun (m : DisputeIndex) (q : SourceRow) (k : ReferenceKind) (found : Option Hits) => boolIf (disputed m k (first q)) none found
+def protect : DisputeIndex -> SourceRow -> CheckedFields -> CheckedFields := fun (m : DisputeIndex) (q : SourceRow) (r : CheckedFields) => pair (applyVeto m q trackingKind (first r)) (applyVeto m q receiptKind (second r))
+def inspectFour : DisputeIndex -> SourceRow -> Shortlist -> CheckedFields := fun (m : DisputeIndex) (q : SourceRow) (rs : Shortlist) => protect m q (inspectAll (documents rs) q)
+def accepted : Option Hits -> Hits := option nil (fun (hs : Hits) => hs)
+def toSearchRow : SourceRow -> CheckedFields -> SearchRow := fun (q : SourceRow) (r : CheckedFields) => pair q (pair (accepted (first r)) (accepted (second r)))
+def sourceNames : Option Hits -> Option (List SampleId) := fun (v : Option Hits) => bind v (fun (hs : Hits) => some (hitIds hs))
+def decisions : CheckedFields -> Decisions := fun (r : CheckedFields) => pair (sourceNames (first r)) (sourceNames (second r))
+def testSelection : List Example -> Similarities -> Example -> Option Decisions := fun (xs : List Example) (ss : Similarities) (x : Example) => bind (collect Example SourceRow rowOf xs) (fun (ds : Catalog) => bind (rowOf x) (fun (q : SourceRow) => bind (rankFour ds ss) (fun (rs : Shortlist) => some (decisions (inspectFour (buildIndex ds) q rs)))))
+
+def outsideLaw : Path (List (Option Decisions)) [testSelection [rowC02, rowC04, rowC05, rowC06, firstStored] [9, 8, 7, 6, 5] correctTarget, testSelection [rowC02, rowC04, rowC05, rowC06, firstStored] [9, 8, 7, 4, 5] correctTarget, testSelection [rowC02, rowC04, rowC05, rowC06, firstStored] [9, 8, 7, 5, 5] correctTarget] [some (pair (some nil) (some nil)), some (pair (some ["C01"]) (some ["C01"])), some (pair (some nil) (some nil))] := refl
+def vetoLaw : Path (List (Option Decisions)) [testSelection [firstStored, rowC04, rowC05, rowC06, contradiction] [9, 8, 7, 6, 5] correctTarget, testSelection [firstStored, rowC04, rowC05, rowC06, otherTracking] [9, 8, 7, 6, 5] correctTarget, testSelection [firstStored, otherTracking, contradiction] [1, 2, 3] correctTarget, testSelection [rowC03, firstStored] [9, 8] correctTarget, testSelection [rowC03, firstStored] [9, 8] laterTarget, testSelection [rowC03, firstStored] [9] correctTarget] [some (pair (some ["C01"]) none), some (pair none (some ["C01"])), some (pair none none), some (pair (some ["C03", "C01"]) (some ["C01"])), some (pair (some ["C03", "C01"]) (some nil)), none] := refl
+
+def partialSource : SampleId -> Option Text -> Option Text -> Example := fun (id : SampleId) (t r : Option Text) => makeRow id (lineOf firstStored) (people firstStored) (pair (first (facts firstStored)) (pair (first (second (facts firstStored))) (pair t r)))
+def trackingSource : Example := partialSource "T" (some "T-301") none
+def receiptSource : Example := partialSource "R" none (some "R-901")
+def separateFieldsLaw : Path (List (Option Decisions)) [testSelection [trackingSource, receiptSource] [2, 1] correctTarget, testSelection [trackingSource, receiptSource, rowC04, rowC05, contradiction] [5, 4, 3, 2, 1] correctTarget, testSelection [trackingSource, rowC04, rowC05, rowC06, receiptSource] [5, 4, 3, 2, 1] correctTarget, testSelection [receiptSource, rowC04, rowC05, rowC06, trackingSource] [5, 4, 3, 2, 1] correctTarget] [some (pair (some ["T"]) (some ["R"])), some (pair (some ["T"]) none), some (pair (some ["T"]) (some nil)), some (pair (some nil) (some ["R"]))] := refl

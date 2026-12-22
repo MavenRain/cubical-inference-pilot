@@ -1,0 +1,12 @@
+# Hybrid evaluation plan
+
+This is a prospective test of the four-candidate budget suggested by the [original diagnostic](../benchmark/README.md#exploratory-shortlist). Fix the following choices before obtaining any vectors or model replies.
+
+* Search one bank with 48 stored deliveries and 96 new queries. Ask for tracking and receipt on every query. Hold all names apart from the original pilot bank. Include reordered roles, similar descriptions, repeated deliveries, missing evidence, shifted windows, planned or cancelled events, duplicate sources and disputes. Construct the answer key independently of eligibility checks.
+* Freeze Nomic on **sentence text alone**, prefixed for document or query retrieval. This lets the same ranking serve both fields and both role experiments. No payload, evidence, ID, role label or answer enters the encoder. Use exact cosine rounded to billionths. Higher scores rank first. Equal scores keep source order.
+* Keep four sources, or all sources if fewer. Only these may supply values. Screen the entire source catalog for disputes once, using the policy's field-specific keys. A dispute vetoes that field even if one source lies outside the four. There is no fallback scan or change of budget after inspecting results.
+* Compare the top four, the nearest candidate alone and the exhaustive scan with the same field policy. Also report unconditional nearest transfers. The exhaustive comparator must check every source directly, independently of the dispute index. A refusal on a disputed field is correct. Count one decision per request and separate wrong values, transfers on negatives, misses and correct refusals.
+* First supply both sets of roles. Then keep the source catalog and query evidence fixed and extract query roles with the existing frozen Qwen delivery prompt and cyclic confirmation. Refuse both fields if extraction abstains. Keep every query in the denominator. No use of gold roles to repair replies.
+* Recheck emitted hybrid transfers with Errand and Rzk. Report the work of ranking, indexing, candidate checking and verification separately. A smaller candidate budget is a work count. Measure actual runtime before drawing a latency conclusion.
+
+These are synthetic stress cases from one template family. They test bounded retrieval under controlled evidence. The answers say nothing about the truth of an event outside the supplied records.

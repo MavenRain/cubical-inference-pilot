@@ -1,0 +1,11 @@
+import "hybrid-fixtures.lang" (countInputs, fixture)
+import "hybrid-report.lang" (auditCount, one, fixed)
+import "hybrid-gold.lang" (both, noAnswer)
+
+-- Normalize both complete fixture variants in a separate check to leave the
+-- compiler room to lower the comparison entry in hybrid-report.lang.
+def bankLaw : Path (List Bool) [fixed true (fixture true), fixed false (fixture false), fixed true (fixture false), fixed false (fixture true), fixed false jsonNull] [true, true, false, false, false] := refl
+
+def reportLaw : Path (List (Option Json)) [auditCount [pair "A" (both "301" "901")] one "hybrid", auditCount [pair "A" (both "301" "901")] one "nearest", auditCount [pair "A" (both "301" "901")] one "screenedNearest", auditCount [pair "A" (both "301" "901")] one "exhaustive", auditCount [pair "B" noAnswer] one "hybrid"] [some (jsonInt 2), some (jsonInt 0), some (jsonInt 2), some (jsonInt 0), none] := refl
+
+def sourceLaw : Path (Prod (Option Nat) (Option Nat)) (pair (countInputs true) (countInputs false)) (pair (some 144) (some 144)) := refl

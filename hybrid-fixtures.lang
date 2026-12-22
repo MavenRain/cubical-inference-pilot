@@ -1,0 +1,18 @@
+import "hybrid-bank.lang" (freshBank)
+import "hybrid-input.lang" (Bank, bankJSON, readBank, prompts)
+import "hybrid-gold.lang" (Label, Expectation, groundTruth, yesTracking, keyB, noAnswer)
+import "bench-input.lang" (cancelledRun)
+import "bench-report.lang" (referenceJSON)
+import "bench-export.lang" (arrayOf)
+import "checking.lang" (objectOf, fieldAt)
+import "output.lang" (lineOutput, writeResult)
+
+def fixture : Bool -> Json := fun (known : Bool) => bankJSON known (first freshBank) (second freshBank)
+def countInputs : Bool -> Option Nat := fun (known : Bool) => bind (readBank (fixture known)) (fun (b : Bank) => some (listLen (prompts b)))
+def expectedJSON : Expectation -> Json := either (fun (_ : Unit) => jsonText "conflict") referenceJSON
+def labelJSON : Label -> Json := fun (l : Label) => objectOf [pair "id" (jsonText (first l)), pair "tracking" (expectedJSON (first (second l))), pair "receipt" (expectedJSON (second (second l)))]
+def labeled : Entry := entryOf 1048576 4 (writeResult (lineOutput (fixture true))) cancelledRun
+def blind : Entry := entryOf 1048576 4 (writeResult (lineOutput (fixture false))) cancelledRun
+def key : Entry := entryOf 1048576 4 (writeResult (lineOutput (arrayOf Label labelJSON groundTruth))) cancelledRun
+
+def expectedLaw : Path (List Json) [fieldAt (labelJSON (pair "q" (keyB "11" yesTracking))) "tracking", fieldAt (labelJSON (pair "q" (keyB "11" yesTracking))) "receipt", fieldAt (labelJSON (pair "q" noAnswer)) "tracking"] [jsonText "T-112", jsonText "conflict", jsonNull] := refl

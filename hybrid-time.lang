@@ -1,0 +1,39 @@
+import "hybrid-input.lang" (Bank)
+import "hybrid-roles.lang" (Binding)
+import "hybrid-vectors.lang" (useCache, withBank, emitJSON, usage)
+import "hybrid-run.lang" (Files, paths, roleSource, useBindings, prepareRanking, RankedQuery, selectBatch, Batch, fourPolicy, proofRows)
+import "hybrid-rank.lang" (Catalog, width, Shortlist)
+import "hybrid-index.lang" (buildIndex, DisputeIndex)
+import "hybrid-core.lang" (inspectAll)
+import "hybrid-certify.lang" (verifyBatch)
+import "bench-search.lang" (Scan, proofCount)
+import "bench-input.lang" (cancelledRun)
+import "bench-sim.lang" (Matrix)
+import "field-types.lang" (trackingKind, receiptKind)
+import "retrieval.lang" (SearchFormat, witnesses)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+
+-- Count candidate-field slots separately from source indexing and proof calls.
+def Cost : Type 0 := Prod (Prod Int Int) (Prod Int Int)
+def cost : Int -> Int -> Int -> Cost := fun (docs asked bound : Int) => pair (pair (intMul docs asked) (intMul 2 docs)) (pair (intMul (intMul 2 bound) (boolIf (intLt docs width) docs width)) (intMul (intMul 2 bound) docs))
+def slots : Cost -> Json := fun (c : Cost) => objectOf [pair "cosines" (jsonInt (first (first c))), pair "indexFields" (jsonInt (second (first c))), pair "hybridFieldSlots" (jsonInt (first (second c))), pair "exhaustiveFieldSlots" (jsonInt (second (second c)))]
+def proofs : Scan -> Int := fun (xs : Scan) => intAdd (proofCount trackingKind xs) (proofCount receiptKind xs)
+def Times : Type 0 := List (Prod Text Json)
+def Watch : Type 0 := Prod Instant Times
+def lap : Watch -> Text -> (Watch -> Script ExitCode) -> Script ExitCode := fun (w : Watch) (key : Text) (k : Watch -> Script ExitCode) => scriptBind Instant ExitCode monotonicNow (fun (t : Instant) => k (pair t (cons (pair key (jsonInt (natToInt (durationNanos (instantSince t (first w)))))) (second w))))
+def Mode : Type 0 := Option SearchFormat
+def Context : Type 0 := Prod (Prod Text Mode) (Prod Catalog (List RankedQuery))
+def report : Context -> Scan -> Scan -> Watch -> Script ExitCode := fun (c : Context) (hs all : Scan) (w : Watch) => emitJSON (objectOf [pair "roles" (jsonText (first (first c))), pair "verification" (jsonText (option "policy" (fun (_ : SearchFormat) => "dual") (second (first c)))), pair "nanoseconds" (objectOf (second w)), pair "boundQueries" (jsonInt (natToInt (listLen hs))), pair "work" (slots (cost (natToInt (listLen (first (second c)))) (natToInt (listLen (second (second c)))) (natToInt (listLen hs)))), pair "hybridSources" (jsonInt (proofs hs)), pair "exhaustiveSources" (jsonInt (proofs all))])
+def afterFull : Context -> Batch -> Batch -> Watch -> Script ExitCode := fun (c : Context) (hs xs : Batch) (w : Watch) => lap w "exhaustive" (fun (t : Watch) => verifyBatch (second (first c)) hs (lap t "verifyHybrid" (report c (proofRows hs) (proofRows xs))))
+def afterFour : Context -> Batch -> Watch -> Script ExitCode := fun (c : Context) (hs : Batch) (w : Watch) => lap w "hybrid" (fun (t : Watch) => afterFull c hs (selectBatch (fun (_ : Shortlist) => inspectAll (first (second c))) (second (second c))) t)
+def afterIndex : Context -> DisputeIndex -> Watch -> Script ExitCode := fun (c : Context) (m : DisputeIndex) (w : Watch) => lap w "index" (fun (t : Watch) => afterFour c (selectBatch (fourPolicy m) (second (second c))) t)
+def afterRank : Context -> Watch -> Script ExitCode := fun (c : Context) (w : Watch) => lap w "rank" (fun (t : Watch) => afterIndex c (buildIndex (first (second c))) t)
+def timedMatrix : Mode -> Files -> Bank -> List Binding -> Watch -> Matrix -> Script ExitCode := fun (mode : Mode) (ps : Files) (b : Bank) (rs : List Binding) (w : Watch) (m : Matrix) => lap w "validateAndScore" (fun (t : Watch) => option (stopWith "invalid-query-ranking") (fun (qs : List RankedQuery) => afterRank (pair (pair (roleSource ps) mode) (pair (first b) qs)) t) (prepareRanking b rs m))
+def start : Mode -> Files -> Bank -> List Binding -> Script ExitCode := fun (mode : Mode) (ps : Files) (b : Bank) (rs : List Binding) => scriptBind Instant ExitCode monotonicNow (fun (a : Instant) => useCache b (second (first ps)) (first (second ps)) (timedMatrix mode ps b rs (pair a nil)))
+def timer : Mode -> Files -> Script ExitCode := fun (mode : Mode) (ps : Files) => withBank (first (first ps)) (fun (b : Bank) => useBindings b (second (second ps)) (start mode ps b))
+def profile : Mode -> Script ExitCode := fun (mode : Mode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (timer mode) (paths args))
+def measure : Entry := entryOf 134217728 4 (profile none) cancelledRun
+def measureDual : Entry := entryOf 134217728 4 (profile (some witnesses)) cancelledRun
+
+def costLaw : Path (List Cost) [cost 48 96 96, cost 48 96 89, cost 2 5 3, cost 12 7 0] [pair (pair 4608 96) (pair 768 9216), pair (pair 4608 96) (pair 712 8544), pair (pair 10 4) (pair 12 12), pair (pair 84 24) (pair 0 0)] := refl

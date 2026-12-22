@@ -1,0 +1,25 @@
+import "bench-data.lang" (Example, facts, people, supplied, makeRow, publicFields)
+import "bench-corpus.lang" (firstStored, rowC03, rowC04, kites)
+import "bench-search.lang" (SourceRow, rowOf, collect, offered, correctTarget, laterTarget, contradiction, wrongOwner)
+import "hybrid-rank.lang" (Catalog)
+import "delivery-proof.lang" (roles3)
+import "field-data.lang" (parcelOf, hasOccurrence, parcelJSON, evidenceJSON)
+import "field-types.lang" (ReferenceKind, Reference, trackingKind, receiptKind, ParcelClaim)
+import "retrieval.lang" (sameReference)
+
+-- Keys are canonical JSON tuples, never delimiter-joined strings.
+-- Tracking is scoped to roles and parcel. A receipt also fixes the event,
+-- completed status and exact interval. Both projections remove payloads.
+def DisputeIndex : Type 0 := Map Text (Option Reference)
+def emptyIndex : DisputeIndex := mapEmpty
+def indexKey : ReferenceKind -> Example -> Option Text := fun (k : ReferenceKind) (x : Example) => bind (parcelOf (facts x)) (fun (p : ParcelClaim) => either (fun (_ : Unit) => some (jsonPrint (jsonArray [roles3 (people x), parcelJSON p]))) (fun (_ : Unit) => boolIf (hasOccurrence (facts x)) (some (jsonPrint (jsonArray [roles3 (people x), evidenceJSON (publicFields (facts x))]))) none) k)
+def agree : Reference -> Option Reference -> Option Reference := fun (v : Reference) (prior : Option Reference) => bind prior (fun (old : Reference) => boolIf (sameReference v old) prior none)
+def indexValue : Text -> Reference -> DisputeIndex -> DisputeIndex := fun (key : Text) (v : Reference) (m : DisputeIndex) => mapInsert m key (option (some v) (agree v) (mapLookup m key))
+def indexField : ReferenceKind -> Example -> DisputeIndex -> DisputeIndex := fun (k : ReferenceKind) (x : Example) (m : DisputeIndex) => option m (fun (key : Text) => option m (fun (v : Reference) => indexValue key v m) (offered k x)) (indexKey k x)
+def buildIndex : Catalog -> DisputeIndex := fun (docs : Catalog) => fold (fun (d : SourceRow) (m : DisputeIndex) => indexField trackingKind (first d) (indexField receiptKind (first d) m)) emptyIndex docs
+-- Missing key = no known dispute. Present key with no consensus = veto.
+def disputed : DisputeIndex -> ReferenceKind -> Example -> Bool := fun (m : DisputeIndex) (k : ReferenceKind) (q : Example) => option false (fun (v : Option Reference) => option true (fun (_ : Reference) => false) v) (bind (indexKey k q) (fun (key : Text) => mapLookup m key))
+def disputes : List Example -> Example -> Option (Prod Bool Bool) := fun (ds : List Example) (q : Example) => bind (collect Example SourceRow rowOf ds) (fun (rs : Catalog) => some (pair (disputed (buildIndex rs) trackingKind q) (disputed (buildIndex rs) receiptKind q)))
+
+def otherTracking : Example := makeRow "E" "Kira sent a kite to Tess through Owen." kites (supplied "T-990" "R-901" (facts firstStored))
+def disputesLaw : Path (List (Option (Prod Bool Bool))) [disputes [firstStored] correctTarget, disputes [firstStored, firstStored] correctTarget, disputes [firstStored, rowC03, rowC04] correctTarget, disputes [firstStored, contradiction] correctTarget, disputes [otherTracking, firstStored] correctTarget, disputes [firstStored, otherTracking, contradiction, firstStored] correctTarget, disputes [contradiction, firstStored] laterTarget, disputes [otherTracking, firstStored] laterTarget, disputes [otherTracking, firstStored] wrongOwner] [some (pair false false), some (pair false false), some (pair false false), some (pair false true), some (pair true false), some (pair true true), some (pair false false), some (pair true false), some (pair false false)] := refl

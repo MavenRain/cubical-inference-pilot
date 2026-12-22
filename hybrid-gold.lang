@@ -1,0 +1,36 @@
+import "hybrid-bank.lang" (freshBank)
+import "bench-data.lang" (SampleId, Example, sid)
+import "bench-score.lang" (Answer)
+import "bench-search.lang" (mapList)
+import "field-types.lang" (Reference)
+
+-- The key is defined from the scenario specification. No record matching,
+-- candidate order or source values are used to construct the answers.
+def Expectation : Type 0 := Sum Unit (Option Reference)
+def conflict : Expectation := inl unit
+def unavailable : Expectation := inr none
+def value : Reference -> Expectation := fun (v : Reference) => inr (some v)
+def Expected : Type 0 := Prod Expectation Expectation
+def Label : Type 0 := Prod SampleId Expected
+def labelId : Label -> SampleId := fun (l : Label) => first l
+def noAnswer : Expected := pair unavailable unavailable
+def onlyTracking : Text -> Expected := fun (s : Text) => pair (value (inl "T-{s}")) unavailable
+def both : Text -> Text -> Expected := fun (t r : Text) => pair (value (inl "T-{t}")) (value (inr "R-{r}"))
+def ReportChoice : Type 0 := Sum Unit (Sum Unit Unit)
+def yesTracking : ReportChoice := inl unit
+def yesReceipt : ReportChoice := inr (inl unit)
+def bothValues : ReportChoice := inr (inr unit)
+def keyB : Text -> ReportChoice -> Expected := fun (g : Text) => either (fun (_ : Unit) => pair (value (inl "T-{g}2")) conflict) (either (fun (_ : Unit) => pair conflict (value (inr "R-{g}2"))) (fun (_ : Unit) => both "{g}2" "{g}2"))
+def resolve : Expectation -> Answer := either (fun (_ : Unit) => none) (fun (a : Answer) => a)
+def expectedPair : Expected -> Prod Answer Answer := fun (e : Expected) => pair (resolve (first e)) (resolve (second e))
+
+def groupKey : Text -> ReportChoice -> List Label -> List Label := fun (g : Text) (choice : ReportChoice) (rest : List Label) => fold (fun (x : Label) (xs : List Label) => cons x xs) rest [pair "Q-{g}01" (both "{g}1" "{g}1"), pair "Q-{g}02" (keyB g choice), pair "Q-{g}03" (both "{g}3" "{g}3"), pair "Q-{g}04" (both "{g}4" "{g}4"), pair "Q-{g}05" (both "{g}5" "{g}5"), pair "Q-{g}06" (both "{g}1" "{g}6"), pair "Q-{g}07" (both "{g}7" "{g}7"), pair "Q-{g}08" noAnswer, pair "Q-{g}09" (onlyTracking "{g}1"), pair "Q-{g}10" (onlyTracking "{g}4"), pair "Q-{g}11" (onlyTracking "{g}5"), pair "Q-{g}12" noAnswer, pair "Q-{g}13" noAnswer, pair "Q-{g}14" noAnswer, pair "Q-{g}15" (onlyTracking "{g}3"), pair "Q-{g}16" (keyB g choice)]
+def groundTruth : List Label := groupKey "11" yesTracking (groupKey "22" yesReceipt (groupKey "33" bothValues (groupKey "44" yesTracking (groupKey "55" yesReceipt (groupKey "66" bothValues nil)))))
+-- Answerable, disputed, unavailable.
+def Census : Type 0 := Prod Int (Prod Int Int)
+def tally : Expectation -> Census -> Census := fun (e : Expectation) (n : Census) => either (fun (_ : Unit) => pair (first n) (pair (intAdd 1 (first (second n))) (second (second n)))) (fun (a : Answer) => option (pair (first n) (pair (first (second n)) (intAdd 1 (second (second n))))) (fun (_ : Reference) => pair (intAdd 1 (first n)) (second n)) a) e
+def goldCount : Bool -> List Label -> Census := fun (tracking : Bool) (xs : List Label) => fold (fun (l : Label) (n : Census) => tally (boolIf tracking (first (second l)) (second (second l))) n) (pair 0 (pair 0 0)) xs
+
+def labelOrderLaw : Path (List SampleId) (mapList Label SampleId labelId groundTruth) (mapList Example SampleId sid (second freshBank)) := refl
+def censusLaw : Path (Prod Census Census) (pair (goldCount true groundTruth) (goldCount false groundTruth)) (pair (pair 68 (pair 4 24)) (pair 44 (pair 4 48))) := refl
+def independentLaw : Path (List (Prod Answer Answer)) [expectedPair (keyB "11" yesTracking), expectedPair (keyB "22" yesReceipt), expectedPair (keyB "33" bothValues)] [pair (some (inl "T-112")) none, pair none (some (inr "R-222")), pair (some (inl "T-332")) (some (inr "R-332"))] := refl

@@ -90,6 +90,8 @@ After the main comparison, we asked how often an eligible candidate appeared in 
 
 For the annotated ranking, the remaining misses at two candidates were Q01's receipt and Q31's tracking number. The first eligible source ranked third in both cases. Four candidates retained every valid answer here with one quarter of the potential field checks. This is a retrospective count. No speedup was measured. A shortlist can omit valid sources or hide a conflicting value beyond the cutoff. Test a fixed budget against a full scan on fresh records before relying on it.
 
+The [follow-up on 48 sources](../hybrid/README.md) fixed the budget at four and used sentence text alone. It recovered 97 of 112 answerable fields with supplied roles. Repeated descriptions and disagreements outside the shortlist made the budget consequential.
+
 ## Frozen input and provenance
 
 [The cached response](nomic.json) contains 136 vectors of width 768 from one batch to Ollama's `/api/embed` on 21 December 2026 (Pacific time). The model was `nomic-embed-text:latest`, F16, with manifest digest `0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f`. A moving tag alone cannot identify the weights. The response includes timing metadata.

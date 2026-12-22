@@ -1,0 +1,42 @@
+import "hybrid-rank.lang" (Catalog)
+import "bench-data.lang" (Example, SampleId, makeRow, sid, facts, lineOf, exampleSource, exampleTarget, badName, badTime, demoCrew, demoFact)
+import "bench-export.lang" (recordJSON, arrayOf)
+import "bench-search.lang" (SourceRow, collect, rowOf, mapList)
+import "bench-input.lang" (words, docInput)
+import "field-data.lang" (Evidence, parseEvidence, evidenceJSON, trackingOf, receiptOf, present)
+import "delivery-inference.lang" (Roster, readRoster)
+import "checking.lang" (objectOf, every, fieldAt, strField)
+import "inference.lang" (sizedObject)
+
+def Question : Type 0 := Prod SampleId (Prod Text (Prod Evidence (Option Roster)))
+def Bank : Type 0 := Prod Catalog (List Question)
+def question : SampleId -> Text -> Evidence -> Option Roster -> Question := fun (id s : Text) (e : Evidence) (r : Option Roster) => pair id (pair s (pair e r))
+def sentence : Question -> Text := fun (q : Question) => first (second q)
+def evidenceOf : Question -> Evidence := fun (q : Question) => first (second (second q))
+def described : Question -> Option Roster := fun (q : Question) => second (second (second q))
+def bindRoles : Question -> Roster -> Option SourceRow := fun (q : Question) (r : Roster) => rowOf (makeRow (first q) (sentence q) r (evidenceOf q))
+def suppliedRow : Question -> Option SourceRow := fun (q : Question) => bind (described q) (bindRoles q)
+def goodText : Text -> Bool := fun (s : Text) => boolNot (textEq (textTrim s) "")
+def bankSizeOK : Nat -> Nat -> Bool := fun (d q : Nat) => every [intLt 0 (natToInt d), intLe (natToInt d) 48, intLt 0 (natToInt q), intLe (natToInt q) 96]
+def withoutRoles : Example -> Json := fun (x : Example) => objectOf [pair "id" (jsonText (sid x)), pair "text" (jsonText (lineOf x)), pair "evidence" (evidenceJSON (facts x))]
+def roster : Json -> Option Roster := fun (j : Json) => resultCase Text Roster (Option Roster) (fun (_ : Text) => none) (fun (r : Roster) => some r) (readRoster (jsonPrint j))
+def readLine : Json -> Option Question := fun (j : Json) => boolIf (boolAnd (goodText (strField j "id")) (goodText (strField j "text"))) (bind (parseEvidence (fieldAt j "evidence")) (fun (e : Evidence) => option (boolIf (sizedObject j 3) (some (question (strField j "id") (strField j "text") e none)) none) (fun (v : Json) => boolIf (sizedObject j 4) (bind (roster v) (fun (r : Roster) => some (question (strField j "id") (strField j "text") e (some r)))) none) (jsonField j "roles"))) none
+def hasPayload : Evidence -> Bool := fun (e : Evidence) => boolOr (present Text (trackingOf e)) (present Text (receiptOf e))
+def readSource : Json -> Option SourceRow := fun (j : Json) => bind (readLine j) (fun (q : Question) => boolIf (hasPayload (evidenceOf q)) (suppliedRow q) none)
+def readQuestion : Json -> Option Question := fun (j : Json) => bind (readLine j) (fun (q : Question) => boolIf (hasPayload (evidenceOf q)) none (option (some q) (fun (r : Roster) => bind (bindRoles q r) (fun (_ : SourceRow) => some q)) (described q)))
+def emptyIds : Map Text Unit := mapEmpty
+def unique : List SampleId -> Bool := fun (ids : List SampleId) => second (fold (fun (x : SampleId) (v : Prod (Map Text Unit) Bool) => pair (mapInsert (first v) x unit) (boolAnd (second v) (option true (fun (_ : Unit) => false) (mapLookup (first v) x)))) (pair emptyIds true) ids)
+def separate : Catalog -> List Question -> Bool := fun (ds : Catalog) (qs : List Question) => unique (fold (fun (d : SourceRow) (xs : List SampleId) => cons (sid (first d)) xs) (mapList Question SampleId (fun (q : Question) => first q) qs) ds)
+def fromArrays : List Json -> List Json -> Option Bank := fun (ds qs : List Json) => boolIf (bankSizeOK (listLen ds) (listLen qs)) (bind (collect Json SourceRow readSource ds) (fun (docs : Catalog) => bind (collect Json Question readQuestion qs) (fun (queries : List Question) => boolIf (separate docs queries) (some (pair docs queries)) none))) none
+def readBank : Json -> Option Bank := fun (j : Json) => boolIf (sizedObject j 2) (bind (jsonAsArray (fieldAt j "sources")) (fun (ds : List Json) => bind (jsonAsArray (fieldAt j "queries")) (fromArrays ds))) none
+
+def prompts : Bank -> List Json := fun (b : Bank) => fold (fun (d : SourceRow) (xs : List Json) => cons (jsonText (docInput words (first d))) xs) (mapList Question Json (fun (q : Question) => jsonText "search_query: {sentence q}") (second b)) (first b)
+def request : Bank -> Json := fun (b : Bank) => objectOf [pair "model" (jsonText "nomic-embed-text:latest"), pair "input" (jsonArray (prompts b)), pair "truncate" (jsonBool false), pair "keep_alive" (jsonText "60s")]
+def bankJSON : Bool -> List Example -> List Example -> Json := fun (supplied : Bool) (ds qs : List Example) => objectOf [pair "sources" (arrayOf Example recordJSON ds), pair "queries" (arrayOf Example (boolIf supplied recordJSON withoutRoles) qs)]
+def examplePrompts : List Example -> List Example -> Option (List Json) := fun (ds qs : List Example) => bind (readBank (bankJSON true ds qs)) (fun (b : Bank) => some (prompts b))
+def bankAccepted : List Example -> List Example -> Bool := fun (ds qs : List Example) => option false (fun (_ : List Json) => true) (examplePrompts ds qs)
+
+def sizeLaw : Path (List Bool) [bankSizeOK 0 1, bankSizeOK 1 0, bankSizeOK 1 1, bankSizeOK 47 95, bankSizeOK 48 96, bankSizeOK 49 96, bankSizeOK 48 97] [false, false, true, true, true, false, false] := refl
+def inputLaw : Path (List Bool) [bankAccepted [exampleSource] [exampleTarget], bankAccepted [exampleSource, exampleSource] [exampleTarget], bankAccepted [exampleSource] [exampleSource], bankAccepted [exampleTarget] [exampleSource], bankAccepted [exampleSource] [badName], bankAccepted [exampleSource] [badTime], bankAccepted [exampleSource] nil] [true, false, false, false, false, false, false] := refl
+def omitRolesLaw : Path (Prod (Option Question) (Option Question)) (pair (readQuestion (withoutRoles exampleTarget)) (readQuestion (recordJSON exampleTarget))) (pair (some (question "q" (lineOf exampleTarget) demoFact none)) (some (question "q" (lineOf exampleTarget) demoFact (some demoCrew)))) := refl
+def promptLaw : Path (Option (List Json)) (examplePrompts [exampleSource] [exampleTarget]) (some [jsonText "search_document: Nora sent a box that Theo delivered to Paz.", jsonText "search_query: Paz received a box from Nora via Theo."]) := refl

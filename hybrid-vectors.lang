@@ -1,0 +1,34 @@
+import "hybrid-input.lang" (Bank, request, readBank, bankJSON)
+import "bench-input.lang" (cancelledRun)
+import "bench-data.lang" (exampleSource, exampleTarget)
+import "bench-sim.lang" (readAsset, scoreQuery, computeScores, withSql, Shape, Matrix, matrix, exactList)
+import "checking.lang" (objectOf, asObject)
+import "output.lang" (writeResult, lineOutput, stopWith)
+
+def shape : Bank -> Shape := fun (b : Bank) => pair (listLen (first b)) (listLen (second b))
+def requestBody : Bank -> Bytes := fun (b : Bank) => textToBytes (first (lineOutput (request b)))
+def digest : Bytes -> Text := fun (b : Bytes) => hexEncode (sha256ToBytes (sha256 b))
+def exampleRequest : Bool -> Option Bytes := fun (known : Bool) => bind (readBank (bankJSON known [exampleSource] [exampleTarget])) (fun (b : Bank) => some (requestBody b))
+def sealFor : Bytes -> Bytes -> Json := fun (q v : Bytes) => objectOf [pair "schema" (jsonText "hybrid-vectors-v1"), pair "requestSha256" (jsonText (digest q)), pair "responseSha256" (jsonText (digest v))]
+def boundTo : Bytes -> Bytes -> Json -> Bool := fun (q v : Bytes) (j : Json) => textEq (jsonPrint (sealFor q v)) (jsonPrint j)
+def oneMatrix : Shape -> Json -> Option Matrix := fun (s : Shape) (j : Json) => bind (exactList Matrix 1 (matrix s) j) (fun (xs : List Matrix) => listGet xs 0)
+def parseInputJSON : Bytes -> (Json -> Script ExitCode) -> Script ExitCode := fun (raw : Bytes) (k : Json -> Script ExitCode) => option (stopWith "invalid-json") k (bind (bytesToText raw) jsonDecode)
+def readJson : Bytes -> (Json -> Script ExitCode) -> Script ExitCode := fun (path : Bytes) (k : Json -> Script ExitCode) => readAsset path (fun (raw : Bytes) => parseInputJSON raw k)
+def withBank : Bytes -> (Bank -> Script ExitCode) -> Script ExitCode := fun (p : Bytes) (k : Bank -> Script ExitCode) => readJson p (fun (j : Json) => option (stopWith "invalid-hybrid-bank") k (readBank j))
+def emitJSON : Json -> Script ExitCode := fun (j : Json) => writeResult (lineOutput j)
+def usage : Script ExitCode := stopWith "usage"
+def oneArgument : (Bytes -> Script ExitCode) -> List Bytes -> Script ExitCode := fun (k : Bytes -> Script ExitCode) (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 1) (option usage k (listGet xs 0)) usage
+def prepare : Entry := entryOf 16777216 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fun (p : Bytes) => withBank p (fun (b : Bank) => emitJSON (request b))))) cancelledRun
+
+def pairingLaw : Path (List Bool) [boundTo b"a" b"b" (sealFor b"a" b"b"), boundTo b"b" b"a" (sealFor b"a" b"b"), boundTo b"a" b"c" (sealFor b"a" b"b"), boundTo b"c" b"b" (sealFor b"a" b"b"), boundTo b"a" b"b" jsonNull] [true, false, false, false, false] := refl
+def matrixLaw : Path (List (Option Matrix)) [oneMatrix (pair 2 1) (asObject "[[[22,33]]]"), oneMatrix (pair 2 1) (asObject "[[[22,33]],[[22,33]]]"), oneMatrix (pair 2 1) (asObject "[[[22]]]"), oneMatrix (pair 1 2) (asObject "[[[22,33]]]"), oneMatrix (pair 2 1) jsonNull] [some [[22, 33]], none, none, none, none] := refl
+def roleBlindLaw : Path (Option Bytes) (exampleRequest false) (exampleRequest true) := refl
+
+def Scored : Type 0 := Matrix -> Script ExitCode
+def withMatrix : Shape -> Bytes -> Scored -> Script ExitCode := fun (s : Shape) (v : Bytes) (k : Scored) => option (stopWith "invalid-vector-encoding") (fun (t : Text) => withSql (fun (sql : Text) => scriptBind (Option Json) ExitCode (computeScores (scoreQuery 768 [s] t sql)) (fun (j : Option Json) => option (stopWith "invalid-hybrid-vectors") k (bind j (oneMatrix s))))) (bytesToText v)
+def useCache : Bank -> Bytes -> Bytes -> Scored -> Script ExitCode := fun (b : Bank) (response manifest : Bytes) (k : Scored) => readJson manifest (fun (j : Json) => readAsset response (fun (v : Bytes) => boolIf (boundTo (requestBody b) v j) (withMatrix (shape b) v k) (stopWith "stale-hybrid-cache")))
+def sealArgs : List Bytes -> Option (Prod Bytes Bytes) := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 2) (bind (listGet xs 0) (fun (p : Bytes) => bind (listGet xs 1) (fun (v : Bytes) => some (pair p v)))) none
+def sealFrom : Prod Bytes Bytes -> Script ExitCode := fun (paths : Prod Bytes Bytes) => withBank (first paths) (fun (b : Bank) => readAsset (second paths) (fun (v : Bytes) => withMatrix (shape b) v (fun (_ : Matrix) => emitJSON (sealFor (requestBody b) v))))
+def seal : Entry := entryOf 67108864 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage sealFrom (sealArgs xs))) cancelledRun
+
+def sealArgsLaw : Path (List (Option (Prod Bytes Bytes))) [sealArgs [b"a", b"b"], sealArgs [b"a"], sealArgs [b"a", b"b", b"c"], sealArgs nil] [some (pair b"a" b"b"), none, none, none] := refl

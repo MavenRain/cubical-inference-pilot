@@ -289,6 +289,23 @@ langc run bench-tests.lang replay
 
 `compare` reports coverage, errors and recall by field. `audit` lists each query's expected value, nearest sources, eligible IDs and six decisions. Both default to Errand checking. Use `policy` for the same selection without proof checking or `dual` for fresh Errand and Rzk checks. The tests cover numerical examples, input rejection and agreement with the published results.
 
+## Hybrid vector-to-path retrieval
+
+Use [the 48-source bank](hybrid/README.md) from the repository root. The following commands work offline with `langc` and `sqlite3` on `PATH`. Put `rzk` on `PATH` for `dual` and `exportProofs`.
+
+```sh
+langc run hybrid.lang inspect hybrid/labeled.json hybrid/nomic.json hybrid/seal.json
+langc run hybrid.lang search hybrid/labeled.json hybrid/nomic.json hybrid/seal.json
+langc run hybrid.lang dual hybrid/blind.json hybrid/nomic.json hybrid/seal.json hybrid/qwen.json
+langc run hybrid.lang exportProofs Q-1101 hybrid/labeled.json hybrid/nomic.json hybrid/seal.json
+```
+
+All modes rank the same sentence text. `inspect` stops at field eligibility. `search` checks each source transfer with Errand. `dual` also checks it with Rzk. `exportProofs` runs both checkers on the selected query and returns the actual programs. The input paths name the bank, the embedding response, its seal and optionally an offline Qwen role transcript. Without a transcript every query must supply its roles.
+
+For `Q-1101` the highest-ranked document concerns the right parcel on a different day. Two sources support tracking, and only `D-11A` supports the receipt. The three witnesses travel from **source to query**. Inspect `result.shortlist` and `witnesses` in the export. In each proof the role permutation and the field index determine which payload a `PathP` can carry.
+
+In [the checked run](hybrid/checked.json), `Q-1102` receives tracking and refuses a disputed receipt. `Q-1105` receives neither field because the right document ranked fifth. An off-list source can prevent a transfer but cannot contribute a value. See [the replay instructions](hybrid/README.md#run-offline) for the evaluation, test suites and input format.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

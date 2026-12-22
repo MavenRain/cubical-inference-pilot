@@ -1,0 +1,14 @@
+import "output.lang" (stopWith)
+import "hybrid-vectors.lang" (parseInputJSON)
+
+-- Worker stdin is exactly one JSON line. Wait for EOF before acting.
+def FrameState : Type 0 := Option Bytes
+def Step : Type 0 := Sum ExitCode FrameState
+def reject : Step := inl (exitCodeOf 4)
+def receive : FrameState -> StdinFrame -> Step := fun (prev : FrameState) (f : StdinFrame) => option (fold (fun (line : Bytes) => inr (some line)) reject f) (fun (_ : Bytes) => reject) prev
+def complete : FrameState -> StdinEnd -> Option Bytes := fun (prev : FrameState) (e : StdinEnd) => fold prev none (fun (_ : Nat) => none) e
+def readFrame : FrameState -> StdinFrame -> Script Step := fun (prev : FrameState) (f : StdinFrame) => scriptPure Step (receive prev f)
+def onEnd : (Json -> Script ExitCode) -> FrameState -> StdinEnd -> Script ExitCode := fun (k : Json -> Script ExitCode) (prev : FrameState) (e : StdinEnd) => option (stopWith "checker-invalid-frame") (fun (b : Bytes) => parseInputJSON b k) (complete prev e)
+
+def frameLaw : Path (List Step) [receive none (stdinLine b"[]"), receive (some b"[]") (stdinLine b"{}"), receive none stdinOver] [inr (some b"[]"), inl (exitCodeOf 4), inl (exitCodeOf 4)] := refl
+def endLaw : Path (List (Option Bytes)) [complete (some b"[]") stdinEof, complete none stdinEof, complete (some b"[]") stdinClosed, complete (some b"[]") (stdinFailed 2)] [some b"[]", none, none, none] := refl
