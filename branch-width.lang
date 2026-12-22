@@ -1,0 +1,29 @@
+import "branch-bank.lang" (east, west, gate, end, send)
+import "route-bank.lang" (source, hub, depot, terminal, plain)
+import "bridge-bank.lang" (amber)
+import "bridge-links.lang" (Mark)
+import "route-graph.lang" (Network, Claim, Junction, Family, Fault, networkTable, converge, routes)
+import "route-paths.lang" (comparisons, Comparisons)
+import "bench-search.lang" (mapList)
+
+-- The same seven rows at every width, with up to three binary choices.
+def Layers : Type 0 := Sum Unit (Sum Unit (Sum Unit Unit))
+def Layout : Type 0 := Sum Layers Unit
+def one : Layout := inl (inl unit)
+def two : Layout := inl (inr (inl unit))
+def four : Layout := inl (inr (inr (inl unit)))
+def eight : Layout := inl (inr (inr (inr unit)))
+def dense : Layout := inr unit
+def layouts : List Layout := [one, two, four, eight, dense]
+def origin : Mark := source amber "10"
+def confirmed : Claim := plain amber "07"
+def layers : Option Mark -> Option Mark -> Option Mark -> Option Claim -> Network := fun (x y z : Option Mark) (c : Option Claim) => cons (send origin (depot amber "10") x c) [send (depot amber "10") (east amber "10") y c, send (hub amber "10") (east amber "10") y c, send (east amber "10") (terminal amber "10") z c, send (west amber "10") (terminal amber "10") z c, end (terminal amber "10") confirmed, end (gate amber "10") confirmed]
+def half : Option Mark -> Option Claim -> Network := layers (some (hub amber "10")) (some (west amber "10"))
+def full : Option Claim -> Network := half (some (gate amber "10"))
+def bare : Layers -> Network := either (fun (_ : Unit) => layers none none none none) (either (fun (_ : Unit) => layers (some (hub amber "10")) none none none) (either (fun (_ : Unit) => half none none) (fun (_ : Unit) => full none)))
+def graph : Layout -> Network := either bare (fun (_ : Unit) => full (some confirmed))
+def Counts : Type 0 := Prod Nat (Prod Nat Nat)
+def expected : Nat -> Nat -> Nat -> Result Fault Counts := fun (p b c : Nat) => resOk Fault Counts (pair p (pair b c))
+def count : Family -> Comparisons -> Result Fault Counts := fun (ps : Family) (qs : Comparisons) => expected (listLen (routes ps)) (listLen (first qs)) (listLen (second qs))
+def shape : Layout -> Result Fault Counts := fun (l : Layout) => resultCase Fault Family (Result Fault Counts) (resErr Fault Counts) (fun (ps : Family) => count ps (comparisons ps)) (converge (networkTable (graph l)) origin)
+def widthLaw : Path (List (Result Fault Counts)) (mapList Layout (Result Fault Counts) shape layouts) [expected 1 0 0, expected 2 1 0, expected 4 3 0, expected 8 7 0, expected 8 7 7] := refl

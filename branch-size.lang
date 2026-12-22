@@ -1,0 +1,34 @@
+import "branch-width.lang" (Layout, layouts, one, dense, graph, shape, Counts)
+import "route-wire.lang" (Task, Tasks, readTask, requestBundle, Batch)
+import "route-graph.lang" (networkTable, Fault)
+import "bridge-bank.lang" (trip, amber, tenth, sampleJSON, revisit)
+import "bench-input.lang" (recordJSON, cancelledRun)
+import "checking.lang" (Source, objectOf, strField)
+import "hybrid-vectors.lang" (emitJSON)
+import "output.lang" (stopWith, writeResult)
+
+def work : Text -> Json := fun (k : Text) => objectOf [pair "field" (jsonText k), pair "source" (sampleJSON (trip "10" 4 tenth false amber)), pair "query" (recordJSON (revisit "10" 4 tenth amber))]
+def task : Layout -> Text -> Option Task := fun (l : Layout) (k : Text) => readTask (networkTable (graph l)) (work k)
+def endpoints : Option Task -> Option (Prod Text Text) := fun (t : Option Task) => bind t (fun (x : Task) => some (pair (first (first x)) (first (second (first x)))))
+def fixed : Option (Prod Text Text) := some (pair "Q-A10" "S-A10")
+def identityLaw : Path (List (Option (Prod Text Text))) [endpoints (task one "tracking"), endpoints (task dense "receipt"), endpoints (task one "invalid")] [fixed, fixed, none] := refl
+def Sizes : Type 0 := Prod Nat Nat
+def measure : Source -> Source -> Option Sizes := fun (e z : Source) => boolIf (boolOr (textEq e "") (textEq z "")) none (some (pair (bytesLen (textToBytes e)) (bytesLen (textToBytes z))))
+def bytesLaw : Path (List (Option Sizes)) [measure "A\n" "πλ", measure "" "x", measure "x" ""] [some (pair 2 4), none, none] := refl
+
+def jobs : Layout -> Option Batch := fun (l : Layout) => bind (task l "tracking") (fun (a : Task) => bind (task l "receipt") (fun (b : Task) => some [pair (work "tracking") a, pair (work "receipt") b]))
+def number : Nat -> Json := fun (n : Nat) => jsonInt (natToInt n)
+def bytes : Sizes -> Json := fun (b : Sizes) => objectOf [pair "errand" (number (first b)), pair "rzk" (number (second b))]
+def row : Counts -> Sizes -> Sizes -> Json := fun (c : Counts) (a b : Sizes) => objectOf [pair "paths" (number (first c)), pair "branchComparisons" (number (first (second c))), pair "shortcutComparisons" (number (second (second c))), pair "tracking" (bytes a), pair "receipt" (bytes b)]
+def dimensions : Json -> Option Sizes := fun (j : Json) => measure (strField j "errand") (strField j "rzk")
+def at : List Json -> Nat -> Option Sizes := fun (ps : List Json) (i : Nat) => bind (listGet ps i) dimensions
+def resultRow : Counts -> List Json -> Option Json := fun (c : Counts) (ps : List Json) => bind (at ps 0) (fun (a : Sizes) => bind (at ps 1) (fun (b : Sizes) => some (row c a b)))
+def Next : Type 0 := (List Json -> Script ExitCode) -> Script ExitCode
+def failed : Script ExitCode := stopWith "invalid-width-experiment"
+def runCase : Layout -> Counts -> Next -> Next := fun (l : Layout) (c : Counts) (rest : Next) (k : List Json -> Script ExitCode) => option failed (requestBundle (inr (graph l)) (fun (_ : Tasks) (ps : List Json) => option failed (fun (j : Json) => rest (fun (xs : List Json) => k (cons j xs))) (resultRow c ps))) (jobs l)
+def runLayout : Layout -> Next -> Next := fun (l : Layout) (rest : Next) (k : List Json -> Script ExitCode) => resultCase Fault Counts (Script ExitCode) (fun (_ : Fault) => failed) (fun (c : Counts) => runCase l c rest k) (shape l)
+def report : List Json -> Script ExitCode := fun (rows : List Json) => emitJSON (objectOf [pair "query" (jsonText "Q-A10"), pair "source" (jsonText "S-A10"), pair "unit" (jsonText "utf8-bytes"), pair "measurements" (jsonArray rows)])
+def study : Entry := entryOf 67108864 4 (fold runLayout (fun (k : List Json -> Script ExitCode) => k nil) layouts report) cancelledRun
+
+-- Recheck the largest receipt directly, including the checker's progress log.
+def receiptRzk : Entry := entryOf 67108864 4 (option failed (requestBundle (inr (graph dense)) (fun (_ : Tasks) (ps : List Json) => option failed (fun (j : Json) => writeResult (pair (strField j "rzk") (exitCodeOf 0))) (listGet ps 1))) (jobs dense)) cancelledRun

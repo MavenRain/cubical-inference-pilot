@@ -1,0 +1,14 @@
+import "branch-graph-laws.lang" (reunited, splitWays, pathA, pathB, via)
+import "route-graph.lang" (Route, Family)
+import "route-graph-laws.lang" (branch, hop, grant, finalAt, hub, depot, dock)
+import "bridge-links.lang" (Mark, printed, other)
+import "route-paths.lang" (Comparisons, comparisons, Side, describe, depth)
+
+def beforeSplit : Mark -> Route := fun (m : Mark) => pair [branch printed m] (finalAt m)
+def beforeJoin : Mark -> Route := fun (m : Mark) => pair [branch printed m, hop m dock] (finalAt dock)
+def afterJoin : Mark -> Route := fun (m : Mark) => pair [branch printed m, hop m dock, branch dock other] (finalAt other)
+def common : Route := pair nil (finalAt printed)
+def name : Side -> Text := either (fun (n : Nat) => "B{intToText (natToInt n)}") (fun (n : Nat) => "S{intToText (natToInt n)}")
+def caption : Family -> Text := describe (fun (s : Side) (r : Route) => "{name s}/{depth r} ")
+def orderLaw : Path (List Text) [caption splitWays, caption (pair (afterJoin depot) [afterJoin hub]), caption (pair pathA [pathB, via hub])] ["B1/1 ", "B1/3 S0/0 S1/2 S2/2 ", "B1/1 B2/2 "] := refl
+def routeLaw : Path (List Comparisons) [comparisons (pair pathA nil), comparisons splitWays, comparisons reunited, comparisons (pair (beforeSplit depot) [beforeSplit hub]), comparisons (pair (afterJoin depot) [afterJoin hub])] [pair nil nil, pair [pathB] nil, pair [via hub] nil, pair [beforeSplit hub] [common], pair [afterJoin hub] [common, beforeJoin depot, beforeJoin hub]] := refl

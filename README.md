@@ -170,6 +170,26 @@ rzk typecheck routes/Q-A10-receipt.rzk
 
 Follow the [four-entry receipt](GUIDE.md#multi-hop-identity-bridges) through three [dependent squares](routes/Q-A10-receipt.rzk). The benchmark reuses frozen inputs and a trusted synthetic registry. It requires no training.
 
+### Branching identity paths
+
+What if the first route looks valid and a second route ends at a different parcel? The [branching retriever](branches/README.md) follows both. It refuses the card when any required route fails. A conflict about a receipt alone still leaves an independently supported tracking number available.
+
+| 192 synthetic field requests | Correct with supplied roles | Correct with frozen Qwen | False accepts in each run |
+|---|---:|---:|---:|
+| Follow only the first target | 100 / 100 | 95 / 100 | 24 / 92 |
+| Follow every target | 100 / 100 | 95 / 100 | 0 / 92 |
+| Conflicting field evidence on the second route | 84 / 84 | 80 / 84 | 0 / 108 |
+
+The [worked receipt](GUIDE.md#branching-identity-paths) has two routes through different hubs. They join at a shared gate. The [checked proof](branches/Q-A10-receipt.rzk) compares their dependent transfers and three shorter routes. The [size study](branches/README.md#proof-size) goes up to eight complete routes and seven shortcuts for a single source.
+
+```sh
+langc run routes.lang inspect roles bridges/labeled.json branches/registry.json
+langc run routes.lang exportProofs Q-A10 roles bridges/labeled.json branches/registry.json
+rzk typecheck branches/Q-A10-receipt.rzk
+```
+
+These results use the same frozen vectors, role replay and catalog order throughout. The registries are trusted synthetic inputs. The final row uses a separate answer key.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -245,7 +265,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, test [independent forwarding branches](routes/README.md#next-experiment). Let two hubs resolve the same label through separate chains. Require agreement across every branch, including when the chains later merge.
+Next, test [coherence between route comparisons](branches/README.md#next-experiment). With three routes, compare the square relating the first and third directly with the composite through the second. Check that the chosen comparison leaves the transported field unchanged.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

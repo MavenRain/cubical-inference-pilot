@@ -14,6 +14,11 @@ def Action : Type 0 := Sum Claim Relay
 def Node : Type 0 := Prod Mark Action
 def Graph : Type 0 := List Node
 def Route : Type 0 := Prod (List Step) Terminal
+def Targets : Type 0 := Prod Mark (Option Mark)
+def Forward : Type 0 := Prod Targets (Option Claim)
+def Junction : Type 0 := Prod Mark (Sum Claim Forward)
+def Network : Type 0 := List Junction
+def Family : Type 0 := Prod Route (List Route)
 def Fault : Type 0 := Sum Problem (Sum Unit (Sum Unit Unit))
 def broken : Problem -> Fault := inl
 def cycle : Fault := inr (inl unit)
@@ -22,19 +27,36 @@ def conflict : Fault := inr (inr (inr unit))
 def Outcome : Type 0 := Result Fault Route
 def blocked : Fault -> Outcome := resErr Fault Route
 def resolved : Route -> Outcome := resOk Fault Route
-def Table : Type 0 := Map Text (Option Node)
-def Walker : Type 0 := List Mark -> Mark -> Outcome
+def Table : Type 0 := Map Text (Option Junction)
+def Resolution : Type 0 := Result Fault Family
+def denied : Fault -> Resolution := resErr Fault Family
+def joined : Family -> Resolution := resOk Fault Family
+def Walker : Type 0 := List Mark -> Mark -> Resolution
 def reason : Fault -> Text := either failure (either (fun (_ : Unit) => "cycle") (either (fun (_ : Unit) => "hop-limit") (fun (_ : Unit) => "parcel-conflict")))
-def fileNode : Node -> Table -> Table := fun (n : Node) (d : Table) => mapInsert d (localKey (first n)) (option (some n) (fun (_ : Option Node) => none) (mapLookup d (localKey (first n))))
-def table : Graph -> Table := fun (g : Graph) => fold fileNode mapEmpty g
+def singleEdge : Node -> Junction := fun (n : Node) => pair (first n) (either (fun (c : Claim) => inl c) (fun (r : Relay) => inr (pair (pair (first r) none) (second r))) (second n))
+def linear : Graph -> Network := fun (g : Graph) => fold (fun (n : Node) (xs : Network) => cons (singleEdge n) xs) nil g
+def fileNode : Junction -> Table -> Table := fun (n : Junction) (d : Table) => mapInsert d (localKey (first n)) (option (some n) (fun (_ : Option Junction) => none) (mapLookup d (localKey (first n))))
+def networkTable : Network -> Table := fun (g : Network) => fold fileNode mapEmpty g
+def table : Graph -> Table := fun (g : Graph) => networkTable (linear g)
 def repeated : List Mark -> Mark -> Bool := fun (xs : List Mark) (m : Mark) => fold (fun (a : Mark) (b : Bool) => boolOr b (textEq (localKey a) (localKey m))) false xs
 def owner : Route -> ParcelClaim := fun (r : Route) => first (second (second r))
-def extend : Step -> Route -> Outcome := fun (e : Step) (r : Route) => boolIf (option true (fun (c : Claim) => sameParcel (first c) (owner r)) (second (second e))) (resolved (pair (cons e (first r)) (second r))) (blocked conflict)
+def routes : Family -> List Route := fun (ps : Family) => cons (first ps) (second ps)
+def prepend : Step -> Route -> Route := fun (e : Step) (r : Route) => pair (cons e (first r)) (second r)
+def extend : Step -> Family -> Resolution := fun (e : Step) (ps : Family) => boolIf (option true (fun (c : Claim) => sameParcel (first c) (owner (first ps))) (second (second e))) (joined (pair (prepend e (first ps)) (fold (fun (r : Route) (xs : List Route) => cons (prepend e r) xs) nil (second ps)))) (denied conflict)
+def merge : Family -> Family -> Resolution := fun (a b : Family) => boolIf (sameParcel (owner (first a)) (owner (first b))) (joined (pair (first a) (listAppend (second a) (routes b)))) (denied conflict)
+def requireBoth : Resolution -> Resolution -> Resolution := fun (a b : Resolution) => resultCase Fault Family Resolution denied (fun (p : Family) => resultCase Fault Family Resolution denied (merge p) b) a
 
--- Each declared successor is mandatory, even with a direct claim here.
--- Collect the edges on return, retaining both sides of every join.
-def visit : Walker -> List Mark -> Mark -> Action -> Outcome := fun (next : Walker) (seen : List Mark) (m : Mark) => either (fun (c : Claim) => resolved (pair nil (pair m c))) (fun (e : Relay) => resultCase Fault Route Outcome blocked (extend (pair m e)) (next (cons m seen) (first e)))
-def matchNode : Walker -> List Mark -> Mark -> Node -> Outcome := fun (next : Walker) (seen : List Mark) (m : Mark) (n : Node) => boolIf (textEq (second (second m)) (second (second (first n)))) (boolIf (textEq (first m) (first (first n))) (visit next seen (first n) (second n)) (blocked (broken wrongSource))) (blocked (broken wrongSlip))
-def advance : Table -> Walker -> Walker := fun (d : Table) (next : Walker) (seen : List Mark) (m : Mark) => boolIf (repeated seen m) (blocked cycle) (option (blocked (broken unknown)) (option (blocked (broken ambiguous)) (matchNode next seen m)) (mapLookup d (localKey m)))
-def boundary : Walker := fun (seen : List Mark) (m : Mark) => blocked (boolIf (repeated seen m) cycle tooDeep)
-def follow : Table -> Mark -> Outcome := fun (d : Table) => advance d (advance d (advance d (advance d boundary))) nil
+-- Order the two branches by issuer and local code. Each gets its own
+-- ancestry. A shared suffix is visited once for each arriving prefix.
+def two : (Mark -> Resolution) -> Mark -> Mark -> Resolution := fun (go : Mark -> Resolution) (a b : Mark) => boolIf (textEq (localKey a) (localKey b)) (denied (broken ambiguous)) (boolIf (textLt (localKey a) (localKey b)) (requireBoth (go a) (go b)) (requireBoth (go b) (go a)))
+def dispatch : (Mark -> Resolution) -> Targets -> Resolution := fun (go : Mark -> Resolution) (ts : Targets) => option (go (first ts)) (two go (first ts)) (second ts)
+def descend : Walker -> List Mark -> Mark -> Option Claim -> Mark -> Resolution := fun (next : Walker) (seen : List Mark) (m : Mark) (c : Option Claim) (child : Mark) => resultCase Fault Family Resolution denied (extend (pair m (pair child c))) (next (cons m seen) child)
+def visit : Walker -> List Mark -> Mark -> Sum Claim Forward -> Resolution := fun (next : Walker) (seen : List Mark) (m : Mark) => either (fun (c : Claim) => joined (pair (pair nil (pair m c)) nil)) (fun (e : Forward) => dispatch (descend next seen m (second e)) (first e))
+def matchNode : Walker -> List Mark -> Mark -> Junction -> Resolution := fun (next : Walker) (seen : List Mark) (m : Mark) (n : Junction) => boolIf (textEq (second (second m)) (second (second (first n)))) (boolIf (textEq (first m) (first (first n))) (visit next seen (first n) (second n)) (denied (broken wrongSource))) (denied (broken wrongSlip))
+def advance : Table -> Walker -> Walker := fun (d : Table) (next : Walker) (seen : List Mark) (m : Mark) => boolIf (repeated seen m) (denied cycle) (option (denied (broken unknown)) (option (denied (broken ambiguous)) (matchNode next seen m)) (mapLookup d (localKey m)))
+def boundary : Walker := fun (seen : List Mark) (m : Mark) => denied (boolIf (repeated seen m) cycle tooDeep)
+def converge : Table -> Mark -> Resolution := fun (d : Table) => advance d (advance d (advance d (advance d boundary))) nil
+
+-- The original one-route API cannot represent a choice.
+def onlyRoute : Family -> Outcome := fun (ps : Family) => option (resolved (first ps)) (fun (_ : Route) => blocked (broken ambiguous)) (listGet (second ps) 0)
+def follow : Table -> Mark -> Outcome := fun (d : Table) (m : Mark) => resultCase Fault Family Outcome blocked onlyRoute (converge d m)

@@ -24,8 +24,10 @@ def intervention : List Bytes := [b"roles", labeled, challenge]
 def frozen : List Bytes := [b"guided", blind, registry, cache, seal, roles]
 def fixture : Bytes -> List Bytes := fun (name : Bytes) => run b"route-fixtures.lang" name nil
 def check : Bytes -> List Bytes -> Bytes -> Case := fun (name : Bytes) (args : List Bytes) (target : Bytes) => snapshot (option "snapshot" (fun (s : Text) => s) (bytesToText target)) (run name b"dual" args) target
-def sample : Bytes -> Text -> Text -> Text -> Case := fun (q : Bytes) (id kind v : Text) => test "{id} retains {kind}" (export q intervention) (fun (t : Transcript) => every [cleanRun t, hasRows "witnesses" 1 t, option false (sourceField id kind v) (bind (jsonAsArray (fieldAt (asObject (stdoutText t)) "witnesses")) (fun (xs : List Json) => listGet xs 0))])
-def refused : Bytes -> Text -> Case := fun (q : Bytes) (label : Text) => test label (export q lookup) (fun (t : Transcript) => boolAnd (cleanRun t) (hasRows "witnesses" 0 t))
+def sampleAt : List Bytes -> Bytes -> Text -> Text -> Text -> Case := fun (args : List Bytes) (q : Bytes) (id kind v : Text) => test "{id} retains {kind}" (export q args) (fun (t : Transcript) => every [cleanRun t, hasRows "witnesses" 1 t, option false (sourceField id kind v) (bind (jsonAsArray (fieldAt (asObject (stdoutText t)) "witnesses")) (fun (xs : List Json) => listGet xs 0))])
+def sample : Bytes -> Text -> Text -> Text -> Case := sampleAt intervention
+def refusedAt : List Bytes -> Bytes -> Text -> Case := fun (args : List Bytes) (q : Bytes) (label : Text) => test label (export q args) (fun (t : Transcript) => boolAnd (cleanRun t) (hasRows "witnesses" 0 t))
+def refused : Bytes -> Text -> Case := refusedAt lookup
 def equal : Json -> Json -> Bool := fun (a b : Json) => textEq (jsonPrint a) (jsonPrint b)
 def predictions : Json -> Text -> Json := fun (j : Json) (k : Text) => fieldAt (fieldAt j k) "predictions"
 def sameDecisions : Json -> Bool := fun (j : Json) => option false (fun (_ : List Json) => equal (predictions j "roles") (predictions j "exhaustive")) (jsonAsArray (predictions j "roles"))

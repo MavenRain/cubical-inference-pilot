@@ -1,0 +1,23 @@
+import "route-graph.lang" (Claim, Network, networkTable, Family, Route, routes)
+import "route-graph-laws.lang" (grant, wrong, hub, depot, dock, hop, finalAt)
+import "branch-graph-laws.lang" (splitRoot, swap, divide, end, leave, diamond, reunited, splitWays)
+import "route-input-laws.lang" (signed)
+import "route-admit.lang" (EntryRow, review, visible, summary, trace)
+import "route-admit-laws.lang" (badTracking, badReceipt, bothValues, justTracking, justReceipt, endorsement, withValues)
+import "route-view-laws.lang" (status, View)
+import "bridge-input.lang" (readCard, printedJSON, blank)
+import "bridge-links.lang" (printed)
+import "bench-data.lang" (facts)
+import "bench-input.lang" (arrayOf)
+import "field-data.lang" (parcelJSON, Evidence, SuppliedValues, noValues)
+import "checking.lang" (objectOf)
+
+def Observation : Type 0 := Prod Evidence View
+def evaluate : Network -> Option Observation := fun (g : Network) => bind (bind (readCard printedJSON) (review (networkTable g))) (fun (x : EntryRow) => some (pair (facts (first (visible x))) (status (summary x))))
+def scene : Family -> Json := fun (f : Family) => objectOf [pair "parcel" (parcelJSON (first grant)), pair "paths" (arrayOf Route trace (routes f))]
+def visibleAs : Family -> SuppliedValues -> List Json -> Option Observation := fun (ps : Family) (v : SuppliedValues) (xs : List Json) => some (pair (withValues v) (pair "branched" (pair (scene ps) (jsonArray xs))))
+def twoClaims : Claim -> Claim -> Option Observation := fun (a b : Claim) => evaluate [splitRoot, end depot a, end hub b]
+def kept : Option Observation := visibleAs splitWays bothValues nil
+def parcelOnly : Option Observation := visibleAs splitWays justTracking [jsonText "receipt"]
+def eventOnly : Option Observation := visibleAs splitWays justReceipt [jsonText "tracking"]
+def fieldLaw : Path (List (Option Observation)) [twoClaims signed grant, twoClaims grant signed, twoClaims signed badReceipt, twoClaims badTracking signed, twoClaims grant (endorsement "D-9" 66 "R-98"), twoClaims (endorsement "D-8" 67 "R-98") signed, twoClaims badTracking badReceipt, evaluate diamond, evaluate [swap, end depot signed, end hub badReceipt]] [kept, kept, parcelOnly, eventOnly, parcelOnly, parcelOnly, visibleAs splitWays noValues [jsonText "tracking", jsonText "receipt"], visibleAs reunited bothValues nil, parcelOnly] := refl

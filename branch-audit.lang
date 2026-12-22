@@ -1,0 +1,48 @@
+import "route-audit.lang" (Coverage, tally, noProofs, add, records, names, contains)
+import "route-admit.lang" (Pass, Certificate, Registry, parseNetwork, registryTable, EntryRow, Ledger, index, Index, ledger, permit, summary, hidden, visible)
+import "route-paths.lang" (Comparisons, comparisons)
+import "route-score.lang" (sourceId, Column, tracking, receipt, readField)
+import "bridge-input.lang" (Corpus, parseCorpus, sameJSON)
+import "bench-score.lang" (Answer)
+import "bench-input.lang" (cancelledRun)
+import "bench-search.lang" (mapList, collect, zipExact)
+import "bench-data.lang" (facts, values)
+import "hybrid-input.lang" (unique, Question)
+import "hybrid-vectors.lang" (usage, readJson, emitJSON)
+import "checking.lang" (fieldAt, strField, objectOf, every)
+import "output.lang" (stopWith)
+
+-- Count field witnesses, extra complete routes and shortcut prefixes
+-- separately. Several routes from one source still give only one hit.
+def Totals : Type 0 := Prod Coverage (Prod Int Int)
+def zero : Totals := pair noProofs (pair 0 0)
+def direct : Totals := pair (tally 1 0 0 0) (pair 0 0)
+def nonzero : Nat -> Int := fun (n : Nat) => boolIf (intLt 0 (natToInt n)) 1 0
+def linked : Nat -> Nat -> Totals := fun (a b : Nat) => pair (tally 0 1 (nonzero b) (natToInt b)) (pair (nonzero a) (natToInt a))
+def plus : Totals -> Totals -> Totals := fun (a b : Totals) => pair (add (first a) (first b)) (pair (intAdd (first (second a)) (first (second b))) (intAdd (second (second a)) (second (second b))))
+def censusLaw : Path (List Totals) [linked 0 0, linked 1 3, plus direct (plus (linked 7 7) (linked 1 3))] [pair (tally 0 1 0 0) (pair 0 0), pair (tally 0 1 1 3) (pair 1 1), pair (tally 1 2 2 10) (pair 2 8)] := refl
+def allowed : List Text -> List Text -> Text -> Column -> Option Text -> Text -> Bool := fun (ids mask : List Text) (s : Text) (k : Column) (v : Option Text) (value : Text) => every [contains ids s, boolNot (contains mask (first k)), option false (textEq value) v]
+def trial : List Text -> List Text -> Option Text -> Bool := fun (ids mask : List Text) (v : Option Text) => allowed ids mask "S-2" tracking v "T-1"
+def good : Option Text := some "T-1"
+def hitLaw : Path (List Bool) [trial ["S-2"] ["receipt"] good, trial ["S-2"] ["tracking"] good, trial ["S-1"] nil good, trial ["S-2"] nil none, trial ["S-2"] nil (some "T-2")] [true, false, false, false, false] := refl
+
+def strength : Comparisons -> Totals := fun (cs : Comparisons) => linked (listLen (first cs)) (listLen (second cs))
+def countPass : Pass -> Option Totals := either (fun (_ : Unit) => some direct) (fun (c : Certificate) => some (strength (comparisons (second c))))
+def valueOf : Column -> EntryRow -> Option Text := fun (k : Column) (x : EntryRow) => boolIf (textEq (first k) "tracking") (first (values (facts (first (visible x))))) (second (values (facts (first (visible x)))))
+def hit : Index -> List Text -> Column -> Json -> Option Totals := fun (d : Index) (ids : List Text) (k : Column) (j : Json) => bind (mapLookup d (sourceId j)) (fun (x : EntryRow) => boolIf (allowed ids (hidden x) (sourceId j) k (valueOf k x) (strField (fieldAt j "transfer") "value")) (bind (permit x) countPass) none)
+def sum : (A : Type 0) -> (A -> Option Totals) -> List A -> Option Totals := fun (A : Type 0) (f : A -> Option Totals) (xs : List A) => bind (collect A Totals f xs) (fun (ns : List Totals) => some (fold plus zero ns))
+def column : Index -> List Text -> Column -> Json -> Option Totals := fun (d : Index) (ids : List Text) (k : Column) (j : Json) => bind (readField k j) (fun (_ : Answer) => bind (records j "matches") (sum Json (hit d ids k)))
+def row : Index -> Json -> List Text -> Option Totals := fun (d : Index) (j : Json) (ids : List Text) => boolIf (boolAnd (unique ids) (intLe (natToInt (listLen ids)) 4)) (bind (column d ids tracking (fieldAt j "tracking")) (fun (a : Totals) => bind (column d ids receipt (fieldAt j "receipt")) (fun (b : Totals) => some (plus a b)))) none
+def request : Index -> Prod Question Json -> Option Totals := fun (d : Index) (p : Prod Question Json) => boolIf (textEq (first (first p)) (strField (second p) "query")) (bind (names (second p) "shortlist") (row d (second p))) none
+
+-- Recompute the ledger and require the entire ordered trace, including
+-- withheld fields and every prefix, before counting an exported batch.
+def inspect : Ledger -> List Question -> Json -> Option Totals := fun (b : Ledger) (qs : List Question) (j : Json) => boolIf (every [textEq (strField j "schema") "branch-retrieval-v1", textEq (strField j "verification") "dual", sameJSON (fieldAt j "budget") (jsonInt 4), sameJSON (fieldAt j "identities") (jsonArray (mapList EntryRow Json summary b))]) (bind (records j "queries") (fun (xs : List Json) => bind (zipExact Question Json qs xs) (sum (Prod Question Json) (request (index b))))) none
+def total : Registry -> Corpus -> Json -> Option Totals := fun (g : Registry) (b : Corpus) (j : Json) => bind (ledger (registryTable g) (first b)) (fun (d : Ledger) => inspect d (second b) j)
+def report : Coverage -> Int -> Int -> Json := fun (n : Coverage) (branched extra : Int) => objectOf [pair "directHits" (jsonInt (first (first n))), pair "linkedHits" (jsonInt (second (first n))), pair "branchedHits" (jsonInt branched), pair "completePaths" (jsonInt (intAdd (second (first n)) extra)), pair "branchComparisons" (jsonInt extra), pair "hitsWithShortcuts" (jsonInt (first (second n))), pair "shortcutComparisons" (jsonInt (second (second n)))]
+def publish : Totals -> Script ExitCode := fun (n : Totals) => emitJSON (report (first n) (first (second n)) (second (second n)))
+def invalid : Script ExitCode := stopWith "invalid-branch-audit"
+def file : Bytes -> Registry -> Corpus -> Script ExitCode := fun (p : Bytes) (g : Registry) (b : Corpus) => readJson p (fun (j : Json) => option invalid publish (total g b j))
+def verify : Bytes -> Bytes -> Script ExitCode := fun (g p : Bytes) => readJson g (fun (j : Json) => option invalid (fun (r : Registry) => readJson b"bridges/labeled.json" (fun (b : Json) => option invalid (file p r) (parseCorpus b))) (parseNetwork j))
+def run : List Bytes -> Script ExitCode := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 2) (option usage (fun (g : Bytes) => option usage (verify g) (listGet xs 1)) (listGet xs 0)) usage
+def count : Entry := entryOf 67108864 4 (scriptBind (List Bytes) ExitCode argv run) cancelledRun

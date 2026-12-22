@@ -1,0 +1,22 @@
+import "route-graph.lang"
+import "route-graph-laws.lang" (grant, wrong, hub, depot, dock, finalAt, hop, branch)
+import "bridge-links.lang" (Mark, printed, other, unknown, ambiguous, wrongSource, wrongSlip)
+
+def end : Mark -> Claim -> Junction := fun (m : Mark) (c : Claim) => pair m (inl c)
+def leave : Mark -> Mark -> Junction := fun (m n : Mark) => pair m (inr (pair (pair n none) none))
+def divide : Mark -> Mark -> Mark -> Option Claim -> Junction := fun (m a b : Mark) (c : Option Claim) => pair m (inr (pair (pair a (some b)) c))
+def splitRoot : Junction := divide printed depot hub none
+def swap : Junction := divide printed hub depot none
+def rootClaim : Junction := divide printed depot hub (some grant)
+def split : Network := [splitRoot, end depot grant, end hub grant]
+def diamond : Network := [splitRoot, leave depot dock, leave hub dock, end dock grant]
+def pathA : Route := pair [hop printed depot] (finalAt depot)
+def pathB : Route := pair [hop printed hub] (finalAt hub)
+def via : Mark -> Route := fun (m : Mark) => pair [hop printed m, hop m dock] (finalAt dock)
+def splitWays : Family := pair pathA [pathB]
+def reunited : Family := pair (via depot) [via hub]
+def check : Network -> Resolution := fun (g : Network) => converge (networkTable g) printed
+def confluenceLaw : Path (List Resolution) [check split, check [end hub grant, swap, end depot grant], check diamond, check [end dock grant, leave hub dock, swap, leave depot dock], check [rootClaim, end depot grant, end hub grant]] [joined splitWays, joined splitWays, joined reunited, joined reunited, joined (pair (pair [branch printed depot] (finalAt depot)) [pair [branch printed hub] (finalAt hub)])] := refl
+def brokenLaw : Path (List Resolution) [check [rootClaim, end depot grant], check [rootClaim, end depot grant, leave hub printed], check [swap, end depot grant, end hub wrong], check [splitRoot, end depot grant, end hub grant, end hub grant], check [divide printed depot depot none, end depot grant], check [rootClaim, end hub grant, end depot wrong], check [splitRoot, end depot grant, leave hub dock, leave dock other, leave other depot], check [splitRoot, end depot grant, end (pair "H-99" (second hub)) grant], check [splitRoot, end depot grant, end (pair (first hub) (pair (first (second hub)) "V-90")) grant]] [denied (broken unknown), denied cycle, denied conflict, denied (broken ambiguous), denied (broken ambiguous), denied conflict, denied tooDeep, denied (broken wrongSource), denied (broken wrongSlip)] := refl
+def legacy : Network -> Outcome := fun (g : Network) => follow (networkTable g) printed
+def legacyLaw : Path (List Outcome) [legacy [leave printed depot, end depot grant], legacy split, legacy diamond] [resolved pathA, blocked (broken ambiguous), blocked (broken ambiguous)] := refl

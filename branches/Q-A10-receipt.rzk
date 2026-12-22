@@ -1,0 +1,238 @@
+#lang rzk-1
+
+-- A dependent line over the Dedekind interval.
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I)
+  : U
+  := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+-- The source field is available all along the line. Its display on each
+-- boundary is determined by the change of coordinates.
+#define display (A : U) (p : A -> A) (x : A) (i : II)
+  : (k : 1 | (i === 0_I) \/ (i === 1_I)) -> A
+  := \ k -> recOR (i === 0_I |-> x , i === 1_I |-> p x)
+
+#define Chart (A : U) (p : A -> A) (i : II)
+  : U
+  := Σ (source : A) ,
+       (k : 1 | (i === 0_I) \/ (i === 1_I)) -> A
+         [ TOP |-> display A p source i k ]
+
+#define carry (A : U) (p : A -> A) (x : A)
+  : PathP (Chart A p) (x , \ k -> x) (x , \ k -> p x)
+  := \ i -> (x , \ k -> display A p x i k)
+
+#define start (A : U) (p : A -> A) (x : A)
+  : second (carry A p x 0_I) *_1 = x
+  := refl
+
+#define finish (A : U) (p : A -> A) (x : A)
+  : second (carry A p x 1_I) *_1 = p x
+  := refl
+
+-- This type line runs between two presentations of an unchanged field.
+#define chart-line (A : U) (p : A -> A)
+  : (i : II) -> U
+    [ i === 0_I |-> Chart A p 0_I , i === 1_I |-> Chart A p 1_I ]
+  := \ i -> Chart A p i
+
+#define Pair (A : U) : U := Σ (a : A) , A
+#define Triple (A : U) : U := Σ (a : A) , Pair A
+
+-- Each code gives the destination of each input, in input order.
+#define direct (A : U) (v : Pair A) : Pair A := v
+#define reverse (A : U) (v : Pair A) : Pair A := (second v , first v)
+#define abc (A : U) (v : Triple A) : Triple A := v
+#define acb (A : U) (v : Triple A) : Triple A
+  := (first v , (second (second v) , first (second v)))
+#define bac (A : U) (v : Triple A) : Triple A
+  := (first (second v) , (first v , second (second v)))
+#define bca (A : U) (v : Triple A) : Triple A
+  := (second (second v) , (first v , first (second v)))
+#define cab (A : U) (v : Triple A) : Triple A
+  := (first (second v) , (second (second v) , first v))
+#define cba (A : U) (v : Triple A) : Triple A
+  := (second (second v) , (first (second v) , first v))
+
+#define undo-reverse (A : U) (v : Pair A)
+  : reverse A (reverse A v) = v := refl
+#define undo-acb (A : U) (v : Triple A) : acb A (acb A v) = v := refl
+#define undo-bac (A : U) (v : Triple A) : bac A (bac A v) = v := refl
+#define undo-bca (A : U) (v : Triple A) : cab A (bca A v) = v := refl
+#define undo-cab (A : U) (v : Triple A) : bca A (cab A v) = v := refl
+#define undo-cba (A : U) (v : Triple A) : cba A (cba A v) = v := refl
+
+#define order-matters (A : U) (v : Triple A)
+  : (acb A (bac A v) , bac A (acb A v)) =_{Pair (Triple A)} (cab A v , bca A v)
+  := refl
+
+#data PersonName := named-Lucia | named-Edith | named-Julian
+#define Field : U := Triple PersonName
+#define action : Field -> Field := abc PersonName
+#define mentions : Field := (named-Lucia , (named-Edith , named-Julian))
+#define aligned : Field := (named-Lucia , (named-Edith , named-Julian))
+#define shared : Field := (named-Edith , (named-Lucia , named-Julian))
+
+#define commutes (A : U) (v : Triple A)
+  : bac A (abc A v) =_{Triple A} bac A v
+  := refl
+
+#define event
+  : PathP (chart-line Field action) (mentions , \ k -> mentions) (mentions , \ k -> aligned)
+  := carry Field action mentions
+
+#define Indexed (K A : U) (k : K)
+  : U
+  := Σ (v : Σ (owner : K) , A) , first v =_{K} k
+
+#define at-key (K A : U) (k : K) (x : A)
+  : Indexed K A k
+  := ((k , x) , refl)
+
+#define along-key (K A : U) (p : (i : II) -> K) (v : A)
+  : PathP (\ i -> Indexed K A (p i)) (at-key K A (p 0_I) v) (at-key K A (p 1_I) v)
+  := \ i -> at-key K A (p i) v
+
+#data CarrierCode := carrier-PLOVER
+#data ParcelCode := parcel-A_hy_07
+#define ParcelIdentity : U := Σ (c : CarrierCode) , ParcelCode
+#data OccurrenceId := occurrence-E_hy_A10
+#data UtcSecond := utc-1880345600 | utc-1880349200
+#data EventStatus := completed | planned | cancelled
+#define TimeInterval : U := Pair UtcSecond
+#define Completed : U := Σ (s : EventStatus) , s =_{EventStatus} completed
+#define DeliveryIdentity : U := Σ (p : ParcelIdentity) , Σ (d : OccurrenceId) , Σ (t : TimeInterval) , Completed
+#define source-key : DeliveryIdentity := ((carrier-PLOVER , parcel-A_hy_07) , (occurrence-E_hy_A10 , ((utc-1880345600 , utc-1880349200) , (completed , refl))))
+#define target-key : DeliveryIdentity := ((carrier-PLOVER , parcel-A_hy_07) , (occurrence-E_hy_A10 , ((utc-1880345600 , utc-1880349200) , (completed , refl))))
+#data RecordCode := record-D_hy_A10 | record-S_hy_A10 | record-H_hy_A10 | record-G_hy_A10 | record-Z_hy_A10
+#data Issuer := issuer-DEPOT | issuer-DOCK | issuer-RELAY | issuer-GATE | issuer-END
+#data LocalCode := local-A_hy_10
+#data Slip := slip-D_hy_V_hy_A10 | slip-V_hy_A10 | slip-H_hy_V_hy_A10 | slip-G_hy_V_hy_A10 | slip-Z_hy_V_hy_A10
+#define Registration : U := Σ (s : RecordCode) , Σ (key : Σ (t : Issuer) , LocalCode) , Slip
+#define Assignment : U := Σ (m : Registration) , ParcelIdentity
+#define rebase (a b : Registration) (s t : ParcelIdentity)
+  (p : PathP (\ i -> Assignment) (b , s) (b , t))
+  : PathP (\ i -> Assignment) (a , s) (a , t)
+  := \ i -> (a , second (p i))
+
+#define rebase-compose (a b c : Registration) (s t : ParcelIdentity)
+  (p : PathP (\ i -> Assignment) (c , s) (c , t))
+  : PathP (\ j -> PathP (\ i -> Assignment) (a , s) (a , t))
+      (rebase a c s t p) (rebase a b s t (rebase b c s t p))
+  := \ j i -> (a , second (p i))
+
+#define lift-square (K A : U) (s t : K)
+  (p q : PathP (\ i -> K) s t)
+  (square : PathP (\ j -> PathP (\ i -> K) s t) p q) (v : A)
+  : PathP (\ j -> PathP (\ i -> Indexed K A (square j i)) (at-key K A s v) (at-key K A t v))
+      (along-key K A p v) (along-key K A q v)
+  := \ j -> along-key K A (square j) v
+
+#define observed : Assignment := ((record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) , (first source-key))
+#define registered : Assignment := ((record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+#define end-composed : Assignment := ((record-Z_hy_A10 , ((issuer-END , local-A_hy_10) , slip-Z_hy_V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+#define anchor-composed : PathP (\ i -> Assignment) end-composed end-composed := \ i -> end-composed
+#define composed : PathP (\ i -> Assignment) observed ((record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+  := rebase (record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) (record-D_hy_A10 , ((issuer-DEPOT , local-A_hy_10) , slip-D_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (rebase (record-D_hy_A10 , ((issuer-DEPOT , local-A_hy_10) , slip-D_hy_V_hy_A10)) (record-G_hy_A10 , ((issuer-GATE , local-A_hy_10) , slip-G_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (rebase (record-G_hy_A10 , ((issuer-GATE , local-A_hy_10) , slip-G_hy_V_hy_A10)) (record-Z_hy_A10 , ((issuer-END , local-A_hy_10) , slip-Z_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (anchor-composed)))
+#define index-path : PathP (\ i -> DeliveryIdentity) source-key target-key := \ i -> (second (composed i) , second source-key)
+
+#data DeliveryReceipt := receipt-R_hy_A10
+#define source-value : DeliveryReceipt := receipt-R_hy_A10
+#define target-value : DeliveryReceipt := receipt-R_hy_A10
+#define ReceiptAt : DeliveryIdentity -> U := Indexed DeliveryIdentity DeliveryReceipt
+#define before : ReceiptAt source-key := at-key DeliveryIdentity DeliveryReceipt source-key source-value
+#define after : ReceiptAt target-key := at-key DeliveryIdentity DeliveryReceipt target-key target-value
+
+#define indexed-field
+  : PathP (\ i -> ReceiptAt (index-path i)) before after
+  := along-key DeliveryIdentity DeliveryReceipt index-path source-value
+
+#define transfer
+  : PathP (\ i -> Σ (view : Chart Field action i) , ReceiptAt (index-path i))
+      (event 0_I , before) (event 1_I , after)
+  := \ i -> (event i , indexed-field i)
+
+#define certified-field : PathP (\ i -> ReceiptAt (index-path i)) before (at-key DeliveryIdentity DeliveryReceipt target-key target-value) := indexed-field
+#define end-branch-1 : Assignment := ((record-Z_hy_A10 , ((issuer-END , local-A_hy_10) , slip-Z_hy_V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+#define anchor-branch-1 : PathP (\ i -> Assignment) end-branch-1 end-branch-1 := \ i -> end-branch-1
+#define branch-1 : PathP (\ i -> Assignment) observed ((record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+  := rebase (record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) (record-H_hy_A10 , ((issuer-RELAY , local-A_hy_10) , slip-H_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (rebase (record-H_hy_A10 , ((issuer-RELAY , local-A_hy_10) , slip-H_hy_V_hy_A10)) (record-G_hy_A10 , ((issuer-GATE , local-A_hy_10) , slip-G_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (rebase (record-G_hy_A10 , ((issuer-GATE , local-A_hy_10) , slip-G_hy_V_hy_A10)) (record-Z_hy_A10 , ((issuer-END , local-A_hy_10) , slip-Z_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (anchor-branch-1)))
+#define identity-square-branch-1
+  : PathP (\ j -> PathP (\ i -> Assignment) observed registered) branch-1 composed
+  := \ j -> composed
+#define short-index-branch-1 : PathP (\ i -> DeliveryIdentity) source-key target-key := \ i -> (second (branch-1 i) , second source-key)
+#define index-square-branch-1
+  : PathP (\ j -> PathP (\ i -> DeliveryIdentity) source-key target-key) short-index-branch-1 index-path
+  := \ j i -> (second (identity-square-branch-1 j i) , second source-key)
+#define short-field-branch-1
+  : PathP (\ i -> ReceiptAt (short-index-branch-1 i)) before (at-key DeliveryIdentity DeliveryReceipt target-key target-value)
+  := along-key DeliveryIdentity DeliveryReceipt short-index-branch-1 source-value
+#define field-square-branch-1
+  : PathP (\ j -> PathP (\ i -> ReceiptAt (index-square-branch-1 j i)) before after) short-field-branch-1 certified-field
+  := lift-square DeliveryIdentity DeliveryReceipt source-key target-key short-index-branch-1 index-path index-square-branch-1 source-value
+#define end-shortcut-0 : Assignment := ((record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+#define anchor-shortcut-0 : PathP (\ i -> Assignment) end-shortcut-0 end-shortcut-0 := \ i -> end-shortcut-0
+#define shortcut-0 : PathP (\ i -> Assignment) observed ((record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+  := anchor-shortcut-0
+#define identity-square-shortcut-0
+  : PathP (\ j -> PathP (\ i -> Assignment) observed registered) shortcut-0 composed
+  := \ j -> composed
+#define short-index-shortcut-0 : PathP (\ i -> DeliveryIdentity) source-key target-key := \ i -> (second (shortcut-0 i) , second source-key)
+#define index-square-shortcut-0
+  : PathP (\ j -> PathP (\ i -> DeliveryIdentity) source-key target-key) short-index-shortcut-0 index-path
+  := \ j i -> (second (identity-square-shortcut-0 j i) , second source-key)
+#define short-field-shortcut-0
+  : PathP (\ i -> ReceiptAt (short-index-shortcut-0 i)) before (at-key DeliveryIdentity DeliveryReceipt target-key target-value)
+  := along-key DeliveryIdentity DeliveryReceipt short-index-shortcut-0 source-value
+#define field-square-shortcut-0
+  : PathP (\ j -> PathP (\ i -> ReceiptAt (index-square-shortcut-0 j i)) before after) short-field-shortcut-0 certified-field
+  := lift-square DeliveryIdentity DeliveryReceipt source-key target-key short-index-shortcut-0 index-path index-square-shortcut-0 source-value
+#define end-shortcut-1 : Assignment := ((record-G_hy_A10 , ((issuer-GATE , local-A_hy_10) , slip-G_hy_V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+#define anchor-shortcut-1 : PathP (\ i -> Assignment) end-shortcut-1 end-shortcut-1 := \ i -> end-shortcut-1
+#define shortcut-1 : PathP (\ i -> Assignment) observed ((record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+  := rebase (record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) (record-D_hy_A10 , ((issuer-DEPOT , local-A_hy_10) , slip-D_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (rebase (record-D_hy_A10 , ((issuer-DEPOT , local-A_hy_10) , slip-D_hy_V_hy_A10)) (record-G_hy_A10 , ((issuer-GATE , local-A_hy_10) , slip-G_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (anchor-shortcut-1))
+#define identity-square-shortcut-1
+  : PathP (\ j -> PathP (\ i -> Assignment) observed registered) shortcut-1 composed
+  := \ j -> composed
+#define short-index-shortcut-1 : PathP (\ i -> DeliveryIdentity) source-key target-key := \ i -> (second (shortcut-1 i) , second source-key)
+#define index-square-shortcut-1
+  : PathP (\ j -> PathP (\ i -> DeliveryIdentity) source-key target-key) short-index-shortcut-1 index-path
+  := \ j i -> (second (identity-square-shortcut-1 j i) , second source-key)
+#define short-field-shortcut-1
+  : PathP (\ i -> ReceiptAt (short-index-shortcut-1 i)) before (at-key DeliveryIdentity DeliveryReceipt target-key target-value)
+  := along-key DeliveryIdentity DeliveryReceipt short-index-shortcut-1 source-value
+#define field-square-shortcut-1
+  : PathP (\ j -> PathP (\ i -> ReceiptAt (index-square-shortcut-1 j i)) before after) short-field-shortcut-1 certified-field
+  := lift-square DeliveryIdentity DeliveryReceipt source-key target-key short-index-shortcut-1 index-path index-square-shortcut-1 source-value
+#define end-shortcut-2 : Assignment := ((record-G_hy_A10 , ((issuer-GATE , local-A_hy_10) , slip-G_hy_V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+#define anchor-shortcut-2 : PathP (\ i -> Assignment) end-shortcut-2 end-shortcut-2 := \ i -> end-shortcut-2
+#define shortcut-2 : PathP (\ i -> Assignment) observed ((record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) , (carrier-PLOVER , parcel-A_hy_07))
+  := rebase (record-S_hy_A10 , ((issuer-DOCK , local-A_hy_10) , slip-V_hy_A10)) (record-H_hy_A10 , ((issuer-RELAY , local-A_hy_10) , slip-H_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (rebase (record-H_hy_A10 , ((issuer-RELAY , local-A_hy_10) , slip-H_hy_V_hy_A10)) (record-G_hy_A10 , ((issuer-GATE , local-A_hy_10) , slip-G_hy_V_hy_A10)) (first source-key) (carrier-PLOVER , parcel-A_hy_07)
+    (anchor-shortcut-2))
+#define identity-square-shortcut-2
+  : PathP (\ j -> PathP (\ i -> Assignment) observed registered) shortcut-2 composed
+  := \ j -> composed
+#define short-index-shortcut-2 : PathP (\ i -> DeliveryIdentity) source-key target-key := \ i -> (second (shortcut-2 i) , second source-key)
+#define index-square-shortcut-2
+  : PathP (\ j -> PathP (\ i -> DeliveryIdentity) source-key target-key) short-index-shortcut-2 index-path
+  := \ j i -> (second (identity-square-shortcut-2 j i) , second source-key)
+#define short-field-shortcut-2
+  : PathP (\ i -> ReceiptAt (short-index-shortcut-2 i)) before (at-key DeliveryIdentity DeliveryReceipt target-key target-value)
+  := along-key DeliveryIdentity DeliveryReceipt short-index-shortcut-2 source-value
+#define field-square-shortcut-2
+  : PathP (\ j -> PathP (\ i -> ReceiptAt (index-square-shortcut-2 j i)) before after) short-field-shortcut-2 certified-field
+  := lift-square DeliveryIdentity DeliveryReceipt source-key target-key short-index-shortcut-2 index-path index-square-shortcut-2 source-value
+
+#define agreement
+  : ((second (event 0_I) *_1 , second (event 1_I) *_1) ,
+     (bac PersonName mentions , bac PersonName aligned))
+    =_{Pair (Pair Field)} ((mentions , aligned) , (shared , shared))
+  := refl

@@ -1,5 +1,5 @@
-import "route-graph.lang" (Claim, ReceiptCheck, Route, Step, Terminal)
-import "bridge-links.lang" (Mark)
+import "route-graph.lang" (Claim, ReceiptCheck, Route, Step, Terminal, Family, routes)
+import "bridge-links.lang" (Mark, localKey)
 import "field-policy.lang" (Occurrence)
 import "field-types.lang" (ReferenceKind, completed)
 import "checking.lang" (Source)
@@ -11,6 +11,22 @@ def prepend : Step -> Forks -> Forks := fun (s : Step) (xs : Forks) => fold (fun
 def branchAt : Step -> Forks -> Forks := fun (s : Step) (rs : Forks) => option rs (fun (c : Claim) => cons (pair nil (pair (first s) c)) rs) (second (second s))
 def shortcuts : Route -> Forks := fun (r : Route) => fold (fun (s : Step) (rs : Forks) => branchAt s (prepend s rs)) nil (first r)
 def depth : Route -> Text := fun (r : Route) => intToText (natToInt (listLen (first r)))
+def Comparisons : Type 0 := Prod Forks Forks
+def Side : Type 0 := Sum Nat Nat
+-- Every complete path has a distinct sequence of issuer/code pairs.
+-- Count a shared shortcut once, but retain separate prefixes after a join.
+def Seen : Type 0 := Map Text Unit
+def prefix : Route -> Text := fun (r : Route) => jsonPrint (jsonArray (fold (fun (e : Step) (xs : List Json) => cons (jsonText (localKey (first e))) xs) [jsonText (localKey (first (second r)))] (first r)))
+def fresh : Route -> Option Unit -> Forks -> Forks := fun (r : Route) (present : Option Unit) (xs : Forks) => option (cons r xs) (fun (_ : Unit) => xs) present
+def consider : Route -> (Seen -> Forks) -> Seen -> Forks := fun (r : Route) (next : Seen -> Forks) (d : Seen) => fresh r (mapLookup d (prefix r)) (next (mapInsert d (prefix r) unit))
+def noMore : Seen -> Forks := fun (_ : Seen) => nil
+def uniquePrefixes : Forks -> Forks := fun (paths : Forks) => fold consider noMore paths mapEmpty
+def comparisons : Family -> Comparisons := fun (ps : Family) => pair (second ps) (uniquePrefixes (fold (fun (r : Route) (xs : Forks) => listAppend (shortcuts r) xs) nil (routes ps)))
+def Renderer : Type 0 := Side -> Route -> Source
+def number : (Nat -> Side) -> Renderer -> Route -> (Forks -> Source) -> Forks -> Source := fun (kind : Nat -> Side) (show : Renderer) (r : Route) (next : Forks -> Source) (seen : Forks) => "{show (kind (listLen seen)) r}{next (cons r seen)}"
+def walkSides : (Nat -> Side) -> Renderer -> Forks -> Forks -> Source := fun (kind : Nat -> Side) (show : Renderer) (rs : Forks) => fold (number kind show) (fun (_ : Forks) => "") rs
+def describeAll : Renderer -> Route -> Comparisons -> Source := fun (show : Renderer) (base : Route) (xs : Comparisons) => "{walkSides inl show (first xs) [base]}{walkSides inr show (second xs) nil}"
+def describe : Renderer -> Family -> Source := fun (show : Renderer) (ps : Family) => describeAll show (first ps) (comparisons ps)
 def root : Route -> Mark := fun (r : Route) => option (first (second r)) (fun (s : Step) => first s) (listGet (first r) 0)
 def forEach : (Route -> Source) -> Route -> Source := fun (f : Route -> Source) (r : Route) => fold (fun (p : Route) (rest : Source) => "{f p}{rest}") "" (shortcuts r)
 def endpoint : ReferenceKind -> Claim -> Prod (Option Occurrence) (Option Text) := either (fun (_ : Unit) (c : Claim) => pair none (first (second c))) (fun (_ : Unit) (c : Claim) => option (pair none none) (fun (r : ReceiptCheck) => pair (some (pair (first c) (pair (first (first r)) (pair (second (first r)) completed)))) (some (second r))) (second (second c)))

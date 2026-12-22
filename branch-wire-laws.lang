@@ -1,0 +1,21 @@
+import "route-wire.lang" (Tasks, Task, decode)
+import "route-wire-laws.lang" (equalReplies, transfer, track)
+import "route-admit.lang" (Pass, certified, networkJSON)
+import "branch-graph-laws.lang" (split, splitWays, diamond, reunited, end, leave, splitRoot, pathA, pathB)
+import "route-graph.lang" (Family, Network)
+import "route-graph-laws.lang" (grant, wrong, hub, depot, hop)
+import "route-input-laws.lang" (signed)
+import "route-admit-laws.lang" (badReceipt)
+import "bridge-links.lang" (printed)
+import "bridge-wire.lang" (testJob)
+import "checking.lang" (objectOf)
+import "bench-search.lang" (mapList)
+
+def passAt : Family -> Pass := fun (ps : Family) => certified (pair printed ps)
+def signedRight : Family := pair pathA [pair [hop printed hub] (pair hub signed)]
+def send : Family -> Tasks := fun (ps : Family) => cons (pair (first transfer) (passAt ps)) nil
+def agrees : Family -> Bool := fun (ps : Family) => equalReplies (send splitWays) (send ps)
+def bindingLaw : Path (List Bool) [agrees splitWays, agrees (pair pathA nil), agrees signedRight, agrees (pair pathA [pathB, pathB]), agrees reunited] [true, false, false, false, false] := refl
+def submit : Network -> Json -> Option (List Pass) := fun (g : Network) (j : Json) => bind (decode (objectOf [pair "registry" (networkJSON g), pair "jobs" (jsonArray [j])])) (fun (ts : Tasks) => some (mapList Task Pass (fun (t : Task) => second t) ts))
+def challenged : Network := [splitRoot, end depot grant, end hub badReceipt]
+def screeningLaw : Path (List (Option (List Pass))) [submit split testJob, submit diamond testJob, submit [splitRoot, end depot grant] testJob, submit [splitRoot, end depot grant, leave hub printed] testJob, submit [splitRoot, end depot grant, end hub wrong] testJob, submit challenged testJob, submit challenged track] [some [passAt splitWays], some [passAt reunited], none, none, none, none, some [passAt (pair pathA [pair [hop printed hub] (pair hub badReceipt)])]] := refl

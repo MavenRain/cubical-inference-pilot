@@ -1,0 +1,32 @@
+import "route-graph.lang" (Claim, Junction, Network, Graph, Node, Forward)
+import "route-bank.lang" (Condition, challenged, source, hub, depot, terminal, station, plain, tracking, receipt, finishAt)
+import "bridge-bank.lang" (Group, groups, window, amber)
+import "bridge-links.lang" (Mark)
+import "field-types.lang" (IntervalBounds)
+
+def east : Group -> Text -> Mark := station "X" "EAST"
+def west : Group -> Text -> Mark := station "Y" "WEST"
+def gate : Group -> Text -> Mark := station "G" "GATE"
+def end : Mark -> Claim -> Junction := fun (m : Mark) (c : Claim) => pair m (inl c)
+def send : Mark -> Mark -> Option Mark -> Option Claim -> Junction := fun (m a : Mark) (b : Option Mark) (c : Option Claim) => pair m (inr (pair (pair a b) c))
+def relay : Mark -> Mark -> Junction := fun (m a : Mark) => send m a none none
+def divide : Mark -> Group -> Text -> Option Claim -> Junction := fun (m : Mark) (g : Group) (n : Text) => send m (depot g n) (some (hub g n))
+def root : Group -> Text -> Junction := fun (g : Group) (n : Text) => divide (source g n) g n none
+
+-- A single change on the second arm affects only the indicated field.
+def choose : (A : Type 0) -> Condition -> A -> A -> A := fun (A : Type 0) (m : Condition) (a b : A) => either (fun (_ : Unit) => a) (fun (_ : Unit) => b) m
+def parcels : Condition -> Group -> Network := fun (m : Condition) (g : Group) => cons (root g "02") [end (depot g "02") (receipt challenged g "732" "02" "02" (window 0)), end (hub g "02") (receipt challenged g "732" "02" (choose Text m "02" "92") (window 0)), root g "03", send (depot g "03") (terminal g "03") none (some (tracking challenged g "03")), send (hub g "03") (terminal g "03") none (some (tracking challenged g (choose Text m "03" "93"))), end (terminal g "03") (plain g "481")]
+def traps : Group -> Network := fun (g : Group) => cons (root g "04") [end (depot g "04") (plain g "655"), root g "05", end (depot g "05") (plain g "843"), end (hub g "05") (plain g "95"), root g "06", end (depot g "06") (plain g "291"), relay (hub g "06") (source g "06")]
+def timed : Condition -> Group -> Network := fun (m : Condition) (g : Group) => cons (root g "09") [relay (depot g "09") (east g "09"), relay (hub g "09") (west g "09"), end (east g "09") (receipt challenged g "07" "09" "09" (window 3)), end (west g "09") (receipt challenged g "07" "09" "09" (choose IntervalBounds m (window 3) (pair 1880259200 1880262801)))]
+def lateSplit : Group -> Network := fun (g : Group) => cons (relay (source g "08") (gate g "08")) [divide (gate g "08") g "08" none, relay (depot g "08") (terminal g "08"), relay (hub g "08") (terminal g "08"), end (terminal g "08") (plain g "07")]
+def shortcuts : Group -> Network := fun (g : Group) => cons (divide (source g "10") g "10" (some (plain g "07"))) [relay (depot g "10") (gate g "10"), relay (hub g "10") (gate g "10"), send (gate g "10") (terminal g "10") none (some (plain g "07")), end (terminal g "10") (plain g "07")]
+def again : Mark -> Group -> Junction := fun (m : Mark) (g : Group) => send m (east g "11") (some (west g "11")) none
+def lastTrips : Group -> Network := fun (g : Group) => cons (root g "11") [again (depot g "11") g, again (hub g "11") g, relay (east g "11") (terminal g "11"), relay (west g "11") (terminal g "11"), end (terminal g "11") (plain g "07"), root g "12", end (depot g "12") (plain g "01"), end (hub g "12") (plain g "01")]
+def part : Condition -> Group -> Network := fun (m : Condition) (g : Group) => fold (fun (xs ys : Network) => listAppend xs ys) nil [parcels m g, traps g, lateSplit g, timed m g, shortcuts g, lastTrips g]
+def registry : Condition -> Network := fun (m : Condition) => fold (fun (g : Group) (xs : Network) => listAppend (part m g) xs) nil groups
+
+def keepFirst : Junction -> Node := fun (n : Junction) => either (finishAt (first n)) (fun (e : Forward) => pair (first n) (inr (pair (first (first e)) (second e)))) (second n)
+def project : Network -> Graph := fun (g : Network) => fold (fun (n : Junction) (xs : Graph) => cons (keepFirst n) xs) nil g
+
+def exchange : Junction -> Junction := fun (n : Junction) => either (fun (_ : Claim) => n) (fun (e : Forward) => option n (fun (m : Mark) => send (first n) m (some (first (first e))) (second e)) (second (first e))) (second n)
+def permute : Network -> Network := fun (g : Network) => fold (fun (n : Junction) (rest : Network -> Network) (xs : Network) => rest (cons (exchange n) xs)) (fun (xs : Network) => xs) g nil

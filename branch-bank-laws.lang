@@ -1,0 +1,18 @@
+import "branch-bank.lang" (registry, project, permute, end, relay, send, root, lastTrips)
+import "route-graph.lang" (Network, Table, Resolution, Route, Family, Fault, networkTable, table, converge, denied, conflict, broken, cycle, routes)
+import "route-bank.lang" (primary, challenged, source, depot, hub, terminal, plain)
+import "bridge-bank.lang" (amber)
+import "bridge-links.lang" (unknown)
+
+def degree : Table -> Text -> Result Fault Nat := fun (d : Table) (n : Text) => resultCase Fault Family (Result Fault Nat) (resErr Fault Nat) (fun (ps : Family) => resOk Fault Nat (listLen (routes ps))) (converge d (source amber n))
+def shape : Table -> List (Result Fault Nat) := fun (d : Table) => ([degree d "02", degree d "03", degree d "04", degree d "05", degree d "06", degree d "08", degree d "09", degree d "10", degree d "11", degree d "12"])
+def twoPaths : Result Fault Nat := resOk Fault Nat 2
+def onePath : Result Fault Nat := resOk Fault Nat 1
+def expected : List (Result Fault Nat) := [twoPaths, twoPaths, resErr Fault Nat (broken unknown), resErr Fault Nat conflict, resErr Fault Nat cycle, twoPaths, twoPaths, twoPaths, resOk Fault Nat 4, twoPaths]
+def measure : Network -> Prod Nat (List (Result Fault Nat)) := fun (g : Network) => pair (listLen g) (shape (networkTable g))
+def fixtureLaw : Path (List (Prod Nat (List (Result Fault Nat)))) [measure (registry primary), measure (registry challenged)] [pair 156 expected, pair 156 expected] := refl
+def projectedLaw : Path (List (Result Fault Nat)) (shape (table (project (registry primary)))) [onePath, onePath, onePath, onePath, onePath, onePath, onePath, onePath, onePath, onePath] := refl
+def sample : Network := [root amber "11", relay (depot amber "11") (terminal amber "11"), end (terminal amber "11") (plain amber "07")]
+def reverseSample : Network := [end (terminal amber "11") (plain amber "07"), relay (depot amber "11") (terminal amber "11"), send (source amber "11") (hub amber "11") (some (depot amber "11")) none]
+def resolve : Network -> Resolution := fun (g : Network) => converge (networkTable g) (source amber "11")
+def permutationLaw : Path (Prod Network Resolution) (pair (permute sample) (resolve (permute (lastTrips amber)))) (pair reverseSample (resolve (lastTrips amber))) := refl

@@ -171,4 +171,4 @@ The [mutation suite](../route-mutations.lang) alters a forwarded mark, a shortcu
 
 ## Next experiment
 
-Allow a registry to declare two independent forwarding branches. Start with one label that reaches the same parcel via two hubs. Verify that both branches agree on each field, retain the evidence for both routes, and distinguish a shared suffix from a cycle. Then break one branch at a time and measure safe refusals and proof size as the graph grows.
+The [branching experiment](../branches/README.md) follows two successors at a time, distinguishes a shared suffix from a cycle and checks each field across every route. Its [proof-size study](../branches/README.md#proof-size) measures up to eight complete routes per source.

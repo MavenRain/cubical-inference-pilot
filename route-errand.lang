@@ -1,5 +1,5 @@
-import "route-paths.lang" (root, depth, endpoint, forEach, keyName, valueName, fieldName)
-import "route-graph.lang" (Route, Step, owner)
+import "route-paths.lang" (root, depth, endpoint, forEach, keyName, valueName, fieldName, Side, describe)
+import "route-graph.lang" (Route, Step, owner, Family)
 import "bridge-links.lang" (Mark)
 import "bridge-proof.lang" (markLiteral)
 import "loan-proof.lang" (sourceLiteral)
@@ -19,6 +19,9 @@ def tag : ReferenceKind -> Source := either (fun (_ : Unit) => "inl") (fun (_ : 
 def claimedValue : ReferenceKind -> Text -> Source := fun (k : ReferenceKind) (v : Text) => "(pack ({tag k} {sourceLiteral v}) refl)"
 def after : ReferenceKind -> Route -> Source := fun (k : ReferenceKind) (r : Route) => "(tag{fieldName k} {option "targetKey" eventLiteral (first (endpoint k (second (second r))))} {option "targetValue" (claimedValue k) (second (endpoint k (second (second r))))})"
 def line : ReferenceKind -> Source -> Source -> Source := fun (k : ReferenceKind) (p y : Source) => "PathP (fun (i : I) => {fieldName k}At ({p} @ i)) (tag{fieldName k} sourceKey sourceValue) {y}"
-def identityPanel : ReferenceKind -> Route -> Source -> Source := fun (k : ReferenceKind) (r : Route) (n : Source) => "{declare k r "shortcut{n}"}def identitySquare{n} : Path (Path Assignment observedAssignment registered) shortcut{n} composed := refl\n{indexLine k "shortIndex{n}" "shortcut{n}"}def indexSquare{n} : Path (Path {keyName k} sourceKey targetKey) shortIndex{n} indexPath := fun (j : I) (i : I) => {project k "identitySquare{n} @ j @ i"}\n"
-def panel : ReferenceKind -> Route -> Source -> Source := fun (k : ReferenceKind) (r : Route) (n : Source) => "{identityPanel k r n}def shortField{n} : {line k "shortIndex{n}" (after k r)} := carry{fieldName k} sourceKey targetKey shortIndex{n} sourceValue\ndef fieldSquare{n} : PathP (fun (j : I) => {line k "indexSquare{n} @ j" "(tag{fieldName k} targetKey targetValue)"}) shortField{n} certifiedField := liftSquare {keyName k} {valueName k} sourceKey targetKey shortIndex{n} indexPath indexSquare{n} sourceValue\n"
-def errandFields : Route -> ReferenceKind -> Source := fun (r : Route) (k : ReferenceKind) => "def certifiedField : {line k "indexPath" (after k r)} := indexedField\n{forEach (fun (p : Route) => panel k p (depth p)) r}"
+def identityPanel : ReferenceKind -> Route -> Source -> Source -> Source := fun (k : ReferenceKind) (r : Route) (n path : Source) => "{declare k r path}def identitySquare{n} : Path (Path Assignment observedAssignment registered) {path} composed := refl\n{indexLine k "shortIndex{n}" path}def indexSquare{n} : Path (Path {keyName k} sourceKey targetKey) shortIndex{n} indexPath := fun (j : I) (i : I) => {project k "identitySquare{n} @ j @ i"}\n"
+def panel : ReferenceKind -> Route -> Source -> Source -> Source := fun (k : ReferenceKind) (r : Route) (n path : Source) => "{identityPanel k r n path}def shortField{n} : {line k "shortIndex{n}" (after k r)} := carry{fieldName k} sourceKey targetKey shortIndex{n} sourceValue\ndef fieldSquare{n} : PathP (fun (j : I) => {line k "indexSquare{n} @ j" "(tag{fieldName k} targetKey targetValue)"}) shortField{n} certifiedField := liftSquare {keyName k} {valueName k} sourceKey targetKey shortIndex{n} indexPath indexSquare{n} sourceValue\n"
+def errandFields : Route -> ReferenceKind -> Source := fun (r : Route) (k : ReferenceKind) => "def certifiedField : {line k "indexPath" (after k r)} := indexedField\n{forEach (fun (p : Route) => panel k p (depth p) "shortcut{depth p}") r}"
+def sideName : Side -> Prod Source Source := either (fun (n : Nat) => pair "Branch{intToText (natToInt n)}" "branch{intToText (natToInt n)}") (fun (n : Nat) => pair "Shortcut{intToText (natToInt n)}" "shortcut{intToText (natToInt n)}")
+def sidePanel : ReferenceKind -> Side -> Route -> Source := fun (k : ReferenceKind) (s : Side) (p : Route) => panel k p (first (sideName s)) (second (sideName s))
+def joinedErrandFields : Family -> ReferenceKind -> Source := fun (ps : Family) (k : ReferenceKind) => "def certifiedField : {line k "indexPath" (after k (first ps))} := indexedField\n{describe (sidePanel k) ps}"

@@ -8,7 +8,8 @@ import "tests.lang" (Edit, mutate, runAll, interruptTests)
 import "test-runner.lang" (Case, Transcript, Outcome, cleanRun, stdoutText, okExit, satisfies)
 import "hybrid-tests.lang" (execute)
 
-def inspect : Text -> Bytes -> (Json -> Script Bool) -> Case := fun (title : Text) (entry : Bytes) (f : Json -> Script Bool) => pair title (scriptBind Outcome Bool (execute [b"run", b"route-samples.lang", entry]) (fun (r : Outcome) => option (scriptPure Bool false) (fun (t : Transcript) => boolIf (cleanRun t) (f (asObject (stdoutText t))) (scriptPure Bool false)) r))
+def inspectFile : Bytes -> Text -> Bytes -> (Json -> Script Bool) -> Case := fun (source : Bytes) (title : Text) (entry : Bytes) (f : Json -> Script Bool) => pair title (scriptBind Outcome Bool (execute [b"run", source, entry]) (fun (r : Outcome) => option (scriptPure Bool false) (fun (t : Transcript) => boolIf (cleanRun t) (f (asObject (stdoutText t))) (scriptPure Bool false)) r))
+def inspect : Text -> Bytes -> (Json -> Script Bool) -> Case := inspectFile b"route-samples.lang"
 def tracking : Bytes := b"sampleTracking"
 def receipt : Bytes := b"sampleReceipt"
 def matches : Text -> Text -> Json -> Bool := fun (code marker : Text) (j : Json) => option false (fun (d : Json) => boolAnd (textEq (strField d "code") code) (containsPart marker (strField d "message"))) (bind (jsonAsArray j) (fun (ds : List Json) => listGet ds 0))

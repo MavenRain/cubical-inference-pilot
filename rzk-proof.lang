@@ -26,7 +26,11 @@ def afterRzk : Source -> Nat -> Bytes -> Bytes -> CheckedSource := fun (s : Sour
 
 def rzkResult : Source -> ProcResult -> CheckedSource := fun (s : Source) (p : ProcResult) => fold (afterRzk s) (fun (_ : Nat) (_ _ : Bytes) => failed "checker-rzk-interrupted") (fun (_ : FsErr) => failed "checker-rzk-unavailable") (fun (_ _ : Bytes) => failed "checker-rzk-timeout") (failed "checker-rzk-cap") p
 
-def rzkCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 32768 8192
+def rzkCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 32768 16384
+
+-- Even a successful check logs every declaration, including the fourteen
+-- comparison panels of an eight-route certificate with all shortcuts.
+def commandLaw : Path (Option CmdSpec) rzkCommand (cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 32768 16384) := refl
 
 def checkRzk : Source -> Script CheckedSource := fun (s : Source) => option (scriptPure CheckedSource (failed "checker-rzk-setup")) (fun (sp : CmdSpec) => scriptBind ProcResult CheckedSource (procRun sp (textToBytes s)) (fun (p : ProcResult) => scriptPure CheckedSource (rzkResult s p))) rzkCommand
 

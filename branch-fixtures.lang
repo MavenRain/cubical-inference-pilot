@@ -1,0 +1,11 @@
+import "branch-bank.lang" (registry, project, permute)
+import "route-bank.lang" (primary, challenged)
+import "route-admit.lang" (networkJSON, graphJSON)
+import "hybrid-vectors.lang" (emitJSON)
+import "bench-input.lang" (cancelledRun)
+
+def full : Entry := entryOf 4194304 4 (emitJSON (networkJSON (registry primary))) cancelledRun
+def intervention : Entry := entryOf 4194304 4 (emitJSON (networkJSON (registry challenged))) cancelledRun
+def firstOnly : Entry := entryOf 4194304 4 (emitJSON (graphJSON (project (registry primary)))) cancelledRun
+def reversed : Entry := entryOf 4194304 4 (emitJSON (networkJSON (permute (registry primary)))) cancelledRun
+def reversedFields : Entry := entryOf 4194304 4 (emitJSON (networkJSON (permute (registry challenged)))) cancelledRun

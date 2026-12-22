@@ -1,4 +1,4 @@
-import "route-graph.lang" (Claim, Step, Route, ReceiptCheck, Table, Fault, follow, owner, reason, Relay, Action, Node, Graph)
+import "route-graph.lang" (Claim, Step, Route, ReceiptCheck, Table, Fault, converge, routes, owner, reason, Relay, Action, Node, Graph, table, Family, Targets, Junction, Network, networkTable, Forward)
 import "bridge-links.lang" (Mark, Label)
 import "bridge-input.lang" (Card, Cards, Attachment, attach, labelJSON, readLabel, sameJSON)
 import "evidence-plan.lang" (VectorMode, KIndex, keyIndex, occurrence)
@@ -9,7 +9,7 @@ import "field-policy.lang" (authorize, Transfer, Obstacle)
 import "field-data.lang" (Evidence, SuppliedValues, trackingOf, receiptOf, present, noEvent, eventOf, intervalOf, parcelOf, readCode, readEvidence, evidenceJSON, includeField, parcelJSON)
 import "field-types.lang" (ReferenceKind, trackingKind, receiptKind, OccurrenceCode, ParcelClaim, IntervalBounds, completed)
 import "hybrid-rank.lang" (Catalog)
-import "checking.lang" (fieldAt, objectOf)
+import "checking.lang" (fieldAt, objectOf, strField)
 
 def graphSize : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 192
 def markJSON : Mark -> Json := fun (m : Mark) => objectOf [pair "source" (jsonText (first m)), pair "alias" (labelJSON (second m))]
@@ -30,14 +30,34 @@ def readNode : Json -> Option Node := fun (j : Json) => bind (readMark (fieldAt 
 def checkGraph : Json -> Graph -> Option Graph := fun (j : Json) (g : Graph) => boolIf (sameJSON j (graphJSON g)) (some g) none
 def parseGraph : Json -> Option Graph := fun (j : Json) => bind (jsonAsArray (fieldAt j "nodes")) (fun (xs : List Json) => boolIf (graphSize (listLen xs)) (bind (collect Json Node readNode xs) (checkGraph j)) none)
 
+def Registry : Type 0 := Sum Graph Network
+def targetList : Targets -> List Mark := fun (ts : Targets) => cons (first ts) (option nil (fun (b : Mark) => cons b nil) (second ts))
+def forwardFields : Forward -> List (Prod Text Json) := fun (e : Forward) => includeField Claim "claim" claimJSON (second e) [pair "next" (arrayOf Mark markJSON (targetList (first e)))]
+def junctionJSON : Junction -> Json := fun (n : Junction) => objectOf (cons (pair "mark" (markJSON (first n))) (either (fun (c : Claim) => fields (inl c)) forwardFields (second n)))
+def networkJSON : Network -> Json := fun (g : Network) => objectOf [pair "schema" (jsonText "branch-graph-v1"), pair "nodes" (arrayOf Junction junctionJSON g)]
+def readTargets : Json -> Option Targets := fun (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (intLe (natToInt (listLen xs)) 2) (bind (collect Json Mark readMark xs) (fun (ms : List Mark) => bind (listGet ms 0) (fun (a : Mark) => some (pair a (listGet ms 1))))) none)
+def station : Mark -> Option Targets -> Option Claim -> Option Junction := fun (m : Mark) (ts : Option Targets) (c : Option Claim) => option (bind c (fun (x : Claim) => some (pair m (inl x)))) (fun (next : Targets) => some (pair m (inr (pair next c)))) ts
+def readJunction : Json -> Option Junction := fun (j : Json) => bind (readMark (fieldAt j "mark")) (fun (m : Mark) => station m (readTargets (fieldAt j "next")) (readClaim (readEvidence (fieldAt j "claim"))))
+-- Compare the entire record, including optional claims and both targets.
+-- An invalid second edge cannot disappear into a successful terminal.
+def checkedNetwork : Json -> Network -> Option Registry := fun (j : Json) (g : Network) => boolIf (sameJSON j (networkJSON g)) (some (inr g)) none
+def parseNetwork : Json -> Option Registry := fun (j : Json) => bind (jsonAsArray (fieldAt j "nodes")) (fun (xs : List Json) => boolIf (graphSize (listLen xs)) (bind (collect Json Junction readJunction xs) (checkedNetwork j)) none)
+def parseRegistry : Json -> Option Registry := fun (j : Json) => boolIf (textEq (strField j "schema") "branch-graph-v1") (parseNetwork j) (bind (parseGraph j) (fun (g : Graph) => some (inl g)))
+def registryJSON : Registry -> Json := either graphJSON networkJSON
+def registryTable : Registry -> Table := either table networkTable
+def resultSchema : Registry -> Text := either (fun (_ : Graph) => "route-retrieval-v1") (fun (_ : Network) => "branch-retrieval-v1")
+def bundleSchema : Registry -> Text := either (fun (_ : Graph) => "route-bundle-v1") (fun (_ : Network) => "branch-bundle-v1")
+
 def Chain : Type 0 := Prod Mark Route
-def Pass : Type 0 := Sum Unit Chain
+def Certificate : Type 0 := Prod Mark Family
+def Pass : Type 0 := Sum Unit Certificate
 def Verdict : Type 0 := Result Fault Pass
 def EntryRow : Type 0 := Prod Card (Prod SourceRow Verdict)
 def Ledger : Type 0 := List EntryRow
 def Index : Type 0 := Map SampleId EntryRow
 def native : Pass := inl unit
-def routed : Chain -> Pass := inr
+def certified : Certificate -> Pass := inr
+def routed : Chain -> Pass := fun (w : Chain) => certified (pair (first w) (pair (second w) nil))
 def granted : Pass -> Verdict := resOk Fault Pass
 def denied : Fault -> Verdict := resErr Fault Pass
 def constrained : ReferenceKind -> Claim -> Bool := either (fun (_ : Unit) (c : Claim) => present Text (first (second c))) (fun (_ : Unit) (c : Claim) => present ReceiptCheck (second (second c)))
@@ -48,8 +68,10 @@ def consistent : Route -> Evidence -> ReferenceKind -> Bool := fun (r : Route) (
 def screen : Route -> Evidence -> SuppliedValues := fun (r : Route) (e : Evidence) => pair (boolIf (consistent r e trackingKind) (trackingOf e) none) (boolIf (consistent r e receiptKind) (receiptOf e) none)
 def identity : Card -> SampleId := fun (c : Card) => sid (first (first c))
 def retained : Card -> Verdict -> Option EntryRow := fun (c : Card) (v : Verdict) => some (pair c (pair (first c) v))
-def admitAt : Card -> Chain -> Example -> Option EntryRow := fun (c : Card) (w : Chain) (x : Example) => bind (rowOf (attach x (some (owner (second w))) (screen (second w) (facts x)))) (fun (d : SourceRow) => some (pair c (pair d (granted (routed w)))))
-def inspectAt : Table -> Card -> SuppliedValues -> Mark -> Option EntryRow := fun (d : Table) (c : Card) (v : SuppliedValues) (m : Mark) => resultCase Fault Route (Option EntryRow) (fun (f : Fault) => retained c (denied f)) (fun (r : Route) => admitAt c (pair m r) (attach (first (first c)) (some (owner r)) v)) (follow d m)
+def unanimous : Family -> Evidence -> ReferenceKind -> Bool := fun (ps : Family) (e : Evidence) (k : ReferenceKind) => fold (fun (r : Route) (ok : Bool) => boolAnd ok (consistent r e k)) true (routes ps)
+def permittedValues : Family -> Evidence -> SuppliedValues := fun (ps : Family) (e : Evidence) => pair (boolIf (unanimous ps e trackingKind) (trackingOf e) none) (boolIf (unanimous ps e receiptKind) (receiptOf e) none)
+def admitAt : Card -> Certificate -> Example -> Option EntryRow := fun (c : Card) (w : Certificate) (x : Example) => bind (rowOf (attach x (some (owner (first (second w)))) (permittedValues (second w) (facts x)))) (fun (d : SourceRow) => some (pair c (pair d (granted (certified w)))))
+def inspectAt : Table -> Card -> SuppliedValues -> Mark -> Option EntryRow := fun (d : Table) (c : Card) (v : SuppliedValues) (m : Mark) => resultCase Fault Family (Option EntryRow) (fun (f : Fault) => retained c (denied f)) (fun (ps : Family) => admitAt c (pair m ps) (attach (first (first c)) (some (owner (first ps))) v)) (converge d m)
 def review : Table -> Card -> Option EntryRow := fun (d : Table) (c : Card) => option (retained c (granted native)) (fun (a : Attachment) => inspectAt d c (second a) (pair (identity c) (first a))) (second c)
 def ledger : Table -> Cards -> Option Ledger := fun (d : Table) => collect Card EntryRow (review d)
 def visible : EntryRow -> SourceRow := fun (x : EntryRow) => first (second x)
@@ -66,7 +88,8 @@ def hidden : EntryRow -> List Text := fun (x : EntryRow) => option nil (fun (a :
 def marks : Route -> List Json := fun (r : Route) => fold (fun (s : Step) (xs : List Json) => cons (markJSON (first s)) xs) [markJSON (first (second r))] (first r)
 def shortcuts : Route -> List Json := fun (r : Route) => fold (fun (s : Step) (xs : List Json) => option xs (fun (_ : Claim) => cons (markJSON (first s)) xs) (second (second s))) nil (first r)
 def trace : Route -> Json := fun (r : Route) => objectOf [pair "marks" (jsonArray (marks r)), pair "parcel" (parcelJSON (owner r)), pair "shortcuts" (jsonArray (shortcuts r))]
-def passInfo : Pass -> Prod Text Json := either (fun (_ : Unit) => pair "direct" jsonNull) (fun (c : Chain) => pair "linked" (trace (second c)))
+def familyInfo : Family -> Prod Text Json := fun (ps : Family) => option (pair "linked" (trace (first ps))) (fun (_ : Route) => pair "branched" (objectOf [pair "parcel" (parcelJSON (owner (first ps))), pair "paths" (arrayOf Route trace (routes ps))])) (listGet (second ps) 0)
+def passInfo : Pass -> Prod Text Json := either (fun (_ : Unit) => pair "direct" jsonNull) (fun (c : Certificate) => familyInfo (second c))
 def info : EntryRow -> Prod Text Json := fun (x : EntryRow) => resultCase Fault Pass (Prod Text Json) (fun (f : Fault) => pair (reason f) jsonNull) passInfo (second (second x))
 def row : EntryRow -> Prod Text Json -> Json := fun (x : EntryRow) (p : Prod Text Json) => objectOf [pair "source" (jsonText (identity (first x))), pair "status" (jsonText (first p)), pair "route" (second p), pair "withheld" (jsonArray (mapList Text Json jsonText (hidden x)))]
 def summary : EntryRow -> Json := fun (x : EntryRow) => row x (info x)

@@ -1,6 +1,6 @@
 import "bench-data.lang" (SampleId, Example, people)
 import "bench-search.lang" (zipExact, collect, mapList, SourceRow, answer)
-import "bench-score.lang" (Answer, observe, hit)
+import "bench-score.lang" (Answer, observe, hit, refused)
 import "hybrid-gold.lang" (Label, expectedPair, both, noAnswer)
 import "hybrid-eval.lang" (Answers, Prediction, Refusal, target, distractor)
 import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
@@ -23,6 +23,18 @@ def pairRow : Matched -> Option Changes -> Option Changes := fun (v : Matched) (
 def compareRows : List Label -> Rows -> Rows -> Option Changes := fun (ys : List Label) (a b : Rows) => bind (zipExact Prediction Prediction a b) (fun (ps : List (Prod Prediction Prediction)) => bind (zipExact Label (Prod Prediction Prediction) ys ps) (fun (zs : List Matched) => fold pairRow (some (pair nil nil)) zs))
 def item : Request -> Json := fun (x : Request) => objectOf [pair "query" (jsonText (first x)), pair "field" (jsonText (either (fun (_ : Unit) => "tracking") (fun (_ : Unit) => "receipt") (second x)))]
 def changesJSON : Changes -> Json := fun (c : Changes) => objectOf [pair "gained" (jsonArray (mapList Request Json item (first c))), pair "lost" (jsonArray (mapList Request Json item (second c)))]
+
+-- Exact field disagreement, including false accepts and changed values.
+def Differences : Type 0 := List Request
+def mark : Request -> Answer -> Answer -> Differences -> Differences := fun (key : Request) (a b : Answer) (xs : Differences) => boolIf (boolOr (intEq (hit (observe a b)) 1) (intEq (refused (observe a b)) 1)) xs (cons key xs)
+def fields : SampleId -> Answers -> Answers -> Differences -> Differences := fun (id : SampleId) (a b : Answers) (xs : Differences) => mark (pair id trackingKind) (first a) (first b) (mark (pair id receiptKind) (second a) (second b) xs)
+def step : Prod Prediction Prediction -> Option Differences -> Option Differences := fun (p : Prod Prediction Prediction) (rest : Option Differences) => boolIf (textEq (first (first p)) (first (second p))) (bind rest (fun (xs : Differences) => some (fields (first (first p)) (second (first p)) (second (second p)) xs))) none
+def differences : Rows -> Rows -> Option Differences := fun (a b : Rows) => bind (zipExact Prediction Prediction a b) (fun (ps : List (Prod Prediction Prediction)) => fold step (some nil) ps)
+def diffJSON : Rows -> Rows -> Option Json := fun (a b : Rows) => bind (differences a b) (fun (xs : Differences) => some (jsonArray (mapList Request Json item xs)))
+def example : Rows := [pair "A" target, pair "B" Refusal]
+def changed : Rows := [pair "A" (pair (first target) (second distractor)), pair "B" (pair (first target) none)]
+def changedFields : Differences := [pair "A" receiptKind, pair "B" trackingKind]
+def differenceLaw : Path (List (Option Differences)) [differences example example, differences example changed, differences changed example, differences example nil, differences example [pair "B" target, pair "A" Refusal]] [some nil, some changedFields, some changedFields, none, none] := refl
 
 def sampleKey : List Label := [pair "A" (both "301" "901"), pair "B" (both "301" "901"), pair "C" noAnswer]
 def mixed : Rows := [pair "A" (pair (first target) none), pair "B" target, pair "C" Refusal]

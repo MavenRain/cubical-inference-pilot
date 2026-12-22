@@ -1,0 +1,27 @@
+import "route-mutations.lang" (inspectFile, receipt, tracking, reject)
+import "route-graph-laws.lang" (hub, depot, dock)
+import "bridge-links.lang" (other, Mark)
+import "bridge-proof.lang" (markLiteral, rzkMark)
+import "checking.lang" (Source)
+import "field-tests.lang" (rejectErrand)
+import "tests.lang" (Edit, mutate, runAll, interruptTests)
+import "test-runner.lang" (Case)
+
+-- Keep the first complete route unchanged. Both registrations are in scope.
+def join : (Mark -> Source) -> Mark -> Source := fun (show : Mark -> Source) (m : Mark) => "rebase {show m} {show dock}"
+def misroute : (Mark -> Source) -> Edit := fun (show : Mark -> Source) => pair (join show hub) (join show depot)
+def routeLaw : Path (Prod Source Source) (pair (mutate (join markLiteral hub) (misroute markLiteral)) (mutate (join rzkMark hub) (misroute rzkMark))) (pair (join markLiteral depot) (join rzkMark depot)) := refl
+def endpoint : Text -> Source := fun (p : Text) => "def endbranch1 : Assignment := pair {markLiteral other} (pack (pair \"POST\" \"P-{p}\") refl)"
+def registration : Text -> Source := fun (p : Text) => "#define end-branch-1 : Assignment := ({rzkMark other} , (carrier-POST , parcel-P_hy_{p}))"
+def replaceOwner : Edit := pair (endpoint "104") (endpoint "105")
+def replaceKey : Source -> Source := fun (s : Source) => textReplace (registration "104") (registration "105") (textReplace "#data ParcelCode := parcel-P_hy_104" "#data ParcelCode := parcel-P_hy_104 | parcel-P_hy_105" s)
+def ownerLaw : Path (Prod Source Source) (pair (mutate (endpoint "104") replaceOwner) (replaceKey (registration "104"))) (pair (endpoint "105") (registration "105")) := refl
+def badValue : Text -> Edit := fun (n : Text) => pair "indexSquare{n} sourceValue" "indexSquare{n} (pack (inr \"R-29\") refl)"
+def wrongValue : Text -> Source -> Source := fun (n s : Text) => textReplace "index-square-{n} source-value" "index-square-{n} receipt-R_hy_29" (textReplace "#data DeliveryReceipt := receipt-R_hy_28" "#data DeliveryReceipt := receipt-R_hy_28 | receipt-R_hy_29" s)
+def valueLaw : Path (Prod Source Source) (pair (mutate "indexSquareBranch1 sourceValue" (badValue "Branch1")) (wrongValue "shortcut-2" "index-square-shortcut-2 source-value")) (pair "indexSquareBranch1 (pack (inr \"R-29\") refl)" "index-square-shortcut-2 receipt-R_hy_29") := refl
+
+def inspect : Text -> Bytes -> (Json -> Script Bool) -> Case := inspectFile b"branch-samples.lang"
+def errand : Text -> Bytes -> Edit -> Text -> Case := fun (label : Text) (e : Bytes) (edit : Edit) (name : Text) => inspect "Errand {label}" e (rejectErrand edit name "TYPE_MISMATCH")
+def rzk : Text -> Bytes -> (Source -> Source) -> Text -> Case := fun (label : Text) (e : Bytes) (f : Source -> Source) (marker : Text) => inspect "Rzk {label}" e (reject f "TypeErrorUnifyTerms" marker)
+def tests : List Case := [errand "second route issuer" receipt (misroute markLiteral) "branch1", errand "second route parcel" tracking replaceOwner "branch1", errand "second route receipt square" receipt (badValue "Branch1") "fieldSquareBranch1", errand "second post-merge square" receipt (badValue "Shortcut2") "fieldSquareShortcut2", rzk "second route issuer" receipt (fun (s : Source) => mutate s (misroute rzkMark)) "issuer-DEPOT", rzk "second route parcel" tracking replaceKey "parcel-P_hy_105", rzk "second route receipt square" receipt (wrongValue "branch-1") "receipt-R_hy_29", rzk "second post-merge square" receipt (wrongValue "shortcut-2") "receipt-R_hy_29"]
+def checks : Entry := entryOf 67108864 4 (runAll tests) interruptTests

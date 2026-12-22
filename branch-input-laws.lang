@@ -1,0 +1,17 @@
+import "route-graph.lang" (Network, Targets)
+import "route-graph-laws.lang" (hub, depot, grant, equalWays)
+import "branch-graph-laws.lang" (split, diamond, rootClaim, end)
+import "route-admit.lang" (Registry, readTargets, parseRegistry, graphJSON, networkJSON, markJSON, claimJSON, resultSchema, bundleSchema)
+import "bridge-links.lang" (printed)
+import "checking.lang" (objectOf)
+
+def claimed : Network := [rootClaim, end hub grant, end depot grant]
+def Schemas : Type 0 := Prod Text Text
+def formats : Registry -> Schemas := fun (g : Registry) => pair (resultSchema g) (bundleSchema g)
+def schemaLaw : Path (Prod Schemas Schemas) (pair (formats (inl equalWays)) (formats (inr claimed))) (pair (pair "route-retrieval-v1" "route-bundle-v1") (pair "branch-retrieval-v1" "branch-bundle-v1")) := refl
+def encode : List Json -> Json := fun (xs : List Json) => objectOf [pair "schema" (jsonText "branch-graph-v1"), pair "nodes" (jsonArray xs)]
+def example : Json -> Json -> Json := fun (next proof : Json) => encode [objectOf [pair "mark" (markJSON printed), pair "next" next, pair "claim" proof]]
+def valid : Json := jsonArray [markJSON depot, markJSON hub]
+def read : Json -> Option Registry := fun (js : Json) => parseRegistry (example js (claimJSON grant))
+def registrationLaw : Path (List (Option Registry)) [parseRegistry (graphJSON equalWays), parseRegistry (networkJSON split), parseRegistry (networkJSON diamond), parseRegistry (networkJSON claimed), parseRegistry (encode nil), read valid, read (markJSON depot), read (jsonArray nil), read (jsonArray [markJSON depot, jsonNull]), read (jsonArray [markJSON depot, markJSON hub, markJSON printed]), parseRegistry (example valid jsonNull), parseRegistry (example valid (markJSON hub)), parseRegistry jsonNull] [some (inl equalWays), some (inr split), some (inr diamond), some (inr claimed), some (inr nil), some (inr [rootClaim]), none, none, none, none, none, none, none] := refl
+def targetLaw : Path (List (Option Targets)) [readTargets (jsonArray nil), readTargets (jsonArray [markJSON hub]), readTargets valid, readTargets (jsonArray [markJSON depot, markJSON hub, markJSON printed])] [none, some (pair hub none), some (pair depot (some hub)), none] := refl

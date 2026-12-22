@@ -388,6 +388,48 @@ langc run routes.lang exportProofs Q-A02 roles bridges/labeled.json routes/field
 
 The receipt confirmations disagree. Only `T-A02` survives. Inspect the same graph to see `receipt` in the card's `withheld` list. See the [input contract, controls and replay commands](routes/README.md).
 
+## Branching identity paths
+
+Start with the same card and query as in the previous example. Only the registry changes.
+
+```sh
+langc run routes.lang inspect roles bridges/labeled.json branches/registry.json
+langc run routes.lang exportProofs Q-A10 roles bridges/labeled.json branches/registry.json
+rzk typecheck branches/Q-A10-receipt.rzk
+```
+
+Find `S-A10` in `identities`. Its status is `branched`. Both entries in `route.paths` end at the same parcel, `PLOVER / A-07`. Each has its own list of marks and shortcuts.
+
+```text
+         D-A10 (DEPOT)
+        /             \
+S-A10 *                 G-A10 * ---- Z-A10
+        \             /
+         H-A10 (RELAY)
+```
+
+The stars indicate direct parcel claims on forwarding records. Following the upper path first visits the gate once. The lower path may visit the same gate because the cycle check uses the ancestors of that path. If either path returned to S-A10, the check would fail.
+
+Open the [standalone receipt](branches/Q-A10-receipt.rzk) and find `composed`. The upper path supplies the reference transfer. The lower path is `branch-1`. Three more paths end early at a direct claim.
+
+| Compared with `composed` | Marks used | Receipt comparison |
+|---|---|---|
+| Complete second path | S, H, G, Z | `field-square-branch-1` |
+| Claim before the split | S | `field-square-shortcut-0` |
+| Gate reached through the depot | S, D, G | `field-square-shortcut-1` |
+| Gate reached through the relay | S, H, G | `field-square-shortcut-2` |
+
+Follow `identity-square-branch-1` to `index-square-branch-1` and then `field-square-branch-1`. The two routes agree on the parcel at the source registration. The receipt also depends on the completed occurrence and exact interval. The outer `PathP` compares two ways to transport `R-A10` along the corresponding index paths. Both begin and end at the same indexed values.
+
+Try two failures.
+
+```sh
+langc run routes.lang exportProofs Q-A05 roles bridges/labeled.json branches/registry.json
+langc run routes.lang exportProofs Q-A09 roles bridges/labeled.json branches/field-registry.json
+```
+
+For Q-A05 the terminals disagree on the parcel. The witness list is empty. For Q-A09 one interval ends a second later. The receipt is withheld, but the tracking witness still carries `T-A07`. The [benchmark](branches/README.md) compares these decisions with what happens when only the first successor is visible.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

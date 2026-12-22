@@ -1,0 +1,24 @@
+import "route-proof.lang" (compileFamily, proveFamily)
+import "output.lang" (seal, showBundle)
+import "bench-input.lang" (cancelledRun)
+import "route-graph.lang" (Family, Route, Claim)
+import "route-graph-laws.lang" (hub, depot, dock, hop)
+import "bridge-links.lang" (printed, other, Mark)
+import "field-data.lang" (parcelA, windowA)
+import "field-policy.lang" (receiptA, trackingA)
+import "alignment.lang" (parcelViews)
+import "delivery-proof.lang" (appears)
+import "rzk-proof.lang" (hasEvent)
+import "checking.lang" (Source)
+
+def confirmed : Claim := pair parcelA (pair (some "T-17") (some (pair (pair "D-7" windowA) "R-28")))
+def via : Mark -> Route := fun (m : Mark) => pair [pair printed (pair m (some confirmed)), hop m dock, pair dock (pair other (some confirmed))] (pair other confirmed)
+def forked : Family := pair (via depot) [via hub]
+def sampleTracking : Entry := entryOf 1048576 4 (proveFamily printed forked (seal showBundle) (pair parcelViews trackingA)) cancelledRun
+def sampleReceipt : Entry := entryOf 1048576 4 (proveFamily printed forked (seal showBundle) (pair parcelViews receiptA)) cancelledRun
+def generated : Prod Source Source := compileFamily printed forked (pair parcelViews receiptA)
+def tracking : Prod Source Source := compileFamily printed forked (pair parcelViews trackingA)
+def circuitLaw : Path (Prod Bool Bool) (pair (hasEvent (second generated)) (hasEvent (second tracking))) (pair true true) := refl
+def panels : Source -> Source -> Prod (List Bool) (List Bool) := fun (e z : Source) => pair [appears "def branch1 : Path Assignment" e, appears "def identitySquareBranch1" e, appears "def indexSquareBranch1" e, appears "def fieldSquareBranch1 : PathP" e, appears "def fieldSquareShortcut0" e, appears "def fieldSquareShortcut2" e, appears "fieldSquareShortcut3" e] [appears "#define branch-1 : PathP" z, appears "#define identity-square-branch-1" z, appears "#define index-square-branch-1" z, appears "#define field-square-branch-1" z, appears "#define field-square-shortcut-0" z, appears "#define field-square-shortcut-2" z, appears "field-square-shortcut-3" z]
+def expected : List Bool := [true, true, true, true, true, true, false]
+def panelLaw : Path (List (Prod (List Bool) (List Bool))) [panels (first generated) (second generated), panels (first tracking) (second tracking)] [pair expected expected, pair expected expected] := refl

@@ -1,6 +1,6 @@
 import "route-wire.lang" (Task, Tasks, receipt, decode)
-import "route-admit.lang" (Pass, Chain)
-import "route-proof.lang" (proveRoute)
+import "route-admit.lang" (Pass, Certificate)
+import "route-proof.lang" (proveFamily)
 import "hybrid-vectors.lang" (emitJSON)
 import "hybrid-pipe.lang" (FrameState, readFrame, onEnd)
 import "bench-search.lang" (Hit, sameProof)
@@ -11,7 +11,7 @@ import "checking.lang" (objectOf)
 import "retrieval.lang" (SearchFormat, proveHit, summaries, witnesses)
 import "output.lang" (stopWith)
 
-def prove : Pass -> Prover -> ProposedMove -> Script ExitCode := either (fun (_ : Unit) => proveMove) (fun (c : Chain) => proveRoute (first c) (second c))
+def prove : Pass -> Prover -> ProposedMove -> Script ExitCode := either (fun (_ : Unit) => proveMove) (fun (c : Certificate) => proveFamily (first c) (second c))
 def Yield : Type 0 := Json -> Script ExitCode
 def checkHit : SearchFormat -> Pass -> Hit -> Yield -> Script ExitCode := fun (fmt : SearchFormat) (p : Pass) (h : Hit) (next : Yield) => prove p (proveHit fmt (resultCase Refusal Json (Script ExitCode) (fun (e : Refusal) => stopWith (reason e)) (fun (j : Json) => boolIf (sameProof fmt (second h) j) (next j) (stopWith "checker-transfer-mismatch")))) (second h)
 def verify : SearchFormat -> Tasks -> Script ExitCode := fun (fmt : SearchFormat) (ts : Tasks) => fold (fun (t : Task) (k : Script ExitCode) => checkHit fmt (second t) (second (first t)) (fun (_ : Json) => k)) (emitJSON (receipt fmt ts)) ts

@@ -1,0 +1,56 @@
+import "route-tests.lang" (labeled, blind, cache, seal, roles, inspect, export, check, equal, predictions, sameDecisions, totals, size, fieldScores, sampleAt, refusedAt)
+import "hybrid-tests.lang" (run, test, snapshot, fails, read, policyOK, hasRows, sourceField)
+import "test-runner.lang" (Case, Transcript, cleanRun, stdoutText)
+import "tests.lang" (runAll)
+import "bench-input.lang" (cancelledRun)
+import "delivery-proof.lang" (appears)
+import "checking.lang" (strField, fieldAt, every, objectOf, asObject)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+
+def registry : Bytes := b"branches/registry.json"
+def challenge : Bytes := b"branches/field-registry.json"
+def control : Bytes := b"branches/first.json"
+def scores : Bytes := b"branches/results.json"
+def replay : Bytes := b"branches/qwen-results.json"
+def lookup : List Bytes := [b"roles", labeled, registry]
+def intervention : List Bytes := [b"roles", labeled, challenge]
+def frozen : List Bytes := [b"guided", blind, registry, cache, seal, roles]
+
+-- Check the individual requests affected by each intervention.
+def request : Text -> ReferenceKind -> Json := fun (q : Text) (k : ReferenceKind) => objectOf [pair "query" (jsonText q), pair "field" (jsonText (either (fun (_ : Unit) => "tracking") (fun (_ : Unit) => "receipt") k))]
+def both : Text -> List Json := fun (q : Text) => ([request q trackingKind, request q receiptKind])
+def firstOnly : Text -> List Json := fun (id : Text) => listAppend (both "Q-{id}04") (listAppend (both "Q-{id}05") (both "Q-{id}06"))
+def missing : Text -> Bool -> List Json := fun (id : Text) (unbound : Bool) => listAppend [request "Q-{id}02" receiptKind, request "Q-{id}03" trackingKind, request "Q-{id}09" receiptKind] (boolIf unbound nil [request "Q-{id}22" trackingKind])
+def changedD : List Json := [request "Q-D02" receiptKind, request "Q-D03" trackingKind, request "Q-D09" receiptKind]
+def affectedLaw : Path (Prod (List Json) (List (List Json))) (pair (firstOnly "A") [missing "D" false, missing "D" true]) (pair [request "Q-A04" trackingKind, request "Q-A04" receiptKind, request "Q-A05" trackingKind, request "Q-A05" receiptKind, request "Q-A06" trackingKind, request "Q-A06" receiptKind] [listAppend changedD [request "Q-D22" trackingKind], changedD]) := refl
+
+def concatenate : List (List Json) -> Json := fun (xs : List (List Json)) => jsonArray (fold (fun (a b : List Json) => listAppend a b) nil xs)
+def changes : Bool -> Json := fun (unbound : Bool) => objectOf [pair "first" (concatenate [firstOnly "A", firstOnly "B", firstOnly "C", firstOnly "D"]), pair "fieldIntervention" (concatenate [missing "A" false, missing "B" false, missing "C" false, missing "D" unbound])]
+def expected : Json -> Int -> Bool := fun (ms : Json) (missed : Int) => every [sameDecisions ms, equal (predictions ms "roles") (predictions ms "guided"), equal (predictions ms "roles") (predictions ms "vector"), totals (fieldAt ms "roles") (intSub 100 missed) 0 missed 92, totals (fieldAt ms "first") (intSub 100 missed) 24 missed 68]
+def scoresMatch : Bool -> Json -> Bool := fun (hidden : Bool) (j : Json) => every [textEq (strField j "schema") "branch-comparison-v1", expected (fieldAt j "methods") (boolIf hidden 5 0), fieldScores (fieldAt j "fieldIntervention") (boolIf hidden 4 0), size j "unbound" (boolIf hidden 8 0), size j "wrongBindings" 0, equal (fieldAt j "differencesFromRoles") (changes hidden), equal (fieldAt j "differencesFromExhaustive") (objectOf [pair "roles" (jsonArray nil), pair "vector" (jsonArray nil), pair "guided" (jsonArray nil)]), size j "fieldDifferencesFromExhaustive" 0]
+def outcomes : Text -> Bool -> Bytes -> Case := fun (title : Text) (hidden : Bool) (file : Bytes) => pair title (read file (fun (j : Json) => scriptPure Bool (scoresMatch hidden j)))
+def fixture : Bytes -> List Bytes := fun (name : Bytes) => run b"branch-fixtures.lang" name nil
+def fixtures : List Case := [snapshot "network" (fixture b"full") registry, snapshot "field confirmations" (fixture b"intervention") challenge, snapshot "only first targets" (fixture b"firstOnly") control, snapshot "supplied scores" (run b"route-report.lang" b"branchSupplied" nil) scores, snapshot "replayed scores" (run b"route-report.lang" b"branchReplayed" nil) replay, outcomes "supplied decisions and changes" false scores, outcomes "replayed decisions and changes" true replay, snapshot "proof growth through fourteen comparisons" (run b"branch-size.lang" b"study" nil) b"branches/sizes.json"]
+def snapshots : Entry := entryOf 67108864 4 (runAll fixtures) cancelledRun
+
+def sample : Bytes -> Text -> Text -> Text -> Case := sampleAt intervention
+def refused : Bytes -> Text -> Case := refusedAt lookup
+def branchBundle : Transcript -> Bool := fun (t : Transcript) => textEq (strField (asObject (stdoutText t)) "schema") "branch-bundle-v1"
+def panels : Text -> Text -> Text -> Transcript -> Bool := fun (a b absent : Text) (t : Transcript) => every [cleanRun t, branchBundle t, hasRows "witnesses" 2 t, appears a (stdoutText t), appears b (stdoutText t), boolNot (appears absent (stdoutText t))]
+def cases : List Case := [refused b"Q-A04" "missing second terminal", refused b"Q-A05" "parcel disagreement", refused b"Q-A06" "cycle on one path", refused b"Q-A23" "cross-card conflict", sample b"Q-A02" "S-A02" "tracking" "T-A02", sample b"Q-A03" "S-A03" "receipt" "R-A03", sample b"Q-A09" "S-A09" "tracking" "T-A07", test "merged route and shared shortcut" (export b"Q-A10" lookup) (panels "def fieldSquareBranch1" "#define field-square-shortcut-2" "#define field-square-shortcut-3"), test "four complete routes with one terminal" (export b"Q-A11" lookup) (panels "def fieldSquareBranch3" "#define field-square-branch-3" "#define field-square-shortcut-"), snapshot "checked standalone merged receipt" (run b"route-example.lang" b"branchRzk" nil) b"branches/Q-A10-receipt.rzk"]
+def examples : Entry := entryOf 67108864 4 (runAll cases) cancelledRun
+
+def verify : Bytes -> Bytes -> List Bytes := fun (g file : Bytes) => run b"branch-audit.lang" b"count" [g, file]
+def audit : Bytes -> Int -> Int -> Int -> Int -> Int -> Bytes -> Case := fun (g : Bytes) (hits paths extra multi shortcuts : Int) (file : Bytes) => test (option "audit" (fun (s : Text) => "audit {s}") (bytesToText file)) (verify g file) (fun (t : Transcript) => boolAnd (cleanRun t) (equal (asObject (stdoutText t)) (objectOf [pair "directHits" (jsonInt 20), pair "linkedHits" (jsonInt hits), pair "branchedHits" (jsonInt hits), pair "completePaths" (jsonInt paths), pair "branchComparisons" (jsonInt extra), pair "hitsWithShortcuts" (jsonInt multi), pair "shortcutComparisons" (jsonInt shortcuts)])))
+def supplied : Bytes -> Case := audit registry 88 248 160 20 48
+def replayed : Bytes -> Case := audit registry 83 230 147 19 46
+def counts : List Case := [supplied b"branches/roles-dual.json", supplied b"branches/guided-dual.json", supplied b"branches/vector-dual.json", replayed b"branches/qwen-roles-dual.json", replayed b"branches/qwen-guided-dual.json", replayed b"branches/qwen-vector-dual.json", audit challenge 72 216 144 12 32 b"branches/field-dual.json", audit challenge 68 200 132 12 32 b"branches/qwen-field-dual.json", fails "changed registry" (verify challenge b"branches/roles-dual.json") "invalid-branch-audit", fails "missing paths" (verify registry b"branches/first-dual.json") "invalid-branch-audit"]
+def coverage : Entry := entryOf 67108864 4 (runAll counts) cancelledRun
+def safety : List Case := [fails "unknown request" (export b"Q-99" lookup) "unknown-query", fails "stale seal" (inspect [b"guided", labeled, registry, cache, b"evidence/seal.json"]) "stale-hybrid-cache", fails "absent roles" (inspect [b"roles", blind, registry]) "missing-query-roles", test "role inspection" (inspect lookup) (policyOK 96), test "frozen inspection" (inspect frozen) (policyOK 96)]
+def checks : Entry := entryOf 67108864 4 (runAll safety) cancelledRun
+
+def roleProofs : Entry := entryOf 67108864 4 (runAll [check b"routes.lang" lookup b"branches/roles-dual.json", check b"routes.lang" [b"roles", blind, registry, roles] b"branches/qwen-roles-dual.json"]) cancelledRun
+def fieldProofs : Entry := entryOf 67108864 4 (runAll [check b"routes.lang" intervention b"branches/field-dual.json", check b"routes.lang" [b"roles", blind, challenge, roles] b"branches/qwen-field-dual.json"]) cancelledRun
+def vectorProofs : Entry := entryOf 67108864 4 (runAll [check b"routes.lang" [b"vector", labeled, registry, cache, seal] b"branches/vector-dual.json", check b"routes.lang" [b"vector", blind, registry, cache, seal, roles] b"branches/qwen-vector-dual.json"]) cancelledRun
+def guidedProofs : Entry := entryOf 67108864 4 (runAll [check b"routes.lang" [b"guided", labeled, registry, cache, seal] b"branches/guided-dual.json", check b"routes.lang" frozen b"branches/qwen-guided-dual.json"]) cancelledRun
+def controlProofs : Entry := entryOf 67108864 4 (runAll [check b"routes.lang" [b"roles", labeled, control] b"branches/first-dual.json", check b"routes.lang" [b"roles", blind, control, roles] b"branches/qwen-first-dual.json"]) cancelledRun
