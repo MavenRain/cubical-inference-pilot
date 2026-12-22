@@ -12,6 +12,8 @@ import "field-data.lang" (trackingOf, receiptOf)
 import "retrieval.lang" (candidateField, consistent, proveHit, SearchFormat, summaries, witnesses)
 import "bench-score.lang" (Answer)
 
+def answerJSON : Answer -> Json := option jsonNull (fun (v : Reference) => jsonText (either (fun (s : Text) => s) (fun (s : Text) => s) v))
+
 def SourceRow : Type 0 := Prod Example Record
 def Hit : Type 0 := Prod SampleId ProposedMove
 def Hits : Type 0 := List Hit

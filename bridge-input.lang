@@ -1,0 +1,67 @@
+import "hybrid-vectors.lang" (readJson)
+import "output.lang" (stopWith)
+import "bridge-links.lang" (Label, Assignment, Manifest, issued, secondIssuer, printed)
+import "bench-data.lang" (Example, SampleId, sid, facts, lineOf, people, publicFields, makeRow, values, demoCrew, exampleSource, exampleTarget)
+import "bench-search.lang" (SourceRow, rowOf, collect, mapList)
+import "bench-input.lang" (arrayOf, recordJSON)
+import "delivery-inference.lang" (Roster)
+import "delivery-proof.lang" (roles3)
+import "field-data.lang" (Evidence, readEvidence, evidenceJSON, SuppliedValues, present, parcelOf, eventOf, intervalOf, statusOf, receiptOf, readParcelId, parcelJSON)
+import "field-types.lang" (ParcelClaim, validCode, validCarrier, OccurrenceCode, IntervalBounds, isCompleted)
+import "hybrid-input.lang" (Question, Bank, hasPayload, roster, goodText, readSource, readQuestion, separate, bankSizeOK)
+import "hybrid-rank.lang" (Catalog)
+import "checking.lang" (objectOf, fieldAt, strField, every)
+import "inference.lang" (sizedObject)
+
+-- Keep raw values out of the ranking row until an assignment is available.
+def Attachment : Type 0 := Prod Label SuppliedValues
+def Card : Type 0 := Prod SourceRow (Option Attachment)
+def Cards : Type 0 := List Card
+def Corpus : Type 0 := Prod Cards (List Question)
+def labelJSON : Label -> Json := fun (l : Label) => objectOf [pair "issuer" (jsonText (first (first l))), pair "code" (jsonText (second (first l))), pair "slip" (jsonText (second l))]
+def assignmentJSON : Assignment -> Json := fun (a : Assignment) => objectOf [pair "source" (jsonText (first (first a))), pair "alias" (labelJSON (second (first a))), pair "parcel" (parcelJSON (second a))]
+def manifestJSON : Manifest -> Json := arrayOf Assignment assignmentJSON
+def readLabel : Json -> Option Label := fun (j : Json) => boolIf (every [sizedObject j 3, validCarrier (strField j "issuer"), validCode (strField j "code"), validCode (strField j "slip")]) (some (pair (pair (strField j "issuer") (strField j "code")) (strField j "slip"))) none
+def sameJSON : Json -> Json -> Bool := fun (j x : Json) => textEq (jsonPrint j) (jsonPrint x)
+def readAssignment : Json -> Option Assignment := fun (j : Json) => bind (readLabel (fieldAt j "alias")) (fun (l : Label) => bind (readParcelId (fieldAt j "parcel")) (fun (p : ParcelClaim) => (fun (a : Assignment) => boolIf (boolAnd (validCode (first (first a))) (sameJSON j (assignmentJSON a))) (some a) none) (pair (pair (strField j "source") l) p)))
+def manifestSize : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 96
+def parseManifest : Json -> Option Manifest := fun (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (manifestSize (listLen xs)) (collect Json Assignment readAssignment xs) none)
+
+def localJSON : Label -> Example -> Json := fun (l : Label) (x : Example) => objectOf [pair "id" (jsonText (sid x)), pair "text" (jsonText (lineOf x)), pair "roles" (roles3 (people x)), pair "alias" (labelJSON l), pair "evidence" (evidenceJSON (facts x))]
+def hasEvent : Evidence -> Bool := fun (e : Evidence) => every [present OccurrenceCode (eventOf e), present IntervalBounds (intervalOf e), option false isCompleted (statusOf e)]
+def validLocal : Example -> Bool := fun (x : Example) => every [validCode (sid x), goodText (lineOf x), boolNot (present ParcelClaim (parcelOf (facts x))), hasPayload (facts x), option true (fun (_ : Text) => hasEvent (facts x)) (receiptOf (facts x))]
+def mask : Example -> Example := fun (x : Example) => makeRow (sid x) (lineOf x) (people x) (publicFields (facts x))
+def readLocal : Json -> Label -> Example -> Option Card := fun (j : Json) (l : Label) (x : Example) => boolIf (boolAnd (validLocal x) (sameJSON j (localJSON l x))) (bind (rowOf (mask x)) (fun (d : SourceRow) => some (pair d (some (pair l (values (facts x))))))) none
+def readCard : Json -> Option Card := fun (j : Json) => option (bind (readSource j) (fun (d : SourceRow) => some (pair d none))) (fun (alias : Json) => bind (readLabel alias) (fun (l : Label) => bind (roster (fieldAt j "roles")) (fun (r : Roster) => readLocal j l (makeRow (strField j "id") (strField j "text") r (readEvidence (fieldAt j "evidence")))))) (jsonField j "alias")
+def attach : Example -> Option ParcelClaim -> SuppliedValues -> Example := fun (x : Example) (p : Option ParcelClaim) (v : SuppliedValues) => makeRow (sid x) (lineOf x) (people x) (pair p (pair (first (second (facts x))) v))
+def cardJSON : Card -> Json := fun (c : Card) => option (recordJSON (first (first c))) (fun (a : Attachment) => localJSON (first a) (attach (first (first c)) none (second a))) (second c)
+
+def publicRows : Cards -> Catalog := mapList Card SourceRow (fun (d : Card) => first d)
+def asBank : Corpus -> Bank := fun (c : Corpus) => pair (publicRows (first c)) (second c)
+def readRows : List Json -> List Json -> Option Corpus := fun (ds qs : List Json) => boolIf (bankSizeOK (listLen ds) (listLen qs)) (bind (collect Json Card readCard ds) (fun (xs : Cards) => bind (collect Json Question readQuestion qs) (fun (ys : List Question) => boolIf (separate (publicRows xs) ys) (some (pair xs ys)) none))) none
+def parseCorpus : Json -> Option Corpus := fun (j : Json) => boolIf (sizedObject j 2) (bind (jsonAsArray (fieldAt j "sources")) (fun (ds : List Json) => bind (jsonAsArray (fieldAt j "queries")) (readRows ds))) none
+
+def demoId : SampleId := first printed
+def partial : Example := makeRow demoId (lineOf exampleSource) demoCrew (pair none (second (facts exampleSource)))
+def marked : Example := makeRow demoId (lineOf exampleSource) demoCrew (facts exampleSource)
+def blank : Example := makeRow demoId (lineOf exampleSource) demoCrew (publicFields (facts partial))
+def manifestLaw : Path (List (Option Manifest)) [parseManifest (manifestJSON [issued, secondIssuer]), parseManifest (manifestJSON [issued, issued]), parseManifest (manifestJSON nil), parseManifest jsonNull, parseManifest (manifestJSON [pair printed (pair "UNKNOWN" "P-7")])] [some [issued, secondIssuer], some [issued, issued], some nil, none, none] := refl
+def limitLaw : Path (List Bool) [manifestSize 0, manifestSize 95, manifestSize 96, manifestSize 97] [true, true, true, false] := refl
+def cardLaw : Path (List (Option Card)) [readCard (localJSON (second printed) partial), readCard (recordJSON marked), readCard (localJSON (second printed) marked), readCard (recordJSON partial), readCard (localJSON (second printed) blank), readCard (localJSON (pair (pair "?" "L-2") "V-30") partial), readCard (localJSON (pair (pair "PIER" "L-2") "V") partial)] [bind (rowOf blank) (fun (d : SourceRow) => some (pair d (some (pair (second printed) (values (facts partial)))))), bind (rowOf marked) (fun (d : SourceRow) => some (pair d none)), none, none, none, none, none] := refl
+
+def printedJSON : Json := localJSON (second printed) partial
+def inputTrial : List Json -> List Json -> Json := fun (ds qs : List Json) => objectOf [pair "sources" (jsonArray ds), pair "queries" (jsonArray qs)]
+def testRead : List Json -> List Json -> Option (List Json) := fun (ds qs : List Json) => bind (parseCorpus (inputTrial ds qs)) (fun (c : Corpus) => some (mapList Card Json cardJSON (first c)))
+def inputLaw : Path (List (Option (List Json))) [testRead [printedJSON] [recordJSON exampleTarget], testRead [recordJSON exampleSource, printedJSON] [recordJSON exampleTarget], testRead [printedJSON, recordJSON marked] [recordJSON exampleTarget], testRead [printedJSON] [recordJSON exampleSource], testRead [printedJSON] [printedJSON], testRead [printedJSON] nil, testRead nil [recordJSON exampleTarget]] [some [printedJSON], some [recordJSON exampleSource, printedJSON], none, none, none, none, none] := refl
+
+def withCorpus : Bytes -> (Corpus -> Script ExitCode) -> Script ExitCode := fun (p : Bytes) (k : Corpus -> Script ExitCode) => readJson p (fun (j : Json) => option (stopWith "invalid-bridge-bank") k (parseCorpus j))
+def withManifest : Bytes -> (Manifest -> Script ExitCode) -> Script ExitCode := fun (p : Bytes) (k : Manifest -> Script ExitCode) => readJson p (fun (j : Json) => option (stopWith "invalid-manifest") k (parseManifest j))
+
+def PayloadView : Type 0 := Prod Bool (Option (Prod Evidence (Option Attachment)))
+def inspectPayload : Evidence -> PayloadView := fun (ev : Evidence) => (fun (x : Example) => pair (validLocal x) (bind (readCard (localJSON (second printed) x)) (fun (d : Card) => some (pair (facts (first (first d))) (second d))))) (makeRow demoId (lineOf exampleSource) demoCrew ev)
+def justTracking : SuppliedValues := pair (some "T-71") none
+def justReceipt : SuppliedValues := pair none (some "R-98")
+def bare : Evidence := pair none (pair (pair none (pair none none)) (pair none none))
+def missingStatus : Evidence := pair none (pair (pair (some "D-8") (pair (some (pair 65 66)) none)) justReceipt)
+def deniedPayload : PayloadView := pair false none
+def payloadLaw : Path (List PayloadView) [inspectPayload (pair none (pair (first (second bare)) justTracking)), inspectPayload (pair none (pair (first (second (facts partial))) justReceipt)), inspectPayload missingStatus, inspectPayload (pair none (pair (pair none (second (first (second (facts partial))))) justReceipt)), inspectPayload (pair none (pair (pair (some "D-8") (pair none (statusOf (facts partial)))) justReceipt)), inspectPayload (pair none (pair (first (second bare)) justReceipt))] [pair true (some (pair bare (some (pair (second printed) justTracking)))), pair true (some (pair (facts blank) (some (pair (second printed) justReceipt)))), deniedPayload, deniedPayload, deniedPayload, deniedPayload] := refl

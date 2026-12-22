@@ -158,4 +158,4 @@ Nomic reported 3,095 tokens and 2.080 seconds, including 0.528 seconds loading. 
 
 ## Next experiment
 
-Try incomplete **source** metadata with independently verifiable alternatives. Keep a clean query key and provide some records with a trusted alias or manifest link instead of a directly joinable key. Compare exact lookup, lookup through those links and vector proposals at the same budget. Require a checked link before any value moves. Include missing, ambiguous and incorrect links that must lead to refusal. This isolates a concrete question about vectors. Can they surface the right evidence when a direct lookup cannot?
+The [checked identity bridge experiment](../bridges/README.md) now tests incomplete source metadata. Direct lookup recovered 20 of 100 answerable fields with supplied roles, registry lookup recovered 80, and both vector proposals and a role-aware index recovered all 100. Missing, ambiguous and mismatched labels supplied no answers.

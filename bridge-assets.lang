@@ -1,0 +1,17 @@
+import "bridge-input.lang" (withCorpus, Corpus, parseCorpus, asBank, inputTrial, printedJSON)
+import "hybrid-input.lang" (Bank, request, bankJSON)
+import "hybrid-roles.lang" (recordAll)
+import "hybrid-vectors.lang" (withMatrix, sealFor, shape, requestBody, oneArgument, emitJSON, sealArgs, usage)
+import "bench-input.lang" (cancelledRun, recordJSON)
+import "bench-sim.lang" (readAsset, Matrix)
+import "bench-data.lang" (exampleTarget, exampleSource)
+
+def dimensions : Json -> Option (Prod Nat Nat) := fun (j : Json) => bind (parseCorpus j) (fun (c : Corpus) => some (shape (asBank c)))
+def withBank : Bytes -> (Bank -> Script ExitCode) -> Script ExitCode := fun (p : Bytes) (k : Bank -> Script ExitCode) => withCorpus p (fun (c : Corpus) => k (asBank c))
+def oneBank : (Bank -> Script ExitCode) -> Script ExitCode := fun (k : Bank -> Script ExitCode) => scriptBind (List Bytes) ExitCode argv (oneArgument (fun (p : Bytes) => withBank p k))
+def prepare : Entry := entryOf 16777216 4 (oneBank (fun (b : Bank) => emitJSON (request b))) cancelledRun
+def extract : Entry := entryOf 134217728 4 (oneBank recordAll) cancelledRun
+def sealFrom : Prod Bytes Bytes -> Script ExitCode := fun (ps : Prod Bytes Bytes) => withBank (first ps) (fun (b : Bank) => readAsset (second ps) (fun (raw : Bytes) => withMatrix (shape b) raw (fun (_ : Matrix) => emitJSON (sealFor (requestBody b) raw))))
+def seal : Entry := entryOf 67108864 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage sealFrom (sealArgs xs))) cancelledRun
+
+def inputLaw : Path (List (Option (Prod Nat Nat))) [dimensions (bankJSON true [exampleSource] [exampleTarget]), dimensions (inputTrial [printedJSON] [recordJSON exampleTarget]), dimensions (inputTrial [recordJSON exampleSource, printedJSON] [recordJSON exampleTarget]), dimensions jsonNull] [some (pair 1 1), some (pair 1 1), some (pair 2 1), none] := refl

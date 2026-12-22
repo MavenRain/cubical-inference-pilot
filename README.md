@@ -128,6 +128,28 @@ langc run evidence-report.lang compare evidence/blind.json evidence/nomic.json e
 
 See the [candidate lists and paths](GUIDE.md#evidence-guided-retrieval), [checked receipt](evidence/Q-N05-receipt.rzk) and [breakdown by query type](evidence/README.md#where-the-differences-came-from).
 
+### Checked identity bridges
+
+What if the source has a local label and the query has a carrier and parcel ID? On a [fresh bank of 48 sources and 96 queries](bridges/README.md), a trusted registry recovered 60 more fields than direct lookup. Adding participant roles to the index recovered the remaining 20, matching frozen vector search with 76 candidate slots instead of 384.
+
+| Candidate policy | Supplied roles | Frozen Qwen roles |
+|---|---:|---:|
+| Direct parcel and occurrence | 20 / 100 | 20 / 100 |
+| Same lookup through registered labels | 80 / 100 | 79 / 100 |
+| Vector, guided, or role-aware lookup (each) | 100 / 100 | 95 / 100 |
+| Unrestricted scan | 100 / 100 | 95 / 100 |
+
+Every method refused all 92 negative requests in both settings. Errand and Rzk checked 848 supporting transfers across the ten bounded runs. Of these, 648 used a registered label. The proof checks consistency with the supplied assignment. The issuer and its assignment remain trusted inputs.
+
+The perfect vector result depended on catalog order. In a [separate check of six tie orders](bridges/README.md#what-if-the-ties-break-differently), plain vector retrieval fell as low as 80 with supplied roles and 76 with replayed roles. Guided retrieval kept 100 and 95 throughout.
+
+```sh
+langc run bridge.lang inspect roles bridges/labeled.json bridges/registry.json
+langc run bridge.lang exportProofs Q-A02 alias bridges/labeled.json bridges/registry.json
+```
+
+Read the [worked example](GUIDE.md#checked-identity-bridges), [standalone receipt proof](bridges/Q-A02-receipt.rzk) and [paired results](bridges/README.md#results).
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -203,7 +225,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, test [incomplete source metadata](evidence/README.md#next-experiment). Give some sources a verified alias instead of the direct parcel key. Compare exact lookup, alias lookup and vector proposals. Require a checked link before carrying a value, and measure refusals on ambiguous and missing links.
+Next, test [two-hop identity bridges](bridges/README.md#next-experiment). Let a local label resolve through a hub label and require the direct and composed routes to agree on the parcel and the transported field. Include conflicting and incomplete chains.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

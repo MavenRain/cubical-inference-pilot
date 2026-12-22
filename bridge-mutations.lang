@@ -1,0 +1,42 @@
+import "field-rzk.lang" (eventRzkKey)
+import "field-policy.lang" (eventA)
+import "bridge-proof.lang" (proveLinked, errandIndex, rzkIndex, markLiteral, rzkMark)
+import "bridge-links.lang" (Link, Mark, printed)
+import "field-data.lang" (parcelA)
+import "field-types.lang" (receiptKind, trackingKind)
+import "field-policy.lang" (trackingA, receiptA)
+import "alignment.lang" (parcelViews)
+import "checking.lang" (Source, asObject)
+import "delivery-proof.lang" (appears)
+import "field-tests.lang" (rejectErrand, rejectRzk, wrongValue, alterValue, wrongTime)
+import "tests.lang" (runAll, mutate, Edit, interruptTests)
+import "test-runner.lang" (Case, Transcript, Outcome, cleanRun, stdoutText)
+import "hybrid-tests.lang" (execute)
+import "output.lang" (seal, showBundle)
+
+def registration : Link := pair printed (pair printed parcelA)
+def otherSlip : Mark := pair "D-01" (pair (pair "PIER" "L-2") "V-31")
+def otherIssuer : Mark := pair "D-01" (pair (pair "BAY" "L-2") "V-30")
+def otherSource : Mark := pair "D-02" (second printed)
+def otherCode : Mark := pair "D-01" (pair (pair "PIER" "L-3") "V-30")
+def editMark : Mark -> Edit := fun (m : Mark) => pair "def sourceAssignment : Assignment := pair {markLiteral printed}" "def sourceAssignment : Assignment := pair {markLiteral m}"
+def editRzk : Mark -> Source -> Source := fun (m : Mark) (s : Source) => textReplace "#define observed : Assignment := ({rzkMark printed}" "#define observed : Assignment := ({rzkMark m}" s
+def changeMark : Mark -> Text -> Text -> Source -> Source := fun (m : Mark) (types alt : Text) (s : Source) => editRzk m (textReplace types "{types} | {alt}" s)
+def sampleTracking : Entry := entryOf 524288 4 (proveLinked registration (seal showBundle) (pair parcelViews trackingA)) interruptTests
+def sampleReceipt : Entry := entryOf 524288 4 (proveLinked registration (seal showBundle) (pair parcelViews receiptA)) interruptTests
+
+def editLaw : Path (List Bool) [appears "V-31" (mutate (errandIndex registration trackingKind) (editMark otherSlip)), appears "V-30" (mutate (errandIndex registration receiptKind) (editMark otherSlip)), appears "slip-V_hy_31" (editRzk otherSlip (rzkIndex registration trackingKind)), appears "slip-V_hy_30" (editRzk otherSlip (rzkIndex registration receiptKind))] [true, true, true, true] := refl
+
+def changeParcel : Edit := pair "def registered : Assignment := pair {markLiteral printed} (pack (pair \"POST\" \"P-104\") refl)" "def registered : Assignment := pair {markLiteral printed} (pack (pair \"POST\" \"P-105\") refl)"
+def changeParcelRzk : Source -> Source := fun (s : Source) => textReplace "#define registered : Assignment := ({rzkMark printed} , (carrier-POST , parcel-P_hy_104))" "#define registered : Assignment := ({rzkMark printed} , (carrier-POST , parcel-P_hy_105))" (textReplace "#data ParcelCode := parcel-P_hy_104" "#data ParcelCode := parcel-P_hy_104 | parcel-P_hy_105" s)
+-- A complete receipt holds both programs and exceeds the 32 KiB runner cap.
+def test : Text -> Bytes -> (Json -> Script Bool) -> Case := fun (title : Text) (entry : Bytes) (f : Json -> Script Bool) => pair title (scriptBind Outcome Bool (execute [b"run", b"bridge-mutations.lang", entry]) (fun (r : Outcome) => option (scriptPure Bool false) (fun (t : Transcript) => boolIf (cleanRun t) (f (asObject (stdoutText t))) (scriptPure Bool false)) r))
+def targetLine : Source := "#define target-key : DeliveryIdentity := {eventRzkKey eventA}"
+def newTargetLine : Source := textReplace "utc-1797843600" "utc-1797843601" targetLine
+def alterLinkedTime : Source -> Source := fun (s : Source) => textReplace targetLine newTargetLine (textReplace "#data UtcSecond := utc-1797840000 | utc-1797843600" "#data UtcSecond := utc-1797840000 | utc-1797843600 | utc-1797843601" s)
+
+def retimeLaw : Path Source (alterLinkedTime "{targetLine}\n#data RecordCode") "{newTargetLine}\n#data RecordCode" := refl
+
+def otherSlot : Edit := pair "(pair localSlot \"L-2\")" "(pair slipSlot \"L-2\")"
+def tests : List Case := [test "Errand valid text in the wrong field" b"sampleTracking" (rejectErrand otherSlot "sourceAssignment" "PATH_END"), test "Errand slip" b"sampleTracking" (rejectErrand (editMark otherSlip) "bridge" "PATH_END"), test "Errand record" b"sampleReceipt" (rejectErrand (editMark otherSource) "bridge" "PATH_END"), test "Errand issuer" b"sampleTracking" (rejectErrand (editMark otherIssuer) "bridge" "PATH_END"), test "Errand local code" b"sampleReceipt" (rejectErrand (editMark otherCode) "bridge" "PATH_END"), test "Errand assignment parcel" b"sampleReceipt" (rejectErrand changeParcel "bridge" "PATH_END"), test "Errand time" b"sampleReceipt" (rejectErrand wrongTime "indexPath" "PATH_END"), test "Errand value" b"sampleTracking" (rejectErrand wrongValue "indexedField" "TYPE_MISMATCH"), test "Rzk slip" b"sampleTracking" (rejectRzk (changeMark otherSlip "#data Slip := slip-V_hy_30" "slip-V_hy_31") "31"), test "Rzk record" b"sampleReceipt" (rejectRzk (changeMark otherSource "#data RecordCode := record-D_hy_01" "record-D_hy_02") "02"), test "Rzk issuer" b"sampleTracking" (rejectRzk (changeMark otherIssuer "#data Issuer := issuer-PIER" "issuer-BAY") "BAY"), test "Rzk local code" b"sampleReceipt" (rejectRzk (changeMark otherCode "#data LocalCode := local-L_hy_2" "local-L_hy_3") "hy_3"), test "Rzk assignment parcel" b"sampleTracking" (rejectRzk changeParcelRzk "105"), test "Rzk time" b"sampleReceipt" (rejectRzk alterLinkedTime "1797843601"), test "Rzk value" b"sampleTracking" (rejectRzk alterValue "18")]
+def checks : Entry := entryOf 67108864 4 (runAll tests) interruptTests

@@ -1,0 +1,32 @@
+import "bridge-links.lang" (original, Warrant, Manifest)
+import "bridge-input.lang" (Card, cardJSON, readCard)
+import "bridge-admit.lang" (Book, ById, readBook, indexBook, Admission, permit)
+import "bridge-wire.lang" (Task, Tasks, receipt, decode, batchJSON)
+import "bridge-load.lang" (Context)
+import "bench-data.lang" (exampleSource, exampleTarget)
+import "bench-input.lang" (recordJSON)
+import "bench-search.lang" (collect, mapList)
+import "evidence.lang" (jobs)
+import "evidence-run.lang" (Search)
+import "hybrid-check.lang" (Ticket, readJob, jobJSON, batchCap, acceptedSize)
+import "hybrid-certify.lang" (WorkItem, packGroups, badReply, childFinished)
+import "field-types.lang" (receiptKind)
+import "checking.lang" (objectOf, fieldAt)
+import "retrieval.lang" (SearchFormat)
+import "output.lang" (stopWith)
+
+def Submission : Type 0 := Prod Json Task
+def Batch : Type 0 := List Submission
+def prepare : ById -> WorkItem -> Option Submission := fun (m : ById) (w : WorkItem) => bind (mapLookup m (first (second (second w)))) (fun (a : Admission) => bind (permit a) (fun (p : Warrant) => some (pair (objectOf [pair "field" (fieldAt (first w) "field"), pair "query" (fieldAt (first w) "query"), pair "source" (cardJSON (first a))]) (pair (second w) p))))
+def frame : Manifest -> Batch -> Json := fun (ms : Manifest) (xs : Batch) => batchJSON ms (mapList Submission Json (fun (x : Submission) => first x) xs)
+def childInput : Manifest -> Batch -> Bytes := fun (ms : Manifest) (xs : Batch) => bytesConcat (textToBytes (jsonPrint (frame ms xs))) b"\n"
+def expectedReply : SearchFormat -> Batch -> Text := fun (fmt : SearchFormat) (xs : Batch) => jsonPrint (receipt fmt (mapList Submission Task (fun (x : Submission) => second x) xs))
+def worker : SearchFormat -> Option CmdSpec := fun (fmt : SearchFormat) => cmdSpec [b"/usr/bin/env", b"langc", b"run", b"bridge-check.lang", either (fun (_ : Unit) => b"errandBatch") (fun (_ : Unit) => b"dualBatch") fmt] (durationOf 180000000000) 512 2048
+def runGroup : SearchFormat -> Manifest -> Batch -> Script ExitCode -> Script ExitCode := fun (fmt : SearchFormat) (ms : Manifest) (xs : Batch) (k : Script ExitCode) => boolIf (acceptedSize (listLen xs)) (option badReply (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd (childInput ms xs)) (fun (p : ProcResult) => fold (childFinished (expectedReply fmt xs) k) (fun (_ : Nat) (_ _ : Bytes) => badReply) (fun (_ : FsErr) => badReply) (fun (_ _ : Bytes) => badReply) badReply p)) (worker fmt)) badReply
+def submissions : ById -> Search -> Option Batch := fun (m : ById) (xs : Search) => bind (jobs xs) (collect WorkItem Submission (prepare m))
+def verify : SearchFormat -> Context -> Search -> Script ExitCode -> Script ExitCode := fun (fmt : SearchFormat) (c : Context) (xs : Search) (k : Script ExitCode) => option (stopWith "checker-missing-source") (fun (ts : Batch) => fold (runGroup fmt (first c)) k (packGroups Submission batchCap ts)) (submissions (indexBook (second c)) xs)
+
+def preview : ById -> WorkItem -> Option Tasks := fun (m : ById) (w : WorkItem) => bind (prepare m w) (fun (s : Submission) => decode (frame nil [s]))
+def exampleTask : Json := jobJSON receiptKind exampleTarget exampleSource
+def roundTrip : Option (Prod (Option Tasks) (Option Tasks)) := bind (readJob exampleTask) (fun (t : Ticket) => bind (readCard (recordJSON exampleSource)) (fun (a : Card) => bind (readBook nil [a]) (fun (b : Book) => some (pair (preview mapEmpty (pair exampleTask t)) (preview (indexBook b) (pair exampleTask t))))))
+def submittedLaw : Path (Option (Prod (Option Tasks) (Option Tasks))) roundTrip (some (pair none (bind (readJob exampleTask) (fun (t : Ticket) => some [pair t original])))) := refl

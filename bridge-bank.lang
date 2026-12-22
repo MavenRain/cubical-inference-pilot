@@ -1,0 +1,98 @@
+import "bridge-links.lang" (Issuer, Label, Mark, Assignment, Manifest)
+import "bridge-input.lang" (localJSON, manifestJSON)
+import "bench-data.lang" (SampleId, Example, Collection, sid, lineOf, facts, people, makeRow, trio, supplied, occurrence, delivered, packageOnly)
+import "bench-input.lang" (arrayOf, recordJSON)
+import "bench-search.lang" (mapList)
+import "hybrid-input.lang" (withoutRoles)
+import "delivery-inference.lang" (Roster)
+import "embedding.lang" (PersonName)
+import "field-types.lang" (ParcelClaim, IntervalBounds, ReferenceKind, receiptKind, trackingKind, planned, cancelled, completed)
+import "field-data.lang" (Evidence, noEvidence, parcelOf)
+import "checking.lang" (objectOf)
+
+def Extras : Type 0 := Prod (Prod PersonName PersonName) (Prod PersonName PersonName)
+def Fault : Type 0 := Sum Unit Unit
+def slipFault : Fault := inl unit
+def sourceFault : Fault := inr unit
+def Group : Type 0 := Prod Text (Prod Roster (Prod Extras (Prod Text (Prod ReferenceKind Fault))))
+def Sample : Type 0 := Prod Example (Option Label)
+def Samples : Type 0 := List Sample
+def group : Text -> Roster -> PersonName -> PersonName -> PersonName -> PersonName -> Text -> ReferenceKind -> Fault -> Group := fun (id : Text) (r : Roster) (h i j k : PersonName) (item : Text) (kind : ReferenceKind) (bad : Fault) => pair id (pair r (pair (pair (pair h i) (pair j k)) (pair item (pair kind bad))))
+def amber : Group := group "A" (trio "Edith" "Vincent" "Julian") "Opal" "Silas" "Lucia" "Wesley" "harp" receiptKind slipFault
+def bronze : Group := group "B" (trio "Mabel" "Dorian" "Sonia") "Hector" "Greta" "Tobias" "Bridget" "kayak" trackingKind sourceFault
+def coral : Group := group "C" (trio "Victor" "Leona" "Alina") "Oscar" "Petra" "Winston" "Bianca" "mosaic" receiptKind sourceFault
+def denim : Group := group "D" (trio "Florence" "Martin" "Gideon") "Nina" "Emmett" "Marina" "Harold" "mandolin" trackingKind slipFault
+def groups : List Group := [amber, bronze, coral, denim]
+def crew : Group -> Roster := fun (g : Group) => first (second g)
+def sender : Group -> PersonName := fun (g : Group) => first (crew g)
+def courier : Group -> PersonName := fun (g : Group) => first (second (crew g))
+def recipient : Group -> PersonName := fun (g : Group) => second (second (crew g))
+def extras : Group -> Extras := fun (g : Group) => first (second (second g))
+def eighth : Group -> PersonName := fun (g : Group) => first (first (extras g))
+def ninth : Group -> PersonName := fun (g : Group) => second (first (extras g))
+def tenth : Group -> PersonName := fun (g : Group) => first (second (extras g))
+def last : Group -> PersonName := fun (g : Group) => second (second (extras g))
+def item : Group -> Text := fun (g : Group) => first (second (second (second g)))
+def dispute : Group -> ReferenceKind := fun (g : Group) => first (second (second (second (second g))))
+def fault : Group -> Fault := fun (g : Group) => second (second (second (second (second g))))
+def withCourier : Group -> PersonName -> Roster := fun (g : Group) (c : PersonName) => trio (sender g) c (recipient g)
+def window : Int -> IntervalBounds := fun (day : Int) => pair (intAdd 1880000000 (intMul 86400 day)) (intAdd 1880003600 (intMul 86400 day))
+def parcel : Group -> Text -> ParcelClaim := fun (g : Group) (p : Text) => pair "PLOVER" "{first g}-{p}"
+def stamp : Group -> Text -> Text -> Int -> Evidence := fun (g : Group) (p event : Text) (day : Int) => delivered (parcel g p) "E-{first g}{event}" (window day)
+def batch : (A : Type 0) -> List (Group -> A) -> List A := fun (A : Type 0) (fs : List (Group -> A)) => fold (fun (g : Group) (rest : List A) => fold (fun (f : Group -> A) (xs : List A) => cons (f g) xs) rest fs) nil groups
+
+-- Local files have no canonical parcel, including in the generated bank.
+def key : Group -> Issuer -> Text -> Text -> Label := fun (g : Group) (i code n : Text) => pair (pair i "{first g}-{code}") "V-{first g}{n}"
+def store : Group -> Text -> Text -> Roster -> Evidence -> Text -> Text -> Option Label -> Sample := fun (g : Group) (n line : Text) (r : Roster) (e : Evidence) (t v : Text) (l : Option Label) => pair (makeRow "S-{first g}{n}" line r (supplied "T-{first g}{t}" "R-{first g}{v}" (option e (fun (_ : Label) => pair none (second e)) l))) l
+def common : Group -> Text := fun (g : Group) => "{courier g} delivered a {item g} from {sender g} to {recipient g}."
+def directOne : Group -> Sample := fun (g : Group) => store g "01" (common g) (crew g) (stamp g "01" "01" 0) "01" "01" none
+def labelFile : Text -> Issuer -> Text -> Group -> Sample := fun (n i code : Text) (g : Group) => store g n (common g) (crew g) (stamp g n n 0) n n (some (key g i code n))
+def secondFile : Group -> Sample := labelFile "02" "DOCK" "02"
+def thirdFile : Group -> Sample := labelFile "03" "HALL" "02"
+def container : Group -> PersonName -> Text := fun (g : Group) (c : PersonName) => "{c} brought the reusable trunk from {sender g} to {recipient g}."
+def trip : Text -> Int -> (Group -> PersonName) -> Bool -> Group -> Sample := fun (n : Text) (day : Int) (who : Group -> PersonName) (direct : Bool) (g : Group) => store g n (container g (who g)) (withCourier g (who g)) (stamp g "07" n day) "07" n (boolIf direct none (some (key g "DOCK" n n)))
+def lastFile : Group -> Sample := trip "11" 5 last false
+def contradiction : Group -> Sample := fun (g : Group) => store g "12" "{sender g} sent a {item g} to {recipient g} by courier {courier g}." (crew g) (stamp g "01" "01" 0) (either (fun (_ : Unit) => "99") (fun (_ : Unit) => "01") (dispute g)) (either (fun (_ : Unit) => "01") (fun (_ : Unit) => "99") (dispute g)) (some (key g "DOCK" "12" "12"))
+def Block : Type 0 := List (Group -> Sample)
+def duplicateText : Block := [directOne, secondFile, thirdFile, labelFile "04" "DOCK" "04", labelFile "05" "DOCK" "05", labelFile "06" "DOCK" "06"]
+def distinctTrips : Block := [trip "07" 1 courier true, trip "08" 2 eighth false, trip "09" 3 ninth false, trip "10" 4 tenth false, lastFile, contradiction]
+def assemble : Block -> Samples := fun (fs : Block) => batch Sample (fold (fun (f : Group -> Sample) (xs : Block) => cons f xs) distinctTrips fs)
+def samples : Samples := assemble duplicateText
+def sampleJSON : Sample -> Json := fun (s : Sample) => option (recordJSON (first s)) (fun (l : Label) => localJSON l (first s)) (second s)
+
+def ask : Text -> Group -> Text -> Roster -> Evidence -> Example := fun (n : Text) (g : Group) (s : Text) (r : Roster) (e : Evidence) => makeRow "Q-{first g}{n}" s r e
+def inquiry : Text -> Text -> Group -> Example := fun (n number : Text) (g : Group) => ask n g "{recipient g} received a {item g} from {sender g} via courier {courier g}." (crew g) (stamp g number n 0)
+def revisit : Text -> Int -> (Group -> PersonName) -> Group -> Example := fun (n : Text) (day : Int) (who : Group -> PersonName) (g : Group) => ask n g (container g (who g)) (withCourier g (who g)) (stamp g "07" n day)
+def disputed : Group -> Example := fun (g : Group) => ask "12" g (lineOf (first (contradiction g))) (crew g) (stamp g "01" "01" 0)
+def endTrip : Text -> Group -> Evidence -> Example := fun (n : Text) (g : Group) => ask n g (container g (last g)) (withCourier g (last g))
+def limited : Group -> Example := fun (g : Group) => endTrip "13" g (packageOnly (parcel g "07"))
+def shifted : Group -> Example := fun (g : Group) => endTrip "14" g (delivered (parcel g "07") "E-{first g}11" (pair 1880432300 1880435900))
+def scheduled : Group -> Example := fun (g : Group) => ask "15" g "{last g} plans to deliver the reusable trunk from {sender g} to {recipient g}." (withCourier g (last g)) (occurrence (parcel g "07") "E-{first g}11" (window 5) planned)
+def stopped : Group -> Example := fun (g : Group) => ask "16" g "{sender g} cancelled delivery of the trunk to {recipient g} by courier {last g}." (withCourier g (last g)) (occurrence (parcel g "07") "E-{first g}11" (window 5) cancelled)
+def changed : Group -> Example := fun (g : Group) => endTrip "17" g (stamp g "07" "71" 5)
+def paraphrase : Group -> Example := fun (g : Group) => ask "18" g "{recipient g} received the trunk that {sender g} sent through {last g}." (withCourier g (last g)) (stamp g "07" "11" 5)
+def swapped : Group -> Example := fun (g : Group) => ask "19" g "{sender g} delivered the {item g} from {courier g} to {recipient g}." (trio (courier g) (sender g) (recipient g)) (stamp g "732" "02" 0)
+def wrongCarrier : Group -> Example := fun (g : Group) => ask "20" g (common g) (crew g) (delivered (pair "CONDOR" "{first g}-732") "E-{first g}02" (window 0))
+def missing : Group -> Example := fun (g : Group) => ask "21" g (common g) (crew g) noEvidence
+def wrongEvent : Group -> Example := fun (g : Group) => ask "22" g (common g) (crew g) (stamp g "481" "02" 0)
+def otherClaim : Group -> Example := fun (g : Group) => ask "23" g (common g) (crew g) (stamp g "95" "05" 0)
+def firstTrip : Group -> Example := fun (g : Group) => ask "24" g (container g (courier g)) (crew g) (packageOnly (parcel g "07"))
+def queries : List Example := batch Example [inquiry "01" "01", inquiry "02" "732", inquiry "03" "481", inquiry "04" "655", inquiry "05" "843", inquiry "06" "291", revisit "07" 1 courier, revisit "08" 2 eighth, revisit "09" 3 ninth, revisit "10" 4 tenth, revisit "11" 5 last, disputed, limited, shifted, scheduled, stopped, changed, paraphrase, swapped, wrongCarrier, missing, wrongEvent, otherClaim, firstTrip]
+def bankOf : Samples -> Bool -> Json := fun (rows : Samples) (known : Bool) => objectOf [pair "sources" (arrayOf Sample sampleJSON rows), pair "queries" (arrayOf Example (boolIf known recordJSON withoutRoles) queries)]
+def bank : Bool -> Json := bankOf samples
+
+-- Independent registry entries. There is no registration for 04, two for
+-- 05, and a deliberately wrong slip or source for 06 in every group.
+def listing : Text -> Text -> Text -> Text -> Text -> Group -> Assignment := fun (src issuer code slip p : Text) (g : Group) => pair (pair "S-{first g}{src}" (pair (pair issuer "{first g}-{code}") "V-{first g}{slip}")) (pair "PLOVER" "{first g}-{p}")
+def badListing : Group -> Assignment := fun (g : Group) => either (fun (_ : Unit) => listing "06" "DOCK" "06" "96" "291" g) (fun (_ : Unit) => listing "96" "DOCK" "06" "06" "291" g) (fault g)
+def manifest : Manifest := batch Assignment [listing "02" "DOCK" "02" "02" "732", listing "03" "HALL" "02" "03" "481", listing "05" "DOCK" "05" "05" "843", listing "05" "DOCK" "05" "05" "95", badListing, listing "08" "DOCK" "08" "08" "07", listing "09" "DOCK" "09" "09" "07", listing "10" "DOCK" "10" "10" "07", listing "11" "DOCK" "11" "11" "07", listing "12" "DOCK" "12" "12" "01"]
+
+def designLaw : Path (Prod (List (Option ParcelClaim)) (List (Option Label))) (pair [parcelOf (facts (first (directOne amber))), parcelOf (facts (first (secondFile amber))), parcelOf (facts (first (thirdFile amber))), parcelOf (facts (first (lastFile amber)))] [second (directOne amber), second (secondFile amber), second (thirdFile amber), second (lastFile amber)]) (pair [some (pair "PLOVER" "A-01"), none, none, none] [none, some (pair (pair "DOCK" "A-02") "V-A02"), some (pair (pair "HALL" "A-02") "V-A03"), some (pair (pair "DOCK" "A-11") "V-A11")]) := refl
+def sizeLaw : Path (Prod (Prod Nat Nat) Nat) (pair (pair (listLen samples) (listLen queries)) (listLen manifest)) (pair (pair 48 96) 40) := refl
+
+-- Local tags and canonical parcel numbers must be disjoint even if a
+-- baseline ignores their namespaces.
+def disjointCodes : Manifest -> Bool := fun (ms : Manifest) => fold (fun (m : Assignment) (ok : Bool) => boolAnd ok (fold (fun (s : Sample) (clear : Bool) => boolAnd clear (option true (fun (l : Label) => boolNot (textEq (second (first l)) (second (second m)))) (second s))) true samples)) true ms
+def distinctCodeLaw : Path Bool (disjointCodes manifest) true := refl
+
+def controlsLaw : Path (List (Option ParcelClaim)) [parcelOf (facts (swapped amber)), parcelOf (facts (wrongCarrier amber)), parcelOf (facts (wrongEvent amber)), parcelOf (facts (otherClaim amber))] [some (pair "PLOVER" "A-732"), some (pair "CONDOR" "A-732"), some (pair "PLOVER" "A-481"), some (pair "PLOVER" "A-95")] := refl

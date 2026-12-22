@@ -1,0 +1,42 @@
+import "bridge-bank.lang" (Group, Sample, Samples, Block, amber, duplicateText, assemble, bankOf, manifest)
+import "bridge-input.lang" (Corpus, parseCorpus, asBank)
+import "bridge-admit.lang" (Book, readBook, catalog)
+import "bridge-load.lang" (Context)
+import "bridge-report.lang" (withEvaluation, effects, propose)
+import "bridge-gold.lang" (labels)
+import "evidence-plan.lang" (guided, vector)
+import "evidence-run.lang" (Queries, Orders, rank)
+import "evidence-pairs.lang" (Rows)
+import "evidence-load.lang" (Inputs, rolesOf)
+import "hybrid-input.lang" (Bank)
+import "hybrid-vectors.lang" (emitJSON, useCache, requestBody, digest, usage)
+import "hybrid-index.lang" (buildIndex, DisputeIndex)
+import "hybrid-eval.lang" (scoreRows)
+import "bench-input.lang" (cancelledRun)
+import "bench-data.lang" (SampleId, sid)
+import "bench-search.lang" (mapList, collect)
+import "bench-sim.lang" (Matrix)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+
+-- Only move records that share a sentence. The fixed comparison keeps
+-- catalog order, this separate control measures sensitivity to ties.
+def offsets : List Nat := [0, 1, 2, 3, 4, 5]
+def shift : Block -> Block := fun (xs : Block) => option nil (fun (h : Group -> Sample) => second (fold (fun (f : Group -> Sample) (t : Prod Block Block) => pair (cons f (first t)) (first t)) (pair [h] [h]) xs)) (listGet xs 0)
+def blockAt : Nat -> Block := fun (n : Nat) => fold shift duplicateText n
+def orderAt : Nat -> List SampleId := fun (n : Nat) => fold (fun (f : Group -> Sample) (xs : List SampleId) => cons (sid (first (f amber))) xs) nil (blockAt n)
+def specimens : Nat -> Samples := fun (n : Nat) => assemble (blockAt n)
+def offset : Bytes -> Option Nat := fun (arg : Bytes) => fold (fun (i : Nat) (rest : Option Nat) => boolIf (bytesEq arg (textToBytes (intToText (natToInt i)))) (some i) rest) none offsets
+def show : Bool -> Script ExitCode := fun (known : Bool) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 1) (option usage (fun (n : Nat) => emitJSON (bankOf (specimens n) known)) (bind (listGet args 0) offset)) usage)
+def labeled : Entry := entryOf 2097152 4 (show true) cancelledRun
+def blind : Entry := entryOf 2097152 4 (show false) cancelledRun
+
+def checkedBook : Bytes -> Bool -> Nat -> Option Book := fun (body : Bytes) (known : Bool) (n : Nat) => bind (parseCorpus (bankOf (specimens n) known)) (fun (d : Corpus) => boolIf (bytesEq body (requestBody (asBank d))) (readBook manifest (first d)) none)
+def reportAt : Nat -> Rows -> Rows -> Option Json := fun (n : Nat) (v g : Rows) => bind (scoreRows labels v) (fun (vs : Json) => bind (scoreRows labels g) (fun (gs : Json) => bind (effects g v) (fun (delta : Json) => some (objectOf [pair "offset" (jsonInt (natToInt n)), pair "firstGroup" (jsonArray (mapList SampleId Json jsonText (orderAt n))), pair "vector" vs, pair "guided" gs, pair "guidedVsVector" delta]))))
+def compareOrder : Nat -> Book -> Orders -> DisputeIndex -> Option Json := fun (n : Nat) (b : Book) (rs : Orders) (m : DisputeIndex) => reportAt n (propose b m rs vector) (propose b m rs guided)
+def experiment : Bytes -> Bool -> Queries -> Matrix -> Nat -> Option Json := fun (body : Bytes) (known : Bool) (qs : Queries) (scores : Matrix) (n : Nat) => bind (checkedBook body known n) (fun (b : Book) => bind (rank (catalog b) qs scores) (fun (rs : Orders) => compareOrder n b rs (buildIndex (catalog b))))
+def sweep : Inputs -> Bool -> Bytes -> Queries -> Matrix -> Script ExitCode := fun (ps : Inputs) (known : Bool) (body : Bytes) (qs : Queries) (m : Matrix) => option (stopWith "invalid-order-trial") (fun (xs : List Json) => emitJSON (objectOf [pair "schema" (jsonText "bridge-order-v1"), pair "roles" (jsonText (rolesOf ps)), pair "requestSha256" (jsonText (digest body)), pair "rotations" (jsonArray xs)])) (collect Nat Json (experiment body known qs m) offsets)
+def run : Inputs -> Bool -> Bank -> Queries -> Script ExitCode := fun (ps : Inputs) (known : Bool) (b : Bank) (qs : Queries) => useCache b b"bridges/nomic.json" b"bridges/seal.json" (sweep ps known (requestBody b) qs)
+def compare : Bool -> Inputs -> Script ExitCode := fun (known : Bool) (ps : Inputs) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (withEvaluation ps b"bridges/registry.json" (fun (_ : Context) => run ps known)) usage)
+def supplied : Entry := entryOf 268435456 4 (compare true (pair b"bridges/labeled.json" none)) cancelledRun
+def replayed : Entry := entryOf 268435456 4 (compare false (pair b"bridges/blind.json" (some b"bridges/qwen.json"))) cancelledRun

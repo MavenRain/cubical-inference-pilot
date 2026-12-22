@@ -1,0 +1,42 @@
+import "bench-data.lang" (SampleId)
+import "field-types.lang" (ParcelClaim)
+import "checking.lang" (every)
+
+-- Only the pair of issuer and local code identifies a registry bucket.
+def Issuer : Type 0 := Text
+def LocalCode : Type 0 := Text
+def Slip : Type 0 := Text
+def LocalKey : Type 0 := Prod Issuer LocalCode
+def Label : Type 0 := Prod LocalKey Slip
+def Mark : Type 0 := Prod SampleId Label
+def Assignment : Type 0 := Prod Mark ParcelClaim
+def Manifest : Type 0 := List Assignment
+def Directory : Type 0 := Map Text (Option Assignment)
+def Problem : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def unknown : Problem := inl (inl unit)
+def ambiguous : Problem := inl (inr unit)
+def wrongSlip : Problem := inr (inl unit)
+def wrongSource : Problem := inr (inr unit)
+def Link : Type 0 := Prod Mark Assignment
+def Warrant : Type 0 := Sum Unit Link
+def original : Warrant := inl unit
+def registered : Link -> Warrant := inr
+
+def Resolution : Type 0 := Result Problem Link
+def linked : Link -> Resolution := resOk Problem Link
+def denied : Problem -> Resolution := resErr Problem Link
+
+def localKey : Mark -> Text := fun (m : Mark) => jsonPrint (jsonArray [jsonText (first (first (second m))), jsonText (second (first (second m)))])
+-- An ambiguous bucket is absorbing, including when a later duplicate agrees.
+def register : Assignment -> Directory -> Directory := fun (a : Assignment) (d : Directory) => mapInsert d (localKey (first a)) (option (some a) (fun (_ : Option Assignment) => none) (mapLookup d (localKey (first a))))
+def directory : Manifest -> Directory := fun (xs : Manifest) => fold register mapEmpty xs
+def endorse : Mark -> Assignment -> Resolution := fun (m : Mark) (a : Assignment) => boolIf (textEq (localKey m) (localKey (first a))) (boolIf (textEq (second (second m)) (second (second (first a)))) (boolIf (textEq (first m) (first (first a))) (linked (pair m a)) (denied wrongSource)) (denied wrongSlip)) (denied unknown)
+def resolve : Directory -> Mark -> Resolution := fun (d : Directory) (m : Mark) => option (denied unknown) (option (denied ambiguous) (endorse m)) (mapLookup d (localKey m))
+def failure : Problem -> Text := either (either (fun (_ : Unit) => "unregistered") (fun (_ : Unit) => "ambiguous")) (either (fun (_ : Unit) => "slip-mismatch") (fun (_ : Unit) => "source-mismatch"))
+
+def printed : Mark := pair "D-01" (pair (pair "PIER" "L-2") "V-30")
+def other : Mark := pair "D-02" (pair (pair "BAY" "L-2") "V-30")
+def issued : Assignment := pair printed (pair "POST" "P-7")
+def secondIssuer : Assignment := pair other (pair "FOX" "P-7")
+def rival : Assignment := pair printed (pair "FOX" "P-7")
+def linkLaw : Path (List Resolution) [resolve (directory [issued, secondIssuer]) printed, resolve (directory [issued, secondIssuer]) other, resolve (directory [secondIssuer]) printed, resolve (directory [rival, issued]) printed, resolve (directory [issued, rival]) printed, resolve (directory [issued, issued]) printed, resolve (directory [issued]) (pair "D-01" (pair (first (second printed)) "V-31")), resolve (directory [issued]) (pair "D-02" (second printed)), resolve (directory nil) printed] [linked (pair printed issued), linked (pair other secondIssuer), denied unknown, denied ambiguous, denied ambiguous, denied ambiguous, denied wrongSlip, denied wrongSource, denied unknown] := refl

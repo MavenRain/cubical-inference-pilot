@@ -1,0 +1,21 @@
+import "field-types.lang" (validCode, validCarrier, ParcelIdentity)
+
+-- Mark components sharing a grammar have different fibers. A label code
+-- with a valid spelling still cannot fill the source or slip position.
+def LabelSlot : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def sourceSlot : LabelSlot := inl (inl unit)
+def issuerSlot : LabelSlot := inl (inr unit)
+def localSlot : LabelSlot := inr (inl unit)
+def slipSlot : LabelSlot := inr (inr unit)
+def Component : Type 0 := Prod LabelSlot Text
+def Stamp : Type 0 := Prod LabelSlot Bool
+def spelling : LabelSlot -> Text -> Bool := either (either (fun (_ : Unit) => validCode) (fun (_ : Unit) => validCarrier)) (fun (_ : Sum Unit Unit) => validCode)
+def markStamp : Component -> Stamp := fun (x : Component) => pair (first x) (spelling (first x) (second x))
+def RecordCode : Type 0 := fiber Component Stamp markStamp (pair sourceSlot true)
+def Issuer : Type 0 := fiber Component Stamp markStamp (pair issuerSlot true)
+def LocalCode : Type 0 := fiber Component Stamp markStamp (pair localSlot true)
+def Slip : Type 0 := fiber Component Stamp markStamp (pair slipSlot true)
+def Registration : Type 0 := Prod RecordCode (Prod (Prod Issuer LocalCode) Slip)
+def Assignment : Type 0 := Prod Registration ParcelIdentity
+
+def kindLaw : (x : Text) -> Path (List Stamp) [markStamp (pair sourceSlot x), markStamp (pair issuerSlot x), markStamp (pair localSlot x), markStamp (pair slipSlot x)] [pair sourceSlot (validCode x), pair issuerSlot (validCarrier x), pair localSlot (validCode x), pair slipSlot (validCode x)] := fun (x : Text) => refl

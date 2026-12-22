@@ -1,0 +1,29 @@
+import "bridge-links.lang" (Warrant, registered, Directory, Manifest, Link, directory, issued, printed, rival)
+import "bridge-input.lang" (readCard, printedJSON, manifestJSON, parseManifest, assignmentJSON, labelJSON)
+import "bridge-admit.lang" (Admission, admit, permit, visible)
+import "hybrid-check.lang" (fieldKind, ticketJSON, Ticket, acceptedSize)
+import "hybrid-input.lang" (readQuestion, suppliedRow)
+import "hybrid-vectors.lang" (digest)
+import "bench-data.lang" (sid, Example, makeRow, demoCrew, delivered, lineOf, exampleTarget)
+import "bench-search.lang" (SourceRow, Hit, mapList, collect, attempt)
+import "bench-input.lang" (recordJSON)
+import "field-types.lang" (ReferenceKind)
+import "retrieval.lang" (SearchFormat)
+import "checking.lang" (fieldAt, strField, objectOf)
+import "inference.lang" (sizedObject)
+
+def Task : Type 0 := Prod Ticket Warrant
+def Tasks : Type 0 := List Task
+def batchJSON : Manifest -> List Json -> Json := fun (ms : Manifest) (js : List Json) => objectOf [pair "manifest" (manifestJSON ms), pair "jobs" (jsonArray js)]
+def taskFor : ReferenceKind -> SourceRow -> Admission -> Option Task := fun (k : ReferenceKind) (q : SourceRow) (d : Admission) => bind (permit d) (fun (w : Warrant) => bind (attempt k q (visible d)) (fun (h : Hit) => some (pair (pair (sid (first q)) h) w)))
+def readTask : Directory -> Json -> Option Task := fun (m : Directory) (j : Json) => boolIf (sizedObject j 3) (bind (fieldKind (strField j "field")) (fun (k : ReferenceKind) => bind (bind (readQuestion (fieldAt j "query")) suppliedRow) (fun (q : SourceRow) => bind (bind (readCard (fieldAt j "source")) (admit m)) (taskFor k q)))) none
+def decode : Json -> Option Tasks := fun (j : Json) => boolIf (sizedObject j 2) (bind (parseManifest (fieldAt j "manifest")) (fun (ms : Manifest) => bind (jsonAsArray (fieldAt j "jobs")) (fun (xs : List Json) => boolIf (acceptedSize (listLen xs)) (collect Json Task (readTask (directory ms)) xs) none))) none
+def linkJSON : Link -> Json := fun (l : Link) => objectOf [pair "source" (jsonText (first (first l))), pair "alias" (labelJSON (second (first l))), pair "registered" (assignmentJSON (second l))]
+def warrantJSON : Warrant -> Json := either (fun (_ : Unit) => jsonText "direct") linkJSON
+def taskJSON : Task -> Json := fun (t : Task) => jsonArray [ticketJSON (first t), warrantJSON (second t)]
+def receipt : SearchFormat -> Tasks -> Json := fun (fmt : SearchFormat) (ts : Tasks) => objectOf [pair "mode" (jsonText (either (fun (_ : Unit) => "errand") (fun (_ : Unit) => "dual") fmt)), pair "sha256" (jsonText (digest (textToBytes (jsonPrint (jsonArray (mapList Task Json taskJSON ts))))))]
+
+def testTarget : Example := makeRow "Q-01" (lineOf exampleTarget) demoCrew (delivered (second issued) "D-8" (pair 65 66))
+def testJob : Json := objectOf [pair "field" (jsonText "receipt"), pair "source" printedJSON, pair "query" (recordJSON testTarget)]
+def preview : Manifest -> List Json -> Option (List Warrant) := fun (ms : Manifest) (js : List Json) => bind (decode (batchJSON ms js)) (fun (xs : Tasks) => some (mapList Task Warrant (fun (t : Task) => second t) xs))
+def taskLaw : Path (List (Option (List Warrant))) [preview [issued] [testJob], preview nil [testJob], preview [rival] [testJob], preview [issued, rival] [testJob], preview [issued] [testJob, jsonNull], preview [issued] nil] [some [registered (pair printed issued)], none, none, none, none, none] := refl

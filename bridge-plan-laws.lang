@@ -1,0 +1,22 @@
+import "bridge-plan.lang" (direct, alias, roles, lookupIndex, suggestKeys, guideIndex, suggestVectors)
+import "bridge-bank.lang" (bank, manifest)
+import "bridge-links.lang" (Problem, Link)
+import "bridge-input.lang" (parseCorpus, asBank, Corpus)
+import "bridge-admit.lang" (readBook, Book, Admission, catalog, verdict)
+import "bench-search.lang" (SourceRow, mapList)
+import "evidence-index.lang" (Names, names, prefix)
+import "evidence-plan.lang" (picks, vector, guided)
+import "evidence-run.lang" (queries, Queries, Slates, Slate)
+import "hybrid-run.lang" (ModelRun)
+import "hybrid-roles.lang" (Binding, provided, decline)
+import "hybrid-rank.lang" (Catalog, Candidate, Shortlist, width)
+
+def Flight : Type 0 := List Names
+def chosen : Slates -> Names := fun (ss : Slates) => option nil (fun (s : Slate) => names (picks (second (first s)))) (listGet ss 0)
+def four : Book -> Shortlist := fun (b : Book) => mapList SourceRow Candidate (fun (d : SourceRow) => pair 100 d) (prefix width (catalog b))
+def methods : Book -> ModelRun -> Shortlist -> Flight := fun (b : Book) (q : ModelRun) (v : Shortlist) => mapList Slates Names chosen [suggestKeys (lookupIndex direct b) [q], suggestKeys (lookupIndex alias b) [q], suggestVectors (guideIndex vector b) [pair q v], suggestVectors (guideIndex guided b) [pair q v], suggestKeys (lookupIndex roles b) [q]]
+def TestData : Type 0 := Prod Book Queries
+def fixture : Option TestData := bind (parseCorpus (bank true)) (fun (c : Corpus) => bind (readBook manifest (first c)) (fun (b : Book) => bind (provided (second c)) (fun (rs : List Binding) => bind (queries (asBank c) rs) (fun (qs : Queries) => some (pair b qs)))))
+def tryQuery : Nat -> Bool -> Option Flight := fun (n : Nat) (bound : Bool) => bind fixture (fun (t : TestData) => bind (listGet (second t) n) (fun (q : ModelRun) => some (methods (first t) (boolIf bound q (pair (first q) (decline "unresolved"))) (four (first t)))))
+def tied : Names := ["S-A01", "S-A02", "S-A03", "S-A04"]
+def planLaw : Path (List (Option Flight)) [tryQuery 1 true, tryQuery 4 true, tryQuery 10 true, tryQuery 12 true, tryQuery 10 false] [some [nil, ["S-A02"], tied, tied, ["S-A02"]], some [nil, nil, tied, tied, nil], some [["S-A07"], ["S-A07", "S-A08", "S-A09", "S-A11"], tied, ["S-A01", "S-A02", "S-A03", "S-A11"], ["S-A11"]], some [["S-A07"], ["S-A07", "S-A08", "S-A09", "S-A10"], tied, ["S-A01", "S-A02", "S-A03", "S-A07"], ["S-A11"]], some [["S-A07"], ["S-A07", "S-A08", "S-A09", "S-A11"], tied, ["S-A01", "S-A02", "S-A03", "S-A11"], nil]] := refl

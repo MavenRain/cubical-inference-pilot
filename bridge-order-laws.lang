@@ -1,0 +1,14 @@
+import "bridge-order.lang" (checkedBook, orderAt, specimens, offset)
+import "bridge-bank.lang" (Samples, samples, bank)
+import "bridge-input.lang" (Corpus, parseCorpus, asBank)
+import "bridge-admit.lang" (Book)
+import "hybrid-vectors.lang" (requestBody)
+import "bench-data.lang" (SampleId)
+
+def original : List SampleId := ["S-A01", "S-A02", "S-A03", "S-A04", "S-A05", "S-A06"]
+def orderLaw : Path (List (List SampleId)) [orderAt 0, orderAt 1, orderAt 3, orderAt 5, orderAt 6] [original, ["S-A02", "S-A03", "S-A04", "S-A05", "S-A06", "S-A01"], ["S-A04", "S-A05", "S-A06", "S-A01", "S-A02", "S-A03"], ["S-A06", "S-A01", "S-A02", "S-A03", "S-A04", "S-A05"], original] := refl
+def cycleLaw : Path (Prod Samples Samples) (pair (specimens 0) (specimens 6)) (pair samples samples) := refl
+def offsetLaw : Path (List (Option Nat)) [offset b"0", offset b"5", offset b"6", offset b"-1", offset b"00"] [some 0, some 5, none, none, none] := refl
+def accepts : Nat -> Bytes -> Option Nat := fun (n : Nat) (body : Bytes) => bind (checkedBook body true n) (fun (b : Book) => some (listLen b))
+def sampleGate : Option (Prod (Option Nat) (Option Nat)) := bind (parseCorpus (bank true)) (fun (raw : Corpus) => some (pair (accepts 3 (requestBody (asBank raw))) (accepts 3 b"changed")))
+def orderGateLaw : Path (Option (Prod (Option Nat) (Option Nat))) sampleGate (some (pair (some 48) none)) := refl

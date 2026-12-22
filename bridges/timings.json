@@ -1,0 +1,1087 @@
+{
+  "schema": "bridge-times-v1",
+  "runs": [
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "direct",
+      "nanoseconds": {
+        "bindings": 24143000,
+        "candidateIndex": 976000,
+        "disputeIndex": 1156000,
+        "fields": 15791000,
+        "lookup": 1741000,
+        "resolve": 5564000
+      },
+      "roles": "supplied",
+      "sources": 20,
+      "verification": "policy",
+      "work": {
+        "candidates": 56,
+        "cosines": 0,
+        "fieldSlots": 112,
+        "inspected": 56
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "alias",
+      "nanoseconds": {
+        "bindings": 21401000,
+        "candidateIndex": 912000,
+        "disputeIndex": 999000,
+        "fields": 45268000,
+        "lookup": 1760000,
+        "resolve": 5479000
+      },
+      "roles": "supplied",
+      "sources": 88,
+      "verification": "policy",
+      "work": {
+        "candidates": 224,
+        "cosines": 0,
+        "fieldSlots": 448,
+        "inspected": 224
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "vector",
+      "nanoseconds": {
+        "bindings": 21261000,
+        "candidateIndex": 19000,
+        "disputeIndex": 1143000,
+        "fields": 88037000,
+        "lookup": 87000,
+        "rank": 85848000,
+        "resolve": 5396000,
+        "validateAndScore": 3719903000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "guided",
+      "nanoseconds": {
+        "bindings": 22458000,
+        "candidateIndex": 961000,
+        "disputeIndex": 1008000,
+        "fields": 86281000,
+        "lookup": 1997000,
+        "rank": 84550000,
+        "resolve": 6355000,
+        "validateAndScore": 2861932000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "roles",
+      "nanoseconds": {
+        "bindings": 21172000,
+        "candidateIndex": 1207000,
+        "disputeIndex": 1000000,
+        "fields": 24786000,
+        "lookup": 2024000,
+        "resolve": 5661000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 76,
+        "cosines": 0,
+        "fieldSlots": 152,
+        "inspected": 76
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "direct",
+      "nanoseconds": {
+        "bindings": 59792000,
+        "candidateIndex": 688000,
+        "disputeIndex": 1136000,
+        "fields": 12370000,
+        "lookup": 1613000,
+        "resolve": 5800000
+      },
+      "roles": "qwen-replay",
+      "sources": 20,
+      "verification": "policy",
+      "work": {
+        "candidates": 56,
+        "cosines": 0,
+        "fieldSlots": 104,
+        "inspected": 52
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "alias",
+      "nanoseconds": {
+        "bindings": 58667000,
+        "candidateIndex": 921000,
+        "disputeIndex": 1029000,
+        "fields": 41695000,
+        "lookup": 1641000,
+        "resolve": 6024000
+      },
+      "roles": "qwen-replay",
+      "sources": 87,
+      "verification": "policy",
+      "work": {
+        "candidates": 224,
+        "cosines": 0,
+        "fieldSlots": 414,
+        "inspected": 207
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "vector",
+      "nanoseconds": {
+        "bindings": 58143000,
+        "candidateIndex": 16000,
+        "disputeIndex": 1056000,
+        "fields": 78904000,
+        "lookup": 85000,
+        "rank": 84250000,
+        "resolve": 5729000,
+        "validateAndScore": 2583364000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 704,
+        "inspected": 352
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "guided",
+      "nanoseconds": {
+        "bindings": 58634000,
+        "candidateIndex": 1024000,
+        "disputeIndex": 959000,
+        "fields": 78531000,
+        "lookup": 2034000,
+        "rank": 84975000,
+        "resolve": 5316000,
+        "validateAndScore": 2571558000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 704,
+        "inspected": 352
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "roles",
+      "nanoseconds": {
+        "bindings": 58046000,
+        "candidateIndex": 1305000,
+        "disputeIndex": 976000,
+        "fields": 21411000,
+        "lookup": 2200000,
+        "resolve": 5623000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 71,
+        "cosines": 0,
+        "fieldSlots": 142,
+        "inspected": 71
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "guided",
+      "nanoseconds": {
+        "bindings": 21241000,
+        "candidateIndex": 1016000,
+        "disputeIndex": 957000,
+        "fields": 85154000,
+        "lookup": 1998000,
+        "rank": 82473000,
+        "resolve": 5471000,
+        "validateAndScore": 2596157000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "roles",
+      "nanoseconds": {
+        "bindings": 21609000,
+        "candidateIndex": 1284000,
+        "disputeIndex": 1010000,
+        "fields": 24754000,
+        "lookup": 2139000,
+        "resolve": 5683000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 76,
+        "cosines": 0,
+        "fieldSlots": 152,
+        "inspected": 76
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "direct",
+      "nanoseconds": {
+        "bindings": 58763000,
+        "candidateIndex": 717000,
+        "disputeIndex": 1008000,
+        "fields": 11996000,
+        "lookup": 1673000,
+        "resolve": 5377000
+      },
+      "roles": "qwen-replay",
+      "sources": 20,
+      "verification": "policy",
+      "work": {
+        "candidates": 56,
+        "cosines": 0,
+        "fieldSlots": 104,
+        "inspected": 52
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "alias",
+      "nanoseconds": {
+        "bindings": 58543000,
+        "candidateIndex": 895000,
+        "disputeIndex": 1027000,
+        "fields": 42222000,
+        "lookup": 1602000,
+        "resolve": 5581000
+      },
+      "roles": "qwen-replay",
+      "sources": 87,
+      "verification": "policy",
+      "work": {
+        "candidates": 224,
+        "cosines": 0,
+        "fieldSlots": 414,
+        "inspected": 207
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "vector",
+      "nanoseconds": {
+        "bindings": 58428000,
+        "candidateIndex": 20000,
+        "disputeIndex": 1136000,
+        "fields": 78995000,
+        "lookup": 91000,
+        "rank": 85225000,
+        "resolve": 5507000,
+        "validateAndScore": 2643969000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 704,
+        "inspected": 352
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "guided",
+      "nanoseconds": {
+        "bindings": 58252000,
+        "candidateIndex": 915000,
+        "disputeIndex": 1012000,
+        "fields": 78437000,
+        "lookup": 1955000,
+        "rank": 85346000,
+        "resolve": 5190000,
+        "validateAndScore": 2620995000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 704,
+        "inspected": 352
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "roles",
+      "nanoseconds": {
+        "bindings": 58178000,
+        "candidateIndex": 1249000,
+        "disputeIndex": 939000,
+        "fields": 22237000,
+        "lookup": 1943000,
+        "resolve": 5901000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 71,
+        "cosines": 0,
+        "fieldSlots": 142,
+        "inspected": 71
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "direct",
+      "nanoseconds": {
+        "bindings": 21690000,
+        "candidateIndex": 634000,
+        "disputeIndex": 998000,
+        "fields": 13416000,
+        "lookup": 1577000,
+        "resolve": 5469000
+      },
+      "roles": "supplied",
+      "sources": 20,
+      "verification": "policy",
+      "work": {
+        "candidates": 56,
+        "cosines": 0,
+        "fieldSlots": 112,
+        "inspected": 56
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "alias",
+      "nanoseconds": {
+        "bindings": 21598000,
+        "candidateIndex": 932000,
+        "disputeIndex": 997000,
+        "fields": 45886000,
+        "lookup": 1595000,
+        "resolve": 5674000
+      },
+      "roles": "supplied",
+      "sources": 88,
+      "verification": "policy",
+      "work": {
+        "candidates": 224,
+        "cosines": 0,
+        "fieldSlots": 448,
+        "inspected": 224
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "vector",
+      "nanoseconds": {
+        "bindings": 21588000,
+        "candidateIndex": 15000,
+        "disputeIndex": 1050000,
+        "fields": 85690000,
+        "lookup": 85000,
+        "rank": 85432000,
+        "resolve": 5499000,
+        "validateAndScore": 2607730000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "alias",
+      "nanoseconds": {
+        "bindings": 58020000,
+        "candidateIndex": 920000,
+        "disputeIndex": 988000,
+        "fields": 41582000,
+        "lookup": 1606000,
+        "resolve": 5529000
+      },
+      "roles": "qwen-replay",
+      "sources": 87,
+      "verification": "policy",
+      "work": {
+        "candidates": 224,
+        "cosines": 0,
+        "fieldSlots": 414,
+        "inspected": 207
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "vector",
+      "nanoseconds": {
+        "bindings": 57775000,
+        "candidateIndex": 18000,
+        "disputeIndex": 1132000,
+        "fields": 79736000,
+        "lookup": 88000,
+        "rank": 84130000,
+        "resolve": 5539000,
+        "validateAndScore": 2584826000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 704,
+        "inspected": 352
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "guided",
+      "nanoseconds": {
+        "bindings": 57740000,
+        "candidateIndex": 961000,
+        "disputeIndex": 964000,
+        "fields": 78349000,
+        "lookup": 2079000,
+        "rank": 82460000,
+        "resolve": 5596000,
+        "validateAndScore": 2743911000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 704,
+        "inspected": 352
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "roles",
+      "nanoseconds": {
+        "bindings": 58546000,
+        "candidateIndex": 1234000,
+        "disputeIndex": 973000,
+        "fields": 21652000,
+        "lookup": 1991000,
+        "resolve": 5666000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "policy",
+      "work": {
+        "candidates": 71,
+        "cosines": 0,
+        "fieldSlots": 142,
+        "inspected": 71
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "direct",
+      "nanoseconds": {
+        "bindings": 21809000,
+        "candidateIndex": 675000,
+        "disputeIndex": 1023000,
+        "fields": 13053000,
+        "lookup": 1616000,
+        "resolve": 5408000
+      },
+      "roles": "supplied",
+      "sources": 20,
+      "verification": "policy",
+      "work": {
+        "candidates": 56,
+        "cosines": 0,
+        "fieldSlots": 112,
+        "inspected": 56
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "alias",
+      "nanoseconds": {
+        "bindings": 21749000,
+        "candidateIndex": 945000,
+        "disputeIndex": 1021000,
+        "fields": 45553000,
+        "lookup": 1729000,
+        "resolve": 5403000
+      },
+      "roles": "supplied",
+      "sources": 88,
+      "verification": "policy",
+      "work": {
+        "candidates": 224,
+        "cosines": 0,
+        "fieldSlots": 448,
+        "inspected": 224
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "vector",
+      "nanoseconds": {
+        "bindings": 22811000,
+        "candidateIndex": 19000,
+        "disputeIndex": 1176000,
+        "fields": 90154000,
+        "lookup": 121000,
+        "rank": 90496000,
+        "resolve": 5538000,
+        "validateAndScore": 3376323000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "guided",
+      "nanoseconds": {
+        "bindings": 24353000,
+        "candidateIndex": 913000,
+        "disputeIndex": 963000,
+        "fields": 86414000,
+        "lookup": 1998000,
+        "rank": 84462000,
+        "resolve": 5558000,
+        "validateAndScore": 2716382000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "roles",
+      "nanoseconds": {
+        "bindings": 22142000,
+        "candidateIndex": 1327000,
+        "disputeIndex": 1133000,
+        "fields": 25368000,
+        "lookup": 2273000,
+        "resolve": 5653000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "policy",
+      "work": {
+        "candidates": 76,
+        "cosines": 0,
+        "fieldSlots": 152,
+        "inspected": 76
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "direct",
+      "nanoseconds": {
+        "bindings": 58781000,
+        "candidateIndex": 675000,
+        "disputeIndex": 1090000,
+        "fields": 12200000,
+        "lookup": 1714000,
+        "resolve": 5694000
+      },
+      "roles": "qwen-replay",
+      "sources": 20,
+      "verification": "policy",
+      "work": {
+        "candidates": 56,
+        "cosines": 0,
+        "fieldSlots": 104,
+        "inspected": 52
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "direct",
+      "nanoseconds": {
+        "bindings": 21997000,
+        "candidateIndex": 679000,
+        "disputeIndex": 1091000,
+        "fields": 13338000,
+        "lookup": 1703000,
+        "resolve": 5329000,
+        "verify": 7792459000
+      },
+      "roles": "supplied",
+      "sources": 20,
+      "verification": "dual",
+      "work": {
+        "candidates": 56,
+        "cosines": 0,
+        "fieldSlots": 112,
+        "inspected": 56
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "alias",
+      "nanoseconds": {
+        "bindings": 21771000,
+        "candidateIndex": 989000,
+        "disputeIndex": 1176000,
+        "fields": 45848000,
+        "lookup": 1687000,
+        "resolve": 5717000,
+        "verify": 36543212000
+      },
+      "roles": "supplied",
+      "sources": 88,
+      "verification": "dual",
+      "work": {
+        "candidates": 224,
+        "cosines": 0,
+        "fieldSlots": 448,
+        "inspected": 224
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "vector",
+      "nanoseconds": {
+        "bindings": 21728000,
+        "candidateIndex": 18000,
+        "disputeIndex": 1106000,
+        "fields": 84760000,
+        "lookup": 101000,
+        "rank": 84591000,
+        "resolve": 5603000,
+        "validateAndScore": 2627130000,
+        "verify": 42409791000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "dual",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "guided",
+      "nanoseconds": {
+        "bindings": 22597000,
+        "candidateIndex": 1019000,
+        "disputeIndex": 1229000,
+        "fields": 94422000,
+        "lookup": 2201000,
+        "rank": 92955000,
+        "resolve": 5808000,
+        "validateAndScore": 2677815000,
+        "verify": 58191357000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "dual",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 768,
+        "inspected": 384
+      }
+    },
+    {
+      "boundQueries": 96,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "roles",
+      "nanoseconds": {
+        "bindings": 25385000,
+        "candidateIndex": 1416000,
+        "disputeIndex": 1147000,
+        "fields": 29015000,
+        "lookup": 2428000,
+        "resolve": 6431000,
+        "verify": 55066476000
+      },
+      "roles": "supplied",
+      "sources": 108,
+      "verification": "dual",
+      "work": {
+        "candidates": 76,
+        "cosines": 0,
+        "fieldSlots": 152,
+        "inspected": 76
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "direct",
+      "nanoseconds": {
+        "bindings": 71416000,
+        "candidateIndex": 784000,
+        "disputeIndex": 1243000,
+        "fields": 14322000,
+        "lookup": 1949000,
+        "resolve": 6536000,
+        "verify": 9540627000
+      },
+      "roles": "qwen-replay",
+      "sources": 20,
+      "verification": "dual",
+      "work": {
+        "candidates": 56,
+        "cosines": 0,
+        "fieldSlots": 104,
+        "inspected": 52
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "alias",
+      "nanoseconds": {
+        "bindings": 80588000,
+        "candidateIndex": 1265000,
+        "disputeIndex": 1398000,
+        "fields": 56877000,
+        "lookup": 2242000,
+        "resolve": 7392000,
+        "verify": 40193557000
+      },
+      "roles": "qwen-replay",
+      "sources": 87,
+      "verification": "dual",
+      "work": {
+        "candidates": 224,
+        "cosines": 0,
+        "fieldSlots": 414,
+        "inspected": 207
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "vector",
+      "nanoseconds": {
+        "bindings": 162020000,
+        "candidateIndex": 27000,
+        "disputeIndex": 1204000,
+        "fields": 240828000,
+        "lookup": 100000,
+        "rank": 251935000,
+        "resolve": 14901000,
+        "validateAndScore": 7855836000,
+        "verify": 45907859000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "dual",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 704,
+        "inspected": 352
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "guided",
+      "nanoseconds": {
+        "bindings": 72535000,
+        "candidateIndex": 1077000,
+        "disputeIndex": 1173000,
+        "fields": 91285000,
+        "lookup": 2229000,
+        "rank": 98005000,
+        "resolve": 6579000,
+        "validateAndScore": 3163700000,
+        "verify": 43252853000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "dual",
+      "work": {
+        "candidates": 384,
+        "cosines": 4608,
+        "fieldSlots": 704,
+        "inspected": 352
+      }
+    },
+    {
+      "boundQueries": 88,
+      "identities": {
+        "direct": 8,
+        "linked": 28,
+        "rejected": 12
+      },
+      "method": "roles",
+      "nanoseconds": {
+        "bindings": 67012000,
+        "candidateIndex": 1434000,
+        "disputeIndex": 1375000,
+        "fields": 26867000,
+        "lookup": 3296000,
+        "resolve": 6354000,
+        "verify": 44985275000
+      },
+      "roles": "qwen-replay",
+      "sources": 103,
+      "verification": "dual",
+      "work": {
+        "candidates": 71,
+        "cosines": 0,
+        "fieldSlots": 142,
+        "inspected": 71
+      }
+    }
+  ]
+}

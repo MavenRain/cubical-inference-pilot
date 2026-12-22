@@ -1,0 +1,13 @@
+import "bridge-fixtures.lang" (fixture)
+import "bridge-bank.lang" (manifest)
+import "bridge-input.lang" (manifestJSON, parseManifest, parseCorpus, asBank, Corpus)
+import "bridge-links.lang" (Manifest)
+import "hybrid-input.lang" (request)
+import "checking.lang" (fieldAt)
+import "evidence-fixtures.lang" (sample)
+
+def readable : Bool -> Bool := fun (r : Bool) => option false (fun (_ : Corpus) => true) (parseCorpus (fixture r))
+def prompts : Bool -> Option Json := fun (r : Bool) => bind (parseCorpus (fixture r)) (fun (c : Corpus) => some (request (asBank c)))
+def viewLaw : Path (List Json) [sample (fixture false) "queries" 0 "roles", fieldAt (sample (fixture true) "queries" 0 "roles") "sender", fieldAt (sample (fixture false) "sources" 1 "alias") "issuer", fieldAt (sample (fixture false) "sources" 1 "evidence") "parcel", fieldAt (sample (fixture true) "sources" 0 "evidence") "parcel"] [jsonNull, jsonText "Edith", jsonText "DOCK", jsonNull, fieldAt (sample (fixture false) "sources" 0 "evidence") "parcel"] := refl
+def replayLaw : Path (Prod (Option Manifest) (Prod Bool Bool)) (pair (parseManifest (manifestJSON manifest)) (pair (readable true) (readable false))) (pair (some manifest) (pair true true)) := refl
+def frozenLaw : Path (Option Json) (prompts true) (prompts false) := refl

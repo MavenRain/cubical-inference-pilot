@@ -1,0 +1,46 @@
+import "bridge-load.lang" (Context, Request, parse, methodOf)
+import "bridge-input.lang" (Corpus, withCorpus, withManifest)
+import "bridge-links.lang" (Manifest, Link, Warrant, registered, original, printed, issued)
+import "bridge-admit.lang" (Book, Admission, permit, readBook, catalog)
+import "bridge-certify.lang" (verify)
+import "bridge-plan.lang" (LookupMode, Lookup, Guide, methodName, lookupIndex, guideIndex, suggestKeys, suggestVectors)
+import "evidence.lang" (Mode)
+import "evidence-load.lang" (Assets, rolesOf, loadQueries)
+import "evidence-run.lang" (Queries, Orders, Search, Slates, proofs, rank, select, Work, work, tally, costs)
+import "evidence-plan.lang" (VectorMode)
+import "hybrid-time.lang" (Watch, lap)
+import "hybrid-input.lang" (Bank)
+import "hybrid-vectors.lang" (useCache, emitJSON, usage)
+import "hybrid-index.lang" (buildIndex, DisputeIndex)
+import "hybrid.lang" (tag)
+import "bench-search.lang" (Scan, proofCount)
+import "bench-input.lang" (cancelledRun)
+import "bench-sim.lang" (Matrix)
+import "field-types.lang" (trackingKind, receiptKind)
+import "retrieval.lang" (SearchFormat, witnesses)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+
+def Totals : Type 0 := Prod Int (Prod Int Int)
+def increment : Option Warrant -> Totals -> Totals := fun (w : Option Warrant) (t : Totals) => option (pair (first t) (pair (first (second t)) (intAdd (second (second t)) 1))) (either (fun (_ : Unit) => pair (intAdd (first t) 1) (second t)) (fun (_ : Link) => pair (first t) (pair (intAdd (first (second t)) 1) (second (second t))))) w
+def totals : Book -> Totals := fun (b : Book) => fold (fun (a : Admission) (t : Totals) => increment (permit a) t) (pair 0 (pair 0 0)) b
+def identities : Totals -> Json := fun (t : Totals) => objectOf [pair "direct" (jsonInt (first t)), pair "linked" (jsonInt (first (second t))), pair "rejected" (jsonInt (second (second t)))]
+def Trial : Type 0 := Prod (Prod Request Mode) Context
+def useVectors : Request -> Bool := fun (r : Request) => either (fun (_ : Prod VectorMode Assets) => true) (fun (_ : LookupMode) => false) (second r)
+def ledger : Trial -> Search -> Work := fun (c : Trial) (xs : Search) => work (useVectors (first (first c))) (natToInt (listLen (second (second c)))) (natToInt (listLen xs)) (tally xs)
+def summary : Trial -> Work -> Scan -> Watch -> Script ExitCode := fun (c : Trial) (cost : Work) (xs : Scan) (w : Watch) => emitJSON (objectOf [pair "method" (jsonText (methodName (methodOf (first (first c))))), pair "roles" (jsonText (rolesOf (first (first (first (first c)))))), pair "verification" (jsonText (tag (second (first c)))), pair "nanoseconds" (objectOf (second w)), pair "boundQueries" (jsonInt (natToInt (listLen xs))), pair "identities" (identities (totals (second (second c)))), pair "work" (costs cost), pair "sources" (jsonInt (intAdd (proofCount trackingKind xs) (proofCount receiptKind xs)))])
+def finish : Trial -> Search -> Watch -> Script ExitCode := fun (c : Trial) (xs : Search) => summary c (ledger c xs) (proofs xs)
+def afterFields : Trial -> Watch -> Search -> Script ExitCode := fun (c : Trial) (w : Watch) (xs : Search) => lap w "fields" (fun (t : Watch) => option (finish c xs t) (fun (f : SearchFormat) => verify f (second c) xs (lap t "verify" (finish c xs))) (second (first c)))
+def afterLookup : Trial -> Watch -> Slates -> Script ExitCode := fun (c : Trial) (w : Watch) (ss : Slates) => lap w "lookup" (fun (t : Watch) => (fun (m : DisputeIndex) => lap t "disputeIndex" (fun (u : Watch) => afterFields c u (select m ss))) (buildIndex (catalog (second (second c)))))
+def timedKeys : Trial -> Queries -> Watch -> Lookup -> Script ExitCode := fun (c : Trial) (qs : Queries) (w : Watch) (i : Lookup) => lap w "candidateIndex" (fun (t : Watch) => afterLookup c t (suggestKeys i qs))
+def timedVectors : Trial -> Orders -> Watch -> Guide -> Script ExitCode := fun (c : Trial) (rs : Orders) (w : Watch) (i : Guide) => lap w "candidateIndex" (fun (t : Watch) => afterLookup c t (suggestVectors i rs))
+def timedMatrix : Trial -> Queries -> VectorMode -> Watch -> Matrix -> Script ExitCode := fun (c : Trial) (qs : Queries) (v : VectorMode) (w : Watch) (m : Matrix) => lap w "validateAndScore" (fun (t : Watch) => option (stopWith "invalid-query-ranking") (fun (rs : Orders) => lap t "rank" (fun (u : Watch) => timedVectors c rs u (guideIndex v (second (second c))))) (rank (catalog (second (second c))) qs m))
+def begin : Trial -> Bank -> Queries -> Watch -> Script ExitCode := fun (c : Trial) (b : Bank) (qs : Queries) (w : Watch) => either (fun (v : Prod VectorMode Assets) => useCache b (first (second v)) (second (second v)) (timedMatrix c qs (first v) w)) (fun (k : LookupMode) => timedKeys c qs w (lookupIndex k (second (second c)))) (second (first (first c)))
+def bindings : Trial -> Bank -> Watch -> Script ExitCode := fun (c : Trial) (bank : Bank) (w : Watch) => loadQueries (first (first (first (first c)))) bank (fun (b : Bank) (qs : Queries) => lap w "bindings" (begin c b qs))
+def timer : Mode -> Request -> Corpus -> Manifest -> Script ExitCode := fun (m : Mode) (r : Request) (d : Corpus) (ms : Manifest) => scriptBind Instant ExitCode monotonicNow (fun (t : Instant) => option (stopWith "invalid-assignment") (fun (b : Book) => lap (pair t nil) "resolve" (bindings (pair (pair r m) (pair ms b)) (pair (catalog b) (second d)))) (readBook ms (first d)))
+def measureOne : Mode -> Request -> Script ExitCode := fun (m : Mode) (r : Request) => withCorpus (first (first (first r))) (fun (d : Corpus) => withManifest (second (first r)) (timer m r d))
+def profile : Mode -> Script ExitCode := fun (m : Mode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (measureOne m) (parse args))
+def measure : Entry := entryOf 134217728 4 (profile none) cancelledRun
+def measureDual : Entry := entryOf 134217728 4 (profile (some witnesses)) cancelledRun
+
+def countLaw : Path Totals (fold increment (pair 0 (pair 0 0)) [some original, some (registered (pair printed issued)), none, none, some (registered (pair printed issued)), none]) (pair 1 (pair 2 3)) := refl

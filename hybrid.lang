@@ -3,8 +3,7 @@ import "hybrid-run.lang" (Files, Ranking, paths, runBatch, Batch, Selection, Tra
 import "hybrid-rank.lang" (Candidate, rankedId, width)
 import "hybrid-vectors.lang" (usage, emitJSON)
 import "bench-input.lang" (cancelledRun)
-import "bench-search.lang" (Hit, Hits, answer, summaryOf, mapList, sameProof, promised)
-import "bench-report.lang" (referenceJSON)
+import "bench-search.lang" (Hit, Hits, answerJSON, answer, summaryOf, mapList, sameProof, promised)
 import "retrieval.lang" (SearchFormat, summaries, witnesses, proveHit)
 import "field-match.lang" (Refusal, reason, proveMove)
 import "checking.lang" (objectOf, fieldAt)
@@ -14,10 +13,10 @@ import "hybrid-core.lang" (accepted, CheckedFields)
 def tag : Option SearchFormat -> Text := option "policy" (fun (s : SearchFormat) => either (fun (_ : Unit) => "errand") (fun (_ : Unit) => "dual") s)
 def candidateJSON : Candidate -> Json := fun (x : Candidate) => objectOf [pair "id" (jsonText (rankedId x)), pair "cosineE9" (jsonInt (first x))]
 def hitJSON : Hit -> Json := fun (h : Hit) => objectOf [pair "source" (jsonText (first h)), pair "transfer" (summaryOf (second h))]
-def fieldResult : Text -> Hits -> Json := fun (status : Text) (hs : Hits) => objectOf [pair "status" (jsonText status), pair "value" (referenceJSON (answer hs)), pair "matches" (jsonArray (mapList Hit Json hitJSON hs))]
+def fieldResult : Text -> Hits -> Json := fun (status : Text) (hs : Hits) => objectOf [pair "status" (jsonText status), pair "value" (answerJSON (answer hs)), pair "matches" (jsonArray (mapList Hit Json hitJSON hs))]
 def fieldJSON : Option Hits -> Json := option (fieldResult "conflict" nil) (fun (hs : Hits) => fieldResult (boolIf (intEq (natToInt (listLen hs)) 0) "no-match" "transferred") hs)
 -- Inspection shares the policy, but has no certificate and must make no proof claims.
-def policyField : Option Hits -> Json := option (fieldResult "conflict" nil) (fun (hs : Hits) => objectOf [pair "status" (jsonText (boolIf (intEq (natToInt (listLen hs)) 0) "no-match" "eligible")), pair "value" (referenceJSON (answer hs)), pair "matches" (jsonArray (mapList Hit Json (fun (h : Hit) => objectOf [pair "source" (jsonText (first h))]) hs))])
+def policyField : Option Hits -> Json := option (fieldResult "conflict" nil) (fun (hs : Hits) => objectOf [pair "status" (jsonText (boolIf (intEq (natToInt (listLen hs)) 0) "no-match" "eligible")), pair "value" (answerJSON (answer hs)), pair "matches" (jsonArray (mapList Hit Json (fun (h : Hit) => objectOf [pair "source" (jsonText (first h))]) hs))])
 def resultRow : Ranking -> Json -> Json -> Json -> Json := fun (r : Ranking) (why t v : Json) => objectOf [pair "query" (jsonText (first r)), pair "shortlist" (jsonArray (mapList Candidate Json candidateJSON (second r))), pair "roleError" why, pair "tracking" t, pair "receipt" v]
 def rowJSON : (Option Hits -> Json) -> Selection -> Json := fun (renderField : Option Hits -> Json) (s : Selection) => resultCase Text TransferRow Json (fun (why : Text) => resultRow (first s) (jsonText why) (fieldResult "unbound" nil) (fieldResult "unbound" nil)) (fun (r : TransferRow) => resultRow (first s) jsonNull (renderField (first (second r))) (renderField (second (second r)))) (second s)
 def envelope : Option SearchFormat -> Text -> Batch -> Json := fun (mode : Option SearchFormat) (roles : Text) (xs : Batch) => objectOf [pair "schema" (jsonText "hybrid-retrieval-v1"), pair "direction" (jsonText "candidate-to-query"), pair "verification" (jsonText (tag mode)), pair "roles" (jsonText roles), pair "budget" (jsonInt width), pair "queries" (jsonArray (mapList Selection Json (rowJSON (option policyField (fun (_ : SearchFormat) => fieldJSON) mode)) xs))]

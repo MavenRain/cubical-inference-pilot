@@ -1,0 +1,34 @@
+import "bridge-links.lang" (Manifest)
+import "bridge-input.lang" (Corpus, withCorpus, withManifest)
+import "bridge-admit.lang" (Book, readBook, catalog)
+import "bridge-plan.lang" (Method, LookupMode, direct, alias, roles, lookupIndex, suggestKeys, guideIndex, suggestVectors)
+import "evidence-load.lang" (Inputs, Assets, tail, rolesOf, loadQueries, rankCached)
+import "evidence-plan.lang" (VectorMode, vector, guided)
+import "evidence-run.lang" (Queries, Orders, Search, Slates, select)
+import "hybrid-index.lang" (buildIndex)
+import "hybrid-run.lang" (Files, paths)
+import "hybrid-input.lang" (Bank)
+import "output.lang" (stopWith)
+
+def Access : Type 0 := Sum (Prod VectorMode Assets) LookupMode
+def Sources : Type 0 := Prod Inputs Bytes
+def Request : Type 0 := Prod Sources Access
+def Context : Type 0 := Prod Manifest Book
+def Ready : Type 0 := Context -> Bank -> Queries -> Script ExitCode
+def Consumer : Type 0 := Context -> Search -> Script ExitCode
+def methodOf : Request -> Method := fun (r : Request) => either (fun (a : Prod VectorMode Assets) => inl (first a)) (fun (m : LookupMode) => inr m) (second r)
+def lookupMode : Bytes -> Option LookupMode := fun (s : Bytes) => boolIf (bytesEq s b"direct") (some direct) (boolIf (bytesEq s b"alias") (some alias) (boolIf (bytesEq s b"roles") (some roles) none))
+def fromFiles : VectorMode -> Bytes -> Files -> Request := fun (v : VectorMode) (registry : Bytes) (f : Files) => pair (pair (pair (first (first f)) (second (second f))) registry) (inl (pair v (pair (second (first f)) (first (second f)))))
+def options : Bytes -> Bytes -> Bytes -> List Bytes -> Option Request := fun (method bank registry : Bytes) (xs : List Bytes) => boolIf (boolOr (bytesEq method b"vector") (bytesEq method b"guided")) (bind (paths (cons bank xs)) (fun (f : Files) => some (fromFiles (boolIf (bytesEq method b"vector") vector guided) registry f))) (boolIf (intLe (natToInt (listLen xs)) 1) (bind (lookupMode method) (fun (k : LookupMode) => some (pair (pair (pair bank (listGet xs 0)) registry) (inr k)))) none)
+def parse : List Bytes -> Option Request := fun (xs : List Bytes) => bind (listGet xs 0) (fun (s : Bytes) => bind (listGet xs 1) (fun (p : Bytes) => bind (listGet xs 2) (fun (m : Bytes) => options s p m (tail (tail (tail xs))))))
+
+def applyManifest : Corpus -> Manifest -> Inputs -> Ready -> Script ExitCode := fun (c : Corpus) (ms : Manifest) (ps : Inputs) (k : Ready) => option (stopWith "invalid-assignment") (fun (b : Book) => loadQueries ps (pair (catalog b) (second c)) (k (pair ms b))) (readBook ms (first c))
+def load : Sources -> Ready -> Script ExitCode := fun (ps : Sources) (k : Ready) => withCorpus (first (first ps)) (fun (c : Corpus) => withManifest (second ps) (fun (ms : Manifest) => applyManifest c ms (first ps) k))
+def evaluate : Context -> Consumer -> Slates -> Script ExitCode := fun (c : Context) (k : Consumer) (xs : Slates) => k c (select (buildIndex (catalog (second c))) xs)
+def choose : Access -> Consumer -> Ready := fun (a : Access) (k : Consumer) (c : Context) (b : Bank) (qs : Queries) => either (fun (v : Prod VectorMode Assets) => rankCached (second v) b qs (fun (rs : Orders) => evaluate c k (suggestVectors (guideIndex (first v) (second c)) rs))) (fun (m : LookupMode) => evaluate c k (suggestKeys (lookupIndex m (second c)) qs)) a
+def execute : Request -> Consumer -> Script ExitCode := fun (r : Request) (k : Consumer) => load (first r) (choose (second r) k)
+
+def known : Sources := pair (pair b"bank" none) b"registry"
+def replayed : Sources := pair (pair b"bank" (some b"q")) b"registry"
+def asset : Assets := pair b"vectors" b"seal"
+def argumentLaw : Path (List (Option Request)) [parse [b"direct", b"bank", b"registry"], parse [b"alias", b"bank", b"registry", b"q"], parse [b"roles", b"bank", b"registry"], parse [b"vector", b"bank", b"registry", b"vectors", b"seal"], parse [b"guided", b"bank", b"registry", b"vectors", b"seal", b"q"], parse [b"direct", b"bank"], parse [b"vector", b"bank", b"registry", b"vectors"], parse [b"alias", b"bank", b"registry", b"vectors", b"seal"], parse [b"vector", b"bank", b"registry", b"vectors", b"seal", b"q", b"x"], parse [b"typo", b"bank", b"registry"], parse nil] [some (pair known (inr direct)), some (pair replayed (inr alias)), some (pair known (inr roles)), some (pair known (inl (pair vector asset))), some (pair replayed (inl (pair guided asset))), none, none, none, none, none, none] := refl

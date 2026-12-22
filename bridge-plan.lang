@@ -1,0 +1,44 @@
+import "bridge-input.lang" (Card)
+import "bridge-admit.lang" (Admission, Book, catalog)
+import "bench-data.lang" (people, facts)
+import "bench-search.lang" (SourceRow, mapList)
+import "delivery-proof.lang" (roles3)
+import "evidence-index.lang" (ParcelIndex, OccurrenceIndex, addParcel, addOccurrence)
+import "evidence-plan.lang" (VectorMode, vector, guided, occurrence, KIndex, Plan, keyPlan, keyIndex, initial)
+import "evidence-run.lang" (Slate, Slates, Queries, Orders, Order, slate, keys)
+import "hybrid-roles.lang" (Binding)
+import "hybrid-input.lang" (evidenceOf)
+import "hybrid-rank.lang" (Catalog)
+import "hybrid-run.lang" (ModelRun)
+
+def LookupMode : Type 0 := Sum Unit (Sum Unit Unit)
+def direct : LookupMode := inl unit
+def alias : LookupMode := inr (inl unit)
+def roles : LookupMode := inr (inr unit)
+def Method : Type 0 := Sum VectorMode LookupMode
+def methodName : Method -> Text := either (either (fun (_ : Unit) => "vector") (fun (_ : Unit) => "guided")) (either (fun (_ : Unit) => "direct") (either (fun (_ : Unit) => "alias") (fun (_ : Unit) => "roles")))
+def LocalIndex : Type 0 := Prod ParcelIndex OccurrenceIndex
+def RoleIndex : Type 0 := Map Text LocalIndex
+def Lookup : Type 0 := Sum KIndex RoleIndex
+def Guide : Type 0 := Option KIndex
+
+def namesLaw : Path (List Text) [methodName (inr direct), methodName (inr alias), methodName (inl vector), methodName (inl guided), methodName (inr roles)] ["direct", "alias", "vector", "guided", "roles"] := refl
+
+def emptyRole : LocalIndex := pair mapEmpty mapEmpty
+def roleKey : SourceRow -> Text := fun (d : SourceRow) => jsonPrint (roles3 (people (first d)))
+def byRole : RoleIndex -> SourceRow -> LocalIndex := fun (m : RoleIndex) (d : SourceRow) => option emptyRole (fun (x : LocalIndex) => x) (mapLookup m (roleKey d))
+def extend : SourceRow -> LocalIndex -> LocalIndex := fun (d : SourceRow) (i : LocalIndex) => pair (addParcel d (first i)) (addOccurrence d (second i))
+def addRole : SourceRow -> RoleIndex -> RoleIndex := fun (d : SourceRow) (m : RoleIndex) => mapInsert m (roleKey d) (extend d (byRole m d))
+def roleIndex : Catalog -> RoleIndex := fun (ds : Catalog) => fold addRole mapEmpty ds
+def rolePlan : LocalIndex -> SourceRow -> Plan := fun (m : LocalIndex) (q : SourceRow) => keyPlan (pair (first m) (some (second m))) (facts (first q))
+def roleSlate : RoleIndex -> ModelRun -> Slate := fun (m : RoleIndex) (r : ModelRun) => slate r (resultCase Text SourceRow Plan (fun (_ : Text) => pair (inr nil) none) (fun (q : SourceRow) => rolePlan (byRole m q) q) (second r))
+def unlinkedRows : Book -> Catalog := mapList Admission SourceRow (fun (a : Admission) => first (first a))
+def lookupIndex : LookupMode -> Book -> Lookup := fun (m : LookupMode) (b : Book) => either (fun (_ : Unit) => inl (keyIndex occurrence (unlinkedRows b))) (either (fun (_ : Unit) => inl (keyIndex occurrence (catalog b))) (fun (_ : Unit) => inr (roleIndex (catalog b)))) m
+def suggestKeys : Lookup -> Queries -> Slates := either keys (fun (m : RoleIndex) => mapList ModelRun Slate (roleSlate m))
+
+-- Vector rank includes the unresolved rows. No replacement is offered when
+-- a proposed source fails its identity check.
+def guideIndex : VectorMode -> Book -> Guide := fun (m : VectorMode) (b : Book) => either (fun (_ : Unit) => none) (fun (_ : Unit) => some (keyIndex occurrence (catalog b))) m
+def reserveOne : Plan -> Option SourceRow := fun (p : Plan) => option (listGet (initial p) 0) (fun (x : SourceRow) => some x) (second p)
+def vectorSlate : Guide -> Order -> Slate := fun (m : Guide) (r : Order) => slate (first r) (pair (inl (second r)) (bind m (fun (i : KIndex) => reserveOne (keyPlan i (evidenceOf (first (first r)))))))
+def suggestVectors : Guide -> Orders -> Slates := fun (m : Guide) => mapList Order Slate (vectorSlate m)

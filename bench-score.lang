@@ -2,6 +2,7 @@ import "bench-sim.lang" (Cosine, Similarities)
 import "bench-data.lang" (Example, exampleSource, exampleTarget)
 import "field-types.lang" (Reference)
 import "retrieval.lang" (sameReference)
+import "checking.lang" (objectOf)
 
 def Answer : Type 0 := Option Reference
 -- Correct, wrong on an answerable case, transferred on a negative.
@@ -69,3 +70,5 @@ def halfwayLaw : Path (List Json) [rate 1 32, rate 3 32, rate 17 32, rate 31 32]
 def decisionBoundaryLaw : Path (Prod (List Cutoff) (List Answer)) (pair [first (fit noPositives), first (fit perfect)] [decide (minimumScore 1000000000) 1000000000 yes, decide never 1000000000 yes, decide never (intSub 0 1000000000) yes]) (pair [never, minimumScore 85] [some yes, none, none]) := refl
 
 def cutoffOrderLaw : Path (List Bool) [looser never never, looser never (minimumScore 1000000000), looser (minimumScore 1000000000) never, looser (minimumScore 1) (minimumScore 1), looser (minimumScore 1) (minimumScore 2), looser (minimumScore 2) (minimumScore 1)] [false, false, true, false, true, false] := refl
+
+def metrics : Outcomes -> Json := fun (x : Outcomes) => objectOf [pair "requests" (jsonInt (requests x)), pair "answered" (jsonInt (issued x)), pair "answerable" (jsonInt (answerable x)), pair "correctTransfers" (jsonInt (hit x)), pair "wrongValue" (jsonInt (incorrect x)), pair "falseAccepts" (jsonInt (falseAccept x)), pair "misses" (jsonInt (missed x)), pair "correctRefusals" (jsonInt (refused x)), pair "falseTransfers" (jsonInt (wrong x)), pair "correctDecisions" (jsonInt (correctDecisions x)), pair "coverageBp" (rate (issued x) (requests x)), pair "recallBp" (rate (hit x) (answerable x)), pair "falsePerAnswerBp" (rate (wrong x) (issued x)), pair "accuracyBp" (rate (correctDecisions x) (requests x))]

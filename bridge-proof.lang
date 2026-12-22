@@ -1,0 +1,32 @@
+import "bridge-links.lang" (Warrant, Mark, Assignment, Link, printed, issued, rival)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "field-proof.lang" (parcelLiteral, fieldSourceBy)
+import "field-rzk.lang" (parcelRzkKey, carrierTag, codeTag, transferRzkBy)
+import "field-match.lang" (ProposedMove, proveMove)
+import "field-output.lang" (fieldSummary)
+import "alignment-proof.lang" (alignmentDelivery)
+import "align-input.lang" (Prover)
+import "loan-proof.lang" (sourceLiteral)
+import "checking.lang" (Source)
+import "delivery-proof.lang" (appears)
+import "output.lang" (moduleText, deliveryModules)
+
+-- The two marks are printed independently. A path compares their
+-- assignment records, never a local code with a canonical parcel ID.
+def markLiteral : Mark -> Source := fun (m : Mark) => "(pair (pack (pair sourceSlot {sourceLiteral (first m)}) refl) (pair (pair (pack (pair issuerSlot {sourceLiteral (first (first (second m)))}) refl) (pack (pair localSlot {sourceLiteral (second (first (second m)))}) refl)) (pack (pair slipSlot {sourceLiteral (second (second m))}) refl)))"
+def errandBridge : Link -> Text -> Source := fun (l : Link) (owner : Text) => "def sourceAssignment : Assignment := pair {markLiteral (first l)} {owner}\ndef registered : Assignment := pair {markLiteral (first (second l))} {parcelLiteral (second (second l))}\ndef bridge : Path Assignment sourceAssignment registered := refl\n"
+def errandIndex : Link -> ReferenceKind -> Source := fun (l : Link) => either (fun (_ : Unit) => "{errandBridge l "sourceKey"}def indexPath : Path ParcelIdentity sourceKey targetKey := fun (i : I) => second (bridge @ i)") (fun (_ : Unit) => "{errandBridge l "(first sourceKey)"}def indexPath : Path DeliveryIdentity sourceKey targetKey := fun (i : I) => pair (second (bridge @ i)) (second sourceKey)")
+
+def rzkMark : Mark -> Source := fun (m : Mark) => "(record-{codeTag (first m)} , ((issuer-{carrierTag (first (first (second m)))} , local-{codeTag (second (first (second m)))}) , slip-{codeTag (second (second m))}))"
+def rzkTypes : Mark -> Source := fun (m : Mark) => "#data RecordCode := record-{codeTag (first m)}\n#data Issuer := issuer-{carrierTag (first (first (second m)))}\n#data LocalCode := local-{codeTag (second (first (second m)))}\n#data Slip := slip-{codeTag (second (second m))}\n#define Registration : U := Σ (s : RecordCode) , Σ (key : Σ (t : Issuer) , LocalCode) , Slip\n#define Assignment : U := Σ (m : Registration) , ParcelIdentity\n"
+def rzkBridge : Link -> Text -> Source := fun (l : Link) (owner : Text) => "{rzkTypes (first (second l))}#define observed : Assignment := ({rzkMark (first l)} , {owner})\n#define registered : Assignment := ({rzkMark (first (second l))} , {parcelRzkKey (second (second l))})\n#define bridge : PathP (\\ i -> Assignment) observed registered := \\ i -> observed\n"
+def rzkIndex : Link -> ReferenceKind -> Source := fun (l : Link) => either (fun (_ : Unit) => "{rzkBridge l "source-key"}#define index-path : PathP (\\ i -> ParcelIdentity) source-key target-key := \\ i -> second (bridge i)") (fun (_ : Unit) => "{rzkBridge l "first source-key"}#define index-path : PathP (\\ i -> DeliveryIdentity) source-key target-key := \\ i -> (second (bridge i) , second source-key)")
+
+def proveLinked : Link -> Prover -> ProposedMove -> Script ExitCode := fun (l : Link) (k : Prover) (m : ProposedMove) => deliveryModules (fun (frame : Source) => moduleText b"field-types.lang" (fun (types : Source) => moduleText b"bridge-types.lang" (fun (tags : Source) => k "{frame}\n{types}\n{tags}" (pair (fieldSummary (first m) (second m)) "{second (alignmentDelivery (first m))}\n{fieldSourceBy (errandIndex l) (second m)}") (transferRzkBy (rzkIndex l) (first m) (second m)))))
+def prove : Warrant -> Prover -> ProposedMove -> Script ExitCode := either (fun (_ : Unit) => proveMove) proveLinked
+
+def demoLink : Link := pair printed issued
+def wrongParcel : Link := pair printed rival
+def lineLaw : Path (List Bool) [appears "def bridge : Path Assignment sourceAssignment registered" (errandIndex demoLink trackingKind), appears "second (bridge @ i)" (errandIndex demoLink trackingKind), appears "pair (second (bridge @ i)) (second sourceKey)" (errandIndex demoLink receiptKind), appears "\"V-30\"" (errandIndex demoLink trackingKind), appears "\"FOX\"" (errandIndex wrongParcel receiptKind), appears "def indexPath : Path ParcelIdentity sourceKey targetKey := refl" (errandIndex demoLink trackingKind)] [true, true, true, true, true, false] := refl
+def rzkLaw : Path (List Bool) [appears "#define bridge : PathP" (rzkIndex demoLink receiptKind), appears "second (bridge i)" (rzkIndex demoLink trackingKind), appears "(second (bridge i) , second source-key)" (rzkIndex demoLink receiptKind), appears "slip-V_hy_30" (rzkIndex demoLink trackingKind), appears "carrier-FOX" (rzkIndex wrongParcel receiptKind), appears "carrier-POST" (rzkIndex wrongParcel receiptKind)] [true, true, true, true, true, false] := refl
+def slotLaw : Path (List Bool) [appears "(pair sourceSlot \"D-01\")" (markLiteral printed), appears "(pair issuerSlot \"PIER\")" (markLiteral printed), appears "(pair localSlot \"L-2\")" (markLiteral printed), appears "(pair slipSlot \"V-30\")" (markLiteral printed)] [true, true, true, true] := refl

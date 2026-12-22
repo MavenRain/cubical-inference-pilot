@@ -1,0 +1,13 @@
+import "bridge-bank.lang" (queries)
+import "hybrid-gold.lang" (Label, Expected, value, conflict, noAnswer, both, onlyTracking, labelId, Census, goldCount)
+import "bench-data.lang" (Example, SampleId, sid)
+import "bench-search.lang" (mapList)
+
+-- The expected values are a case table. It performs no registry or catalog lookup.
+def disputedReceipt : Text -> Expected := fun (g : Text) => pair (value (inl "T-{g}01")) conflict
+def disputedTracking : Text -> Expected := fun (g : Text) => pair conflict (value (inr "R-{g}01"))
+def answersFor : Text -> Expected -> List Label -> List Label := fun (g : Text) (a : Expected) (rest : List Label) => fold (fun (x : Label) (xs : List Label) => cons (pair "Q-{g}{first x}" (second x)) xs) rest [pair "01" a, pair "02" (both "{g}02" "{g}02"), pair "03" (both "{g}03" "{g}03"), pair "04" noAnswer, pair "05" noAnswer, pair "06" noAnswer, pair "07" (both "{g}07" "{g}07"), pair "08" (both "{g}07" "{g}08"), pair "09" (both "{g}07" "{g}09"), pair "10" (both "{g}07" "{g}10"), pair "11" (both "{g}07" "{g}11"), pair "12" a, pair "13" (onlyTracking "{g}07"), pair "14" (onlyTracking "{g}07"), pair "15" (onlyTracking "{g}07"), pair "16" (onlyTracking "{g}07"), pair "17" (onlyTracking "{g}07"), pair "18" (both "{g}07" "{g}11"), pair "19" noAnswer, pair "20" noAnswer, pair "21" noAnswer, pair "22" (onlyTracking "{g}03"), pair "23" noAnswer, pair "24" (onlyTracking "{g}07")]
+def labels : List Label := answersFor "A" (disputedReceipt "A") (answersFor "B" (disputedTracking "B") (answersFor "C" (disputedReceipt "C") (answersFor "D" (disputedTracking "D") nil)))
+
+def censusLaw : Path (Prod Census Census) (pair (goldCount true labels) (goldCount false labels)) (pair (pair 64 (pair 4 28)) (pair 36 (pair 4 56))) := refl
+def orderLaw : Path (List SampleId) (mapList Label SampleId labelId labels) (mapList Example SampleId sid queries) := refl

@@ -1,0 +1,36 @@
+import "bridge-links.lang" (Warrant, original, registered, Assignment, Manifest, Directory, Problem, Label, Mark, Link, Resolution, ambiguous, wrongSlip, wrongSource, unknown, failure, directory, resolve, issued, rival, printed)
+import "bridge-input.lang" (Attachment, Card, Cards, attach, readCard, printedJSON, partial, marked, blank, localJSON, assignmentJSON, labelJSON)
+import "bench-data.lang" (SampleId, Example, sid, facts, people, lineOf, makeRow, values)
+import "bench-search.lang" (SourceRow, rowOf, collect, mapList)
+import "bench-input.lang" (recordJSON)
+import "field-data.lang" (Evidence, parcelOf, parcelJSON)
+import "field-types.lang" (ParcelClaim)
+import "hybrid-rank.lang" (Catalog)
+import "checking.lang" (objectOf)
+
+def Verdict : Type 0 := Result Problem Warrant
+def Admission : Type 0 := Prod Card (Prod SourceRow Verdict)
+def Book : Type 0 := List Admission
+def ById : Type 0 := Map SampleId Admission
+def admissible : Warrant -> Verdict := resOk Problem Warrant
+def rejected : Problem -> Verdict := resErr Problem Warrant
+def Observation : Type 0 := Prod Evidence Verdict
+
+def visible : Admission -> SourceRow := fun (a : Admission) => first (second a)
+def verdict : Admission -> Verdict := fun (a : Admission) => second (second a)
+def cardId : Card -> SampleId := fun (c : Card) => sid (first (first c))
+def authorize : Card -> Attachment -> Link -> Option Admission := fun (c : Card) (x : Attachment) (l : Link) => bind (rowOf (attach (first (first c)) (some (second (second l))) (second x))) (fun (r : SourceRow) => some (pair c (pair r (admissible (registered l)))))
+-- Rejections keep the text and position. The row still lacks a parcel
+-- and all payloads, so it can neither transfer a field nor veto a value.
+def decide : Directory -> Card -> Attachment -> Option Admission := fun (d : Directory) (c : Card) (x : Attachment) => resultCase Problem Link (Option Admission) (fun (err : Problem) => some (pair c (pair (first c) (rejected err)))) (authorize c x) (resolve d (pair (cardId c) (first x)))
+def admit : Directory -> Card -> Option Admission := fun (d : Directory) (c : Card) => option (some (pair c (pair (first c) (admissible original)))) (decide d c) (second c)
+def readBook : Manifest -> Cards -> Option Book := fun (ms : Manifest) => collect Card Admission (admit (directory ms))
+def catalog : Book -> Catalog := mapList Admission SourceRow visible
+def indexBook : Book -> ById := fun (xs : Book) => fold (fun (a : Admission) (m : ById) => mapInsert m (cardId (first a)) a) mapEmpty xs
+def permit : Admission -> Option Warrant := fun (a : Admission) => resultCase Problem Warrant (Option Warrant) (fun (_ : Problem) => none) (fun (l : Warrant) => some l) (verdict a)
+
+def examine : Manifest -> Json -> Option Observation := fun (ms : Manifest) (j : Json) => bind (readCard j) (fun (c : Card) => bind (admit (directory ms) c) (fun (a : Admission) => some (pair (facts (first (first (second a)))) (second (second a)))))
+def materialLaw : Path (List (Option Observation)) [examine [issued] printedJSON, examine [issued, rival] printedJSON, examine nil printedJSON, examine [issued] (localJSON (pair (first (second printed)) "S-99") partial), examine [pair (pair "D-44" (second printed)) (second issued)] printedJSON, examine nil (recordJSON marked)] [some (pair (pair (some (second issued)) (second (facts partial))) (admissible (registered (pair printed issued)))), some (pair (facts blank) (rejected ambiguous)), some (pair (facts blank) (rejected unknown)), some (pair (facts blank) (rejected wrongSlip)), some (pair (facts blank) (rejected wrongSource)), some (pair (facts marked) (admissible original))] := refl
+
+def parseLink : Manifest -> Json -> Option (Option Warrant) := fun (ms : Manifest) (j : Json) => bind (readCard j) (fun (c : Card) => bind (readBook ms [c]) (fun (xs : Book) => bind (mapLookup (indexBook xs) (cardId c)) (fun (a : Admission) => some (permit a))))
+def proofGateLaw : Path (List (Option (Option Warrant))) [parseLink [issued] printedJSON, parseLink nil printedJSON, parseLink [issued, rival] printedJSON, parseLink nil (recordJSON marked), parseLink nil jsonNull] [some (some (registered (pair printed issued))), some none, some none, some (some original), none] := refl

@@ -1,6 +1,6 @@
 import "hybrid-gold.lang" (Label, groundTruth)
 import "hybrid-fixtures.lang" (fixture)
-import "hybrid-eval.lang" (Answers, Totals, Prediction, Sweep, sweep, measureRows, target, Refusal)
+import "hybrid-eval.lang" (Answers, scoreRows, Prediction, Sweep, sweep, target, Refusal)
 import "hybrid-rank.lang" (width)
 import "hybrid-index.lang" (buildIndex)
 import "hybrid-run.lang" (Files, Load, paths, roleSource, useBindings, prepareRanking, RankedQuery)
@@ -11,8 +11,6 @@ import "bench-input.lang" (cancelledRun)
 import "bench-data.lang" (SampleId)
 import "bench-sim.lang" (Matrix)
 import "bench-search.lang" (mapList)
-import "bench-score.lang" (combineScores)
-import "bench-report.lang" (metrics, referenceJSON)
 import "checking.lang" (fieldAt, objectOf)
 import "output.lang" (stopWith)
 
@@ -20,9 +18,7 @@ def Observation : Type 0 := Prod SampleId Sweep
 def Observations : Type 0 := List Observation
 def one : Observations := [pair "A" (pair (pair Refusal target) (pair target Refusal))]
 def fixed : Bool -> Json -> Bool := fun (known : Bool) (j : Json) => textEq (jsonPrint (fixture known)) (jsonPrint j)
-def rowJSON : Prediction -> Json := fun (x : Prediction) => objectOf [pair "id" (jsonText (first x)), pair "tracking" (referenceJSON (first (second x))), pair "receipt" (referenceJSON (second (second x)))]
-def summarize : List Prediction -> Totals -> Json := fun (xs : List Prediction) (r : Totals) => objectOf [pair "tracking" (metrics (first r)), pair "receipt" (metrics (second r)), pair "combined" (metrics (combineScores (first r) (second r))), pair "predictions" (jsonArray (mapList Prediction Json rowJSON xs))]
-def reportFor : List Label -> List Prediction -> Option Json := fun (ys : List Label) (xs : List Prediction) => bind (measureRows ys xs) (fun (r : Totals) => some (summarize xs r))
+def reportFor : List Label -> List Prediction -> Option Json := scoreRows
 def report : List Label -> Observations -> (Sweep -> Answers) -> Option Json := fun (ys : List Label) (xs : Observations) (pick : Sweep -> Answers) => reportFor ys (mapList Observation Prediction (fun (o : Observation) => pair (first o) (pick (second o))) xs)
 def comparisons : List Label -> Observations -> Option Json := fun (ys : List Label) (xs : Observations) => bind (report ys xs (fun (s : Sweep) => first (first s))) (fun (n : Json) => bind (report ys xs (fun (s : Sweep) => second (first s))) (fun (p : Json) => bind (report ys xs (fun (s : Sweep) => first (second s))) (fun (h : Json) => bind (report ys xs (fun (s : Sweep) => second (second s))) (fun (e : Json) => some (objectOf [pair "nearest" n, pair "screenedNearest" p, pair "hybrid" h, pair "exhaustive" e])))))
 def auditCount : List Label -> Observations -> Text -> Option Json := fun (ys : List Label) (xs : Observations) (k : Text) => bind (comparisons ys xs) (fun (j : Json) => jsonField (fieldAt (fieldAt j k) "combined") "correctTransfers")

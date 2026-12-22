@@ -1,0 +1,67 @@
+import "hybrid-tests.lang" (run, test, fails, snapshot, read, policyOK, hasRows, sourceField)
+import "evidence-tests.lang" (consistent)
+import "test-runner.lang" (Case, Transcript, cleanRun, stdoutText)
+import "tests.lang" (runAll)
+import "checking.lang" (objectOf, fieldAt, every, strField, asObject)
+import "bench-input.lang" (cancelledRun)
+import "bench-sim.lang" (readAsset)
+
+def testAlias : Json := objectOf [pair "issuer" (jsonText "DOCK"), pair "code" (jsonText "A-02"), pair "slip" (jsonText "V-A02")]
+def identityFor : Text -> Text -> Json := fun (who key : Text) => objectOf [pair "source" (jsonText "S-A02"), pair "alias" testAlias, pair "registered" (objectOf [pair "source" (jsonText who), pair "alias" testAlias, pair "parcel" (objectOf [pair "carrier" (jsonText "PLOVER"), pair "id" (jsonText key)])])]
+def sample : Text -> Text -> Json := fun (who key : Text) => objectOf [pair "source" (jsonText "S-A02"), pair "identity" (identityFor who key), pair "proof" (objectOf [pair "transfer" (objectOf [pair "field" (jsonText "receipt"), pair "value" (jsonText "R-A02")]), pair "rzk" (jsonText "program")])]
+def hasRegistration : Json -> Bool := fun (j : Json) => textEq (jsonPrint (identityFor "S-A02" "A-732")) (jsonPrint (fieldAt j "identity"))
+def sameProof : Bytes -> Json -> Bool := fun (src : Bytes) (j : Json) => every [hasRegistration j, sourceField "S-A02" "receipt" "R-A02" j, bytesEq src (textToBytes (strField (fieldAt j "proof") "rzk"))]
+
+def proofLaw : Path (List Bool) [sameProof b"program" (sample "S-A02" "A-732"), sameProof b"wrong" (sample "S-A02" "A-732"), sameProof b"program" (sample "S-A03" "A-732"), sameProof b"program" (sample "S-A02" "A-481"), sameProof b"" jsonNull] [true, false, false, false, false] := refl
+
+def labeled : Bytes := b"bridges/labeled.json"
+def blind : Bytes := b"bridges/blind.json"
+def cache : Bytes := b"bridges/nomic.json"
+def seal : Bytes := b"bridges/seal.json"
+def roles : Bytes := b"bridges/qwen.json"
+def truth : Bytes := b"bridges/key.json"
+def suppliedResults : Bytes := b"bridges/results.json"
+def replayResults : Bytes := b"bridges/qwen-results.json"
+def registry : Bytes := b"bridges/registry.json"
+def given : List Bytes := [labeled, registry, cache, seal]
+def replayed : List Bytes := [blind, registry, cache, seal, roles]
+def keys : List Bytes := [labeled, registry]
+def keyReplay : List Bytes := [blind, registry, roles]
+def search : Bytes -> List Bytes -> List Bytes := run b"bridge.lang"
+def inspect : List Bytes -> List Bytes := search b"inspect"
+def compare : List Bytes -> List Bytes := run b"bridge-report.lang" b"compare"
+def fixture : Bytes -> List Bytes := fun (name : Bytes) => run b"bridge-fixtures.lang" name nil
+def exportOne : Bytes -> List Bytes -> List Bytes := fun (id : Bytes) (xs : List Bytes) => search b"exportProofs" (cons id xs)
+
+def safety : List Case := [fails "unknown method" (inspect [b"typo", labeled, registry]) "usage", fails "registry required" (inspect [b"alias", labeled]) "usage", fails "missing frozen inputs" (inspect [b"guided", labeled, registry]) "usage", fails "no vector arguments on metadata lookup" (inspect (cons b"direct" given)) "usage", fails "invalid source bank" (inspect [b"alias", truth, registry]) "invalid-bridge-bank", fails "invalid manifest" (inspect [b"roles", labeled, truth]) "invalid-manifest", fails "roles required" (inspect [b"alias", blind, registry]) "missing-query-roles", fails "replay from another bank" (inspect [b"roles", blind, registry, b"evidence/qwen.json"]) "invalid-query-replay", fails "stale vectors" (search b"dual" [b"guided", labeled, registry, b"evidence/nomic.json", seal]) "stale-hybrid-cache", fails "stale seal" (inspect [b"vector", labeled, registry, cache, b"evidence/seal.json"]) "stale-hybrid-cache", fails "fixed evaluation bank" (compare [b"evidence/labeled.json", registry, cache, seal]) "unexpected-evaluation-bank", fails "fixed evaluation manifest" (compare [labeled, truth, cache, seal]) "unexpected-evaluation-manifest", fails "labeled roles with replay" (compare [labeled, registry, cache, seal, roles]) "unexpected-evaluation-bank", fails "unknown query" (exportOne b"Q-missing" (cons b"roles" keys)) "unknown-query", test "roles use no embeddings" (inspect (cons b"roles" keyReplay)) (policyOK 96), test "no transfer claim during inspection" (inspect (cons b"guided" given)) (policyOK 96)]
+def checks : Entry := entryOf 67108864 4 (runAll safety) cancelledRun
+
+def replayCases : List Case := [snapshot "labeled bank" (fixture b"labeled") labeled, snapshot "blind bank" (fixture b"blind") blind, snapshot "issuer registry" (fixture b"registry") registry, snapshot "answer key" (fixture b"key") truth, snapshot "cache seal" (run b"bridge-assets.lang" b"seal" [labeled, cache]) seal, snapshot "same seal for hidden roles" (run b"bridge-assets.lang" b"seal" [blind, cache]) seal, snapshot "supplied comparison" (compare given) suppliedResults, snapshot "Qwen comparison" (compare replayed) replayResults, consistent "direct" suppliedResults b"bridges/direct-dual.json", consistent "alias" suppliedResults b"bridges/alias-dual.json", consistent "vector" suppliedResults b"bridges/vector-dual.json", consistent "guided" suppliedResults b"bridges/guided-dual.json", consistent "roles" suppliedResults b"bridges/roles-dual.json", consistent "direct" replayResults b"bridges/qwen-direct-dual.json", consistent "alias" replayResults b"bridges/qwen-alias-dual.json", consistent "vector" replayResults b"bridges/qwen-vector-dual.json", consistent "guided" replayResults b"bridges/qwen-guided-dual.json", consistent "roles" replayResults b"bridges/qwen-roles-dual.json"]
+def replay : Entry := entryOf 134217728 4 (runAll replayCases) cancelledRun
+
+def dual : Bytes -> List Bytes -> List Bytes := fun (method : Bytes) (xs : List Bytes) => search b"dual" (cons method xs)
+def pairProofs : Bytes -> List Bytes -> List Bytes -> Bytes -> Bytes -> Script ExitCode := fun (m : Bytes) (xs ys : List Bytes) (a b : Bytes) => runAll [snapshot "both checkers with supplied roles" (dual m xs) a, snapshot "both checkers with Qwen replay" (dual m ys) b]
+def directProofs : Entry := entryOf 67108864 4 (pairProofs b"direct" keys keyReplay b"bridges/direct-dual.json" b"bridges/qwen-direct-dual.json") cancelledRun
+def aliasProofs : Entry := entryOf 67108864 4 (pairProofs b"alias" keys keyReplay b"bridges/alias-dual.json" b"bridges/qwen-alias-dual.json") cancelledRun
+def vectorProofs : Entry := entryOf 67108864 4 (pairProofs b"vector" given replayed b"bridges/vector-dual.json" b"bridges/qwen-vector-dual.json") cancelledRun
+def guidedProofs : Entry := entryOf 67108864 4 (pairProofs b"guided" given replayed b"bridges/guided-dual.json" b"bridges/qwen-guided-dual.json") cancelledRun
+def rolesProofs : Entry := entryOf 67108864 4 (pairProofs b"roles" keys keyReplay b"bridges/roles-dual.json" b"bridges/qwen-roles-dual.json") cancelledRun
+
+def sameArray : Json -> Json -> Text -> Bool := fun (d e : Json) (k : Text) => option false (fun (_ : List Json) => textEq (jsonPrint (fieldAt d k)) (jsonPrint (fieldAt e k))) (jsonAsArray (fieldAt d k))
+def agreeModes : Json -> Json -> Bool := fun (d e : Json) => every [textEq (strField d "verification") "dual", textEq (strField e "verification") "errand", sameArray d e "identities", sameArray d e "queries"]
+def errandCase : Case := pair "Errand summaries agree with dual verification" (read b"bridges/roles-dual.json" (fun (d : Json) => second (test "summaries" (search b"search" (cons b"roles" keys)) (fun (t : Transcript) => boolAnd (cleanRun t) (agreeModes d (asObject (stdoutText t)))))))
+def summaries : Entry := entryOf 67108864 4 (runAll [errandCase]) cancelledRun
+
+def summaryFor : Text -> List Json -> Json := fun (mode : Text) (xs : List Json) => objectOf [pair "verification" (jsonText mode), pair "identities" (jsonArray [testAlias]), pair "queries" (jsonArray xs)]
+def agreeModesLaw : Path (List Bool) [agreeModes (summaryFor "dual" [testAlias]) (summaryFor "errand" [testAlias]), agreeModes (summaryFor "dual" [testAlias]) (summaryFor "errand" nil), agreeModes (summaryFor "dual" [testAlias]) (summaryFor "policy" [testAlias]), agreeModes jsonNull jsonNull] [true, false, false, false] := refl
+
+def bundle : Int -> Transcript -> Bool := fun (n : Int) (t : Transcript) => every [cleanRun t, hasRows "witnesses" n t, textEq (strField (asObject (stdoutText t)) "schema") "bridge-bundle-v1"]
+def witnessAt : Nat -> (Json -> Bool) -> Transcript -> Bool := fun (n : Nat) (p : Json -> Bool) (t : Transcript) => option false p (bind (jsonAsArray (fieldAt (asObject (stdoutText t)) "witnesses")) (fun (xs : List Json) => listGet xs n))
+def recovered : Bytes -> Transcript -> Bool := fun (src : Bytes) (t : Transcript) => every [bundle 2 t, witnessAt 0 (fun (j : Json) => boolAnd (hasRegistration j) (sourceField "S-A02" "tracking" "T-A02" j)) t, witnessAt 1 (sameProof src) t]
+def disputed : Int -> Transcript -> Bool := fun (n : Int) (t : Transcript) => every [bundle n t, textEq "conflict" (strField (fieldAt (fieldAt (asObject (stdoutText t)) "result") "receipt") "status"), witnessAt 0 (sourceField "S-A01" "tracking" "T-A01") t]
+def crowded : Transcript -> Bool := fun (t : Transcript) => boolAnd (bundle 1 t) (witnessAt 0 (sourceField "S-A11" "tracking" "T-A07") t)
+def demonstrations : Bytes -> List Case := fun (src : Bytes) => ([test "direct cannot propose a local label" (exportOne b"Q-A02" (cons b"direct" keys)) (bundle 0), test "registered witnesses and exact Rzk receipt" (exportOne b"Q-A02" (cons b"alias" keys)) (recovered src), test "second issuer uses its own registry row" (exportOne b"Q-A03" (cons b"alias" keys)) (fun (t : Transcript) => boolAnd (bundle 2 t) (witnessAt 1 (sourceField "S-A03" "receipt" "R-A03") t)), test "unregistered" (exportOne b"Q-A04" (cons b"alias" keys)) (bundle 0), test "neither possible assignment can break a tie" (exportOne b"Q-A05" (cons b"alias" keys)) (bundle 0), test "alternative assignment" (exportOne b"Q-A23" (cons b"alias" keys)) (bundle 0), test "mismatched slip" (exportOne b"Q-A06" (cons b"alias" keys)) (bundle 0), test "mismatched source" (exportOne b"Q-B06" (cons b"alias" keys)) (bundle 0), test "unlisted alias vetoes a receipt" (exportOne b"Q-A01" (cons b"direct" keys)) (disputed 1), test "both sources support the surviving field" (exportOne b"Q-A12" (cons b"alias" keys)) (fun (t : Transcript) => boolAnd (disputed 2 t) (witnessAt 1 (sourceField "S-A12" "tracking" "T-A01") t)), test "prefix misses fifth courier" (exportOne b"Q-A13" (cons b"alias" keys)) (bundle 0), test "roles propose fifth courier" (exportOne b"Q-A13" (cons b"roles" keys)) crowded, test "guided picks fifth courier" (exportOne b"Q-A13" (cons b"guided" given)) crowded, test "no transfer on an unconfirmed proposal" (exportOne b"Q-A16" (cons b"vector" replayed)) (bundle 0)])
+def examples : Entry := entryOf 134217728 4 (readAsset b"bridges/Q-A02-receipt.rzk" (fun (src : Bytes) => runAll (demonstrations src))) cancelledRun
+
+def orderTests : List Case := [snapshot "initial label order" (run b"bridge-order.lang" b"labeled" [b"0"]) labeled, snapshot "initial blind order" (run b"bridge-order.lang" b"blind" [b"0"]) blind, fails "unlisted offset" (run b"bridge-order.lang" b"blind" [b"6"]) "usage", fails "missing offset" (run b"bridge-order.lang" b"labeled" nil) "usage", fails "trailing argument" (run b"bridge-order.lang" b"supplied" [b"1"]) "usage", snapshot "all six supplied orders" (run b"bridge-order.lang" b"supplied" nil) b"bridges/order.json", snapshot "all six replay orders" (run b"bridge-order.lang" b"replayed" nil) b"bridges/qwen-order.json"]
+def orderChecks : Entry := entryOf 67108864 4 (runAll orderTests) cancelledRun

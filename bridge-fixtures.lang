@@ -1,0 +1,13 @@
+import "bridge-bank.lang" (bank, manifest)
+import "bridge-input.lang" (manifestJSON)
+import "bridge-gold.lang" (labels)
+import "hybrid-gold.lang" (Label)
+import "hybrid-fixtures.lang" (labelJSON)
+import "hybrid-vectors.lang" (emitJSON)
+import "bench-input.lang" (cancelledRun, arrayOf)
+
+def fixture : Bool -> Json := bank
+def labeled : Entry := entryOf 2097152 4 (emitJSON (fixture true)) cancelledRun
+def blind : Entry := entryOf 2097152 4 (emitJSON (fixture false)) cancelledRun
+def registry : Entry := entryOf 2097152 4 (emitJSON (manifestJSON manifest)) cancelledRun
+def key : Entry := entryOf 2097152 4 (emitJSON (arrayOf Label labelJSON labels)) cancelledRun

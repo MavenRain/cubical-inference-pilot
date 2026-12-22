@@ -1,0 +1,16 @@
+import "bridge-wire.lang" (Task, Tasks, receipt, decode)
+import "bridge-links.lang" (Warrant)
+import "bridge-proof.lang" (prove)
+import "hybrid-vectors.lang" (emitJSON)
+import "hybrid-pipe.lang" (FrameState, readFrame, onEnd)
+import "bench-search.lang" (Hit, sameProof)
+import "bench-input.lang" (cancelledRun)
+import "field-match.lang" (reason, Refusal)
+import "retrieval.lang" (SearchFormat, proveHit, summaries, witnesses)
+import "output.lang" (stopWith)
+
+def checkHit : SearchFormat -> Warrant -> Hit -> Script ExitCode -> Script ExitCode := fun (fmt : SearchFormat) (w : Warrant) (h : Hit) (next : Script ExitCode) => prove w (proveHit fmt (resultCase Refusal Json (Script ExitCode) (fun (e : Refusal) => stopWith (reason e)) (fun (j : Json) => boolIf (sameProof fmt (second h) j) next (stopWith "checker-transfer-mismatch")))) (second h)
+def verify : SearchFormat -> Tasks -> Script ExitCode := fun (fmt : SearchFormat) (ts : Tasks) => fold (fun (t : Task) (k : Script ExitCode) => checkHit fmt (second t) (second (first t)) k) (emitJSON (receipt fmt ts)) ts
+def child : SearchFormat -> Json -> Script ExitCode := fun (fmt : SearchFormat) (j : Json) => option (stopWith "checker-invalid-batch") (verify fmt) (decode j)
+def errandBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd (child summaries))))) cancelledRun
+def dualBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd (child witnesses))))) cancelledRun

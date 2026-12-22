@@ -3,13 +3,12 @@ import "bench-data.lang" (sid)
 import "bench-input.lang" (words, annotated)
 import "bench-gold.lang" (expected, bothFields)
 import "bench-eval.lang" (smallTrial, Trial, Method, Cutoffs, paths, filtered, minimum, nearestWords, nearestRich, chooseAnswer, summarize)
-import "bench-score.lang" (Cutoff, minimumScore, never, counts, Outcomes, Winner, Fit, Answer, rate, requests, issued, answerable, correctDecisions, hit, incorrect, falseAccept, wrong, missed, refused, emptyScore, balanced)
-import "bench-search.lang" (Scan, scanSet, SearchRow, correctTarget, hitIds, mapList, collect, forField)
-import "field-types.lang" (ReferenceKind, Reference, trackingKind, receiptKind)
+import "bench-score.lang" (metrics, Cutoff, minimumScore, never, counts, Outcomes, Winner, Fit, Answer, rate, requests, issued, answerable, correctDecisions, hit, incorrect, falseAccept, wrong, missed, refused, emptyScore, balanced)
+import "bench-search.lang" (answerJSON, Scan, scanSet, SearchRow, correctTarget, hitIds, mapList, collect, forField)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
 import "checking.lang" (fieldAt, intField, objectOf)
 
 def Metric : Type 0 := Prod Text (Prod (Option Fit) Method)
-def metrics : Outcomes -> Json := fun (x : Outcomes) => objectOf [pair "requests" (jsonInt (requests x)), pair "answered" (jsonInt (issued x)), pair "answerable" (jsonInt (answerable x)), pair "correctTransfers" (jsonInt (hit x)), pair "wrongValue" (jsonInt (incorrect x)), pair "falseAccepts" (jsonInt (falseAccept x)), pair "misses" (jsonInt (missed x)), pair "correctRefusals" (jsonInt (refused x)), pair "falseTransfers" (jsonInt (wrong x)), pair "correctDecisions" (jsonInt (correctDecisions x)), pair "coverageBp" (rate (issued x) (requests x)), pair "recallBp" (rate (hit x) (answerable x)), pair "falsePerAnswerBp" (rate (wrong x) (issued x)), pair "accuracyBp" (rate (correctDecisions x) (requests x))]
 def countFields : Json -> List Int := fun (j : Json) => mapList Text Int (intField j) ["requests", "answered", "answerable", "correctTransfers", "wrongValue", "falseAccepts", "misses", "correctRefusals", "falseTransfers", "correctDecisions"]
 def ratioFields : Json -> List Json := fun (j : Json) => mapList Text Json (fieldAt j) ["coverageBp", "recallBp", "falsePerAnswerBp", "accuracyBp"]
 def methodName : Metric -> Text := fun (v : Metric) => first v
@@ -18,7 +17,7 @@ def methods : Cutoffs -> List Metric := fun (cuts : Cutoffs) => ([pair "text" (p
 def metricLaw : Path (Prod (List Int) (List Json)) (pair (countFields (metrics balanced)) (ratioFields (metrics emptyScore))) (pair [15, 6, 7, 1, 2, 3, 4, 5, 5, 6] [jsonNull, jsonNull, jsonNull, jsonNull]) := refl
 def rateLaw : Path (List Json) (ratioFields (metrics balanced)) [jsonInt 4000, jsonInt 1429, jsonInt 8333, jsonInt 4000] := refl
 def namesLaw : Path (List Text) (mapList Metric Text methodName (methods (pair (pair (minimumScore 10) balanced) (pair (minimumScore 20) emptyScore)))) ["text", "text-cut", "annotated", "annotated-cut", "annotated-check", "full-scan"] := refl
-def referenceJSON : Answer -> Json := option jsonNull (fun (v : Reference) => jsonText (either (fun (s : Text) => s) (fun (s : Text) => s) v))
+def referenceJSON : Answer -> Json := answerJSON
 def leaderJSON : Winner -> Json := fun (p : Winner) => objectOf [pair "id" (jsonText (sid (second p))), pair "score" (jsonInt (first p))]
 -- The protocol encodes refusal one step above the largest score.
 def cutoffValue : Cutoff -> Json := either (fun (_ : Unit) => jsonInt 1000000001) jsonInt

@@ -1,0 +1,42 @@
+import "bridge-load.lang" (Context, Request, methodOf, parse, execute)
+import "bridge-plan.lang" (methodName)
+import "bridge-links.lang" (Link, issued, printed, original, registered, Warrant, Problem, ambiguous, failure)
+import "bridge-admit.lang" (Admission, ById, indexBook, permit, cardId, verdict, Verdict, admissible, rejected)
+import "bridge-wire.lang" (warrantJSON)
+import "bridge-proof.lang" (prove)
+import "bridge-certify.lang" (verify)
+import "evidence.lang" (Mode, render, requestId, support)
+import "evidence-load.lang" (tail, rolesOf)
+import "evidence-run.lang" (Decision, Search)
+import "hybrid.lang" (tag, findBy, ProofList, noProofs)
+import "hybrid-rank.lang" (width)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "bench-data.lang" (SampleId)
+import "bench-input.lang" (cancelledRun)
+import "bench-search.lang" (mapList, Hit, sameProof)
+import "field-match.lang" (reason, Refusal)
+import "retrieval.lang" (proveHit, SearchFormat, summaries, witnesses)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+
+def status : Verdict -> Text := resultCase Problem Warrant Text failure (either (fun (_ : Unit) => "direct") (fun (_ : Link) => "linked"))
+def identity : Verdict -> Json := resultCase Problem Warrant Json (fun (_ : Problem) => jsonNull) warrantJSON
+def admissionJSON : Admission -> Json := fun (a : Admission) => objectOf [pair "source" (jsonText (cardId (first a))), pair "status" (jsonText (status (verdict a))), pair "identity" (identity (verdict a))]
+def envelope : Mode -> Request -> Context -> Search -> Json := fun (mode : Mode) (r : Request) (c : Context) (xs : Search) => objectOf [pair "schema" (jsonText "bridge-retrieval-v1"), pair "direction" (jsonText "candidate-to-query"), pair "method" (jsonText (methodName (methodOf r))), pair "verification" (jsonText (tag mode)), pair "roles" (jsonText (rolesOf (first (first r)))), pair "budget" (jsonInt width), pair "identities" (jsonArray (mapList Admission Json admissionJSON (second c))), pair "queries" (jsonArray (mapList Decision Json (render mode) xs))]
+def publish : Mode -> Request -> Context -> Search -> Script ExitCode := fun (mode : Mode) (r : Request) (c : Context) (xs : Search) => option (emitJSON (envelope mode r c xs)) (fun (fmt : SearchFormat) => verify fmt c xs (emitJSON (envelope mode r c xs))) mode
+def runAs : Mode -> Script ExitCode := fun (mode : Mode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (r : Request) => execute r (publish mode r)) (parse args))
+def inspect : Entry := entryOf 134217728 4 (runAs none) cancelledRun
+def search : Entry := entryOf 134217728 4 (runAs (some summaries)) cancelledRun
+def dual : Entry := entryOf 134217728 4 (runAs (some witnesses)) cancelledRun
+
+def witnessOutput : Warrant -> Hit -> Json -> Option Json := fun (w : Warrant) (h : Hit) (j : Json) => boolIf (sameProof witnesses (second h) j) (some (objectOf [pair "source" (jsonText (first h)), pair "identity" (warrantJSON w), pair "proof" j])) none
+def emitHit : Hit -> ProofList -> (List Json -> Script ExitCode) -> Warrant -> Script ExitCode := fun (h : Hit) (rest : ProofList) (k : List Json -> Script ExitCode) (w : Warrant) => prove w (proveHit witnesses (resultCase Refusal Json (Script ExitCode) (fun (e : Refusal) => stopWith (reason e)) (fun (j : Json) => option (stopWith "checker-transfer-mismatch") (fun (item : Json) => rest (fun (xs : List Json) => k (cons item xs))) (witnessOutput w h j)))) (second h)
+def proofItem : ById -> Hit -> ProofList -> ProofList := fun (m : ById) (h : Hit) (rest : ProofList) (k : List Json -> Script ExitCode) => option (stopWith "checker-missing-source") (emitHit h rest k) (bind (mapLookup m (first h)) permit)
+def emitBundle : Request -> Decision -> List Json -> Script ExitCode := fun (r : Request) (s : Decision) (ps : List Json) => emitJSON (objectOf [pair "schema" (jsonText "bridge-bundle-v1"), pair "method" (jsonText (methodName (methodOf r))), pair "roles" (jsonText (rolesOf (first (first r)))), pair "direction" (jsonText "candidate-to-query"), pair "result" (render (some witnesses) s), pair "witnesses" (jsonArray ps)])
+def bundle : Request -> Context -> Decision -> Script ExitCode := fun (r : Request) (c : Context) (s : Decision) => fold (proofItem (indexBook (second c))) noProofs (support s) (emitBundle r s)
+def exportOne : SampleId -> Request -> Context -> Search -> Script ExitCode := fun (id : SampleId) (r : Request) (c : Context) (xs : Search) => option (stopWith "unknown-query") (bundle r c) (findBy Decision requestId id xs)
+def exportArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (r : Request) => option usage (fun (id : Text) => execute r (exportOne id r)) (bind (listGet args 0) bytesToText)) (parse (tail args))
+def exportProofs : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv exportArgs) cancelledRun
+
+def exposed : Verdict -> Prod Text Json := fun (v : Verdict) => pair (status v) (identity v)
+def exposedLaw : Path (List (Prod Text Json)) [exposed (admissible original), exposed (admissible (registered (pair printed issued))), exposed (rejected ambiguous)] [pair "direct" (jsonText "direct"), pair "linked" (warrantJSON (registered (pair printed issued))), pair "ambiguous" jsonNull] := refl

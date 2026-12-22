@@ -6,11 +6,12 @@ import "hybrid-roles.lang" (Binding, provided, decline)
 import "hybrid-index.lang" (DisputeIndex, buildIndex)
 import "hybrid-rank.lang" (Catalog, Candidate, Shortlist)
 import "bench-data.lang" (SampleId)
-import "bench-score.lang" (Answer, Outcomes, counts, observe, emptyScore, combineScores)
+import "bench-score.lang" (metrics, Answer, Outcomes, counts, observe, emptyScore, combineScores)
 import "bench-corpus.lang" (firstStored, rowC02)
-import "bench-search.lang" (correctTarget, SourceRow, offered, answer, collect, zipExact)
+import "bench-search.lang" (mapList, answerJSON, correctTarget, SourceRow, offered, answer, collect, zipExact)
 import "bench-sim.lang" (Similarities)
 import "field-types.lang" (trackingKind, receiptKind)
+import "checking.lang" (objectOf)
 
 def Answers : Type 0 := Prod Answer Answer
 def Prediction : Type 0 := Prod SampleId Answers
@@ -35,3 +36,7 @@ def measureRows : List Label -> List Prediction -> Option Totals := fun (ys : Li
 
 def rankingLaw : Path (List (Option Sweep)) [tinySweep [1, 2] false, tinySweep [2, 1] false, tinySweep [1, 2] true] [some (pair (pair distractor Refusal) (pair target target)), some (pair (pair target target) (pair target target)), some (pair (pair distractor Refusal) (pair Refusal Refusal))] := refl
 def scoringLaw : Path (List (Option Totals)) [measureRows [pair "A" (both "301" "901"), pair "B" (pair conflict unavailable)] [pair "A" target, pair "B" distractor], measureRows [pair "A" (onlyTracking "301")] [pair "A" Refusal], measureRows [pair "A" noAnswer] [pair "B" Refusal], measureRows nil [pair "A" Refusal], measureRows [pair "C" noAnswer] nil] [some (pair (counts 1 0 1 0 0) (counts 1 0 1 0 0)), some (pair (counts 0 0 0 1 0) (counts 0 0 0 0 1)), none, none, none] := refl
+
+def rowJSON : Prediction -> Json := fun (x : Prediction) => objectOf [pair "id" (jsonText (first x)), pair "tracking" (answerJSON (first (second x))), pair "receipt" (answerJSON (second (second x)))]
+def summarize : List Prediction -> Totals -> Json := fun (xs : List Prediction) (r : Totals) => objectOf [pair "tracking" (metrics (first r)), pair "receipt" (metrics (second r)), pair "combined" (metrics (combineScores (first r) (second r))), pair "predictions" (jsonArray (mapList Prediction Json rowJSON xs))]
+def scoreRows : List Label -> List Prediction -> Option Json := fun (ys : List Label) (xs : List Prediction) => bind (measureRows ys xs) (fun (r : Totals) => some (summarize xs r))

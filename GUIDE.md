@@ -336,6 +336,25 @@ langc run evidence.lang dual occurrence evidence/blind.json evidence/qwen.json
 
 The optional final Qwen transcript must match the query bank. `unbound` records a role abstention, `conflict` a disputed value and `no-match` an absence of eligible support. All three leave the field empty. A missing checker fails a required proof. The [comparison report](evidence/README.md#results) counts abstentions in the original denominator.
 
+## Checked identity bridges
+
+A query can carry a carrier and parcel ID even when a source has only a local label. Open [the bank](bridges/labeled.json) and [the registry](bridges/registry.json) side by side. For `Q-A02`, the source `S-A02` bears label `DOCK / A-02` and slip `V-A02`. Its unique matching assignment names `PLOVER / A-732`. The same code from `HALL` belongs to another parcel.
+
+```sh
+langc run bridge.lang inspect direct bridges/labeled.json bridges/registry.json
+langc run bridge.lang inspect alias bridges/labeled.json bridges/registry.json
+langc run bridge.lang search roles bridges/labeled.json bridges/registry.json
+langc run bridge.lang dual guided bridges/blind.json bridges/registry.json bridges/nomic.json bridges/seal.json bridges/qwen.json
+langc run bridge.lang exportProofs Q-A02 alias bridges/labeled.json bridges/registry.json
+rzk typecheck bridges/Q-A02-receipt.rzk
+```
+
+Use `inspect` for candidate lists and eligibility, `search` for Errand checks, and `dual` for both Errand and Rzk. `exportProofs` runs both checkers on the supporting hits of one query. For `Q-A02`, direct lookup finds no candidate. Alias lookup yields `T-A02` and `R-A02`. In the exported receipt, follow `bridge`, `index-path`, `indexed-field` and `transfer`. The parcel component follows the checked assignment. The event, interval and completed status must still agree.
+
+The `identities` array distinguishes `direct`, `linked`, `unregistered`, `ambiguous`, `slip-mismatch` and `source-mismatch`. A failed identity cannot supply a field or create a dispute. Try `Q-A05` and `Q-A23` for the two incompatible claims on one label. Neither query gets a witness. With `Q-A01`, both admitted sources agree on tracking and disagree on the receipt. Even direct lookup sees the conflict because the veto checks the full admitted catalog.
+
+For a new bank, preserve the [record format and input limits](bridges/README.md#input-contract). The registry is a trusted input. A consistent but false assignment can pass the checks. The [offline comparison](bridges/README.md#offline-replay) accepts only the published bank and registry.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

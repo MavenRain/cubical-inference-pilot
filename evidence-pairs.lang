@@ -1,10 +1,15 @@
-import "bench-data.lang" (SampleId)
-import "bench-search.lang" (zipExact, collect, mapList)
+import "bench-data.lang" (SampleId, Example, people)
+import "bench-search.lang" (zipExact, collect, mapList, SourceRow, answer)
 import "bench-score.lang" (Answer, observe, hit)
 import "hybrid-gold.lang" (Label, expectedPair, both, noAnswer)
 import "hybrid-eval.lang" (Answers, Prediction, Refusal, target, distractor)
 import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
 import "checking.lang" (objectOf)
+import "evidence-run.lang" (Queries, Answered, Search, Decision, exhaustive)
+import "hybrid-run.lang" (ModelRun, TransferRow)
+import "hybrid-rank.lang" (Catalog)
+import "hybrid-core.lang" (accepted)
+import "delivery-inference.lang" (same3)
 
 -- Compare the very same field requests, with the guided method first.
 def Request : Type 0 := Prod SampleId ReferenceKind
@@ -23,3 +28,11 @@ def sampleKey : List Label := [pair "A" (both "301" "901"), pair "B" (both "301"
 def mixed : Rows := [pair "A" (pair (first target) none), pair "B" target, pair "C" Refusal]
 def alternative : Rows := [pair "A" (pair none (second target)), pair "B" distractor, pair "C" distractor]
 def comparisonLaw : Path (List (Option Changes)) [compareRows sampleKey mixed alternative, compareRows sampleKey alternative mixed, compareRows sampleKey mixed mixed, compareRows sampleKey nil alternative, compareRows [pair "Y" noAnswer] [pair "A" Refusal] [pair "Y" Refusal], compareRows [pair "Y" noAnswer] [pair "Y" Refusal] [pair "A" Refusal]] [some (pair [pair "A" trackingKind, pair "B" trackingKind, pair "B" receiptKind] [pair "A" receiptKind]), some (pair [pair "A" receiptKind] [pair "A" trackingKind, pair "B" trackingKind, pair "B" receiptKind]), some (pair nil nil), none, none, none] := refl
+
+def Named : Type 0 := Prod Text Rows
+def byMethod : (Rows -> Option Json) -> List Named -> Option Json := fun (f : Rows -> Option Json) (xs : List Named) => bind (collect Named (Prod Text Json) (fun (x : Named) => bind (f (second x)) (fun (j : Json) => some (pair (first x) j))) xs) (fun (ps : List (Prod Text Json)) => some (objectOf ps))
+def asAnswers : Answered -> Answers := resultCase Text TransferRow Answers (fun (_ : Text) => Refusal) (fun (r : TransferRow) => pair (answer (accepted (first (second r)))) (answer (accepted (second (second r)))))
+def predictions : Search -> Rows := mapList Decision Prediction (fun (d : Decision) => pair (first (first d)) (asAnswers (second d)))
+def census : Catalog -> Queries -> Rows := fun (ds : Catalog) => mapList ModelRun Prediction (fun (q : ModelRun) => pair (first (first q)) (asAnswers (exhaustive ds q)))
+def Audit : Type 0 := Prod (List SampleId) (List SampleId)
+def auditOne : Prod Example ModelRun -> Audit -> Audit := fun (x : Prod Example ModelRun) (acc : Audit) => resultCase Text SourceRow Audit (fun (_ : Text) => pair (cons (first (first (second x))) (first acc)) (second acc)) (fun (q : SourceRow) => boolIf (same3 (people (first x)) (people (first q))) acc (pair (first acc) (cons (first (first (second x))) (second acc)))) (second (second x))
