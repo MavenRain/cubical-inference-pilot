@@ -1,0 +1,14 @@
+import "route-bank.lang" (primary, challenged, graph, projection, rotated)
+import "route-graph.lang" (Graph, Node, Claim, table)
+import "route-admit.lang" (Ledger)
+import "bridge-input.lang" (Corpus, parseCorpus, asBank)
+import "hybrid-vectors.lang" (requestBody)
+import "bridge-links.lang" (Assignment)
+import "bridge-bank.lang" (listing, amber, denim, bank)
+
+def accepts : Bytes -> Option Nat := fun (body : Bytes) => bind (rotated (table (graph primary)) body true 3) (fun (xs : Ledger) => some (listLen xs))
+def gate : Option (Prod (Option Nat) (Option Nat)) := bind (parseCorpus (bank true)) (fun (c : Corpus) => some (pair (accepts (requestBody (asBank c))) (accepts b"changed")))
+def gateLaw : Path (Option (Prod (Option Nat) (Option Nat))) gate (some (pair (some 48) none)) := refl
+
+def dimensions : Path (Prod (Prod Nat Nat) Nat) (pair (pair (listLen (graph primary)) (listLen (graph challenged))) (listLen projection)) (pair (pair 100 100) 24) := refl
+def subsetLaw : Path (List (Option Assignment)) [listGet projection 0, listGet projection 1, listGet projection 2, listGet projection 3, listGet projection 4, listGet projection 5, listGet projection 23] [some (listing "02" "DOCK" "02" "02" "732" amber), some (listing "04" "DOCK" "04" "04" "655" amber), some (listing "05" "DOCK" "05" "05" "843" amber), some (listing "06" "DOCK" "06" "06" "291" amber), some (listing "10" "DOCK" "10" "10" "07" amber), some (listing "12" "DOCK" "12" "12" "01" amber), some (listing "12" "DOCK" "12" "12" "01" denim)] := refl

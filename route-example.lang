@@ -1,0 +1,18 @@
+import "checking.lang" (Source, fieldAt, strField, asObject, objectOf, every)
+import "hybrid-tests.lang" (execute, sourceField)
+import "test-runner.lang" (Outcome, Transcript, cleanRun, stdoutText)
+import "output.lang" (stopWith, writeResult)
+import "bench-input.lang" (cancelledRun)
+import "delivery-proof.lang" (appears)
+
+def Programs : Type 0 := Prod Source Source
+def scripts : Json -> Programs := fun (j : Json) => pair (strField j "errand") (strField j "rzk")
+def checked : Programs -> Option Programs := fun (p : Programs) => boolIf (boolAnd (appears "def fieldSquare2 : PathP" (first p)) (appears "#define field-square-2" (second p))) (some p) none
+def select : Json -> Option Programs := fun (j : Json) => boolIf (sourceField "S-A10" "receipt" "R-A10" j) (checked (scripts (fieldAt j "proof"))) none
+def extract : Transcript -> Option Programs := fun (t : Transcript) => boolIf (cleanRun t) (bind (jsonAsArray (fieldAt (asObject (stdoutText t)) "witnesses")) (fun (xs : List Json) => bind (listGet xs 1) select)) none
+def show : (Programs -> Source) -> Script ExitCode := fun (project : Programs -> Source) => scriptBind Outcome ExitCode (execute [b"run", b"routes.lang", b"exportProofs", b"Q-A10", b"roles", b"bridges/labeled.json", b"routes/registry.json"]) (fun (r : Outcome) => option (stopWith "missing-route-proof") (fun (p : Programs) => writeResult (pair (project p) (exitCodeOf 0))) (bind r extract))
+def receiptRzk : Entry := entryOf 4194304 4 (show (fun (p : Programs) => second p)) cancelledRun
+def receiptErrand : Entry := entryOf 4194304 4 (show (fun (p : Programs) => first p)) cancelledRun
+def specimen : Text -> Text -> Text -> Json := fun (id value src : Text) => objectOf [pair "source" (jsonText id), pair "proof" (objectOf [pair "transfer" (objectOf [pair "field" (jsonText "receipt"), pair "value" (jsonText value)]), pair "errand" (jsonText "def fieldSquare2 : PathP"), pair "rzk" (jsonText src)])]
+def example : Text := "#define field-square-2"
+def selectLaw : Path (List (Option Programs)) [select (specimen "S-A10" "R-A10" example), select (specimen "S-A02" "R-A10" example), select (specimen "S-A10" "R-A11" example), select (specimen "S-A10" "R-A10" ""), select jsonNull] [some (pair "def fieldSquare2 : PathP" example), none, none, none, none] := refl

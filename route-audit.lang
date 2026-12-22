@@ -1,0 +1,55 @@
+import "route-score.lang" (sourceId, Column, tracking, receipt, readField, valid, noHit)
+import "bench-score.lang" (Answer)
+import "bench-input.lang" (cancelledRun)
+import "bench-search.lang" (mapList, collect)
+import "checking.lang" (fieldAt, strField, objectOf, every)
+import "hybrid-input.lang" (unique)
+import "hybrid-vectors.lang" (usage, readJson, emitJSON)
+import "output.lang" (stopWith)
+import "bridge-input.lang" (sameJSON)
+
+-- Each supporting hit has its own proof, including a separate comparison
+-- with every shortcut on the route used by this hit.
+def Coverage : Type 0 := Prod (Prod Int Int) (Prod Int Int)
+def tally : Int -> Int -> Int -> Int -> Coverage := fun (direct linked compared squares : Int) => pair (pair direct linked) (pair compared squares)
+def noProofs : Coverage := tally 0 0 0 0
+def add : Coverage -> Coverage -> Coverage := fun (x y : Coverage) => tally (intAdd (first (first x)) (first (first y))) (intAdd (second (first x)) (second (first y))) (intAdd (first (second x)) (first (second y))) (intAdd (second (second x)) (second (second y)))
+def records : Json -> Text -> Option (List Json) := fun (j : Json) (k : Text) => jsonAsArray (fieldAt j k)
+def names : Json -> Text -> Option (List Text) := fun (j : Json) (k : Text) => bind (records j k) (collect Json Text jsonAsText)
+def contains : List Text -> Text -> Bool := fun (xs : List Text) (s : Text) => fold (fun (x : Text) (b : Bool) => boolOr b (textEq x s)) false xs
+def lengthOf : List Json -> Int := fun (xs : List Json) => natToInt (listLen xs)
+
+-- Fold from the terminal backwards. Only relays may have shortcuts.
+def selected : List Json -> Json -> Prod Bool (List Json) -> Prod Bool (List Json) := fun (cs : List Json) (m : Json) (r : Prod Bool (List Json)) => pair true (boolIf (boolAnd (first r) (fold (fun (j : Json) (b : Bool) => boolOr b (sameJSON j m)) false cs)) (cons m (second r)) (second r))
+def noBranches : Prod Bool (List Json) := pair false nil
+def branches : List Json -> List Json -> Bool := fun (ms cs : List Json) => sameJSON (jsonArray cs) (jsonArray (second (fold (selected cs) noBranches ms)))
+def routed : Text -> List Json -> List Json -> Option Coverage := fun (s : Text) (ms cs : List Json) => boolIf (every [option false (fun (m : Json) => textEq s (sourceId m)) (listGet ms 0), intLe (lengthOf ms) 4, branches ms cs]) (some (tally 0 1 (boolIf (intLt 0 (lengthOf cs)) 1 0) (lengthOf cs))) none
+def trace : Text -> Text -> Json -> Option Coverage := fun (s kind : Text) (j : Json) => boolIf (textEq kind "linked") (bind (records j "marks") (fun (ms : List Json) => bind (records j "shortcuts") (routed s ms))) (boolIf (boolAnd (textEq kind "direct") (sameJSON j jsonNull)) (some (tally 1 0 0 0)) none)
+def Catalog : Type 0 := Map Text Json
+def hit : Catalog -> List Text -> Text -> Json -> Option Coverage := fun (d : Catalog) (xs : List Text) (k : Text) (h : Json) => bind (mapLookup d (sourceId h)) (fun (j : Json) => bind (names j "withheld") (fun (ws : List Text) => boolIf (boolAnd (contains xs (sourceId h)) (boolNot (contains ws k))) (trace (sourceId h) (strField j "status") (fieldAt j "route")) none))
+def sumOf : (Json -> Option Coverage) -> List Json -> Option Coverage := fun (f : Json -> Option Coverage) (xs : List Json) => bind (collect Json Coverage f xs) (fun (ns : List Coverage) => some (fold add noProofs ns))
+def column : Catalog -> List Text -> Column -> Json -> Option Coverage := fun (d : Catalog) (xs : List Text) (k : Column) (j : Json) => bind (readField k j) (fun (_ : Answer) => bind (records j "matches") (sumOf (hit d xs (first k))))
+def countRow : Catalog -> Json -> Option Coverage := fun (d : Catalog) (j : Json) => bind (names j "shortlist") (fun (xs : List Text) => boolIf (boolAnd (unique xs) (intLe (natToInt (listLen xs)) 4)) (bind (column d xs tracking (fieldAt j "tracking")) (fun (a : Coverage) => bind (column d xs receipt (fieldAt j "receipt")) (fun (b : Coverage) => some (add a b)))) none)
+def index : List Json -> Catalog := fun (xs : List Json) => fold (fun (x : Json) (d : Catalog) => mapInsert d (sourceId x) x) mapEmpty xs
+def measure : List Json -> List Json -> Option Coverage := fun (ds qs : List Json) => boolIf (unique (mapList Json Text sourceId ds)) (sumOf (countRow (index ds)) qs) none
+def inspect : Json -> Option Coverage := fun (j : Json) => boolIf (every [textEq (strField j "schema") "route-retrieval-v1", textEq (strField j "verification") "dual", sameJSON (fieldAt j "budget") (jsonInt 4)]) (bind (records j "identities") (fun (ds : List Json) => bind (records j "queries") (measure ds))) none
+def report : Coverage -> Json := fun (n : Coverage) => objectOf [pair "directHits" (jsonInt (first (first n))), pair "linkedHits" (jsonInt (second (first n))), pair "hitsWithShortcuts" (jsonInt (first (second n))), pair "shortcutComparisons" (jsonInt (second (second n)))]
+def readResult : Bytes -> Script ExitCode := fun (path : Bytes) => readJson path (fun (j : Json) => option (stopWith "invalid-route-result") (fun (n : Coverage) => emitJSON (report n)) (inspect j))
+def run : List Bytes -> Script ExitCode := fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 1) (option usage readResult (listGet args 0)) usage
+def count : Entry := entryOf 67108864 4 (scriptBind (List Bytes) ExitCode argv run) cancelledRun
+
+def identity : Text -> Json -> List Text -> Json := fun (s : Text) (r : Json) (xs : List Text) => objectOf [pair "source" (jsonText "S-2"), pair "status" (jsonText s), pair "route" r, pair "withheld" (jsonArray (mapList Text Json jsonText xs))]
+def root : Json := objectOf [pair "source" (jsonText "S-2")]
+def relay : Json := objectOf [pair "source" (jsonText "H-2")]
+def last : Json := objectOf [pair "source" (jsonText "Z-2")]
+def via : List Json -> List Json -> Json := fun (ms cs : List Json) => objectOf [pair "marks" (jsonArray ms), pair "shortcuts" (jsonArray cs)]
+def multiple : Json := via [root, relay, last] [root, relay]
+def question : List Text -> Json := fun (xs : List Text) => objectOf [pair "shortlist" (jsonArray (mapList Text Json jsonText xs)), pair "receipt" valid, pair "tracking" noHit]
+def request : Json := question ["S-2"]
+def linked : Json := identity "linked" multiple nil
+def snapshot : Text -> Text -> Int -> Json := fun (schema mode : Text) (width : Int) => objectOf [pair "schema" (jsonText schema), pair "verification" (jsonText mode), pair "budget" (jsonInt width), pair "identities" (jsonArray [linked]), pair "queries" (jsonArray [request])]
+def expected : Text -> Text -> Int -> Option Coverage := fun (schema mode : Text) (width : Int) => inspect (snapshot schema mode width)
+def auditLaw : Path (List (Option Coverage)) [expected "route-retrieval-v1" "dual" 4, expected "route-retrieval-v1" "policy" 4, expected "route-retrieval-v1" "dual" 3, expected "bridge-retrieval-v1" "dual" 4] [some (tally 0 1 1 2), none, none, none] := refl
+def depot : Json := objectOf [pair "source" (jsonText "D-2")]
+def extra : Json := objectOf [pair "source" (jsonText "X-2")]
+def coverageLaw : Path (List (Option Coverage)) [measure [linked] [request, request], measure [identity "direct" jsonNull nil] [request], measure [identity "linked" (via [root, last] nil) ["tracking"]] [request], measure [identity "linked" multiple ["receipt"]] [request], measure [identity "cycle" jsonNull nil] [request], measure [linked] [question ["S-3"]], measure [linked, linked] [request], measure nil [request], measure [identity "linked" (via [relay, last] [relay]) nil] [request], measure [identity "linked" (via [root, last] [last]) nil] [request], measure [identity "linked" (via [root, last] [root, root]) nil] [request], measure [identity "linked" (via nil nil) nil] [request], measure [identity "linked" (via [root, relay, depot, last] [depot]) nil] [question ["S-1", "S-2", "S-3", "S-4"]], measure [identity "linked" (via [root, relay, depot, extra, last] nil) nil] [request], measure [linked] [question ["S-1", "S-2", "S-3", "S-4", "S-5"]], measure [linked] [question ["S-2", "S-2"]]] [some (tally 0 2 2 4), some (tally 1 0 0 0), some (tally 0 1 0 0), none, none, none, none, none, none, none, none, none, some (tally 0 1 1 1), none, none, none] := refl

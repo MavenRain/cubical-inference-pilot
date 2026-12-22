@@ -1,0 +1,12 @@
+import "bridge-gold.lang" (labels)
+import "hybrid-gold.lang" (Label, Expected, Census, goldCount, unavailable, labelId)
+import "bench-search.lang" (mapList)
+import "bench-data.lang" (SampleId)
+
+-- Change only the predeclared query positions in each group. The key
+-- has no access to the graph, source values or retrieval decisions.
+def revise : Label -> Label := fun (l : Label) => pair (first l) (pair (boolIf (boolOr (textEndsWith "03" (first l)) (textEndsWith "22" (first l))) unavailable (first (second l))) (boolIf (boolOr (textEndsWith "02" (first l)) (textEndsWith "09" (first l))) unavailable (second (second l))))
+def challengeLabels : List Label := mapList Label Label revise labels
+
+def censusLaw : Path (Prod Census Census) (pair (goldCount true challengeLabels) (goldCount false challengeLabels)) (pair (pair 56 (pair 4 36)) (pair 28 (pair 4 64))) := refl
+def orderLaw : Path (List SampleId) (mapList Label SampleId labelId challengeLabels) (mapList Label SampleId labelId labels) := refl

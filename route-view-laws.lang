@@ -1,0 +1,22 @@
+import "route-graph.lang" (Graph, table)
+import "route-admit.lang" (EntryRow, Ledger, ledger, catalog, review, markJSON, summary, withheld, masked, guide)
+import "route-graph-laws.lang" (grant, hub, both, endAt)
+import "route-input-laws.lang" (verified)
+import "route-admit-laws.lang" (bothValues, justTracking, justReceipt, badReceipt)
+import "bridge-links.lang" (printed)
+import "bridge-input.lang" (Card, readCard, printedJSON, blank)
+import "bridge-plan.lang" (Guide)
+import "bench-search.lang" (SourceRow)
+import "bench-data.lang" (facts)
+import "field-data.lang" (noValues, parcelJSON, Evidence)
+import "evidence-plan.lang" (vector, guided, occurrence, keyIndex)
+import "checking.lang" (fieldAt, strField, objectOf)
+
+def View : Type 0 := Prod Text (Prod Json Json)
+def status : Json -> View := fun (j : Json) => pair (strField j "status") (pair (fieldAt j "route") (fieldAt j "withheld"))
+def view : Graph -> Option View := fun (g : Graph) => bind (bind (readCard printedJSON) (review (table g))) (fun (x : EntryRow) => some (status (summary x)))
+def expected : Json := objectOf [pair "marks" (jsonArray [markJSON printed, markJSON hub]), pair "parcel" (parcelJSON (first grant)), pair "shortcuts" (jsonArray [markJSON printed])]
+def rows : Option Ledger := bind (readCard printedJSON) (fun (c : Card) => ledger (table verified) [c])
+def planLaw : Path (Option (Prod Evidence (Prod Guide Guide))) (bind rows (fun (b : Ledger) => bind (listGet (masked b) 0) (fun (x : SourceRow) => some (pair (facts (first x)) (pair (guide vector (catalog b)) (guide guided (catalog b))))))) (bind rows (fun (b : Ledger) => some (pair (facts blank) (pair none (some (keyIndex occurrence (catalog b))))))) := refl
+def viewLaw : Path (List (Option View)) [view verified, view [both printed hub badReceipt, endAt hub], view nil] [some (pair "linked" (pair expected (jsonArray nil))), some (pair "linked" (pair expected (jsonArray [jsonText "receipt"]))), some (pair "unregistered" (pair jsonNull (jsonArray [jsonText "tracking", jsonText "receipt"])))] := refl
+def withheldLaw : Path (List (List Text)) [withheld bothValues bothValues, withheld bothValues justTracking, withheld bothValues justReceipt, withheld noValues noValues, withheld justTracking noValues] [nil, ["receipt"], ["tracking"], nil, ["tracking"]] := refl

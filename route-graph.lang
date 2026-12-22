@@ -1,0 +1,40 @@
+import "bridge-links.lang" (Mark, Problem, unknown, ambiguous, wrongSlip, wrongSource, localKey, failure)
+import "field-types.lang" (ParcelClaim, OccurrenceCode, IntervalBounds)
+import "field-policy.lang" (sameParcel)
+
+-- A confirmation limits the values the card may supply. Its receipt is
+-- scoped to a completed occurrence of this parcel in the stated interval.
+def ReceiptCheck : Type 0 := Prod (Prod OccurrenceCode IntervalBounds) Text
+def Checks : Type 0 := Prod (Option Text) (Option ReceiptCheck)
+def Claim : Type 0 := Prod ParcelClaim Checks
+def Terminal : Type 0 := Prod Mark Claim
+def Relay : Type 0 := Prod Mark (Option Claim)
+def Step : Type 0 := Prod Mark Relay
+def Action : Type 0 := Sum Claim Relay
+def Node : Type 0 := Prod Mark Action
+def Graph : Type 0 := List Node
+def Route : Type 0 := Prod (List Step) Terminal
+def Fault : Type 0 := Sum Problem (Sum Unit (Sum Unit Unit))
+def broken : Problem -> Fault := inl
+def cycle : Fault := inr (inl unit)
+def tooDeep : Fault := inr (inr (inl unit))
+def conflict : Fault := inr (inr (inr unit))
+def Outcome : Type 0 := Result Fault Route
+def blocked : Fault -> Outcome := resErr Fault Route
+def resolved : Route -> Outcome := resOk Fault Route
+def Table : Type 0 := Map Text (Option Node)
+def Walker : Type 0 := List Mark -> Mark -> Outcome
+def reason : Fault -> Text := either failure (either (fun (_ : Unit) => "cycle") (either (fun (_ : Unit) => "hop-limit") (fun (_ : Unit) => "parcel-conflict")))
+def fileNode : Node -> Table -> Table := fun (n : Node) (d : Table) => mapInsert d (localKey (first n)) (option (some n) (fun (_ : Option Node) => none) (mapLookup d (localKey (first n))))
+def table : Graph -> Table := fun (g : Graph) => fold fileNode mapEmpty g
+def repeated : List Mark -> Mark -> Bool := fun (xs : List Mark) (m : Mark) => fold (fun (a : Mark) (b : Bool) => boolOr b (textEq (localKey a) (localKey m))) false xs
+def owner : Route -> ParcelClaim := fun (r : Route) => first (second (second r))
+def extend : Step -> Route -> Outcome := fun (e : Step) (r : Route) => boolIf (option true (fun (c : Claim) => sameParcel (first c) (owner r)) (second (second e))) (resolved (pair (cons e (first r)) (second r))) (blocked conflict)
+
+-- Each declared successor is mandatory, even with a direct claim here.
+-- Collect the edges on return, retaining both sides of every join.
+def visit : Walker -> List Mark -> Mark -> Action -> Outcome := fun (next : Walker) (seen : List Mark) (m : Mark) => either (fun (c : Claim) => resolved (pair nil (pair m c))) (fun (e : Relay) => resultCase Fault Route Outcome blocked (extend (pair m e)) (next (cons m seen) (first e)))
+def matchNode : Walker -> List Mark -> Mark -> Node -> Outcome := fun (next : Walker) (seen : List Mark) (m : Mark) (n : Node) => boolIf (textEq (second (second m)) (second (second (first n)))) (boolIf (textEq (first m) (first (first n))) (visit next seen (first n) (second n)) (blocked (broken wrongSource))) (blocked (broken wrongSlip))
+def advance : Table -> Walker -> Walker := fun (d : Table) (next : Walker) (seen : List Mark) (m : Mark) => boolIf (repeated seen m) (blocked cycle) (option (blocked (broken unknown)) (option (blocked (broken ambiguous)) (matchNode next seen m)) (mapLookup d (localKey m)))
+def boundary : Walker := fun (seen : List Mark) (m : Mark) => blocked (boolIf (repeated seen m) cycle tooDeep)
+def follow : Table -> Mark -> Outcome := fun (d : Table) => advance d (advance d (advance d (advance d boundary))) nil

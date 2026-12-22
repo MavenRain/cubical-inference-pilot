@@ -1,0 +1,34 @@
+import "bench-score.lang" (Answer)
+import "bench-search.lang" (collect, mapList)
+import "hybrid-eval.lang" (Prediction)
+import "hybrid-input.lang" (unique)
+import "field-types.lang" (Reference, validCode)
+import "checking.lang" (fieldAt, strField, objectOf, every)
+import "inference.lang" (sizedObject)
+import "bridge-input.lang" (sameJSON)
+
+def Column : Type 0 := Prod Text (Text -> Reference)
+def tracking : Column := pair "tracking" inl
+def receipt : Column := pair "receipt" inr
+def confirms : Text -> Text -> Json -> Bool := fun (k v : Text) (j : Json) => every [textEq (strField j "schema") "cubical-transfer-v1", textEq (strField j "status") "checked", textEq (strField j "field") k, textEq (strField j "value") v]
+def supports : Text -> Text -> Json -> Bool := fun (k v : Text) (j : Json) => boolAnd (validCode (strField j "source")) (confirms k v (fieldAt j "transfer"))
+def refusal : Text -> Bool := fun (s : Text) => boolOr (textEq s "no-match") (boolOr (textEq s "unbound") (textEq s "conflict"))
+def hasSupport : List Json -> Bool := fun (xs : List Json) => option false (fun (_ : Json) => true) (listGet xs 0)
+def sourceId : Json -> Text := fun (j : Json) => strField j "source"
+def validate : Column -> Text -> Text -> Json -> List Json -> Option Answer := fun (k : Column) (s v : Text) (j : Json) (xs : List Json) => boolIf (textEq s "transferred") (boolIf (every [validCode v, hasSupport xs, intLe (natToInt (listLen xs)) 4, unique (mapList Json Text sourceId xs), every (mapList Json Bool (supports (first k) v) xs)]) (some (some (second k v))) none) (boolIf (every [refusal s, sameJSON j jsonNull, boolNot (hasSupport xs)]) (some none) none)
+def readField : Column -> Json -> Option Answer := fun (k : Column) (j : Json) => boolIf (sizedObject j 3) (bind (jsonAsArray (fieldAt j "matches")) (validate k (strField j "status") (strField j "value") (fieldAt j "value"))) none
+def readRow : Json -> Option Prediction := fun (j : Json) => bind (readField tracking (fieldAt j "tracking")) (fun (a : Answer) => bind (readField receipt (fieldAt j "receipt")) (fun (b : Answer) => some (pair (strField j "query") (pair a b))))
+def predictions : Text -> Text -> Text -> Json -> Option (List Prediction) := fun (schema method roles : Text) (j : Json) => boolIf (every [textEq (strField j "schema") schema, textEq (strField j "method") method, textEq (strField j "roles") roles, textEq (strField j "direction") "candidate-to-query", textEq (strField j "verification") "dual", sameJSON (fieldAt j "budget") (jsonInt 4)]) (bind (jsonAsArray (fieldAt j "queries")) (collect Json Prediction readRow)) none
+
+def supportFrom : Text -> Text -> Text -> Json := fun (id k v : Text) => objectOf [pair "source" (jsonText id), pair "transfer" (objectOf [pair "field" (jsonText k), pair "value" (jsonText v), pair "status" (jsonText "checked"), pair "schema" (jsonText "cubical-transfer-v1")])]
+def support : Text -> Text -> Json := supportFrom "S-2"
+def response : Text -> Json -> List Json -> Json := fun (s : Text) (v : Json) (xs : List Json) => objectOf [pair "status" (jsonText s), pair "value" v, pair "matches" (jsonArray xs)]
+def exampleHit : Json := support "receipt" "R-11"
+def valid : Json := response "transferred" (jsonText "R-11") [exampleHit]
+def noHit : Json := response "no-match" jsonNull nil
+def refusalLaw : Path (List (Option Answer)) [readField tracking (response "conflict" jsonNull nil), readField tracking (response "unbound" jsonNull nil), readField tracking (response "unknown" jsonNull nil)] [some none, some none, none] := refl
+def accepted : List Text -> Option Answer := fun (ids : List Text) => readField receipt (response "transferred" (jsonText "R-11") (mapList Text Json (fun (id : Text) => supportFrom id "receipt" "R-11") ids))
+def fieldLaw : Path (List (Option Answer)) [readField receipt valid, readField tracking valid, readField receipt noHit, readField receipt (response "eligible" (jsonText "R-11") [exampleHit]), readField receipt (response "transferred" (jsonText "R-11") nil), readField receipt (response "transferred" (jsonText "R-11") [exampleHit, support "receipt" "R-12"]), readField receipt (response "conflict" jsonNull [exampleHit]), readField receipt (response "unbound" (jsonText "R-11") nil), readField receipt jsonNull, accepted ["S-2", "S-2"], accepted ["S-1", "S-2", "S-3", "S-4"], accepted ["S-1", "S-2", "S-3", "S-4", "S-5"]] [some (some (inr "R-11")), none, some none, none, none, none, none, none, none, none, some (some (inr "R-11")), none] := refl
+def runRecord : Text -> Json := fun (mode : Text) => objectOf [pair "schema" (jsonText "route-retrieval-v1"), pair "direction" (jsonText "candidate-to-query"), pair "roles" (jsonText "supplied"), pair "verification" (jsonText mode), pair "method" (jsonText "roles"), pair "budget" (jsonInt 4), pair "queries" (jsonArray [objectOf [pair "query" (jsonText "Q-1"), pair "receipt" valid, pair "tracking" noHit]])]
+def rows : Text -> Text -> Text -> Option (List Prediction) := fun (method role mode : Text) => predictions "route-retrieval-v1" method role (runRecord mode)
+def rowLaw : Path (List (Option (List Prediction))) [rows "roles" "supplied" "dual", rows "guided" "supplied" "dual", rows "roles" "qwen-replay" "dual", rows "roles" "supplied" "errand", rows "roles" "supplied" "policy"] [some [pair "Q-1" (pair none (some (inr "R-11")))], none, none, none, none] := refl

@@ -1,0 +1,28 @@
+import "route-admit.lang" (EntryRow, screen, review, Verdict, granted, native, denied, routed)
+import "route-graph.lang" (Graph, Claim, Route, ReceiptCheck, conflict, cycle, broken, table)
+import "route-graph-laws.lang" (grant, wrong, hub, go, both, endAt, hop, finalAt)
+import "route-input-laws.lang" (signed, receipt, verified)
+import "bridge-links.lang" (printed, unknown)
+import "bridge-input.lang" (readCard, printedJSON, marked, blank, partial)
+import "bench-input.lang" (recordJSON)
+import "bench-data.lang" (facts)
+import "field-data.lang" (Evidence, SuppliedValues, noValues)
+import "field-policy.lang" (sameBox)
+
+def bothValues : SuppliedValues := pair (some "T-71") (some "R-98")
+def justTracking : SuppliedValues := pair (some "T-71") none
+def justReceipt : SuppliedValues := pair none (some "R-98")
+def withValues : SuppliedValues -> Evidence := fun (v : SuppliedValues) => pair (some (first grant)) (pair (first (second (facts partial))) v)
+def badTracking : Claim := pair (first grant) (pair (some "T-72") (some receipt))
+def endorsement : Text -> Int -> Text -> Claim := fun (id : Text) (t : Int) (v : Text) => pair (first grant) (pair (some "T-71") (some (pair (pair id (pair 65 t)) v)))
+def badReceipt : Claim := endorsement "D-8" 66 "R-99"
+def pathVia : Claim -> Claim -> Route := fun (a b : Claim) => pair [pair printed (pair hub (some a))] (pair hub b)
+def testFields : Claim -> Claim -> SuppliedValues := fun (a b : Claim) => screen (pathVia a b) (withValues bothValues)
+def forwardingLaw : Path (Prod SuppliedValues SuppliedValues) (pair (screen (pair [hop printed hub] (finalAt hub)) (withValues bothValues)) (screen (pair [hop printed hub] (pair hub badReceipt)) (withValues bothValues))) (pair bothValues justTracking) := refl
+def fieldLaw : Path (List SuppliedValues) [testFields signed signed, testFields grant grant, testFields badTracking signed, testFields signed badTracking, testFields grant badReceipt, testFields badReceipt grant, testFields badTracking badReceipt, testFields signed (endorsement "D-7" 66 "R-98"), testFields (endorsement "D-8" 67 "R-98") signed, screen (pathVia signed signed) (withValues noValues), screen (pathVia signed signed) (withValues justReceipt)] [bothValues, bothValues, justReceipt, justReceipt, justTracking, justTracking, noValues, justTracking, justTracking, noValues, justReceipt] := refl
+
+def View : Type 0 := Prod Evidence Verdict
+def observe : Graph -> Json -> Option View := fun (g : Graph) (j : Json) => bind (bind (readCard j) (review (table g))) (fun (r : EntryRow) => some (pair (facts (first (first (second r)))) (second (second r))))
+def passAt : Claim -> Verdict := fun (c : Claim) => granted (routed (pair printed (pathVia c grant)))
+def hidden : Verdict -> Option View := fun (v : Verdict) => some (pair (facts blank) v)
+def admissionLaw : Path (List (Option View)) [observe verified printedJSON, observe [both printed hub badReceipt, endAt hub] printedJSON, observe [both printed hub badTracking, endAt hub] printedJSON, observe [both printed hub wrong, endAt hub] printedJSON, observe [both printed hub grant, go hub printed] printedJSON, observe [both printed hub grant] printedJSON, observe nil (recordJSON marked)] [some (pair (withValues bothValues) (passAt signed)), some (pair (withValues justTracking) (passAt badReceipt)), some (pair (withValues justReceipt) (passAt badTracking)), hidden (denied conflict), hidden (denied cycle), hidden (denied (broken unknown)), some (pair (facts marked) (granted native))] := refl

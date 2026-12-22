@@ -1,0 +1,72 @@
+import "route-graph.lang" (Claim, Step, Route, ReceiptCheck, Table, Fault, follow, owner, reason, Relay, Action, Node, Graph)
+import "bridge-links.lang" (Mark, Label)
+import "bridge-input.lang" (Card, Cards, Attachment, attach, labelJSON, readLabel, sameJSON)
+import "evidence-plan.lang" (VectorMode, KIndex, keyIndex, occurrence)
+import "bench-input.lang" (arrayOf)
+import "bench-search.lang" (SourceRow, rowOf, collect, mapList)
+import "bench-data.lang" (SampleId, Example, facts, sid, values)
+import "field-policy.lang" (authorize, Transfer, Obstacle)
+import "field-data.lang" (Evidence, SuppliedValues, trackingOf, receiptOf, present, noEvent, eventOf, intervalOf, parcelOf, readCode, readEvidence, evidenceJSON, includeField, parcelJSON)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind, OccurrenceCode, ParcelClaim, IntervalBounds, completed)
+import "hybrid-rank.lang" (Catalog)
+import "checking.lang" (fieldAt, objectOf)
+
+def graphSize : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 192
+def markJSON : Mark -> Json := fun (m : Mark) => objectOf [pair "source" (jsonText (first m)), pair "alias" (labelJSON (second m))]
+def claimEvidence : Claim -> Evidence := fun (c : Claim) => pair (some (first c)) (option (pair noEvent (pair (first (second c)) none)) (fun (r : ReceiptCheck) => pair (pair (some (first (first r))) (pair (some (second (first r))) (some completed))) (pair (first (second c)) (some (second r)))) (second (second c)))
+def claimJSON : Claim -> Json := fun (c : Claim) => evidenceJSON (claimEvidence c)
+def fields : Action -> List (Prod Text Json) := either (fun (c : Claim) => cons (pair "claim" (claimJSON c)) nil) (fun (e : Relay) => includeField Claim "claim" claimJSON (second e) [pair "next" (markJSON (first e))])
+def nodeJSON : Node -> Json := fun (n : Node) => objectOf (cons (pair "mark" (markJSON (first n))) (fields (second n)))
+def graphJSON : Graph -> Json := fun (g : Graph) => objectOf [pair "schema" (jsonText "route-graph-v1"), pair "nodes" (arrayOf Node nodeJSON g)]
+
+def readMark : Json -> Option Mark := fun (j : Json) => bind (readCode j "source") (fun (s : Text) => bind (readLabel (fieldAt j "alias")) (fun (l : Label) => some (pair s l)))
+def receiptCheck : Evidence -> Option ReceiptCheck := fun (e : Evidence) => bind (receiptOf e) (fun (v : Text) => bind (eventOf e) (fun (d : OccurrenceCode) => bind (intervalOf e) (fun (t : IntervalBounds) => some (pair (pair d t) v))))
+def readClaim : Evidence -> Option Claim := fun (e : Evidence) => bind (parcelOf e) (fun (p : ParcelClaim) => some (pair p (pair (trackingOf e) (receiptCheck e))))
+def action : Option Mark -> Option Claim -> Option Action := fun (m : Option Mark) (c : Option Claim) => option (bind c (fun (x : Claim) => some (inl x))) (fun (next : Mark) => some (inr (pair next c))) m
+-- Re-encode every optional part. A malformed shortcut, event or successor
+-- must never turn into an absent constraint or a shorter path.
+def checked : Json -> Node -> Option Node := fun (j : Json) (n : Node) => boolIf (sameJSON j (nodeJSON n)) (some n) none
+def readNode : Json -> Option Node := fun (j : Json) => bind (readMark (fieldAt j "mark")) (fun (m : Mark) => bind (action (readMark (fieldAt j "next")) (readClaim (readEvidence (fieldAt j "claim")))) (fun (a : Action) => checked j (pair m a)))
+def checkGraph : Json -> Graph -> Option Graph := fun (j : Json) (g : Graph) => boolIf (sameJSON j (graphJSON g)) (some g) none
+def parseGraph : Json -> Option Graph := fun (j : Json) => bind (jsonAsArray (fieldAt j "nodes")) (fun (xs : List Json) => boolIf (graphSize (listLen xs)) (bind (collect Json Node readNode xs) (checkGraph j)) none)
+
+def Chain : Type 0 := Prod Mark Route
+def Pass : Type 0 := Sum Unit Chain
+def Verdict : Type 0 := Result Fault Pass
+def EntryRow : Type 0 := Prod Card (Prod SourceRow Verdict)
+def Ledger : Type 0 := List EntryRow
+def Index : Type 0 := Map SampleId EntryRow
+def native : Pass := inl unit
+def routed : Chain -> Pass := inr
+def granted : Pass -> Verdict := resOk Fault Pass
+def denied : Fault -> Verdict := resErr Fault Pass
+def constrained : ReferenceKind -> Claim -> Bool := either (fun (_ : Unit) (c : Claim) => present Text (first (second c))) (fun (_ : Unit) (c : Claim) => present ReceiptCheck (second (second c)))
+def agrees : ReferenceKind -> Evidence -> Claim -> Bool := fun (k : ReferenceKind) (e : Evidence) (c : Claim) => boolOr (boolNot (constrained k c)) (resultCase Obstacle Transfer Bool (fun (_ : Obstacle) => false) (fun (_ : Transfer) => true) (authorize k e (claimEvidence c)))
+def consistent : Route -> Evidence -> ReferenceKind -> Bool := fun (r : Route) (e : Evidence) (k : ReferenceKind) => fold (fun (s : Step) (ok : Bool) => boolAnd ok (option true (agrees k e) (second (second s)))) (agrees k e (second (second r))) (first r)
+-- Only the source provides values. Any conflicting confirmation masks
+-- its own field, including when the other field still has a witness.
+def screen : Route -> Evidence -> SuppliedValues := fun (r : Route) (e : Evidence) => pair (boolIf (consistent r e trackingKind) (trackingOf e) none) (boolIf (consistent r e receiptKind) (receiptOf e) none)
+def identity : Card -> SampleId := fun (c : Card) => sid (first (first c))
+def retained : Card -> Verdict -> Option EntryRow := fun (c : Card) (v : Verdict) => some (pair c (pair (first c) v))
+def admitAt : Card -> Chain -> Example -> Option EntryRow := fun (c : Card) (w : Chain) (x : Example) => bind (rowOf (attach x (some (owner (second w))) (screen (second w) (facts x)))) (fun (d : SourceRow) => some (pair c (pair d (granted (routed w)))))
+def inspectAt : Table -> Card -> SuppliedValues -> Mark -> Option EntryRow := fun (d : Table) (c : Card) (v : SuppliedValues) (m : Mark) => resultCase Fault Route (Option EntryRow) (fun (f : Fault) => retained c (denied f)) (fun (r : Route) => admitAt c (pair m r) (attach (first (first c)) (some (owner r)) v)) (follow d m)
+def review : Table -> Card -> Option EntryRow := fun (d : Table) (c : Card) => option (retained c (granted native)) (fun (a : Attachment) => inspectAt d c (second a) (pair (identity c) (first a))) (second c)
+def ledger : Table -> Cards -> Option Ledger := fun (d : Table) => collect Card EntryRow (review d)
+def visible : EntryRow -> SourceRow := fun (x : EntryRow) => first (second x)
+def catalog : Ledger -> Catalog := mapList EntryRow SourceRow visible
+def masked : Ledger -> Catalog := mapList EntryRow SourceRow (fun (x : EntryRow) => first (first x))
+def guide : VectorMode -> Catalog -> Option KIndex := fun (v : VectorMode) (ds : Catalog) => either (fun (_ : Unit) => none) (fun (_ : Unit) => some (keyIndex occurrence ds)) v
+
+def index : Ledger -> Index := fun (xs : Ledger) => fold (fun (x : EntryRow) (m : Index) => mapInsert m (identity (first x)) x) mapEmpty xs
+def permit : EntryRow -> Option Pass := fun (x : EntryRow) => resultCase Fault Pass (Option Pass) (fun (_ : Fault) => none) (fun (p : Pass) => some p) (second (second x))
+
+def lost : Text -> Option Text -> Option Text -> List Text -> List Text := fun (name : Text) (before after : Option Text) (xs : List Text) => boolIf (boolAnd (present Text before) (boolNot (present Text after))) (cons name xs) xs
+def withheld : SuppliedValues -> SuppliedValues -> List Text := fun (a b : SuppliedValues) => lost "tracking" (first a) (first b) (lost "receipt" (second a) (second b) nil)
+def hidden : EntryRow -> List Text := fun (x : EntryRow) => option nil (fun (a : Attachment) => withheld (second a) (values (facts (first (visible x))))) (second (first x))
+def marks : Route -> List Json := fun (r : Route) => fold (fun (s : Step) (xs : List Json) => cons (markJSON (first s)) xs) [markJSON (first (second r))] (first r)
+def shortcuts : Route -> List Json := fun (r : Route) => fold (fun (s : Step) (xs : List Json) => option xs (fun (_ : Claim) => cons (markJSON (first s)) xs) (second (second s))) nil (first r)
+def trace : Route -> Json := fun (r : Route) => objectOf [pair "marks" (jsonArray (marks r)), pair "parcel" (parcelJSON (owner r)), pair "shortcuts" (jsonArray (shortcuts r))]
+def passInfo : Pass -> Prod Text Json := either (fun (_ : Unit) => pair "direct" jsonNull) (fun (c : Chain) => pair "linked" (trace (second c)))
+def info : EntryRow -> Prod Text Json := fun (x : EntryRow) => resultCase Fault Pass (Prod Text Json) (fun (f : Fault) => pair (reason f) jsonNull) passInfo (second (second x))
+def row : EntryRow -> Prod Text Json -> Json := fun (x : EntryRow) (p : Prod Text Json) => objectOf [pair "source" (jsonText (identity (first x))), pair "status" (jsonText (first p)), pair "route" (second p), pair "withheld" (jsonArray (mapList Text Json jsonText (hidden x)))]
+def summary : EntryRow -> Json := fun (x : EntryRow) => row x (info x)

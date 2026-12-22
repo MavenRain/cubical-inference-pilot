@@ -1,0 +1,12 @@
+import "route-types.lang"
+import "field-types.lang" (ParcelIdentity, Indexed, atKey, alongKey)
+import "bridge-types.lang" (Registration, Assignment)
+
+-- Relabeling an assignment preserves the parcel at every point.
+def relayLaw : (a b : Registration) -> (s t : ParcelIdentity) -> (p : Path Assignment (pair b s) (pair b t)) -> Path (Path Assignment (pair a s) (pair a t)) (rebase a b s t p) (fun (i : I) => pair a (second (p @ i))) := fun (a b : Registration) (s t : ParcelIdentity) (p : Path Assignment (pair b s) (pair b t)) => refl
+
+-- Composing relabelings agrees with their direct action, even for a
+-- nonconstant input path. All four boundaries are fixed by the types.
+def composeLaw : (a b c : Registration) -> (s t : ParcelIdentity) -> (p : Path Assignment (pair c s) (pair c t)) -> Path (Path Assignment (pair a s) (pair a t)) (rebase a c s t p) (rebase a b s t (rebase b c s t p)) := fun (a b c : Registration) (s t : ParcelIdentity) (p : Path Assignment (pair c s) (pair c t)) => refl
+
+def liftLaw : (K A : Type 0) -> (s t : K) -> (p q : Path K s t) -> (square : Path (Path K s t) p q) -> (v : A) -> Path (PathP (fun (j : I) => PathP (fun (i : I) => Indexed K A (square @ j @ i)) (atKey K A s v) (atKey K A t v)) (alongKey K A s t p v) (alongKey K A s t q v)) (liftSquare K A s t p q square v) (fun (j i : I) => atKey K A (square @ j @ i) v) := fun (K A : Type 0) (s t : K) (p q : Path K s t) (square : Path (Path K s t) p q) (v : A) => refl

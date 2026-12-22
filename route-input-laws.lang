@@ -1,0 +1,17 @@
+import "route-admit.lang" (markJSON, graphJSON, graphSize, parseGraph, readNode)
+import "route-graph.lang" (Graph, Node, Claim, ReceiptCheck)
+import "route-graph-laws.lang" (equalWays, hub, grant, endAt, both)
+import "bridge-links.lang" (printed)
+import "bridge-input.lang" (labelJSON, manifestJSON)
+import "field-data.lang" (parcelJSON, intervalJSON)
+import "checking.lang" (objectOf)
+
+def receipt : ReceiptCheck := pair (pair "D-8" (pair 65 66)) "R-98"
+def signed : Claim := pair (first grant) (pair (some "T-71") (some receipt))
+def verified : Graph := [both printed hub signed, endAt hub]
+def markForm : Json := objectOf [pair "source" (jsonText "D-01"), pair "alias" (labelJSON (second printed))]
+def stampForm : Json := objectOf [pair "parcel" (parcelJSON (first grant)), pair "tracking" (jsonText "T-71"), pair "event" (jsonText "D-8"), pair "status" (jsonText "completed"), pair "interval" (intervalJSON (pair 65 66)), pair "receipt" (jsonText "R-98")]
+def altered : Json -> Json -> Json := fun (m j : Json) => objectOf [pair "mark" m, pair "claim" j, pair "next" (markJSON hub)]
+def graphBounds : Path (List Bool) [graphSize 0, graphSize 191, graphSize 192, graphSize 193] [true, true, true, false] := refl
+def codecLaw : Path (List (Option Graph)) [parseGraph (graphJSON verified), parseGraph (graphJSON equalWays), parseGraph (graphJSON nil), parseGraph (graphJSON [endAt printed, endAt printed]), parseGraph (manifestJSON nil), parseGraph jsonNull, parseGraph (objectOf [pair "schema" (jsonText "route-graph-v1"), pair "nodes" (jsonArray nil), pair "extra" jsonNull])] [some verified, some equalWays, some nil, some [endAt printed, endAt printed], none, none, none] := refl
+def nodeLaw : Path (List (Option Node)) [readNode (altered markForm stampForm), readNode (altered markForm jsonNull), readNode (altered jsonNull stampForm), readNode (objectOf [pair "mark" markForm]), readNode (objectOf [pair "mark" markForm, pair "next" jsonNull, pair "claim" stampForm]), readNode (altered markForm (objectOf [pair "parcel" (parcelJSON (first grant)), pair "receipt" (jsonText "R-98")])), readNode (altered markForm (objectOf [pair "parcel" (parcelJSON (first grant)), pair "tracking" (jsonText "BAD")])), readNode (altered markForm (objectOf [pair "parcel" (parcelJSON (first grant)), pair "status" (jsonText "planned")]))] [some (both printed hub signed), none, none, none, none, none, none, none] := refl

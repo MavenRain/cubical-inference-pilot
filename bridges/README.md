@@ -173,4 +173,4 @@ Nomic reported 2,475 tokens and 1.744 seconds including 0.540 seconds to load. T
 
 ## Next experiment
 
-Test two-hop registration with a local label, a hub label and a carrier parcel. Where both a direct assignment and a chain exist, require a coherence square comparing the resulting transfers. Refuse cycles, missing hops and conflicting endpoints. Compare the role index and guided ranking under the same candidate budget and vary tie order from the start.
+The [multi-hop experiment](../routes/README.md) now follows up to four registry entries, checks direct and composed routes with dependent squares and tests refusals for missing hops, cycles and disagreeing assignments. It also repeats all six tie orders with the role index and both vector policies.

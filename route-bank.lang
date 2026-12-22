@@ -1,0 +1,42 @@
+import "route-graph.lang" (Claim, Action, Node, Relay, Graph, Table)
+import "route-admit.lang" (Ledger, ledger)
+import "bridge-input.lang" (Corpus, parseCorpus, asBank)
+import "hybrid-vectors.lang" (requestBody)
+import "bridge-links.lang" (Manifest, Mark)
+import "bridge-bank.lang" (Group, groups, key, parcel, window, bankOf, specimens)
+import "field-types.lang" (IntervalBounds)
+
+-- Only reuse a frozen matrix when the complete request still matches.
+def rotated : Table -> Bytes -> Bool -> Nat -> Option Ledger := fun (d : Table) (body : Bytes) (known : Bool) (n : Nat) => bind (parseCorpus (bankOf (specimens n) known)) (fun (c : Corpus) => boolIf (bytesEq body (requestBody (asBank c))) (ledger d (first c)) none)
+
+def Condition : Type 0 := Sum Unit Unit
+def primary : Condition := inl unit
+def challenged : Condition := inr unit
+def source : Group -> Text -> Mark := fun (g : Group) (n : Text) => pair "S-{first g}{n}" (boolIf (textEq n "03") (key g "HALL" "02" n) (key g "DOCK" n n))
+def station : Text -> Text -> Group -> Text -> Mark := fun (prefix issuer : Text) (g : Group) (n : Text) => pair "{prefix}-{first g}{n}" (pair (pair issuer "{first g}-{n}") "{prefix}-V-{first g}{n}")
+def hub : Group -> Text -> Mark := station "H" "RELAY"
+def depot : Group -> Text -> Mark := station "D" "DEPOT"
+def terminal : Group -> Text -> Mark := station "Z" "END"
+def plain : Group -> Text -> Claim := fun (g : Group) (id : Text) => pair (parcel g id) (pair none none)
+def endorsed : Condition -> Claim -> Claim := fun (mode : Condition) (c : Claim) => either (fun (_ : Unit) => pair (first c) (pair none none)) (fun (_ : Unit) => c) mode
+def tracking : Condition -> Group -> Text -> Claim := fun (mode : Condition) (g : Group) (v : Text) => endorsed mode (pair (parcel g "481") (pair (some "T-{first g}{v}") none))
+def receipt : Condition -> Group -> Text -> Text -> Text -> IntervalBounds -> Claim := fun (mode : Condition) (g : Group) (p n v : Text) (w : IntervalBounds) => endorsed mode (pair (parcel g p) (pair none (some (pair (pair "E-{first g}{n}" w) "R-{first g}{v}"))))
+def via : Mark -> Mark -> Node := fun (a b : Mark) => pair a (inr (pair b none))
+def shortcut : Mark -> Mark -> Claim -> Node := fun (a b : Mark) (c : Claim) => pair a (inr (pair b (some c)))
+def finishAt : Mark -> Claim -> Node := fun (a : Mark) (c : Claim) => pair a (inl c)
+def connect : Graph -> Graph -> Graph := fun (a b : Graph) => fold (fun (n : Node) (xs : Graph) => cons n xs) b a
+
+-- Direct plus forwarded and intermediate plus forwarded. The challenge
+-- changes confirmations alone. Root 02 and terminal 03 disagree.
+def parcels : Condition -> Group -> Graph := fun (m : Condition) (g : Group) => cons (shortcut (source g "02") (hub g "02") (receipt m g "732" "02" "92" (window 0))) [finishAt (hub g "02") (receipt m g "732" "02" "02" (window 0)), via (source g "03") (hub g "03"), shortcut (hub g "03") (depot g "03") (tracking m g "03"), finishAt (depot g "03") (tracking m g "93")]
+-- Each root would look usable if the resolver stopped at the first claim.
+def traps : Group -> Graph := fun (g : Group) => cons (shortcut (source g "04") (hub g "04") (plain g "655")) [shortcut (source g "05") (hub g "05") (plain g "843"), finishAt (hub g "05") (plain g "95"), shortcut (source g "06") (hub g "06") (plain g "291"), via (hub g "06") (source g "06")]
+def visits : Condition -> Group -> Graph := fun (m : Condition) (g : Group) => cons (via (source g "08") (hub g "08")) [finishAt (hub g "08") (plain g "07"), via (source g "09") (hub g "09"), shortcut (hub g "09") (depot g "09") (receipt m g "07" "09" "09" (pair 1880259200 1880262801)), finishAt (depot g "09") (receipt m g "07" "09" "09" (window 3))]
+def longPaths : Group -> Graph := fun (g : Group) => cons (shortcut (source g "10") (hub g "10") (plain g "07")) [shortcut (hub g "10") (depot g "10") (plain g "07"), shortcut (depot g "10") (terminal g "10") (plain g "07"), finishAt (terminal g "10") (plain g "07"), via (source g "11") (hub g "11"), via (hub g "11") (depot g "11"), via (depot g "11") (terminal g "11"), finishAt (terminal g "11") (plain g "07"), shortcut (source g "12") (hub g "12") (plain g "01"), finishAt (hub g "12") (plain g "01")]
+def part : Condition -> Group -> Graph := fun (m : Condition) (g : Group) => connect (parcels m g) (connect (traps g) (connect (visits m g) (longPaths g)))
+def graph : Condition -> Graph := fun (m : Condition) => fold (fun (g : Group) (xs : Graph) => connect (part m g) xs) nil groups
+
+-- The single-hop control sees only direct assignments at card marks.
+def here : Action -> Option Claim := either (fun (c : Claim) => some c) (fun (e : Relay) => second e)
+def project : Node -> Manifest -> Manifest := fun (n : Node) (xs : Manifest) => boolIf (textStartsWith "S-" (first (first n))) (option xs (fun (c : Claim) => cons (pair (first n) (first c)) xs) (here (second n))) xs
+def projection : Manifest := fold project nil (graph primary)

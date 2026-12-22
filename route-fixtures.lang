@@ -1,0 +1,13 @@
+import "route-bank.lang" (primary, challenged, graph, projection)
+import "route-admit.lang" (graphJSON)
+import "route-gold.lang" (challengeLabels)
+import "bridge-input.lang" (manifestJSON)
+import "hybrid-gold.lang" (Label)
+import "hybrid-fixtures.lang" (labelJSON)
+import "hybrid-vectors.lang" (emitJSON)
+import "bench-input.lang" (cancelledRun, arrayOf)
+
+def registry : Entry := entryOf 4194304 4 (emitJSON (graphJSON (graph primary))) cancelledRun
+def fieldRegistry : Entry := entryOf 4194304 4 (emitJSON (graphJSON (graph challenged))) cancelledRun
+def single : Entry := entryOf 4194304 4 (emitJSON (manifestJSON projection)) cancelledRun
+def fieldKey : Entry := entryOf 4194304 4 (emitJSON (arrayOf Label labelJSON challengeLabels)) cancelledRun

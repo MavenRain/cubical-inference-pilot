@@ -1,0 +1,20 @@
+import "route-graph.lang"
+import "bridge-links.lang" (Mark, printed, other, issued, rival, unknown, ambiguous, wrongSlip, wrongSource)
+
+def grant : Claim := pair (second issued) (pair none none)
+def wrong : Claim := pair (second rival) (pair none none)
+def hub : Mark := pair "H-1" (pair (pair "RELAY" "H-2") "V-10")
+def depot : Mark := pair "H-2" (pair (pair "DEPOT" "H-2") "V-11")
+def dock : Mark := pair "H-3" (pair (pair "DOCK" "H-2") "V-12")
+def endAt : Mark -> Node := fun (m : Mark) => pair m (inl grant)
+def go : Mark -> Mark -> Node := fun (a b : Mark) => pair a (inr (pair b none))
+def both : Mark -> Mark -> Claim -> Node := fun (a b : Mark) (c : Claim) => pair a (inr (pair b (some c)))
+def walk : Graph -> Outcome := fun (g : Graph) => follow (table g) printed
+def finalAt : Mark -> Terminal := fun (m : Mark) => pair m grant
+def hop : Mark -> Mark -> Step := fun (a b : Mark) => pair a (pair b none)
+def branch : Mark -> Mark -> Step := fun (a b : Mark) => pair a (pair b (some grant))
+def equalWays : Graph := [both printed hub grant, go hub depot, endAt depot]
+def resultWays : Outcome := resolved (pair [branch printed hub, hop hub depot] (finalAt depot))
+
+def routeLaw : Path (List Outcome) [walk [endAt printed, endAt other], walk [go printed hub, endAt hub], walk equalWays, walk [endAt depot, go hub depot, both printed hub grant], walk [go printed hub, both hub depot grant, go depot dock, endAt dock], walk [go printed hub, go hub depot, go depot dock, go dock other, endAt other]] [resolved (pair nil (finalAt printed)), resolved (pair [hop printed hub] (finalAt hub)), resultWays, resultWays, resolved (pair [hop printed hub, branch hub depot, hop depot dock] (finalAt dock)), blocked tooDeep] := refl
+def refusalLaw : Path (List Outcome) [walk nil, walk [both printed hub grant], walk [endAt printed, endAt printed], walk [both printed hub grant, endAt hub, endAt hub], walk [go printed hub, endAt (pair "H-7" (second hub))], walk [go printed hub, endAt (pair (first hub) (pair (first (second hub)) "V-90"))], walk [go printed printed], walk [go printed hub, go hub (pair (first printed) (pair (first (second printed)) "V-NEW"))], walk [both printed hub grant, go hub printed], walk [go printed hub, go hub depot, go depot dock, go dock hub], walk [both printed hub wrong, endAt hub], walk [both printed hub grant, both hub depot wrong, endAt depot]] [blocked (broken unknown), blocked (broken unknown), blocked (broken ambiguous), blocked (broken ambiguous), blocked (broken wrongSource), blocked (broken wrongSlip), blocked cycle, blocked cycle, blocked cycle, blocked cycle, blocked conflict, blocked conflict] := refl

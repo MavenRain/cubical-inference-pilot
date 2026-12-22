@@ -1,0 +1,21 @@
+import "route-proof.lang" (generated, proveRoute)
+import "output.lang" (seal, showBundle)
+import "bench-input.lang" (cancelledRun)
+import "route-graph.lang" (Claim, Route)
+import "route-graph-laws.lang" (hub, depot, dock, hop)
+import "bridge-links.lang" (printed)
+import "field-data.lang" (parcelA, windowA)
+import "field-policy.lang" (receiptA, trackingA)
+import "alignment.lang" (parcelViews)
+import "delivery-proof.lang" (appears)
+import "rzk-proof.lang" (hasEvent)
+import "checking.lang" (Source)
+
+def confirmed : Claim := pair parcelA (pair (some "T-17") (some (pair (pair "D-7" windowA) "R-28")))
+def long : Route := pair [pair printed (pair hub (some confirmed)), hop hub depot, pair depot (pair dock (some confirmed))] (pair dock confirmed)
+def programs : Prod Source Source := generated printed long (pair parcelViews receiptA)
+def generalLaw : Path (List Bool) [appears "#define rebase-compose (a b c : Registration)" (second programs), appears "#define lift-square (K A : U)" (second programs), appears "lift-square DeliveryIdentity DeliveryReceipt source-key target-key short-index-2 index-path index-square-2 source-value" (second programs), appears "lift-square ParcelIdentity TrackingNumber source-key target-key short-index-2 index-path index-square-2 source-value" (second (generated printed long (pair parcelViews trackingA)))] [true, true, true, true] := refl
+def circuitLaw : Path (Prod Bool Bool) (pair (hasEvent (second programs)) (hasEvent (second (generated printed long (pair parcelViews trackingA))))) (pair true true) := refl
+def sampleTracking : Entry := entryOf 1048576 4 (proveRoute printed long (seal showBundle) (pair parcelViews trackingA)) cancelledRun
+def sampleReceipt : Entry := entryOf 1048576 4 (proveRoute printed long (seal showBundle) (pair parcelViews receiptA)) cancelledRun
+def integrationLaw : Path (List Bool) [appears "def composed : Path Assignment" (first programs), appears "def fieldSquare0 : PathP" (first programs), appears "def fieldSquare2 : PathP" (first programs), appears "fieldSquare1" (first programs), appears "#define composed : PathP" (second programs), appears "#define field-square-0" (second programs), appears "#define field-square-2" (second programs), appears "field-square-1" (second programs)] [true, true, true, false, true, true, true, false] := refl

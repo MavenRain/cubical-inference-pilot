@@ -1,4 +1,4 @@
-import "bridge-bank.lang" (Group, Sample, Samples, Block, amber, duplicateText, assemble, bankOf, manifest)
+import "bridge-bank.lang" (bankOf, manifest, offsets, specimens, orderAt, offset)
 import "bridge-input.lang" (Corpus, parseCorpus, asBank)
 import "bridge-admit.lang" (Book, readBook, catalog)
 import "bridge-load.lang" (Context)
@@ -13,20 +13,12 @@ import "hybrid-vectors.lang" (emitJSON, useCache, requestBody, digest, usage)
 import "hybrid-index.lang" (buildIndex, DisputeIndex)
 import "hybrid-eval.lang" (scoreRows)
 import "bench-input.lang" (cancelledRun)
-import "bench-data.lang" (SampleId, sid)
+import "bench-data.lang" (SampleId)
 import "bench-search.lang" (mapList, collect)
 import "bench-sim.lang" (Matrix)
 import "checking.lang" (objectOf)
 import "output.lang" (stopWith)
 
--- Only move records that share a sentence. The fixed comparison keeps
--- catalog order, this separate control measures sensitivity to ties.
-def offsets : List Nat := [0, 1, 2, 3, 4, 5]
-def shift : Block -> Block := fun (xs : Block) => option nil (fun (h : Group -> Sample) => second (fold (fun (f : Group -> Sample) (t : Prod Block Block) => pair (cons f (first t)) (first t)) (pair [h] [h]) xs)) (listGet xs 0)
-def blockAt : Nat -> Block := fun (n : Nat) => fold shift duplicateText n
-def orderAt : Nat -> List SampleId := fun (n : Nat) => fold (fun (f : Group -> Sample) (xs : List SampleId) => cons (sid (first (f amber))) xs) nil (blockAt n)
-def specimens : Nat -> Samples := fun (n : Nat) => assemble (blockAt n)
-def offset : Bytes -> Option Nat := fun (arg : Bytes) => fold (fun (i : Nat) (rest : Option Nat) => boolIf (bytesEq arg (textToBytes (intToText (natToInt i)))) (some i) rest) none offsets
 def show : Bool -> Script ExitCode := fun (known : Bool) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 1) (option usage (fun (n : Nat) => emitJSON (bankOf (specimens n) known)) (bind (listGet args 0) offset)) usage)
 def labeled : Entry := entryOf 2097152 4 (show true) cancelledRun
 def blind : Entry := entryOf 2097152 4 (show false) cancelledRun

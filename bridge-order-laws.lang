@@ -1,5 +1,5 @@
-import "bridge-order.lang" (checkedBook, orderAt, specimens, offset)
-import "bridge-bank.lang" (Samples, samples, bank)
+import "bridge-order.lang" (checkedBook)
+import "bridge-bank.lang" (Samples, samples, bank, orderAt, specimens, offset)
 import "bridge-input.lang" (Corpus, parseCorpus, asBank)
 import "bridge-admit.lang" (Book)
 import "hybrid-vectors.lang" (requestBody)

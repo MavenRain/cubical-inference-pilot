@@ -1,0 +1,41 @@
+import "route-graph-laws.lang" (hub, depot, dock)
+import "bridge-links.lang" (Mark, printed)
+import "bridge-proof.lang" (markLiteral, rzkMark)
+import "checking.lang" (Source, asObject, strField, objectOf)
+import "field-tests.lang" (rejectErrand)
+import "dual-tests.lang" (checkOne, containsPart)
+import "tests.lang" (Edit, mutate, runAll, interruptTests)
+import "test-runner.lang" (Case, Transcript, Outcome, cleanRun, stdoutText, okExit, satisfies)
+import "hybrid-tests.lang" (execute)
+
+def inspect : Text -> Bytes -> (Json -> Script Bool) -> Case := fun (title : Text) (entry : Bytes) (f : Json -> Script Bool) => pair title (scriptBind Outcome Bool (execute [b"run", b"route-samples.lang", entry]) (fun (r : Outcome) => option (scriptPure Bool false) (fun (t : Transcript) => boolIf (cleanRun t) (f (asObject (stdoutText t))) (scriptPure Bool false)) r))
+def tracking : Bytes := b"sampleTracking"
+def receipt : Bytes := b"sampleReceipt"
+def matches : Text -> Text -> Json -> Bool := fun (code marker : Text) (j : Json) => option false (fun (d : Json) => boolAnd (textEq (strField d "code") code) (containsPart marker (strField d "message"))) (bind (jsonAsArray j) (fun (ds : List Json) => listGet ds 0))
+def diagnostics : Json := jsonArray [objectOf [pair "code" (jsonText "TypeErrorUnify"), pair "message" (jsonText "wrong utc-1797843601")]]
+def diagnosticLaw : Path (List Bool) [matches "TypeErrorUnify" "utc-1797843601" diagnostics, matches "TypeErrorUnifyTerms" "utc-1797843601" diagnostics, matches "TypeErrorUnify" "utc-1797843600" diagnostics, matches "TypeErrorUnify" "utc-1797843601" (jsonArray nil)] [true, false, false, false] := refl
+def errand : Text -> Bytes -> Edit -> Text -> Case := fun (label : Text) (e : Bytes) (edit : Edit) (name : Text) => inspect "Errand {label}" e (rejectErrand edit name "TYPE_MISMATCH")
+-- Rzk can print several large follow-on errors for one bad boundary.
+-- Require the first diagnostic and its specific mismatch, even then.
+def diagnosticCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 262144 8192
+def reject : (Source -> Source) -> Text -> Text -> Json -> Script Bool := fun (f : Source -> Source) (code marker : Text) (j : Json) => scriptBind Outcome Bool (checkOne diagnosticCommand (f (strField j "rzk"))) (fun (r : Outcome) => scriptPure Bool (satisfies (fun (t : Transcript) => boolAnd (okExit (exitCodeOf 1) t) (matches code marker (asObject (stdoutText t)))) r))
+def rzk : Text -> Bytes -> (Source -> Source) -> Text -> Case := fun (label : Text) (e : Bytes) (f : Source -> Source) (marker : Text) => inspect "Rzk {label}" e (reject f "TypeErrorUnifyTerms" marker)
+
+-- The substitute mark is also a declared registration with the same
+-- local code. An unbound name would not be a useful rejection.
+def pointAt : (Mark -> Source) -> Mark -> Source := fun (show : Mark -> Source) (m : Mark) => "rebase {show hub} {show m}"
+def forwardEdit : Edit := pair (pointAt markLiteral depot) (pointAt markLiteral dock)
+def redirect : Source -> Source := textReplace (pointAt rzkMark depot) (pointAt rzkMark dock)
+def endMark : Text -> Source := fun (p : Text) => "def endshortcut0 : Assignment := pair {markLiteral printed} (pack (pair \"POST\" \"{p}\") refl)"
+def parcelEdit : Edit := pair (endMark "P-104") (endMark "P-105")
+def newKey : Text -> Source := fun (p : Text) => "#define end-shortcut-0 : Assignment := ({rzkMark printed} , (carrier-POST , parcel-P_hy_{p}))"
+def reassign : Source -> Source := fun (s : Source) => textReplace (newKey "104") (newKey "105") (textReplace "#data ParcelCode := parcel-P_hy_104" "#data ParcelCode := parcel-P_hy_104 | parcel-P_hy_105" s)
+def valueEdit : Edit := pair "\"T-17\") refl)) := carryTracking" "\"T-18\") refl)) := carryTracking"
+def retag : Source -> Source := fun (s : Source) => textReplace "tracking-T_hy_17)\n  := along-key" "tracking-T_hy_18)\n  := along-key" (textReplace "#data TrackingNumber := tracking-T_hy_17" "#data TrackingNumber := tracking-T_hy_17 | tracking-T_hy_18" s)
+def windowEdit : Edit := pair "1797843600) refl) (pack completed refl)))) (pack (inr \"R-28\") refl)) := indexedField" "1797843601) refl) (pack completed refl)))) (pack (inr \"R-28\") refl)) := indexedField"
+def retime : Source -> Source := fun (s : Source) => textReplace "utc-1797843600) , (completed , refl)))) receipt-R_hy_28) := indexed-field" "utc-1797843601) , (completed , refl)))) receipt-R_hy_28) := indexed-field" (textReplace "#data UtcSecond := utc-1797840000 | utc-1797843600" "#data UtcSecond := utc-1797840000 | utc-1797843600 | utc-1797843601" s)
+def squareEdit : Edit := pair "indexSquare2 sourceValue" "indexSquare2 (pack (inr \"R-29\") refl)"
+def wrongSquare : Source -> Source := fun (s : Source) => textReplace "index-square-2 source-value" "index-square-2 receipt-R_hy_29" (textReplace "#data DeliveryReceipt := receipt-R_hy_28" "#data DeliveryReceipt := receipt-R_hy_28 | receipt-R_hy_29" s)
+def joinLaw : Path (Prod Source Source) (pair (mutate (pointAt markLiteral depot) forwardEdit) (redirect (pointAt rzkMark depot))) (pair (pointAt markLiteral dock) (pointAt rzkMark dock)) := refl
+def tests : List Case := [errand "forwarded mark" receipt forwardEdit "composed", errand "shortcut parcel" tracking parcelEdit "shortcut0", errand "shortcut value" tracking valueEdit "shortField0", errand "terminal occurrence" receipt windowEdit "certifiedField", errand "square value" receipt squareEdit "fieldSquare2", rzk "forwarded mark" receipt redirect "issuer-DOCK", rzk "shortcut parcel" tracking reassign "parcel-P_hy_105", rzk "shortcut value" tracking retag "tracking-T_hy_18", inspect "Rzk terminal occurrence" receipt (reject retime "TypeErrorUnify" "utc-1797843601"), rzk "square value" receipt wrongSquare "receipt-R_hy_29"]
+def checks : Entry := entryOf 67108864 4 (runAll tests) interruptTests

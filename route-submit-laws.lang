@@ -1,0 +1,10 @@
+import "route-admit.lang" (EntryRow, index, review)
+import "route-graph.lang" (Graph, table)
+import "route-input-laws.lang" (verified)
+import "route-wire.lang" (decode, Task, Tasks, frame, Submission, prepare)
+import "bridge-wire.lang" (testJob)
+import "bridge-input.lang" (readCard, printedJSON)
+
+def resend : Graph -> Task -> Option (Prod Json (Option Tasks)) := fun (g : Graph) (t : Task) => bind (bind (readCard printedJSON) (review (table g))) (fun (x : EntryRow) => bind (prepare (index [x]) (pair testJob (first t))) (fun (s : Submission) => some (pair (first s) (decode (frame g [first s])))))
+def submit : Graph -> Option (Prod Json (Option Tasks)) := fun (g : Graph) => bind (decode (frame verified [testJob])) (fun (ts : Tasks) => bind (listGet ts 0) (resend g))
+def submitLaw : Path (Prod (Option (Prod Json (Option Tasks))) (Option (Prod Json (Option Tasks)))) (pair (submit verified) (submit nil)) (pair (some (pair testJob (decode (frame verified [testJob])))) none) := refl

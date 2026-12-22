@@ -1,0 +1,19 @@
+import "route-graph.lang" (Claim, ReceiptCheck, Route, Step, Terminal)
+import "bridge-links.lang" (Mark)
+import "field-policy.lang" (Occurrence)
+import "field-types.lang" (ReferenceKind, completed)
+import "checking.lang" (Source)
+
+def Forks : Type 0 := List Route
+-- Retain the entire prefix up to each shortcut, including the first
+-- occurrence of an otherwise identical carrier and parcel.
+def prepend : Step -> Forks -> Forks := fun (s : Step) (xs : Forks) => fold (fun (p : Route) (acc : Forks) => cons (pair (cons s (first p)) (second p)) acc) nil xs
+def branchAt : Step -> Forks -> Forks := fun (s : Step) (rs : Forks) => option rs (fun (c : Claim) => cons (pair nil (pair (first s) c)) rs) (second (second s))
+def shortcuts : Route -> Forks := fun (r : Route) => fold (fun (s : Step) (rs : Forks) => branchAt s (prepend s rs)) nil (first r)
+def depth : Route -> Text := fun (r : Route) => intToText (natToInt (listLen (first r)))
+def root : Route -> Mark := fun (r : Route) => option (first (second r)) (fun (s : Step) => first s) (listGet (first r) 0)
+def forEach : (Route -> Source) -> Route -> Source := fun (f : Route -> Source) (r : Route) => fold (fun (p : Route) (rest : Source) => "{f p}{rest}") "" (shortcuts r)
+def endpoint : ReferenceKind -> Claim -> Prod (Option Occurrence) (Option Text) := either (fun (_ : Unit) (c : Claim) => pair none (first (second c))) (fun (_ : Unit) (c : Claim) => option (pair none none) (fun (r : ReceiptCheck) => pair (some (pair (first c) (pair (first (first r)) (pair (second (first r)) completed)))) (some (second r))) (second (second c)))
+def keyName : ReferenceKind -> Source := either (fun (_ : Unit) => "ParcelIdentity") (fun (_ : Unit) => "DeliveryIdentity")
+def valueName : ReferenceKind -> Source := either (fun (_ : Unit) => "TrackingNumber") (fun (_ : Unit) => "DeliveryReceipt")
+def fieldName : ReferenceKind -> Source := either (fun (_ : Unit) => "Tracking") (fun (_ : Unit) => "Receipt")

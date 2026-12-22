@@ -1,0 +1,49 @@
+import "route-graph.lang" (table)
+import "route-admit.lang" (ledger, Ledger, catalog)
+import "route-bank.lang" (primary, challenged, graph)
+import "route-score.lang" (predictions)
+import "route-gold.lang" (challengeLabels)
+import "bridge-input.lang" (Corpus, parseCorpus, sameJSON)
+import "bridge-bank.lang" (bank, queries)
+import "bridge-gold.lang" (labels)
+import "hybrid-input.lang" (Bank)
+import "hybrid-gold.lang" (Label, onlyTracking, noAnswer)
+import "hybrid-eval.lang" (scoreRows, Refusal)
+import "hybrid-vectors.lang" (emitJSON, readJson, usage)
+import "hybrid-run.lang" (ModelRun)
+import "evidence-load.lang" (Inputs, rolesOf, loadQueries)
+import "evidence-run.lang" (Queries)
+import "evidence-pairs.lang" (Changes, Rows, compareRows, changesJSON, census, Named, byMethod, Audit, auditOne)
+import "bench-input.lang" (cancelledRun)
+import "bench-data.lang" (Example, SampleId)
+import "bench-search.lang" (mapList, zipExact)
+import "checking.lang" (objectOf, fieldAt)
+import "output.lang" (stopWith)
+
+def Questions : Type 0 := List Label
+def methods : Questions -> List Named -> Option Json := fun (ys : Questions) => byMethod (scoreRows ys)
+def paired : Questions -> Rows -> Rows -> Option Json := fun (ys : Questions) (a b : Rows) => bind (compareRows ys a b) (fun (c : Changes) => some (changesJSON c))
+
+-- Every bounded score comes from the checked output file. The reference
+-- scan walks all admitted sources independently of those shortlists.
+def Experiments : Type 0 := Prod (Prod Rows Rows) (Prod Rows Rows)
+def References : Type 0 := Prod Rows Rows
+def audit : Queries -> Option Audit := fun (qs : Queries) => bind (zipExact Example ModelRun queries qs) (fun (zs : List (Prod Example ModelRun)) => some (fold auditOne (pair nil nil) zs))
+def summary : Inputs -> Audit -> Json -> Json -> Json -> Json -> Json := fun (ps : Inputs) (a : Audit) (scores effects fields changes : Json) => objectOf [pair "schema" (jsonText "route-comparison-v1"), pair "budget" (jsonInt 4), pair "roles" (jsonText (rolesOf ps)), pair "unbound" (jsonArray (mapList SampleId Json jsonText (first a))), pair "wrongBindings" (jsonArray (mapList SampleId Json jsonText (second a))), pair "methods" scores, pair "rolesVsSingle" effects, pair "fieldIntervention" fields, pair "primaryVsIntervention" changes]
+def summarize : Inputs -> Audit -> References -> Experiments -> Rows -> Option Json := fun (ps : Inputs) (a : Audit) (rs : References) (xs : Experiments) (changed : Rows) => bind (methods labels [pair "single" (first (first xs)), pair "roles" (second (first xs)), pair "vector" (first (second xs)), pair "guided" (second (second xs)), pair "exhaustive" (first rs)]) (fun (ms : Json) => bind (paired labels (second (first xs)) (first (first xs))) (fun (diff : Json) => bind (methods challengeLabels [pair "roles" changed, pair "exhaustive" (second rs)]) (fun (fs : Json) => bind (paired labels (second (first xs)) changed) (fun (delta : Json) => some (summary ps a ms diff fs delta)))))
+def directory : Inputs -> Text := fun (ps : Inputs) => option "routes/" (fun (_ : Bytes) => "routes/qwen-") (second ps)
+def read : Inputs -> Text -> Text -> Text -> (Rows -> Script ExitCode) -> Script ExitCode := fun (ps : Inputs) (file schema method : Text) (k : Rows -> Script ExitCode) => readJson (textToBytes "{directory ps}{file}-dual.json") (fun (j : Json) => option (stopWith "invalid-{file}-result") k (predictions schema method (rolesOf ps) j))
+def readRoutes : Inputs -> Text -> Text -> (Rows -> Script ExitCode) -> Script ExitCode := fun (ps : Inputs) (f : Text) => read ps f "route-retrieval-v1"
+def combine : Inputs -> Audit -> References -> Script ExitCode := fun (ps : Inputs) (a : Audit) (rs : References) => read ps "single" "bridge-retrieval-v1" "roles" (fun (single : Rows) => readRoutes ps "roles" "roles" (fun (bound : Rows) => readRoutes ps "vector" "vector" (fun (ranked : Rows) => readRoutes ps "guided" "guided" (fun (guide : Rows) => readRoutes ps "field" "roles" (fun (changed : Rows) => option (stopWith "misaligned-answer-key") emitJSON (summarize ps a rs (pair (pair single bound) (pair ranked guide)) changed))))))
+def compare : Inputs -> Ledger -> Bank -> Queries -> Script ExitCode := fun (ps : Inputs) (other : Ledger) (b : Bank) (qs : Queries) => option (stopWith "misaligned-query") (fun (a : Audit) => combine ps a (pair (census (first b) qs) (census (catalog other) qs))) (audit qs)
+def apply : Inputs -> Corpus -> Script ExitCode := fun (ps : Inputs) (c : Corpus) => option (stopWith "invalid-primary") (fun (xs : Ledger) => option (stopWith "invalid-intervention") (fun (ys : Ledger) => loadQueries ps (pair (catalog xs) (second c)) (compare ps ys)) (ledger (table (graph challenged)) (first c))) (ledger (table (graph primary)) (first c))
+def run : Inputs -> Script ExitCode := fun (ps : Inputs) => readJson (first ps) (fun (j : Json) => boolIf (sameJSON j (bank (option true (fun (_ : Bytes) => false) (second ps)))) (option (stopWith "invalid-bank") (apply ps) (parseCorpus j)) (stopWith "unexpected-evaluation-bank"))
+def supplied : Entry := entryOf 134217728 4 (run (pair b"bridges/labeled.json" none)) cancelledRun
+def replayed : Entry := entryOf 134217728 4 (run (pair b"bridges/blind.json" (some b"bridges/qwen.json"))) cancelledRun
+
+def demonstration : Questions := [pair "Q-1" (onlyTracking "1"), pair "Q-2" noAnswer]
+def improved : Rows := [pair "Q-1" (pair (some (inl "T-1")) none), pair "Q-2" Refusal]
+def previous : Rows := [pair "Q-1" Refusal, pair "Q-2" (pair (some (inl "T-1")) none)]
+def pairLaw : Path (List (Option Json)) [paired demonstration improved previous, paired demonstration previous improved, paired demonstration nil previous] [some (changesJSON (pair [pair "Q-1" (inl unit)] nil)), some (changesJSON (pair nil [pair "Q-1" (inl unit)])), none] := refl
+def totals : Rows -> Option Json := fun (r : Rows) => bind (methods demonstration [pair "method" r]) (fun (j : Json) => some (fieldAt (fieldAt j "method") "combined"))
+def scoringLaw : Path (List (Option Json)) [totals improved, totals previous, totals [pair "Q-2" Refusal, pair "Q-1" Refusal]] [bind (scoreRows demonstration improved) (fun (j : Json) => some (fieldAt j "combined")), bind (scoreRows demonstration previous) (fun (j : Json) => some (fieldAt j "combined")), none] := refl

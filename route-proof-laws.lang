@@ -1,0 +1,20 @@
+import "route-paths.lang" (Forks, shortcuts, endpoint)
+import "route-errand.lang" (errandIndex, errandFields)
+import "route-rzk.lang" (rzkIndex, rzkFields, unique)
+import "route-graph.lang" (Route, Step)
+import "route-graph-laws.lang" (grant, hub, depot, hop, branch, finalAt)
+import "route-input-laws.lang" (signed)
+import "bridge-links.lang" (printed)
+import "field-types.lang" (trackingKind, receiptKind, completed)
+import "field-policy.lang" (Occurrence)
+import "delivery-proof.lang" (appears)
+
+def relay : Step := pair printed (pair hub (some signed))
+def simple : Route := pair [hop printed hub] (finalAt hub)
+def variantLaw : Path (List (List Text)) [unique "local-A" nil, unique "local-A" ["local-B", "local-A"], unique "local-C" ["local-A", "local-B"]] [["local-A"], ["local-B", "local-A"], ["local-C", "local-A", "local-B"]] := refl
+def joined : Route := pair [relay, branch hub depot] (pair depot signed)
+def forkLaw : Path (List Forks) [shortcuts simple, shortcuts joined, shortcuts (pair [hop printed hub, branch hub depot] (finalAt depot))] [nil, [pair nil (pair printed signed), pair [relay] (finalAt hub)], [pair [hop printed hub] (finalAt hub)]] := refl
+def Observation : Type 0 := Prod (Option Occurrence) (Option Text)
+def endpointLaw : Path (List Observation) [endpoint receiptKind signed, endpoint trackingKind signed, endpoint receiptKind grant, endpoint trackingKind grant] [pair (some (pair (first grant) (pair "D-8" (pair (pair 65 66) completed)))) (some "R-98"), pair none (some "T-71"), pair none none, pair none none] := refl
+def errandLaw : Path (List Bool) [appears "def composed : Path Assignment" (errandIndex printed joined receiptKind), appears "rebase " (errandIndex printed simple trackingKind), appears "def fieldSquare0 : PathP" (errandFields joined receiptKind), appears "def fieldSquare1 : PathP" (errandFields joined trackingKind), appears "liftSquare DeliveryIdentity DeliveryReceipt" (errandFields joined receiptKind), appears "R-98" (errandFields joined receiptKind), appears "T-71" (errandFields joined receiptKind), appears "fieldSquare" (errandFields simple trackingKind)] [true, true, true, true, true, true, false, false] := refl
+def rzkLaw : Path (List Bool) [appears "#define composed : PathP" (rzkIndex printed joined receiptKind), appears "rebase " (rzkIndex printed simple trackingKind), appears "#define field-square-0" (rzkFields joined receiptKind), appears "#define field-square-1" (rzkFields joined trackingKind), appears "identity-square-0" (rzkFields joined receiptKind), appears "tracking-T_hy_71" (rzkFields joined trackingKind), appears "receipt-R_hy_98" (rzkFields joined trackingKind), appears "field-square" (rzkFields simple receiptKind)] [true, true, true, true, true, true, false, false] := refl

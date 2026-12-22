@@ -1,0 +1,24 @@
+import "route-paths.lang" (root, depth, endpoint, forEach, keyName, valueName, fieldName)
+import "route-graph.lang" (Route, Step, owner)
+import "bridge-links.lang" (Mark)
+import "bridge-proof.lang" (markLiteral)
+import "loan-proof.lang" (sourceLiteral)
+import "field-proof.lang" (parcelLiteral, eventLiteral)
+import "field-types.lang" (ReferenceKind)
+import "checking.lang" (Source)
+
+def sourceParcel : ReferenceKind -> Source := either (fun (_ : Unit) => "sourceKey") (fun (_ : Unit) => "(first sourceKey)")
+def project : ReferenceKind -> Source -> Source := either (fun (_ : Unit) (p : Source) => "second ({p})") (fun (_ : Unit) (p : Source) => "pair (second ({p})) (second sourceKey)")
+def applyStep : Source -> Source -> Step -> Source -> Source := fun (start goal : Source) (s : Step) (p : Source) => "rebase {markLiteral (first s)} {markLiteral (first (second s))} {start} {goal} ({p})"
+def pathTerm : ReferenceKind -> Route -> Source -> Source := fun (k : ReferenceKind) (r : Route) (name : Source) => fold (applyStep (sourceParcel k) (parcelLiteral (owner r))) "anchor{name}" (first r)
+def declare : ReferenceKind -> Route -> Source -> Source := fun (k : ReferenceKind) (r : Route) (name : Source) => "def end{name} : Assignment := pair {markLiteral (first (second r))} {parcelLiteral (owner r)}\ndef anchor{name} : Path Assignment end{name} end{name} := refl\ndef {name} : Path Assignment observedAssignment (pair {markLiteral (root r)} {parcelLiteral (owner r)}) := {pathTerm k r name}\n"
+def indexLine : ReferenceKind -> Source -> Source -> Source := fun (k : ReferenceKind) (name p : Source) => "def {name} : Path {keyName k} sourceKey targetKey := fun (i : I) => {project k "{p} @ i"}\n"
+def errandIndex : Mark -> Route -> ReferenceKind -> Source := fun (m : Mark) (r : Route) (k : ReferenceKind) => "def observedAssignment : Assignment := pair {markLiteral m} {sourceParcel k}\ndef registered : Assignment := pair {markLiteral (root r)} {parcelLiteral (owner r)}\n{declare k r "composed"}{indexLine k "indexPath" "composed"}"
+
+def tag : ReferenceKind -> Source := either (fun (_ : Unit) => "inl") (fun (_ : Unit) => "inr")
+def claimedValue : ReferenceKind -> Text -> Source := fun (k : ReferenceKind) (v : Text) => "(pack ({tag k} {sourceLiteral v}) refl)"
+def after : ReferenceKind -> Route -> Source := fun (k : ReferenceKind) (r : Route) => "(tag{fieldName k} {option "targetKey" eventLiteral (first (endpoint k (second (second r))))} {option "targetValue" (claimedValue k) (second (endpoint k (second (second r))))})"
+def line : ReferenceKind -> Source -> Source -> Source := fun (k : ReferenceKind) (p y : Source) => "PathP (fun (i : I) => {fieldName k}At ({p} @ i)) (tag{fieldName k} sourceKey sourceValue) {y}"
+def identityPanel : ReferenceKind -> Route -> Source -> Source := fun (k : ReferenceKind) (r : Route) (n : Source) => "{declare k r "shortcut{n}"}def identitySquare{n} : Path (Path Assignment observedAssignment registered) shortcut{n} composed := refl\n{indexLine k "shortIndex{n}" "shortcut{n}"}def indexSquare{n} : Path (Path {keyName k} sourceKey targetKey) shortIndex{n} indexPath := fun (j : I) (i : I) => {project k "identitySquare{n} @ j @ i"}\n"
+def panel : ReferenceKind -> Route -> Source -> Source := fun (k : ReferenceKind) (r : Route) (n : Source) => "{identityPanel k r n}def shortField{n} : {line k "shortIndex{n}" (after k r)} := carry{fieldName k} sourceKey targetKey shortIndex{n} sourceValue\ndef fieldSquare{n} : PathP (fun (j : I) => {line k "indexSquare{n} @ j" "(tag{fieldName k} targetKey targetValue)"}) shortField{n} certifiedField := liftSquare {keyName k} {valueName k} sourceKey targetKey shortIndex{n} indexPath indexSquare{n} sourceValue\n"
+def errandFields : Route -> ReferenceKind -> Source := fun (r : Route) (k : ReferenceKind) => "def certifiedField : {line k "indexPath" (after k r)} := indexedField\n{forEach (fun (p : Route) => panel k p (depth p)) r}"

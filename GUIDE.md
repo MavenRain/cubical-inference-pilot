@@ -355,6 +355,39 @@ The `identities` array distinguishes `direct`, `linked`, `unregistered`, `ambigu
 
 For a new bank, preserve the [record format and input limits](bridges/README.md#input-contract). The registry is a trusted input. A consistent but false assignment can pass the checks. The [offline comparison](bridges/README.md#offline-replay) accepts only the published bank and registry.
 
+## Multi-hop identity bridges
+
+The card, two intermediate records and the terminal record all carry the same local code. The issuer, record ID and slip distinguish the four marks.
+
+```sh
+langc run routes.lang inspect roles bridges/labeled.json routes/registry.json
+langc run routes.lang exportProofs Q-A10 roles bridges/labeled.json routes/registry.json
+rzk typecheck routes/Q-A10-receipt.rzk
+```
+
+Find `S-A10` in `identities`. Its `route.marks` follow the registry in order. Each row must match the previous row's declared successor, including the new slip and record ID.
+
+| Record | Issuer | Local code | Declared successor | Direct parcel claim |
+|---|---|---|---|---|
+| S-A10 | DOCK | A-10 | H-A10 | PLOVER / A-07 |
+| H-A10 | RELAY | A-10 | D-A10 | PLOVER / A-07 |
+| D-A10 | DEPOT | A-10 | Z-A10 | PLOVER / A-07 |
+| Z-A10 | END | A-10 | Terminal | PLOVER / A-07 |
+
+The [receipt proof](routes/Q-A10-receipt.rzk) starts at `end-composed` and uses `rebase` three times to express the assignment at the original label. The parcel stays fixed. The first three records also give shorter routes to it.
+
+1. Compare `shortcut-1` with `composed`. The shortcut follows the first step and uses the claim at H-A10. The path `identity-square-1` compares those two assignments with fixed endpoints.
+2. Follow `index-square-1`. The receipt depends on the parcel, occurrence `E-A10`, exact interval and completed status. Matching the parcel alone would leave the occurrence undetermined.
+3. Read `field-square-1`. At each position across the square, the inner `PathP` carries `R-A10` along the corresponding index path. The outer `PathP` compares the two transfers. The other two shortcuts have their own squares.
+
+Now use `Q-A04` with the same registry. Its shortcut looks usable, but a declared successor is missing. The source is `unregistered` and the export contains zero witnesses. For a narrower refusal, run
+
+```sh
+langc run routes.lang exportProofs Q-A02 roles bridges/labeled.json routes/field-registry.json
+```
+
+The receipt confirmations disagree. Only `T-A02` survives. Inspect the same graph to see `receipt` in the card's `withheld` list. See the [input contract, controls and replay commands](routes/README.md).
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

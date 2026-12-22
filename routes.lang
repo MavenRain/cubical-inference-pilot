@@ -1,0 +1,40 @@
+import "route-graph.lang" (Graph, table)
+import "route-admit.lang" (EntryRow, Ledger, ledger, catalog, masked, guide, parseGraph, summary, passInfo)
+import "route-wire.lang" (verify, exportFor, Task, Tasks)
+import "bridge-load.lang" (Access, Sources, Request, parse, methodOf)
+import "bridge-input.lang" (withCorpus, Corpus)
+import "bridge-plan.lang" (methodName, LookupMode, Lookup, roleIndex, suggestKeys, suggestVectors)
+import "evidence.lang" (Mode, render, jobs, requestId)
+import "evidence-load.lang" (rolesOf, Inputs, Assets, loadQueries, rankCached, screen, tail)
+import "evidence-plan.lang" (VectorMode, keyIndex, occurrence)
+import "evidence-run.lang" (Decision, Search, Queries, Orders)
+import "hybrid.lang" (tag, findBy)
+import "hybrid-input.lang" (Bank)
+import "hybrid-rank.lang" (width)
+import "hybrid-vectors.lang" (emitJSON, usage, readJson)
+import "output.lang" (stopWith)
+import "bench-input.lang" (cancelledRun)
+import "bench-search.lang" (mapList, zipExact)
+import "retrieval.lang" (SearchFormat, summaries, witnesses)
+import "checking.lang" (objectOf)
+def Context : Type 0 := Prod Graph Ledger
+def Ready : Type 0 := Context -> Bank -> Queries -> Script ExitCode
+def Consumer : Type 0 := Context -> Search -> Script ExitCode
+def lookup : LookupMode -> Ledger -> Lookup := fun (m : LookupMode) (b : Ledger) => either (fun (_ : Unit) => inl (keyIndex occurrence (masked b))) (either (fun (_ : Unit) => inl (keyIndex occurrence (catalog b))) (fun (_ : Unit) => inr (roleIndex (catalog b)))) m
+def applyGraph : Inputs -> Corpus -> Ready -> Graph -> Script ExitCode := fun (ps : Inputs) (c : Corpus) (k : Ready) (g : Graph) => option (stopWith "invalid-assignment") (fun (b : Ledger) => loadQueries ps (pair (catalog b) (second c)) (k (pair g b))) (ledger (table g) (first c))
+def load : Sources -> Ready -> Script ExitCode := fun (ps : Sources) (k : Ready) => withCorpus (first (first ps)) (fun (c : Corpus) => readJson (second ps) (fun (j : Json) => option (stopWith "invalid-route-graph") (applyGraph (first ps) c k) (parseGraph j)))
+def choose : Access -> Consumer -> Ready := fun (a : Access) (k : Consumer) (c : Context) (b : Bank) (qs : Queries) => either (fun (v : Prod VectorMode Assets) => rankCached (second v) b qs (fun (rs : Orders) => screen (first b) (k c) (suggestVectors (guide (first v) (first b)) rs))) (fun (m : LookupMode) => screen (first b) (k c) (suggestKeys (lookup m (second c)) qs)) a
+def execute : Request -> Consumer -> Script ExitCode := fun (r : Request) (k : Consumer) => load (first r) (choose (second r) k)
+
+def envelope : Mode -> Request -> Context -> Search -> Json := fun (mode : Mode) (r : Request) (c : Context) (xs : Search) => objectOf [pair "schema" (jsonText "route-retrieval-v1"), pair "direction" (jsonText "candidate-to-query"), pair "method" (jsonText (methodName (methodOf r))), pair "verification" (jsonText (tag mode)), pair "roles" (jsonText (rolesOf (first (first r)))), pair "budget" (jsonInt width), pair "identities" (jsonArray (mapList EntryRow Json summary (second c))), pair "queries" (jsonArray (mapList Decision Json (render mode) xs))]
+def publish : Mode -> Request -> Context -> Search -> Script ExitCode := fun (mode : Mode) (r : Request) (c : Context) (xs : Search) => option (emitJSON (envelope mode r c xs)) (fun (fmt : SearchFormat) => verify fmt (first c) (second c) (jobs xs) (emitJSON (envelope mode r c xs))) mode
+def runAs : Mode -> Script ExitCode := fun (mode : Mode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (r : Request) => execute r (publish mode r)) (parse args))
+def inspect : Entry := entryOf 134217728 4 (runAs none) cancelledRun
+def search : Entry := entryOf 134217728 4 (runAs (some summaries)) cancelledRun
+def dual : Entry := entryOf 134217728 4 (runAs (some witnesses)) cancelledRun
+
+def witnessItem : Prod Task Json -> Json := fun (p : Prod Task Json) => objectOf [pair "source" (jsonText (first (second (first (first p))))), pair "route" (second (passInfo (second (first p)))), pair "proof" (second p)]
+def bundle : Request -> Decision -> Tasks -> List Json -> Script ExitCode := fun (r : Request) (s : Decision) (ts : Tasks) (ps : List Json) => option (stopWith "checker-transfer-mismatch") (fun (items : List (Prod Task Json)) => emitJSON (objectOf [pair "schema" (jsonText "route-bundle-v1"), pair "method" (jsonText (methodName (methodOf r))), pair "roles" (jsonText (rolesOf (first (first r)))), pair "direction" (jsonText "candidate-to-query"), pair "result" (render (some witnesses) s), pair "witnesses" (jsonArray (mapList (Prod Task Json) Json witnessItem items))])) (zipExact Task Json ts ps)
+def exportOne : Text -> Request -> Context -> Search -> Script ExitCode := fun (id : Text) (r : Request) (c : Context) (xs : Search) => option (stopWith "unknown-query") (fun (s : Decision) => exportFor (first c) (second c) (jobs [s]) (bundle r s)) (findBy Decision requestId id xs)
+def exportArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (r : Request) => option usage (fun (id : Text) => execute r (exportOne id r)) (bind (listGet args 0) bytesToText)) (parse (tail args))
+def exportProofs : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv exportArgs) cancelledRun

@@ -1,0 +1,8 @@
+import "field-types.lang" (ParcelIdentity, Indexed, atKey, alongKey)
+import "bridge-types.lang" (Registration, Assignment)
+
+-- The caller must supply a path at the precise successor registration.
+-- A relay changes the registration while preserving the parcel projection.
+def rebase : (a b : Registration) -> (s t : ParcelIdentity) -> Path Assignment (pair b s) (pair b t) -> Path Assignment (pair a s) (pair a t) := fun (a b : Registration) (s t : ParcelIdentity) (p : Path Assignment (pair b s) (pair b t)) (i : I) => pair a (second (p @ i))
+
+def liftSquare : (K A : Type 0) -> (s t : K) -> (p q : Path K s t) -> (square : Path (Path K s t) p q) -> (v : A) -> PathP (fun (j : I) => PathP (fun (i : I) => Indexed K A (square @ j @ i)) (atKey K A s v) (atKey K A t v)) (alongKey K A s t p v) (alongKey K A s t q v) := fun (K A : Type 0) (s t : K) (p q : Path K s t) (square : Path (Path K s t) p q) (v : A) (j : I) => alongKey K A s t (square @ j) v

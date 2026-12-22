@@ -150,6 +150,26 @@ langc run bridge.lang exportProofs Q-A02 alias bridges/labeled.json bridges/regi
 
 Read the [worked example](GUIDE.md#checked-identity-bridges), [standalone receipt proof](bridges/Q-A02-receipt.rzk) and [paired results](bridges/README.md#results).
 
+### Multi-hop identity bridges
+
+Should a local label still work if its direct assignment looks right but its forwarding chain ends at a different parcel? The [multi-hop retriever](routes/README.md) checks every declared step, including the ones after a direct assignment. A parcel disagreement blocks the card. A disagreement confined to a receipt leaves an independently supported tracking number available.
+
+| Same 96 queries, four candidates | Correct with supplied roles | Correct with frozen Qwen | False accepts in each run |
+|---|---:|---:|---:|
+| Only assignments visible at the source | 36 / 100 | 36 / 100 | 24 / 92 |
+| Full registry, role-aware lookup | 100 / 100 | 95 / 100 | 0 / 92 |
+| Additional conflicting field evidence | 84 / 84 | 80 / 84 | 0 / 108 |
+
+The first row deliberately removes forwarding information. The last row has its own answer key. With the full registry, guided retrieval and role-aware lookup kept their scores in all [six tie orders](routes/README.md#catalog-order). Plain vector retrieval ranged from 80 to 100 with supplied roles and 76 to 95 with replayed roles.
+
+```sh
+langc run routes.lang inspect roles bridges/labeled.json routes/registry.json
+langc run routes.lang exportProofs Q-A10 roles bridges/labeled.json routes/registry.json
+rzk typecheck routes/Q-A10-receipt.rzk
+```
+
+Follow the [four-entry receipt](GUIDE.md#multi-hop-identity-bridges) through three [dependent squares](routes/Q-A10-receipt.rzk). The benchmark reuses frozen inputs and a trusted synthetic registry. It requires no training.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -225,7 +245,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, test [two-hop identity bridges](bridges/README.md#next-experiment). Let a local label resolve through a hub label and require the direct and composed routes to agree on the parcel and the transported field. Include conflicting and incomplete chains.
+Next, test [independent forwarding branches](routes/README.md#next-experiment). Let two hubs resolve the same label through separate chains. Require agreement across every branch, including when the chains later merge.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

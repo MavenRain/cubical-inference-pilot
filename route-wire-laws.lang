@@ -1,0 +1,29 @@
+import "route-wire.lang" (Task, Tasks, frame, decode, receipt, validateBundle)
+import "route-graph.lang" (Graph)
+import "route-graph-laws.lang" (grant, wrong, hub, go, both, endAt)
+import "route-input-laws.lang" (signed, verified)
+import "route-admit-laws.lang" (badReceipt, pathVia)
+import "route-admit.lang" (Pass, routed)
+import "bridge-links.lang" (printed)
+import "bridge-wire.lang" (testJob)
+import "bench-search.lang" (mapList, promised, summaryOf)
+import "output.lang" (bundle)
+import "checking.lang" (objectOf, fieldAt)
+import "retrieval.lang" (summaries, witnesses)
+
+def attempts : Graph -> List Json -> Option (List Pass) := fun (g : Graph) (js : List Json) => bind (decode (frame g js)) (fun (ts : Tasks) => some (mapList Task Pass (fun (t : Task) => second t) ts))
+def credential : Pass := routed (pair printed (pathVia signed grant))
+def track : Json := objectOf [pair "field" (jsonText "tracking"), pair "query" (fieldAt testJob "query"), pair "source" (fieldAt testJob "source")]
+def differentReceipt : Graph := [both printed hub badReceipt, endAt hub]
+def wireLaw : Path (List (Option (List Pass))) [attempts verified [testJob, track], attempts verified nil, attempts verified [testJob, jsonNull], attempts [both printed hub grant] [testJob], attempts [both printed hub grant, go hub printed] [testJob], attempts [both printed hub wrong, endAt hub] [testJob], attempts differentReceipt [testJob], attempts differentReceipt [track]] [some [credential, credential], none, none, none, none, none, none, some [routed (pair printed (pathVia badReceipt grant))]] := refl
+def equalReplies : Tasks -> Tasks -> Bool := fun (a b : Tasks) => textEq (jsonPrint (receipt witnesses a)) (jsonPrint (receipt witnesses b))
+def receipts : Tasks -> Task -> Task -> List Bool := fun (ts : Tasks) (a b : Task) => cons (equalReplies ts ts) [textEq (jsonPrint (receipt witnesses ts)) (jsonPrint (receipt summaries ts)), equalReplies ts nil, equalReplies ts [b, a], equalReplies ts [pair (first a) (routed (pair printed (pathVia grant grant))), b]]
+def observe : Tasks -> Option (List Bool) := fun (ts : Tasks) => bind (listGet ts 0) (fun (a : Task) => bind (listGet ts 1) (fun (b : Task) => some (receipts ts a b)))
+def resultLaw : Path (Option (List Bool)) (bind (decode (frame verified [testJob, track])) observe) (some [true, false, false, false, false]) := refl
+
+def transfer : Task := pair (pair "Q-2" (pair "S-2" promised)) (inl unit)
+def proof : Json := bundle (summaryOf promised) "errand-program" "rzk-program"
+def response : Json -> List Json -> Json := fun (token : Json) (js : List Json) => objectOf [pair "receipt" token, pair "proofs" (jsonArray js)]
+def token : Json := receipt witnesses [transfer]
+def readBack : Json -> List Json -> Option (List Json) := fun (t : Json) (js : List Json) => validateBundle [transfer] (response t js)
+def bundleLaw : Path (List (Option (List Json))) [readBack token [proof], readBack token nil, readBack token [proof, proof], readBack jsonNull [proof], readBack (receipt summaries [transfer]) [proof], readBack token [bundle jsonNull "errand-program" "rzk-program"], readBack token [bundle (summaryOf promised) "" "rzk-program"], readBack token [bundle (summaryOf promised) "errand-program" ""]] [some [proof], none, none, none, none, none, none, none] := refl
