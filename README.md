@@ -76,6 +76,17 @@ The two steps `bac` then `bca` agree with the direct move `cba`. Both routes car
 
 The [coherence guide](GUIDE.md#higher-dimensional-coherence) shows how to check the four edges of this square. The [standalone Dedekind proof](examples/fields/coherence.rzk) uses a `PathP` between dependent paths.
 
+### Frozen-vector retrieval benchmark
+
+Can the nearest sentence supply the right **field**? In [32 synthetic queries](benchmark/README.md), 40 of 64 tracking and receipt requests had a valid answer. Frozen Nomic nearest-neighbor retrieval made 33 correct and 31 false transfers. Checking its nearest annotated candidate against the field policy kept the 33 correct answers and refused the rest. Scanning all 16 sources recovered the other seven valid answers. Errand and Rzk checked the 43 eligible source transfers, including repeats.
+
+```sh
+langc run benchmark.lang compare policy
+langc run bench-tests.lang replay
+```
+
+These commands use cached vectors and SQLite. The benchmark supplies roles and evidence to isolate retrieval from extraction. The policy determines eligibility. Proof checking verifies each accepted transformation under those assumptions. See the [protocol](benchmark/PROTOCOL.md), [audit](benchmark/audit.json) and [cost measurements](benchmark/README.md#where-the-time-went).
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -151,7 +162,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-The next retrieval experiment is a held-out comparison with a frozen vector baseline. Measure coverage, false transfers and cost, including cases where the same people appear in different events.
+Next, test a fixed four-candidate shortlist against a full scan on a larger, fresh bank. Measure missed answers, conflicting records and end-to-end time. Repeat with roles extracted by frozen Qwen to separate mistakes in role binding from mistakes in retrieval.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

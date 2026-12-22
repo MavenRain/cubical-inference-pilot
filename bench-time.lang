@@ -1,0 +1,28 @@
+import "benchmark.lang" (benchMode, level, calibrationLeaders, evaluationLeaders)
+import "bench-input.lang" (cancelledRun)
+import "bench-corpus.lang" (devSet, testSet, sizes)
+import "bench-sim.lang" (Shape, withScores, decodeArrays, BothInputs)
+import "bench-eval.lang" (Leaders)
+import "bench-search.lang" (Scan, scanSet, afterProofs, proofCount)
+import "retrieval.lang" (SearchFormat, summaries, witnesses)
+import "field-types.lang" (trackingKind, receiptKind)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith, lineOutput, writeResult)
+
+def Work : Type 0 := Prod Int (Prod Int Int)
+def edges : Shape -> Int := fun (s : Shape) => intMul (natToInt (first s)) (natToInt (second s))
+def cost : Int -> Int -> Int -> Work := fun (n pairs width : Int) => pair n (pair (intMul n width) (intMul 2 pairs))
+def work : Shape -> Shape -> Int -> Work := fun (dev test : Shape) (width : Int) => cost (intMul 2 (intAdd (edges dev) (edges test))) (edges test) width
+def calls : Option SearchFormat -> Int -> Prod Int Int := fun (mode : Option SearchFormat) (n : Int) => option (pair 0 0) (fun (s : SearchFormat) => pair n (either (fun (_ : Unit) => 0) (fun (_ : Unit) => n) s)) mode
+def workload : Work := work (sizes devSet) (sizes testSet) 768
+def elapsedNs : Instant -> Instant -> Json := fun (a b : Instant) => jsonInt (natToInt (durationNanos (instantSince b a)))
+def verificationWork : Option SearchFormat -> Scan -> Prod Int Int := fun (mode : Option SearchFormat) (xs : Scan) => calls mode (intAdd (proofCount trackingKind xs) (proofCount receiptKind xs))
+def timing : Option SearchFormat -> Prod Int Int -> Instant -> Instant -> Instant -> Instant -> Json := fun (mode : Option SearchFormat) (counts : Prod Int Int) (a b c d : Instant) => objectOf [pair "verification" (jsonText (level mode)), pair "cosines" (jsonInt (first workload)), pair "coordinateProducts" (jsonInt (first (second workload))), pair "candidateFieldChecks" (jsonInt (second (second workload))), pair "errandCalls" (jsonInt (first counts)), pair "rzkCalls" (jsonInt (second counts)), pair "vectorsNs" (elapsedNs a b), pair "scanNs" (elapsedNs b c), pair "certificationNs" (elapsedNs c d)]
+def timeProofs : Option SearchFormat -> Instant -> Instant -> Scan -> Script ExitCode := fun (mode : Option SearchFormat) (a b : Instant) (xs : Scan) => scriptBind Instant ExitCode monotonicNow (fun (c : Instant) => afterProofs mode xs (scriptBind Instant ExitCode monotonicNow (fun (d : Instant) => writeResult (lineOutput (timing mode (verificationWork mode xs) a b c d)))))
+def timeScan : Option SearchFormat -> Instant -> Script ExitCode := fun (mode : Option SearchFormat) (a : Instant) => scriptBind Instant ExitCode monotonicNow (fun (b : Instant) => option (stopWith "invalid-or-conflicting-records") (timeProofs mode a b) (scanSet testSet))
+def completeRanking : BothInputs -> Bool := fun (m : BothInputs) => option false (fun (d : List Leaders) => option false (fun (t : List Leaders) => boolAnd (intEq (natToInt (listLen d)) 12) (intEq (natToInt (listLen t)) 32)) (evaluationLeaders m)) (calibrationLeaders m)
+def timer : Option SearchFormat -> Script ExitCode := fun (mode : Option SearchFormat) => scriptBind Instant ExitCode monotonicNow (fun (a : Instant) => withScores (fun (j : Json) => boolIf (option false completeRanking (decodeArrays (sizes devSet) (sizes testSet) j)) (timeScan mode a) (stopWith "invalid-score-matrix")))
+def measure : Entry := entryOf 41943040 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option (stopWith "usage") timer (benchMode xs))) cancelledRun
+
+def costLaw : Path (List Work) [work (pair 8 12) (pair 16 32) 768, work (pair 0 0) (pair 1 2) 3, work (pair 0 0) (pair 0 0) 768] [pair 1216 (pair 933888 1024), pair 4 (pair 12 4), pair 0 (pair 0 0)] := refl
+def proofCostLaw : Path (List (Prod Int Int)) [calls none 43, calls (some summaries) 43, calls (some witnesses) 43, calls (some witnesses) 0] [pair 0 0, pair 43 0, pair 43 43, pair 0 0] := refl

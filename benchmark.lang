@@ -1,0 +1,29 @@
+import "bench-input.lang" (cancelledRun)
+import "bench-sim.lang" (withScores, decodeArrays, requestHash, responseHash, BothInputs)
+import "bench-corpus.lang" (devSet, testSet, devDocs, testDocs, sizes)
+import "bench-gold.lang" (devKey, testKey)
+import "bench-paths.lang" (pathMode)
+import "bench-search.lang" (Scan, scanSet, proofCount, afterProofs)
+import "bench-eval.lang" (Leaders, Trial, rankBoth, trials, tune)
+import "bench-report.lang" (reportFor)
+import "retrieval.lang" (SearchFormat, witnesses, summaries)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "checking.lang" (objectOf)
+import "output.lang" (writeResult, lineOutput, stopWith)
+
+def level : Option SearchFormat -> Text := option "policy" (fun (f : SearchFormat) => either (fun (_ : Unit) => "errand") (fun (_ : Unit) => "dual") f)
+def benchMode : List Bytes -> Option (Option SearchFormat) := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 0) (some (some summaries)) (pathMode xs)
+
+def calibrationLeaders : BothInputs -> Option (List Leaders) := fun (m : BothInputs) => rankBoth devDocs (first (first m)) (first (second m))
+def evaluationLeaders : BothInputs -> Option (List Leaders) := fun (m : BothInputs) => rankBoth testDocs (second (first m)) (second (second m))
+def compareField : Bool -> List Leaders -> List Trial -> ReferenceKind -> Option Json := fun (audit : Bool) (dev : List Leaders) (rs : List Trial) (k : ReferenceKind) => bind (tune k devKey dev) (reportFor audit rs k)
+def packageScores : Bool -> Option SearchFormat -> Scan -> Json -> Json -> Json := fun (audit : Bool) (mode : Option SearchFormat) (xs : Scan) (t r : Json) => objectOf [pair "schema" (jsonText (boolIf audit "cubical-retrieval-audit-v1" "cubical-retrieval-benchmark-v1")), pair "verification" (jsonText (level mode)), pair "requestSha256" (jsonText requestHash), pair "vectorsSha256" (jsonText responseHash), pair "eligibleSources" (objectOf [pair "tracking" (jsonInt (proofCount trackingKind xs)), pair "receipt" (jsonInt (proofCount receiptKind xs))]), pair "tracking" t, pair "receipt" r]
+def buildReport : Bool -> Option SearchFormat -> Scan -> BothInputs -> Option Json := fun (audit : Bool) (mode : Option SearchFormat) (xs : Scan) (m : BothInputs) => bind (calibrationLeaders m) (fun (dev : List Leaders) => bind (evaluationLeaders m) (fun (test : List Leaders) => bind (trials testKey test xs) (fun (rs : List Trial) => bind (compareField audit dev rs trackingKind) (fun (t : Json) => bind (compareField audit dev rs receiptKind) (fun (r : Json) => some (packageScores audit mode xs t r))))))
+def deliverReport : Bool -> Option SearchFormat -> BothInputs -> Scan -> Script ExitCode := fun (audit : Bool) (mode : Option SearchFormat) (m : BothInputs) (xs : Scan) => option (stopWith "invalid-benchmark-data") (fun (j : Json) => afterProofs mode xs (writeResult (lineOutput j))) (buildReport audit mode xs m)
+def computeReport : Bool -> Option SearchFormat -> Json -> Script ExitCode := fun (audit : Bool) (mode : Option SearchFormat) (j : Json) => option (stopWith "invalid-score-matrix") (fun (m : BothInputs) => option (stopWith "invalid-or-conflicting-records") (deliverReport audit mode m) (scanSet testSet)) (decodeArrays (sizes devSet) (sizes testSet) j)
+def launch : Bool -> List Bytes -> Script ExitCode := fun (audit : Bool) (xs : List Bytes) => option (stopWith "usage") (fun (mode : Option SearchFormat) => withScores (computeReport audit mode)) (benchMode xs)
+def compare : Entry := entryOf 41943040 4 (scriptBind (List Bytes) ExitCode argv (launch false)) cancelledRun
+def audit : Entry := entryOf 41943040 4 (scriptBind (List Bytes) ExitCode argv (launch true)) cancelledRun
+
+def tagsLaw : Path (List Text) [level none, level (some summaries), level (some witnesses)] ["policy", "errand", "dual"] := refl
+def benchModeLaw : Path (List (Option (Option SearchFormat))) [benchMode nil, benchMode [b"policy"], benchMode [b"dual"], benchMode [b"errand"], benchMode [b"policy", b"dual"]] [some (some summaries), some none, some (some witnesses), some (some summaries), none] := refl

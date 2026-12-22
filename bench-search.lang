@@ -1,0 +1,68 @@
+import "field-output.lang" (fieldSummary)
+import "field-policy.lang" (trackingA, transferReference)
+import "alignment.lang" (parcelViews)
+import "output.lang" (bundle, lineOutput, writeResult, stopWith)
+import "checking.lang" (objectOf, fieldAt)
+import "bench-corpus.lang" (testSet, w1, w2, firstStored, kites)
+import "bench-data.lang" (Example, Collection, SampleId, sid, facts, asRecord, makeRow, delivered, supplied, publicFields)
+import "field-types.lang" (Reference, ReferenceKind, trackingKind, receiptKind)
+import "field-match.lang" (ProposedMove, Refusal, proveMove, reason)
+import "field-record.lang" (Record)
+import "field-data.lang" (trackingOf, receiptOf)
+import "retrieval.lang" (candidateField, consistent, proveHit, SearchFormat, summaries, witnesses)
+import "bench-score.lang" (Answer)
+
+def SourceRow : Type 0 := Prod Example Record
+def Hit : Type 0 := Prod SampleId ProposedMove
+def Hits : Type 0 := List Hit
+def Eligible : Type 0 := Prod Hits Hits
+def SearchRow : Type 0 := Prod SourceRow Eligible
+def Scan : Type 0 := List SearchRow
+
+def mapList : (A B : Type 0) -> (A -> B) -> List A -> List B := fun (A B : Type 0) (f : A -> B) (xs : List A) => fold (fun (x : A) (rest : List B) => cons (f x) rest) nil xs
+def collect : (A B : Type 0) -> (A -> Option B) -> List A -> Option (List B) := fun (A B : Type 0) (f : A -> Option B) (xs : List A) => fold (fun (x : A) (rest : Option (List B)) => bind rest (fun (rs : List B) => bind (f x) (fun (y : B) => some (cons y rs)))) (some nil) xs
+def endZip : (A B : Type 0) -> Int -> Option (List (Prod A B)) := fun (A B : Type 0) (_ : Int) => some nil
+def zipExact : (A B : Type 0) -> List A -> List B -> Option (List (Prod A B)) := fun (A B : Type 0) (xs : List A) (ys : List B) => boolIf (intEq (natToInt (listLen xs)) (natToInt (listLen ys))) (fold (fun (x : A) (rest : Int -> Option (List (Prod A B))) (i : Int) => bind (intToNat i) (fun (n : Nat) => bind (listGet ys n) (fun (y : B) => bind (rest (intAdd i 1)) (fun (rs : List (Prod A B)) => some (cons (pair x y) rs))))) (endZip A B) xs 0) none
+
+def pairUpLaw : Path (List (Option (List (Prod Text Int)))) [zipExact Text Int ["a", "b"] [4, 5], zipExact Text Int ["x"] [3, 4], zipExact Text Int ["x", "y"] [4], zipExact Text Int nil nil] [some [pair "a" 4, pair "b" 5], none, none, some nil] := refl
+def rowOf : Example -> Option SourceRow := fun (x : Example) => bind (asRecord x) (fun (r : Record) => some (pair x r))
+def offered : ReferenceKind -> Example -> Answer := fun (k : ReferenceKind) (x : Example) => either (fun (_ : Unit) => bind (trackingOf (facts x)) (fun (v : Text) => some (inl v))) (fun (_ : Unit) => bind (receiptOf (facts x)) (fun (v : Text) => some (inr v))) k
+-- Reconfirming a value already in a query is not a retrieval.
+def attempt : ReferenceKind -> SourceRow -> SourceRow -> Option Hit := fun (k : ReferenceKind) (q d : SourceRow) => option (resultCase Refusal ProposedMove (Option Hit) (fun (_ : Refusal) => none) (fun (m : ProposedMove) => some (pair (sid (first d)) m)) (candidateField k (second q) (second d))) (fun (_ : Reference) => none) (offered k (first q))
+def hitReference : Hit -> Reference := fun (h : Hit) => transferReference (second (second h))
+def answer : Hits -> Answer := fun (hs : Hits) => bind (listGet hs 0) (fun (h : Hit) => some (hitReference h))
+def addHit : Option Hit -> Hits -> Option Hits := fun (found : Option Hit) (hs : Hits) => option (some hs) (fun (h : Hit) => boolIf (consistent (answer hs) (hitReference h)) (some (cons h hs)) none) found
+def scanField : ReferenceKind -> List SourceRow -> SourceRow -> Option Hits := fun (k : ReferenceKind) (ds : List SourceRow) (q : SourceRow) => fold (fun (d : SourceRow) (rest : Option Hits) => bind rest (addHit (attempt k q d))) (some nil) ds
+def scanQuery : List SourceRow -> SourceRow -> Option SearchRow := fun (ds : List SourceRow) (q : SourceRow) => bind (scanField trackingKind ds q) (fun (t : Hits) => bind (scanField receiptKind ds q) (fun (r : Hits) => some (pair q (pair t r))))
+def scanSet : Collection -> Option Scan := fun (c : Collection) => bind (collect Example SourceRow rowOf (first c)) (fun (ds : List SourceRow) => collect Example SearchRow (fun (x : Example) => bind (rowOf x) (scanQuery ds)) (second c))
+def forField : ReferenceKind -> Eligible -> Hits := fun (k : ReferenceKind) (hs : Eligible) => either (fun (_ : Unit) => first hs) (fun (_ : Unit) => second hs) k
+def proofCount : ReferenceKind -> Scan -> Int := fun (k : ReferenceKind) (xs : Scan) => fold (fun (v : SearchRow) (n : Int) => intAdd (natToInt (listLen (forField k (second v)))) n) 0 xs
+def testScan : List Example -> Example -> Option (Prod Answer Answer) := fun (ds : List Example) (q : Example) => bind (scanSet (pair ds [q])) (fun (xs : Scan) => bind (listGet xs 0) (fun (x : SearchRow) => some (pair (answer (first (second x))) (answer (second (second x))))))
+def correctTarget : Example := makeRow "A" "Tess got Kira's kite from Owen." kites (publicFields (facts firstStored))
+def laterTarget : Example := makeRow "B" "Tess got Kira's kite from Owen." kites (delivered (pair "JET" "C-10") "E-101" w2)
+def wrongOwner : Example := makeRow "C" "Tess got Kira's kite from Owen." kites (delivered (pair "JET" "C-29") "E-101" w1)
+def contradiction : Example := makeRow "D" "Kira's kite reached Tess by courier Owen." kites (supplied "T-301" "R-888" (facts firstStored))
+
+def answersLaw : Path (List (Option (Prod Answer Answer))) [testScan [firstStored] correctTarget, testScan [firstStored] laterTarget, testScan [firstStored] wrongOwner, testScan [firstStored, firstStored] correctTarget, testScan [firstStored, contradiction] correctTarget] [some (pair (some (inl "T-301")) (some (inr "R-901"))), some (pair (some (inl "T-301")) none), some (pair none none), some (pair (some (inl "T-301")) (some (inr "R-901"))), none] := refl
+
+def promised : ProposedMove := pair parcelViews trackingA
+def summaryOf : ProposedMove -> Json := fun (m : ProposedMove) => fieldSummary (first m) (second m)
+def sameProof : SearchFormat -> ProposedMove -> Json -> Bool := fun (fmt : SearchFormat) (m : ProposedMove) (j : Json) => textEq (jsonPrint (summaryOf m)) (jsonPrint (either (fun (_ : Unit) => j) (fun (_ : Unit) => fieldAt j "transfer") fmt))
+def scanCounts : Collection -> Option (Prod Int Int) := fun (c : Collection) => bind (scanSet c) (fun (xs : Scan) => some (pair (proofCount trackingKind xs) (proofCount receiptKind xs)))
+def certifyOne : SearchFormat -> Hit -> Script ExitCode -> Script ExitCode := fun (fmt : SearchFormat) (h : Hit) (next : Script ExitCode) => proveMove (proveHit fmt (resultCase Refusal Json (Script ExitCode) (fun (e : Refusal) => stopWith (reason e)) (fun (j : Json) => boolIf (sameProof fmt (second h) j) next (stopWith "checker-transfer-mismatch")))) (second h)
+def certifyRow : SearchFormat -> SearchRow -> Script ExitCode -> Script ExitCode := fun (fmt : SearchFormat) (row : SearchRow) (next : Script ExitCode) => fold (certifyOne fmt) (fold (certifyOne fmt) next (second (second row))) (first (second row))
+def certify : SearchFormat -> Scan -> Script ExitCode -> Script ExitCode := fun (fmt : SearchFormat) (xs : Scan) (next : Script ExitCode) => fold (certifyRow fmt) next xs
+
+def receiptCheckLaw : Path (List Bool) [sameProof summaries promised (summaryOf promised), sameProof summaries promised jsonNull, sameProof witnesses promised (bundle (summaryOf promised) "e" "r"), sameProof witnesses promised (summaryOf promised), sameProof summaries promised (bundle (summaryOf promised) "e" "r")] [true, false, true, false, false] := refl
+def censusProofLaw : Path (Option (Prod Int Int)) (scanCounts (pair [firstStored, firstStored] [correctTarget, laterTarget, wrongOwner])) (some (pair 4 2)) := refl
+
+def hitIds : Hits -> List SampleId := mapList Hit SampleId (fun (h : Hit) => first h)
+def sourceIds : Collection -> ReferenceKind -> Option (List SampleId) := fun (c : Collection) (k : ReferenceKind) => bind (scanSet c) (fun (xs : Scan) => bind (listGet xs 0) (fun (r : SearchRow) => some (hitIds (forField k (second r)))))
+def rowSources : SearchRow -> Json := fun (r : SearchRow) => objectOf [pair "query" (jsonText (sid (first (first r)))), pair "tracking" (jsonArray (mapList Text Json jsonText (hitIds (first (second r))))), pair "receipt" (jsonArray (mapList Text Json jsonText (hitIds (second (second r)))))]
+def coverage : Scan -> Json := fun (xs : Scan) => objectOf [pair "trackingHits" (jsonInt (proofCount trackingKind xs)), pair "receiptHits" (jsonInt (proofCount receiptKind xs)), pair "sources" (jsonArray (mapList SearchRow Json rowSources xs))]
+def afterProofs : Option SearchFormat -> Scan -> Script ExitCode -> Script ExitCode := fun (policy : Option SearchFormat) (xs : Scan) (next : Script ExitCode) => option next (fun (mode : SearchFormat) => certify mode xs next) policy
+def pathBench : Option SearchFormat -> Script ExitCode := fun (policy : Option SearchFormat) => option (stopWith "invalid-or-conflicting-records") (fun (xs : Scan) => afterProofs policy xs (writeResult (lineOutput (coverage xs)))) (scanSet testSet)
+
+def multipleSourcesLaw : Path (Option (List SampleId)) (sourceIds (pair [firstStored, firstStored] [correctTarget]) receiptKind) (some ["C01", "C01"]) := refl
+
+def noSelfCreditLaw : Path (List (Option (Prod Answer Answer))) [testScan [firstStored] firstStored, testScan [firstStored] contradiction] [some (pair none none), some (pair none none)] := refl

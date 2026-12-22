@@ -1,0 +1,40 @@
+import "bench-sim.lang" (Cosine, Similarities, Matrix, BothInputs, withScores, decodeArrays)
+import "bench-data.lang" (Example, Collection, SampleId, sid, exampleSource, exampleTarget)
+import "bench-corpus.lang" (devSet, testSet, testDocs, sizes, firstStored)
+import "bench-input.lang" (cancelledRun)
+import "bench-search.lang" (zipExact, collect, mapList, scanSet, Scan, SearchRow, hitIds, Eligible)
+import "bench-score.lang" (Winner, prefer)
+import "checking.lang" (objectOf, fieldAt)
+import "output.lang" (lineOutput, writeResult, stopWith)
+
+-- A diagnostic of the full scan. Simulate truncating the ranking before
+-- checking the field. This does not execute or time a smaller retrieval.
+def Position : Type 0 := Option Int
+def Ranks : Type 0 := Prod Position Position
+def sourceIn : List SampleId -> Winner -> Bool := fun (ids : List SampleId) (x : Winner) => fold (fun (s : SampleId) (b : Bool) => boolOr (textEq s (sid (second x))) b) false ids
+def eligibleLeader : List SampleId -> List Winner -> Option Winner := fun (ids : List SampleId) (xs : List Winner) => fold (fun (x : Winner) (best : Option Winner) => boolIf (sourceIn ids x) (prefer x best) best) none xs
+-- A right fold sees an earlier tied document after the selected one.
+def countAhead : Winner -> Winner -> Prod Bool Int -> Prod Bool Int := fun (target x : Winner) (seen : Prod Bool Int) => pair (boolOr (first seen) (textEq (sid (second target)) (sid (second x)))) (intAdd (second seen) (boolIf (boolOr (intLt (first target) (first x)) (boolAnd (first seen) (intEq (first target) (first x)))) 1 0))
+def firstRank : List Winner -> List SampleId -> Position := fun (xs : List Winner) (ids : List SampleId) => bind (eligibleLeader ids xs) (fun (best : Winner) => some (second (fold (countAhead best) (pair false 1) xs)))
+def within : Int -> Position -> Int := fun (k : Int) => option 0 (fun (p : Int) => boolIf (intLe p k) 1 0)
+def retained : Int -> List Ranks -> Prod Int Int := fun (k : Int) (xs : List Ranks) => fold (fun (x : Ranks) (out : Prod Int Int) => pair (intAdd (within k (first x)) (first out)) (intAdd (within k (second x)) (second out))) (pair 0 0) xs
+def profile : List Ranks -> Int -> Json := fun (xs : List Ranks) (k : Int) => objectOf [pair "k" (jsonInt k), pair "checks" (jsonInt (intMul (intMul k 2) (natToInt (listLen xs)))), pair "tracking" (jsonInt (first (retained k xs))), pair "receipt" (jsonInt (second (retained k xs)))]
+
+def pairRanks : Eligible -> List Winner -> Ranks := fun (hs : Eligible) (xs : List Winner) => pair (firstRank xs (hitIds (first hs))) (firstRank xs (hitIds (second hs)))
+def rowRanks : List Example -> Prod Similarities SearchRow -> Option Ranks := fun (ds : List Example) (x : Prod Similarities SearchRow) => bind (zipExact Cosine Example (first x) ds) (fun (xs : List Winner) => some (pairRanks (second (second x)) xs))
+def matrixRanks : List Example -> Scan -> Matrix -> Option (List Ranks) := fun (ds : List Example) (xs : Scan) (m : Matrix) => bind (zipExact Similarities SearchRow m xs) (collect (Prod Similarities SearchRow) Ranks (rowRanks ds))
+def positions : Matrix -> Collection -> Option (List Ranks) := fun (m : Matrix) (c : Collection) => bind (scanSet c) (fun (xs : Scan) => matrixRanks (first c) xs m)
+def profileRows : List Ranks -> Json := fun (xs : List Ranks) => jsonArray (mapList Int Json (profile xs) [1, 2, 4, 8, 16])
+def sweep : BothInputs -> Option Json := fun (m : BothInputs) => bind (scanSet testSet) (fun (xs : Scan) => bind (matrixRanks testDocs xs (second (first m))) (fun (a : List Ranks) => bind (matrixRanks testDocs xs (second (second m))) (fun (b : List Ranks) => some (objectOf [pair "text" (profileRows a), pair "annotated" (profileRows b)]))))
+def showRanks : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-shortlist-input") (fun (out : Json) => writeResult (lineOutput out)) (bind (decodeArrays (sizes devSet) (sizes testSet) j) sweep)
+def shortlist : Entry := entryOf 41943040 4 (withScores showRanks) cancelledRun
+
+def toy : List Winner := [pair 3 firstStored, pair 1 exampleSource, pair 3 exampleTarget]
+def positionsLaw : Path (List (Option Int)) [firstRank toy ["q"], firstRank toy ["C01"], firstRank toy ["s"], firstRank toy ["s", "q"], firstRank toy ["q", "C01"], firstRank toy nil, firstRank nil ["q"], firstRank [pair (intSub 0 1) exampleSource, pair 0 firstStored] ["s"]] [some 2, some 1, some 3, some 2, some 1, none, none, some 2] := refl
+def sampleRanks : List (Prod (Option Int) (Option Int)) := [pair (some 1) (some 2), pair (some 2) none, pair none none, pair (some 4) (some 3)]
+def cutoffLaw : Path (List (Prod Int Int)) [retained 0 sampleRanks, retained 1 sampleRanks, retained 2 sampleRanks, retained 3 sampleRanks, retained 4 sampleRanks, retained 16 nil] [pair 0 0, pair 1 0, pair 2 1, pair 2 2, pair 3 2, pair 0 0] := refl
+def summaryLaw : Path (List Json) [fieldAt (profile sampleRanks 2) "checks", fieldAt (profile sampleRanks 2) "tracking", fieldAt (profile sampleRanks 2) "receipt", fieldAt (profile sampleRanks 2) "k"] [jsonInt 16, jsonInt 2, jsonInt 1, jsonInt 2] := refl
+
+def joinedLaw : Path (List (Option (List Ranks))) [positions [[9]] (pair [exampleSource] [exampleTarget]), positions [[9, 3]] (pair [exampleSource] [exampleTarget]), positions nil (pair [exampleSource] [exampleTarget]), positions [[0]] (pair [exampleSource] [exampleSource])] [some [pair (some 1) (some 1)], none, none, some [pair none none]] := refl
+
+def workScalingLaw : Path (List Json) [fieldAt (profile sampleRanks 1) "checks", fieldAt (profile sampleRanks 4) "checks", fieldAt (profile nil 16) "checks"] [jsonInt 8, jsonInt 32, jsonInt 0] := refl

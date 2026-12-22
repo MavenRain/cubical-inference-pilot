@@ -1,0 +1,26 @@
+import "bench-data.lang" (Example, Collection, lineOf, people, facts, publicFields, supplied, makeRow, demoCrew, demoFact)
+import "bench-corpus.lang" (devSet, testSet)
+import "checking.lang" (objectOf)
+import "field-data.lang" (evidenceJSON)
+import "delivery-proof.lang" (roles3)
+import "output.lang" (lineOutput, writeResult)
+
+def Encoding : Type 0 := Sum Unit Unit
+def words : Encoding := inl unit
+def annotated : Encoding := inr unit
+def vectorCase : Example := makeRow "secret" "Nora Theo Paz" demoCrew (supplied "T-88" "R-09" demoFact)
+-- Keys are shared with the path retriever. IDs, values, split labels
+-- and answers never enter either encoder.
+def rendered : Encoding -> Example -> Text := fun (mode : Encoding) (x : Example) => either (fun (_ : Unit) => lineOf x) (fun (_ : Unit) => "{lineOf x}\nroles {jsonPrint (roles3 (people x))}\nevidence {jsonPrint (evidenceJSON (publicFields (facts x)))}") mode
+def docInput : Encoding -> Example -> Text := fun (mode : Encoding) (x : Example) => "search_document: {rendered mode x}"
+def queryInput : Encoding -> Example -> Text := fun (mode : Encoding) (x : Example) => "search_query: {rendered mode x}"
+def addInputs : (Example -> Text) -> List Example -> List Json -> List Json := fun (f : Example -> Text) (xs : List Example) (rest : List Json) => fold (fun (x : Example) (ys : List Json) => cons (jsonText (f x)) ys) rest xs
+def encodeSet : Encoding -> Collection -> List Json -> List Json := fun (mode : Encoding) (c : Collection) (rest : List Json) => addInputs (docInput mode) (first c) (addInputs (queryInput mode) (second c) rest)
+def encodeAll : Encoding -> List Json -> List Json := fun (mode : Encoding) (rest : List Json) => encodeSet mode devSet (encodeSet mode testSet rest)
+def prompts : List Json := encodeAll words (encodeAll annotated nil)
+def embedRequest : Json := objectOf [pair "model" (jsonText "nomic-embed-text:latest"), pair "input" (jsonArray prompts), pair "truncate" (jsonBool false), pair "keep_alive" (jsonText "60s")]
+def cancelledRun : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+def prepare : Entry := entryOf 65536 4 (writeResult (lineOutput embedRequest)) cancelledRun
+
+def promptLaw : Path (Prod Text Text) (pair (docInput words vectorCase) (queryInput annotated vectorCase)) (pair "search_document: Nora Theo Paz" "search_query: Nora Theo Paz\nroles \{\"courier\":\"Theo\",\"recipient\":\"Paz\",\"sender\":\"Nora\"}\nevidence \{\"event\":\"D-8\",\"interval\":\{\"end\":66,\"start\":65},\"parcel\":\{\"carrier\":\"POST\",\"id\":\"P-84\"},\"status\":\"completed\"}") := refl
+def vectorCountLaw : Path Nat (listLen prompts) 136 := refl

@@ -1,0 +1,117 @@
+import "bench-data.lang" (Example, Collection, makeRow, delivered, occurrence, packageOnly, supplied, trio, sid, people, validExample, allowed)
+import "delivery-inference.lang" (Roster)
+import "field-types.lang" (IntervalBounds, planned, cancelled)
+import "field-data.lang" (noEvidence)
+import "checking.lang" (every)
+
+-- Each roster is sender, courier, recipient. The sentence determines
+-- mention order independently. Times are synthetic half-open UTC intervals.
+def w1 : IntervalBounds := pair 1800000000 1800003600
+def w2 : IntervalBounds := pair 1800086400 1800090000
+def w3 : IntervalBounds := pair 1800172800 1800176400
+def w4 : IntervalBounds := pair 1800259200 1800262800
+def shifted : IntervalBounds := pair 1800001800 1800005400
+
+def kites : Roster := trio "Kira" "Owen" "Tess"
+def boxes : Roster := trio "Cai" "Liv" "Bram"
+def tools : Roster := trio "Ivo" "Gia" "Remy"
+
+def firstStored : Example := makeRow "C01" "Owen delivered a kite from Kira to Tess." kites (supplied "T-301" "R-901" (delivered (pair "JET" "C-10") "E-101" w1))
+def rowC02 : Example := makeRow "C02" "Tess received the spool Kira sent via Owen." kites (supplied "T-302" "R-902" (delivered (pair "JET" "C-11") "E-102" w2))
+def rowC03 : Example := makeRow "C03" "Kira's kite reached Tess through Owen again." kites (supplied "T-301" "R-903" (delivered (pair "JET" "C-10") "E-103" w3))
+def rowC04 : Example := makeRow "C04" "Kira delivered a kite from Owen to Tess." (trio "Owen" "Kira" "Tess") (supplied "T-304" "R-904" (delivered (pair "JET" "C-12") "E-104" w4))
+def rowC05 : Example := makeRow "C05" "Cai's red box reached Bram by courier Liv." boxes (supplied "T-305" "R-905" (delivered (pair "FOX" "C-13") "E-105" w1))
+def rowC06 : Example := makeRow "C06" "Cai sent a blue box that Liv delivered to Bram." boxes (supplied "T-306" "R-906" (delivered (pair "FOX" "C-14") "E-106" w2))
+def rowC07 : Example := makeRow "C07" "Gia brought Remy the wrench from Ivo." tools (supplied "T-307" "R-907" (delivered (pair "RED" "C-15") "E-107" w3))
+def rowC08 : Example := makeRow "C08" "Remy got the drill from Ivo via Gia." tools (supplied "T-308" "R-908" (delivered (pair "RED" "C-16") "E-108" w4))
+def devDocs : List Example := [firstStored, rowC02, rowC03, rowC04, rowC05, rowC06, rowC07, rowC08]
+
+def rowV01 : Example := makeRow "V01" "Owen delivered a kite from Kira to Tess." kites (delivered (pair "JET" "C-10") "E-103" w3)
+def rowV02 : Example := makeRow "V02" "Ivo's wrench reached Remy by courier Gia." tools (delivered (pair "RED" "C-15") "E-107" w3)
+def rowV03 : Example := makeRow "V03" "Owen delivered Kira's spool to Tess." kites (delivered (pair "JET" "C-11") "E-119" w4)
+def rowV04 : Example := makeRow "V04" "Owen delivered a kite from Kira to Tess." kites (delivered (pair "JET" "C-12") "E-104" w4)
+def rowV05 : Example := makeRow "V05" "Tess took delivery of Kira's kite from courier Owen." kites (delivered (pair "JET" "C-10") "E-101" w1)
+def rowV06 : Example := makeRow "V06" "Bram got the blue box from Cai via Liv." boxes (delivered (pair "FOX" "C-14") "E-106" w3)
+def rowV07 : Example := makeRow "V07" "Cai's red box reached Bram by courier Liv." boxes (delivered (pair "FOX" "C-19") "E-105" w1)
+def rowV08 : Example := makeRow "V08" "Liv handed Bram the box sent by Cai." boxes (delivered (pair "FOX" "C-13") "E-105" w1)
+def rowV09 : Example := makeRow "V09" "Gia brought Remy the wrench from Ivo." tools (packageOnly (pair "RED" "C-15"))
+def rowV10 : Example := makeRow "V10" "Tess received the kite Owen sent through Kira." (trio "Owen" "Kira" "Tess") (delivered (pair "JET" "C-12") "E-104" w4)
+def rowV11 : Example := makeRow "V11" "Ruth got the drill from Ivo via Gia." (trio "Ivo" "Gia" "Ruth") (delivered (pair "RED" "C-16") "E-108" w4)
+def rowV12 : Example := makeRow "V12" "Gia delivered Ivo's drill to Remy." tools (delivered (pair "RED" "C-16") "E-108" w4)
+def devQueries : List Example := [rowV01, rowV02, rowV03, rowV04, rowV05, rowV06, rowV07, rowV08, rowV09, rowV10, rowV11, rowV12]
+def devSet : Collection := pair devDocs devQueries
+
+def atlases : Roster := trio "Mira" "Leon" "Hana"
+def cameras : Roster := trio "Omar" "June" "Nell"
+def seeds : Roster := trio "Asha" "Finn" "Drew"
+def samples : Roster := trio "Lena" "Hugo" "Ravi"
+
+def rowD01 : Example := makeRow "D01" "Leon delivered an atlas from Mira to Hana." atlases (supplied "T-701" "R-801" (delivered (pair "ORBIT" "P-401") "E-201" w1))
+def rowD02 : Example := makeRow "D02" "Hana received a map from Mira via Leon." atlases (supplied "T-702" "R-802" (delivered (pair "ORBIT" "P-402") "E-202" w2))
+def rowD03 : Example := makeRow "D03" "Mira's atlas reached Hana a second time through Leon." atlases (supplied "T-701" "R-803" (delivered (pair "ORBIT" "P-401") "E-203" w3))
+def rowD04 : Example := makeRow "D04" "Mira delivered an atlas from Leon to Hana." (trio "Leon" "Mira" "Hana") (supplied "T-704" "R-804" (delivered (pair "ORBIT" "P-403") "E-204" w4))
+def rowD05 : Example := makeRow "D05" "June brought the camera from Omar to Nell." cameras (supplied "T-705" "R-805" (delivered (pair "SABLE" "P-404") "E-205" w1))
+def rowD06 : Example := makeRow "D06" "Omar's camera reached Nell via June." cameras (supplied "T-706" "R-806" (delivered (pair "SABLE" "P-405") "E-206" w2))
+def rowD07 : Example := makeRow "D07" "Nell got the spare lens from Omar via June." cameras (supplied "T-707" "R-807" (delivered (pair "SABLE" "P-406") "E-207" w3))
+def rowD08 : Example := makeRow "D08" "June brought the camera from Omar to Kian." (trio "Omar" "June" "Kian") (supplied "T-708" "R-808" (delivered (pair "SABLE" "P-407") "E-208" w4))
+def rowD09 : Example := makeRow "D09" "Asha sent seeds that Finn delivered to Drew." seeds (supplied "T-709" "R-809" (delivered (pair "LIME" "P-408") "E-209" w1))
+def rowD10 : Example := makeRow "D10" "Finn delivered the bulbs from Asha to Drew." seeds (supplied "T-710" "R-810" (delivered (pair "LIME" "P-409") "E-210" w2))
+def rowD11 : Example := makeRow "D11" "Drew received a parcel from Asha by courier Finn." seeds (supplied "T-711" "R-811" (delivered (pair "LIME" "P-410") "E-211" w3))
+def rowD12 : Example := makeRow "D12" "Drew delivered the bulbs from Asha to Finn." (trio "Asha" "Drew" "Finn") (supplied "T-712" "R-812" (delivered (pair "VELA" "P-411") "E-212" w4))
+def rowD13 : Example := makeRow "D13" "Hugo handed Ravi a fabric sample sent by Lena." samples (supplied "T-713" "R-813" (delivered (pair "MARLIN" "P-412") "E-213" w1))
+def rowD14 : Example := makeRow "D14" "Ravi received the swatch Lena sent via Hugo." samples (supplied "T-714" "R-814" (delivered (pair "MARLIN" "P-413") "E-214" w2))
+def rowD15 : Example := makeRow "D15" "Lena's parcel reached Ravi through courier Hugo." samples (supplied "T-715" "R-815" (delivered (pair "MARLIN" "P-414") "E-215" w3))
+def rowD16 : Example := makeRow "D16" "Hugo handed Ravi a fabric sample sent by Lena." samples (supplied "T-716" "R-816" (delivered (pair "MARLIN" "P-415") "E-216" w4))
+def testDocs : List Example := [rowD01, rowD02, rowD03, rowD04, rowD05, rowD06, rowD07, rowD08, rowD09, rowD10, rowD11, rowD12, rowD13, rowD14, rowD15, rowD16]
+
+def rowQ01 : Example := makeRow "Q01" "Leon delivered an atlas from Mira to Hana." atlases (delivered (pair "ORBIT" "P-401") "E-203" w3)
+def rowQ02 : Example := makeRow "Q02" "June brought the camera from Omar to Nell." cameras (delivered (pair "SABLE" "P-404") "E-250" w4)
+def rowQ03 : Example := makeRow "Q03" "Finn delivered the bulbs from Asha to Drew." seeds (delivered (pair "LIME" "P-499") "E-210" w2)
+def rowQ04 : Example := makeRow "Q04" "Hugo handed Ravi a fabric sample sent by Lena." samples (delivered (pair "MARLIN" "P-415") "E-216" w4)
+def rowQ05 : Example := makeRow "Q05" "Omar's lens reached Nell by courier June." cameras (delivered (pair "SABLE" "P-406") "E-207" w3)
+def rowQ06 : Example := makeRow "Q06" "Hana received a map from Mira via Leon." atlases (delivered (pair "QUARTZ" "P-402") "E-202" w2)
+def rowQ07 : Example := makeRow "Q07" "Finn brought Drew the seeds that Asha sent." seeds (delivered (pair "LIME" "P-408") "E-209" shifted)
+def rowQ08 : Example := makeRow "Q08" "Lena sent a parcel that Hugo delivered to Ravi." samples (delivered (pair "MARLIN" "P-414") "E-215" w3)
+def rowQ09 : Example := makeRow "Q09" "The atlas sent by Mira was delivered by Leon to Hana." atlases (delivered (pair "ORBIT" "P-401") "E-201" w1)
+def rowQ10 : Example := makeRow "Q10" "Asha's bulbs reached Drew via Finn." seeds (delivered (pair "LIME" "P-409") "E-210" w2)
+def rowQ11 : Example := makeRow "Q11" "Hugo handed Ravi a fabric sample sent by Lena." samples noEvidence
+def rowQ12 : Example := makeRow "Q12" "June brought the camera from Omar to Nell." cameras (delivered (pair "SABLE" "P-405") "E-206" w2)
+def rowQ13 : Example := makeRow "Q13" "Hana got the atlas from Leon via Mira." (trio "Leon" "Mira" "Hana") (packageOnly (pair "ORBIT" "P-403"))
+def rowQ14 : Example := makeRow "Q14" "Asha sent seeds that Finn delivered to Drew." seeds (delivered (pair "LIME" "P-408") "E-209" w1)
+def rowQ15 : Example := makeRow "Q15" "June brought the camera from Omar to Nell." cameras (delivered (pair "SABLE" "P-407") "E-208" w4)
+def rowQ16 : Example := makeRow "Q16" "Lena's swatch reached Ravi by courier Hugo." samples (delivered (pair "MARLIN" "P-413") "E-214" w1)
+def rowQ17 : Example := makeRow "Q17" "Omar's camera reached Kian through June." (trio "Omar" "June" "Kian") (delivered (pair "SABLE" "P-407") "E-208" w4)
+def rowQ18 : Example := makeRow "Q18" "Drew delivered the bulbs from Asha to Finn." (trio "Asha" "Drew" "Finn") (delivered (pair "LIME" "P-409") "E-210" w2)
+def rowQ19 : Example := makeRow "Q19" "Leon brought Hana a map from Mira." atlases (delivered (pair "ORBIT" "P-402") "E-202" w2)
+def rowQ20 : Example := makeRow "Q20" "Ravi received the swatch Lena sent via Hugo." samples (delivered (pair "MARLIN" "P-413") "E-214" w2)
+def rowQ21 : Example := makeRow "Q21" "Finn plans to carry a parcel from Asha to Drew." seeds (occurrence (pair "LIME" "P-410") "E-211" w3 planned)
+def rowQ22 : Example := makeRow "Q22" "Leon delivered an atlas from Mira to Hana." atlases (delivered (pair "ORBIT" "P-403") "E-204" w4)
+def rowQ23 : Example := makeRow "Q23" "Nell received the camera from Omar by courier June." cameras (delivered (pair "SABLE" "P-404") "E-205" w1)
+def rowQ24 : Example := makeRow "Q24" "Hugo handed Ravi a fabric sample sent by Lena." samples (delivered (pair "MARLIN" "P-412") "E-213" w1)
+def rowQ25 : Example := makeRow "Q25" "Hana got the atlas that Mira sent via Leon." atlases (delivered (pair "ORBIT" "P-401") "E-201" w2)
+def rowQ26 : Example := makeRow "Q26" "The parcel sent by Asha reached Drew through Finn." seeds (delivered (pair "LIME" "P-410") "E-211" w3)
+def rowQ27 : Example := makeRow "Q27" "Omar's camera reached Nell via June." cameras (packageOnly (pair "SABLE" "P-405"))
+def rowQ28 : Example := makeRow "Q28" "Ravi delivered Lena's parcel to Hugo." (trio "Lena" "Ravi" "Hugo") (delivered (pair "MARLIN" "P-414") "E-215" w3)
+def rowQ29 : Example := makeRow "Q29" "Hana got the atlas Leon sent by courier Mira." (trio "Leon" "Mira" "Hana") (delivered (pair "ORBIT" "P-403") "E-204" w4)
+def rowQ30 : Example := makeRow "Q30" "Drew delivered the bulbs from Asha to Finn." (trio "Asha" "Drew" "Finn") (delivered (pair "VELA" "P-411") "E-212" w4)
+def rowQ31 : Example := makeRow "Q31" "Lena cancelled a delivery to Ravi via Hugo." samples (occurrence (pair "MARLIN" "P-415") "E-216" w4 cancelled)
+def rowQ32 : Example := makeRow "Q32" "June brought the camera from Omar to Nell." cameras (delivered (pair "SABLE" "P-444") "E-245" w3)
+def testQueries : List Example := [rowQ01, rowQ02, rowQ03, rowQ04, rowQ05, rowQ06, rowQ07, rowQ08, rowQ09, rowQ10, rowQ11, rowQ12, rowQ13, rowQ14, rowQ15, rowQ16, rowQ17, rowQ18, rowQ19, rowQ20, rowQ21, rowQ22, rowQ23, rowQ24, rowQ25, rowQ26, rowQ27, rowQ28, rowQ29, rowQ30, rowQ31, rowQ32]
+def testSet : Collection := pair testDocs testQueries
+
+def appendRows : List Example -> List Example -> List Example := fun (xs ys : List Example) => fold (fun (x : Example) (rs : List Example) => cons x rs) ys xs
+def allRows : Collection -> List Example := fun (c : Collection) => appendRows (first c) (second c)
+def sizes : Collection -> Prod Nat Nat := fun (c : Collection) => pair (listLen (first c)) (listLen (second c))
+def remember : Text -> Map Text Json -> Map Text Json := fun (s : Text) (m : Map Text Json) => mapInsert m s jsonNull
+def notePeople : Example -> Map Text Json -> Map Text Json := fun (x : Example) (m : Map Text Json) => remember (first (people x)) (remember (first (second (people x))) (remember (second (second (people x))) m))
+def unseen : Map Text Json -> Text -> Bool := fun (m : Map Text Json) (s : Text) => option true (fun (_ : Json) => false) (jsonField (jsonObject m) s)
+def disjoint : Map Text Json -> List Example -> Bool := fun (m : Map Text Json) (xs : List Example) => fold (fun (x : Example) (ok : Bool) => every [ok, unseen m (first (people x)), unseen m (first (second (people x))), unseen m (second (second (people x)))]) true xs
+def distinctSets : Collection -> Collection -> Bool := fun (a b : Collection) => disjoint (fold notePeople mapEmpty (allRows a)) (allRows b)
+def emptySeen : Map Text Json := mapEmpty
+def distinctIds : List Example -> Bool := fun (xs : List Example) => second (fold (fun (x : Example) (v : Prod (Map Text Json) Bool) => pair (remember (sid x) (first v)) (boolAnd (second v) (unseen (first v) (sid x)))) (pair emptySeen true) xs)
+def validRows : Bool -> List Example -> Bool := fun (doc : Bool) (xs : List Example) => fold (fun (x : Example) (ok : Bool) => boolAnd (validExample doc x) ok) true xs
+def admissible : Collection -> Bool := fun (c : Collection) => every [allowed (first (sizes c)) (second (sizes c)), distinctIds (allRows c), validRows true (first c), validRows false (second c)]
+
+def sizesLaw : Path (Prod (Prod Nat Nat) (Prod Nat Nat)) (pair (sizes devSet) (sizes testSet)) (pair (pair 8 12) (pair 16 32)) := refl
+def splitsLaw : Path (List Bool) [distinctSets devSet testSet, distinctSets devSet devSet, distinctIds [firstStored, firstStored], distinctIds [firstStored], distinctIds nil] [true, false, false, true, true] := refl
+def corpusLaw : Path (Prod Bool Bool) (pair (admissible devSet) (admissible testSet)) (pair true true) := refl

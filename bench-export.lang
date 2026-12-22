@@ -1,0 +1,19 @@
+import "bench-data.lang" (Example, Collection, sid, lineOf, people, facts, exampleSource, exampleTarget, demoCrew)
+import "bench-corpus.lang" (devSet, testSet)
+import "bench-gold.lang" (Label, devKey, testKey, neither, bothFields, onlyParcel)
+import "bench-input.lang" (cancelledRun)
+import "checking.lang" (objectOf, fieldAt)
+import "field-data.lang" (evidenceJSON)
+import "delivery-proof.lang" (roles3)
+import "output.lang" (lineOutput, writeResult)
+
+-- For analysis only. The encoder has its own payload-free input in bench-input.lang.
+def recordJSON : Example -> Json := fun (x : Example) => objectOf [pair "id" (jsonText (sid x)), pair "text" (jsonText (lineOf x)), pair "roles" (roles3 (people x)), pair "evidence" (evidenceJSON (facts x))]
+def keyJSON : Label -> Json := fun (x : Label) => objectOf [pair "id" (jsonText (first x)), pair "tracking" (either (fun (_ : Unit) => jsonNull) (fun (p : Prod Text (Option Text)) => jsonText (first p)) (second x)), pair "receipt" (either (fun (_ : Unit) => jsonNull) (fun (p : Prod Text (Option Text)) => option jsonNull jsonText (second p)) (second x))]
+def arrayOf : (A : Type 0) -> (A -> Json) -> List A -> Json := fun (A : Type 0) (f : A -> Json) (xs : List A) => jsonArray (fold (fun (x : A) (ys : List Json) => cons (f x) ys) nil xs)
+def bankJSON : Collection -> List Label -> Json := fun (c : Collection) (ys : List Label) => objectOf [pair "sources" (arrayOf Example recordJSON (first c)), pair "queries" (arrayOf Example recordJSON (second c)), pair "answers" (arrayOf Label keyJSON ys)]
+def dataset : Entry := entryOf 1048576 4 (writeResult (lineOutput (objectOf [pair "calibration" (bankJSON devSet devKey), pair "test" (bankJSON testSet testKey)]))) cancelledRun
+
+def recordLaw : Path (List Json) [fieldAt (recordJSON exampleSource) "id", fieldAt (recordJSON exampleTarget) "text", fieldAt (recordJSON exampleTarget) "roles", fieldAt (recordJSON exampleSource) "evidence", fieldAt (recordJSON exampleTarget) "evidence"] [jsonText "s", jsonText (lineOf exampleTarget), roles3 demoCrew, evidenceJSON (facts exampleSource), evidenceJSON (facts exampleTarget)] := refl
+def answerLaw : Path (List Json) [fieldAt (keyJSON (pair "q" neither)) "id", fieldAt (keyJSON (pair "q" neither)) "tracking", fieldAt (keyJSON (pair "q" (onlyParcel "T"))) "receipt", fieldAt (keyJSON (pair "q" (bothFields "T" "R"))) "tracking", fieldAt (keyJSON (pair "q" (bothFields "T" "R"))) "receipt"] [jsonText "q", jsonNull, jsonNull, jsonText "T", jsonText "R"] := refl
+def bankLaw : Path Json (bankJSON (pair [exampleSource] [exampleTarget]) [pair "q" neither]) (objectOf [pair "sources" (jsonArray [recordJSON exampleSource]), pair "queries" (jsonArray [recordJSON exampleTarget]), pair "answers" (jsonArray [keyJSON (pair "q" neither)])]) := refl

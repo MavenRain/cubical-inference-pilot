@@ -276,6 +276,19 @@ The frozen `qwen3:4b-instruct-2507-q4_K_M` model processed each sentence indepen
 
 For the three accepted bundles, `withFields` attached the synthetic keys from the example above. Only A received the tracking number and receipt. Both checkers accepted the role, tracking and receipt squares. The receipt bundle matched the offline example byte for byte. This example exercises the model interface and the proof pipeline. The ordering tests above measure coverage of the finite circuit only.
 
+## Frozen-vector retrieval benchmark
+
+Run from the repository root. The [benchmark guide](benchmark/README.md) covers the data, timing boundaries and SQLite requirements. The commands below reuse a frozen Nomic response without contacting a model server.
+
+```sh
+langc run benchmark.lang compare
+langc run benchmark.lang audit policy
+langc run bench-tests.lang numeric
+langc run bench-tests.lang replay
+```
+
+`compare` reports coverage, errors and recall by field. `audit` lists each query's expected value, nearest sources, eligible IDs and six decisions. Both default to Errand checking. Use `policy` for the same selection without proof checking or `dual` for fresh Errand and Rzk checks. The tests cover numerical examples, input rejection and agreement with the published results.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

@@ -1,0 +1,42 @@
+import "checking.lang" (every)
+import "delivery-inference.lang" (Delivery, Roster, locate3)
+import "embedding.lang" (PersonName)
+import "permutation.lang" (row3, abc)
+import "field-record.lang" (Record)
+import "field-data.lang" (Evidence, evidenceJSON, parseEvidence, trackingOf, receiptOf, noEvidence)
+import "field-types.lang" (EventStatus, ParcelClaim, OccurrenceCode, IntervalBounds, completed)
+import "retrieval.lang" (validCount)
+
+def SampleId : Type 0 := Text
+def Description : Type 0 := Prod Text Roster
+def Example : Type 0 := Prod SampleId (Prod Description Evidence)
+def Collection : Type 0 := Prod (List Example) (List Example)
+
+def sid : Example -> SampleId := fun (x : Example) => first x
+def lineOf : Example -> Text := fun (x : Example) => first (first (second x))
+def people : Example -> Roster := fun (x : Example) => second (first (second x))
+def facts : Example -> Evidence := fun (x : Example) => second (second x)
+def makeRow : SampleId -> Text -> Roster -> Evidence -> Example := fun (id s : Text) (r : Roster) (e : Evidence) => pair id (pair (pair s r) e)
+def values : Evidence -> Prod (Option Text) (Option Text) := fun (e : Evidence) => second (second e)
+def publicFields : Evidence -> Evidence := fun (e : Evidence) => pair (first e) (pair (first (second e)) (pair none none))
+def supplied : Text -> Text -> Evidence -> Evidence := fun (t r : Text) (e : Evidence) => pair (first e) (pair (first (second e)) (pair (some t) (some r)))
+def packageOnly : ParcelClaim -> Evidence := fun (p : ParcelClaim) => pair (some p) (second noEvidence)
+def occurrence : ParcelClaim -> OccurrenceCode -> IntervalBounds -> EventStatus -> Evidence := fun (p : ParcelClaim) (d : OccurrenceCode) (w : IntervalBounds) (status : EventStatus) => pair (some p) (pair (pair (some d) (pair (some w) (some status))) (pair none none))
+def delivered : ParcelClaim -> OccurrenceCode -> IntervalBounds -> Evidence := fun (p : ParcelClaim) (d : OccurrenceCode) (w : IntervalBounds) => occurrence p d w completed
+def trio : PersonName -> PersonName -> PersonName -> Roster := row3 PersonName
+def asRecord : Example -> Option Record := fun (x : Example) => bind (locate3 (lineOf x) (people x)) (fun (d : Delivery) => bind (parseEvidence (evidenceJSON (facts x))) (fun (e : Evidence) => some (pair (inr d) e)))
+def available : (A : Type 0) -> Option A -> Bool := fun (A : Type 0) => option false (fun (_ : A) => true)
+def validExample : Bool -> Example -> Bool := fun (doc : Bool) (x : Example) => every [boolNot (textEq (sid x) ""), available Record (asRecord x), boolIf doc (available Text (trackingOf (facts x))) (boolNot (available Text (trackingOf (facts x)))), boolIf doc (available Text (receiptOf (facts x))) (boolNot (available Text (receiptOf (facts x))))]
+def allowed : Nat -> Nat -> Bool := fun (d q : Nat) => every [validCount d, intLt 0 (natToInt q), intLt (natToInt q) 33]
+
+def demoCrew : Roster := trio "Nora" "Theo" "Paz"
+def proofDelivery : Delivery := pair abc demoCrew
+def demoFact : Evidence := delivered (pair "POST" "P-84") "D-8" (pair 65 66)
+def exampleSource : Example := makeRow "s" "Nora sent a box that Theo delivered to Paz." demoCrew (supplied "T-71" "R-98" demoFact)
+def exampleTarget : Example := makeRow "q" "Paz received a box from Nora via Theo." demoCrew demoFact
+def badName : Example := makeRow "x" "Paz received a box from Noor via Theo." demoCrew demoFact
+def badTime : Example := makeRow "y" (lineOf exampleTarget) demoCrew (delivered (pair "POST" "P-84") "D-8" (pair 66 66))
+
+def sampleLaw : Path (Prod (Option Record) (Prod (Option Text) (Option Text))) (pair (asRecord exampleSource) (values (publicFields (facts exampleSource)))) (pair (some (pair (inr proofDelivery) (facts exampleSource))) (pair none none)) := refl
+def inputLaw : Path (List Bool) [validExample true exampleSource, validExample false exampleSource, validExample false exampleTarget, validExample true exampleTarget, validExample true badName, validExample false badName, validExample true badTime, validExample false badTime] [true, false, true, false, false, false, false, false] := refl
+def boundedCollectionLaw : Path (List Bool) [allowed 0 1, allowed 1 0, allowed 1 1, allowed 16 32, allowed 17 32, allowed 16 33] [false, false, true, true, false, false] := refl

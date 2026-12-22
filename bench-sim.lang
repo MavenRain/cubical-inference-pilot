@@ -1,0 +1,45 @@
+import "checking.lang" (asObject)
+import "bench-input.lang" (embedRequest, cancelledRun)
+import "bench-corpus.lang" (sizes, devSet, testSet)
+import "output.lang" (writeResult, lineOutput, stopWith)
+
+-- Scores are signed billionths. A row follows source order.
+def Cosine : Type 0 := Int
+def Similarities : Type 0 := List Cosine
+def Matrix : Type 0 := List Similarities
+def Banks : Type 0 := Prod Matrix Matrix
+def BothInputs : Type 0 := Prod Banks Banks
+def Shape : Type 0 := Prod Nat Nat
+def shapes : List Shape := [sizes devSet, sizes testSet, sizes devSet, sizes testSet]
+def validCosine : Cosine -> Bool := fun (s : Cosine) => boolAnd (intLe (intSub 0 1000000000) s) (intLe s 1000000000)
+def score : Json -> Option Cosine := fun (j : Json) => bind (jsonAsInt j) (fun (s : Cosine) => boolIf (validCosine s) (some s) none)
+def exactList : (A : Type 0) -> Nat -> (Json -> Option A) -> Json -> Option (List A) := fun (A : Type 0) (n : Nat) (parse : Json -> Option A) (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (intEq (natToInt n) (natToInt (listLen xs))) (fold (fun (v : Json) (rest : Option (List A)) => bind rest (fun (rs : List A) => bind (parse v) (fun (x : A) => some (cons x rs)))) (some nil) xs) none)
+def matrix : Shape -> Json -> Option Matrix := fun (size : Shape) => exactList Similarities (second size) (exactList Cosine (first size) score)
+def requestHash : Text := "b66b4a98732dd44352b4dfc853ec167cdfe9409e4c6c8d035d2b5354a379a57c"
+def responseHash : Text := "b6699eda0152ed1f6c1c1bc64c529941348d13a0cd1892b276ab6f9d8f6584a8"
+def requestBytes : Bytes := textToBytes (first (lineOutput embedRequest))
+def matchesBytes : Text -> Bytes -> Bool := fun (expected : Text) (b : Bytes) => textEq expected (hexEncode (sha256ToBytes (sha256 b)))
+
+def layoutLaw : Path (List Shape) shapes [pair 8 12, pair 16 32, pair 8 12, pair 16 32] := refl
+def boundsLaw : Path (List (Option Cosine)) [score (jsonInt (intSub 0 1000000001)), score (jsonInt (intSub 0 1000000000)), score (jsonInt 0), score (jsonInt 1000000000), score (jsonInt 1000000001), score (jsonText "5")] [none, some (intSub 0 1000000000), some 0, some 1000000000, none, none] := refl
+def matrixLaw : Path (List (Option Matrix)) [matrix (pair 2 1) (asObject "[[0,42]]"), matrix (pair 2 1) (asObject "[[0]]"), matrix (pair 2 1) (asObject "[[0,42],[0,42]]"), matrix (pair 2 1) (asObject "[[0,null]]"), matrix (pair 2 1) (asObject "[[0,1000000001]]")] [some [[0, 42]], none, none, none, none] := refl
+def sealLaw : Path (Prod Bool Bool) (pair (matchesBytes requestHash requestBytes) (matchesBytes requestHash b"changed")) (pair true false) := refl
+
+def bankAt : Shape -> Shape -> Nat -> Nat -> List Json -> Option Banks := fun (a b : Shape) (p q : Nat) (xs : List Json) => bind (listGet xs p) (fun (x : Json) => bind (listGet xs q) (fun (y : Json) => bind (matrix a x) (fun (l : Matrix) => bind (matrix b y) (fun (r : Matrix) => some (pair l r)))))
+def decodeArrays : Shape -> Shape -> Json -> Option BothInputs := fun (a b : Shape) (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (intEq (natToInt (listLen xs)) 4) (bind (bankAt a b 0 1 xs) (fun (x : Banks) => bind (bankAt a b 2 3 xs) (fun (y : Banks) => some (pair x y)))) none)
+def sqlLiteral : Text -> Text := fun (s : Text) => "'{textReplace "'" "''" s}'"
+def shapeJSON : List Shape -> Json := fun (ss : List Shape) => jsonArray (fold (fun (s : Shape) (ys : List Json) => cons (jsonArray [jsonInt (natToInt (first s)), jsonInt (natToInt (second s))]) ys) nil ss)
+def scoreQuery : Nat -> List Shape -> Text -> Text -> Bytes := fun (width : Nat) (ss : List Shape) (vectors sql : Text) => textToBytes "WITH input(payload, sizes, width) AS (SELECT {sqlLiteral vectors}, {sqlLiteral (jsonPrint (shapeJSON ss))}, {intToText (natToInt width)}),\n{sql}\n"
+def sqlCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"sqlite3", b"-batch", b"-bail", b"-safe", b"-noheader", b"-init", b"/dev/null", b":memory:"] (durationOf 30000000000) 65536 8192
+def sqlReply : ProcResult -> Option Json := fun (result : ProcResult) => fold (fun (n : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt n) 0) (intEq (natToInt (bytesLen err)) 0)) (bind (bytesToText out) (fun (s : Text) => jsonDecode s)) none) (fun (_ : Nat) (_ _ : Bytes) => none) (fun (_ : FsErr) => none) (fun (_ _ : Bytes) => none) none result
+def computeScores : Bytes -> Script (Option Json) := fun (src : Bytes) => option (scriptPure (Option Json) none) (fun (spec : CmdSpec) => scriptBind ProcResult (Option Json) (procRun spec src) (fun (p : ProcResult) => scriptPure (Option Json) (sqlReply p))) sqlCommand
+def readAsset : Bytes -> (Bytes -> Script ExitCode) -> Script ExitCode := fun (file : Bytes) (k : Bytes -> Script ExitCode) => option (stopWith "invalid-benchmark-path") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead p 1572864) (fun (r : Capped FsErr Bytes) => fold k (stopWith "benchmark-file-too-large") (fun (_ : FsErr) => stopWith "missing-benchmark-file") r)) (fsPath file)
+def withSql : (Text -> Script ExitCode) -> Script ExitCode := fun (k : Text -> Script ExitCode) => readAsset b"benchmark/cosine.sql" (fun (b : Bytes) => option (stopWith "invalid-sql-source") k (bytesToText b))
+def scoreOutput : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-score-matrix") (fun (_ : BothInputs) => writeResult (lineOutput j)) (decodeArrays (sizes devSet) (sizes testSet) j)
+def withScores : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => boolIf (matchesBytes requestHash requestBytes) (readAsset b"benchmark/nomic.json" (fun (raw : Bytes) => boolIf (matchesBytes responseHash raw) (option (stopWith "invalid-vector-encoding") (fun (v : Text) => withSql (fun (sql : Text) => scriptBind (Option Json) ExitCode (computeScores (scoreQuery 768 shapes v sql)) (fun (j : Option Json) => option (stopWith "cosine-failed") k j))) (bytesToText raw)) (stopWith "stale-vector-cache"))) (stopWith "stale-vector-request")
+def similarities : Entry := entryOf 8388608 4 (withScores scoreOutput) cancelledRun
+
+def tinyShape : Shape := pair 2 1
+def tinyBanks : Banks := pair [[1, 2]] [[3, 4]]
+def bankLaw : Path (List (Option BothInputs)) [decodeArrays tinyShape tinyShape (asObject "[[[1,2]],[[3,4]],[[1,2]],[[3,4]]]"), decodeArrays tinyShape tinyShape (asObject "[[[1,2]],[[3,4]],[[1,2]]]"), decodeArrays tinyShape tinyShape (asObject "[[[1,2]],[[3,4]],[[1,2]],[[3,4]],[]]")] [some (pair tinyBanks tinyBanks), none, none] := refl
+def quoteLaw : Path Text (sqlLiteral "a'b") "'a''b'" := refl

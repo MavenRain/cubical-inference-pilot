@@ -1,0 +1,71 @@
+import "bench-sim.lang" (Cosine, Similarities)
+import "bench-data.lang" (Example, exampleSource, exampleTarget)
+import "field-types.lang" (Reference)
+import "retrieval.lang" (sameReference)
+
+def Answer : Type 0 := Option Reference
+-- Correct, wrong on an answerable case, transferred on a negative.
+def Returned : Type 0 := Prod Int (Prod Int Int)
+-- Missed answer, correct refusal.
+def Withheld : Type 0 := Prod Int Int
+def Outcomes : Type 0 := Prod Returned Withheld
+def CalibrationRow : Type 0 := Prod Answer (Prod Cosine Reference)
+-- A calibration that rejects everything has no numeric cosine threshold.
+def Cutoff : Type 0 := Sum Unit Cosine
+def never : Cutoff := inl unit
+def minimumScore : Cosine -> Cutoff := inr
+def Fit : Type 0 := Prod Cutoff Outcomes
+def Winner : Type 0 := Prod Cosine Example
+def yes : Reference := inl "T-71"
+def other : Reference := inl "T-72"
+
+def counts : Int -> Int -> Int -> Int -> Int -> Outcomes := fun (hit wrong extra miss safe : Int) => pair (pair hit (pair wrong extra)) (pair miss safe)
+def emptyScore : Outcomes := counts 0 0 0 0 0
+def balanced : Outcomes := counts 1 2 3 4 5
+def hit : Outcomes -> Int := fun (x : Outcomes) => first (first x)
+def incorrect : Outcomes -> Int := fun (x : Outcomes) => first (second (first x))
+def falseAccept : Outcomes -> Int := fun (x : Outcomes) => second (second (first x))
+def missed : Outcomes -> Int := fun (x : Outcomes) => first (second x)
+def refused : Outcomes -> Int := fun (x : Outcomes) => second (second x)
+def wrong : Outcomes -> Int := fun (x : Outcomes) => intAdd (incorrect x) (falseAccept x)
+def issued : Outcomes -> Int := fun (x : Outcomes) => intAdd (hit x) (wrong x)
+def answerable : Outcomes -> Int := fun (x : Outcomes) => intAdd (missed x) (intAdd (hit x) (incorrect x))
+def correctDecisions : Outcomes -> Int := fun (x : Outcomes) => intAdd (hit x) (refused x)
+def requests : Outcomes -> Int := fun (x : Outcomes) => intAdd (issued x) (intAdd (missed x) (refused x))
+def combineScores : Outcomes -> Outcomes -> Outcomes := fun (x y : Outcomes) => counts (intAdd (hit x) (hit y)) (intAdd (incorrect x) (incorrect y)) (intAdd (falseAccept x) (falseAccept y)) (intAdd (missed x) (missed y)) (intAdd (refused x) (refused y))
+def observe : Answer -> Answer -> Outcomes := fun (truth actual : Answer) => option (option (counts 0 0 0 0 1) (fun (_ : Reference) => counts 0 0 1 0 0) actual) (fun (v : Reference) => option (counts 0 0 0 1 0) (fun (w : Reference) => boolIf (sameReference v w) (counts 1 0 0 0 0) (counts 0 1 0 0 0)) actual) truth
+-- Nearest integer basis points, with half ties rounded up.
+def rate : Int -> Int -> Json := fun (n d : Int) => option jsonNull (fun (v : NonZero Int) => jsonInt (first (intDivMod (intAdd (intMul 10000 n) (first (intDivMod d 2))) v))) (nonZero d)
+
+def looser : Cutoff -> Cutoff -> Bool := fun (a b : Cutoff) => either (fun (_ : Unit) => false) (fun (x : Cosine) => either (fun (_ : Unit) => true) (fun (y : Cosine) => intLt x y) b) a
+def decide : Cutoff -> Cosine -> Reference -> Answer := fun (cut : Cutoff) (s : Cosine) (v : Reference) => either (fun (_ : Unit) => none) (fun (x : Cosine) => boolIf (intLt s x) none (some v)) cut
+def mark : Cutoff -> CalibrationRow -> Outcomes := fun (cut : Cutoff) (r : CalibrationRow) => observe (first r) (decide cut (first (second r)) (second (second r)))
+def evaluate : List CalibrationRow -> Cutoff -> Fit := fun (rows : List CalibrationRow) (cut : Cutoff) => pair cut (fold (fun (r : CalibrationRow) (x : Outcomes) => combineScores (mark cut r) x) emptyScore rows)
+def stronger : Fit -> Fit -> Fit := fun (a b : Fit) => boolIf (intEq (correctDecisions (second a)) (correctDecisions (second b))) (boolIf (intEq (wrong (second a)) (wrong (second b))) (boolIf (looser (first a) (first b)) b a) (boolIf (intLt (wrong (second a)) (wrong (second b))) a b)) (boolIf (intLt (correctDecisions (second a)) (correctDecisions (second b))) b a)
+def fit : List CalibrationRow -> Fit := fun (rows : List CalibrationRow) => fold (fun (r : CalibrationRow) (best : Fit) => stronger (evaluate rows (minimumScore (first (second r)))) best) (evaluate rows never) rows
+def perfect : List CalibrationRow := [pair (some yes) (pair 90 yes), pair none (pair 75 other), pair (some other) (pair 85 other)]
+def ambiguous : List CalibrationRow := [pair (some yes) (pair 90 yes), pair none (pair 90 other)]
+def noPositives : List CalibrationRow := [pair none (pair 90 yes)]
+def mistaken : List CalibrationRow := [pair (some yes) (pair 90 yes), pair (some other) (pair 80 yes)]
+
+-- Fold from the right and replace on equality so the first source wins ties.
+def prefer : Winner -> Option Winner -> Option Winner := fun (x : Winner) (prior : Option Winner) => option (some x) (fun (p : Winner) => boolIf (intLt (first x) (first p)) prior (some x)) prior
+def RankStep : Type 0 := Int -> Option Winner
+def advance : List Example -> Cosine -> RankStep -> RankStep := fun (xs : List Example) (s : Cosine) (rest : RankStep) (i : Int) => bind (intToNat i) (fun (n : Nat) => bind (listGet xs n) (fun (x : Example) => prefer (pair s x) (rest (intAdd i 1))))
+def noWinner : RankStep := fun (_ : Int) => none
+def top : List Example -> Similarities -> Option Winner := fun (xs : List Example) (ss : Similarities) => boolIf (intEq (natToInt (listLen xs)) (natToInt (listLen ss))) (fold (advance xs) noWinner ss 0) none
+
+def outcomeLaw : Path (List Outcomes) [observe (some yes) (some yes), observe (some yes) (some other), observe (some yes) (some (inr "T-71")), observe none (some yes), observe (some yes) none, observe none none] [counts 1 0 0 0 0, counts 0 1 0 0 0, counts 0 1 0 0 0, counts 0 0 1 0 0, counts 0 0 0 1 0, counts 0 0 0 0 1] := refl
+def totalsLaw : Path (Prod Returned Withheld) (pair (pair (issued balanced) (pair (wrong balanced) (answerable balanced))) (pair (correctDecisions balanced) (requests balanced))) (pair (pair 6 (pair 5 7)) (pair 6 15)) := refl
+def thresholdsLaw : Path (List Answer) [decide (minimumScore 91) 90 yes, decide (minimumScore 90) 90 yes, decide (minimumScore 89) 90 yes, decide never 1000000000 yes, decide (minimumScore (intSub 0 10)) (intSub 0 9) yes] [none, some yes, some yes, none, some yes] := refl
+def calibrationLaw : Path (List Fit) [fit perfect, fit ambiguous, fit noPositives, fit nil, fit mistaken] [pair (minimumScore 85) (counts 2 0 0 0 1), pair never (counts 0 0 0 1 1), pair never (counts 0 0 0 0 1), pair never (counts 0 0 0 0 0), pair (minimumScore 90) (counts 1 0 0 1 0)] := refl
+def winnerLaw : Path (List (Option Winner)) [top [exampleSource, exampleTarget] [1, 1], top [exampleSource, exampleTarget] [1, 2], top [exampleSource, exampleTarget] [intSub 0 2, intSub 0 3], top [exampleSource] [1, 2], top [exampleSource, exampleTarget] [1], top nil nil] [some (pair 1 exampleSource), some (pair 2 exampleTarget), some (pair (intSub 0 2) exampleSource), none, none, none] := refl
+def ratioLaw : Path (List Json) [rate 0 0, rate 0 2, rate 1 3, rate 2 3, rate 1 1] [jsonNull, jsonInt 0, jsonInt 3333, jsonInt 6667, jsonInt 10000] := refl
+
+def tieBreakLaw : Path (List Fit) [stronger (pair (minimumScore 40) balanced) (pair (minimumScore 80) balanced), stronger (pair (minimumScore 80) balanced) (pair (minimumScore 40) balanced), stronger (pair (minimumScore 40) (counts 2 0 0 1 1)) (pair (minimumScore 80) (counts 2 1 0 0 1)), stronger (pair (minimumScore 80) (counts 2 1 0 0 1)) (pair (minimumScore 40) (counts 2 0 0 1 1))] [pair (minimumScore 80) balanced, pair (minimumScore 80) balanced, pair (minimumScore 40) (counts 2 0 0 1 1), pair (minimumScore 40) (counts 2 0 0 1 1)] := refl
+def combineLaw : Path Outcomes (combineScores balanced (counts 7 6 5 4 3)) (counts 8 8 8 8 8) := refl
+def halfwayLaw : Path (List Json) [rate 1 32, rate 3 32, rate 17 32, rate 31 32] [jsonInt 313, jsonInt 938, jsonInt 5313, jsonInt 9688] := refl
+
+def decisionBoundaryLaw : Path (Prod (List Cutoff) (List Answer)) (pair [first (fit noPositives), first (fit perfect)] [decide (minimumScore 1000000000) 1000000000 yes, decide never 1000000000 yes, decide never (intSub 0 1000000000) yes]) (pair [never, minimumScore 85] [some yes, none, none]) := refl
+
+def cutoffOrderLaw : Path (List Bool) [looser never never, looser never (minimumScore 1000000000), looser (minimumScore 1000000000) never, looser (minimumScore 1) (minimumScore 1), looser (minimumScore 1) (minimumScore 2), looser (minimumScore 2) (minimumScore 1)] [false, false, true, false, true, false] := refl

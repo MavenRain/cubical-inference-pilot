@@ -1,0 +1,37 @@
+import "bench-corpus.lang" (firstStored)
+import "bench-data.lang" (sid)
+import "bench-input.lang" (words, annotated)
+import "bench-gold.lang" (expected, bothFields)
+import "bench-eval.lang" (smallTrial, Trial, Method, Cutoffs, paths, filtered, minimum, nearestWords, nearestRich, chooseAnswer, summarize)
+import "bench-score.lang" (Cutoff, minimumScore, never, counts, Outcomes, Winner, Fit, Answer, rate, requests, issued, answerable, correctDecisions, hit, incorrect, falseAccept, wrong, missed, refused, emptyScore, balanced)
+import "bench-search.lang" (Scan, scanSet, SearchRow, correctTarget, hitIds, mapList, collect, forField)
+import "field-types.lang" (ReferenceKind, Reference, trackingKind, receiptKind)
+import "checking.lang" (fieldAt, intField, objectOf)
+
+def Metric : Type 0 := Prod Text (Prod (Option Fit) Method)
+def metrics : Outcomes -> Json := fun (x : Outcomes) => objectOf [pair "requests" (jsonInt (requests x)), pair "answered" (jsonInt (issued x)), pair "answerable" (jsonInt (answerable x)), pair "correctTransfers" (jsonInt (hit x)), pair "wrongValue" (jsonInt (incorrect x)), pair "falseAccepts" (jsonInt (falseAccept x)), pair "misses" (jsonInt (missed x)), pair "correctRefusals" (jsonInt (refused x)), pair "falseTransfers" (jsonInt (wrong x)), pair "correctDecisions" (jsonInt (correctDecisions x)), pair "coverageBp" (rate (issued x) (requests x)), pair "recallBp" (rate (hit x) (answerable x)), pair "falsePerAnswerBp" (rate (wrong x) (issued x)), pair "accuracyBp" (rate (correctDecisions x) (requests x))]
+def countFields : Json -> List Int := fun (j : Json) => mapList Text Int (intField j) ["requests", "answered", "answerable", "correctTransfers", "wrongValue", "falseAccepts", "misses", "correctRefusals", "falseTransfers", "correctDecisions"]
+def ratioFields : Json -> List Json := fun (j : Json) => mapList Text Json (fieldAt j) ["coverageBp", "recallBp", "falsePerAnswerBp", "accuracyBp"]
+def methodName : Metric -> Text := fun (v : Metric) => first v
+def methods : Cutoffs -> List Metric := fun (cuts : Cutoffs) => ([pair "text" (pair none nearestWords), pair "text-cut" (pair (some (first cuts)) (minimum words (first (first cuts)))), pair "annotated" (pair none nearestRich), pair "annotated-cut" (pair (some (second cuts)) (minimum annotated (first (second cuts)))), pair "annotated-check" (pair none filtered), pair "full-scan" (pair none paths)])
+
+def metricLaw : Path (Prod (List Int) (List Json)) (pair (countFields (metrics balanced)) (ratioFields (metrics emptyScore))) (pair [15, 6, 7, 1, 2, 3, 4, 5, 5, 6] [jsonNull, jsonNull, jsonNull, jsonNull]) := refl
+def rateLaw : Path (List Json) (ratioFields (metrics balanced)) [jsonInt 4000, jsonInt 1429, jsonInt 8333, jsonInt 4000] := refl
+def namesLaw : Path (List Text) (mapList Metric Text methodName (methods (pair (pair (minimumScore 10) balanced) (pair (minimumScore 20) emptyScore)))) ["text", "text-cut", "annotated", "annotated-cut", "annotated-check", "full-scan"] := refl
+def referenceJSON : Answer -> Json := option jsonNull (fun (v : Reference) => jsonText (either (fun (s : Text) => s) (fun (s : Text) => s) v))
+def leaderJSON : Winner -> Json := fun (p : Winner) => objectOf [pair "id" (jsonText (sid (second p))), pair "score" (jsonInt (first p))]
+-- The protocol encodes refusal one step above the largest score.
+def cutoffValue : Cutoff -> Json := either (fun (_ : Unit) => jsonInt 1000000001) jsonInt
+def cutoffJSON : Option Fit -> Json := option jsonNull (fun (f : Fit) => objectOf [pair "minimum" (cutoffValue (first f)), pair "calibration" (metrics (second f))])
+def summary : ReferenceKind -> List Trial -> Metric -> Option Json := fun (k : ReferenceKind) (rs : List Trial) (m : Metric) => bind (summarize k (second (second m)) rs) (fun (out : Outcomes) => some (objectOf [pair "method" (jsonText (methodName m)), pair "cutoff" (cutoffJSON (first (second m))), pair "test" (metrics out)]))
+def prediction : ReferenceKind -> Trial -> Metric -> Option (Prod Text Json) := fun (k : ReferenceKind) (r : Trial) (m : Metric) => bind (chooseAnswer k (second (second m)) (first (second r)) (second (second r))) (fun (v : Answer) => some (pair (methodName m) (referenceJSON v)))
+def predictions : ReferenceKind -> Cutoffs -> Trial -> Option (List (Prod Text Json)) := fun (k : ReferenceKind) (cuts : Cutoffs) (r : Trial) => collect Metric (Prod Text Json) (prediction k r) (methods cuts)
+def detail : ReferenceKind -> Cutoffs -> Trial -> Option Json := fun (k : ReferenceKind) (cuts : Cutoffs) (r : Trial) => bind (predictions k cuts r) (fun (ps : List (Prod Text Json)) => some (objectOf [pair "query" (jsonText (first (first r))), pair "expected" (referenceJSON (expected k (second (first r)))), pair "text" (leaderJSON (first (first (second r)))), pair "annotated" (leaderJSON (second (first (second r)))), pair "eligible" (jsonArray (mapList Text Json jsonText (hitIds (forField k (second (second (second r))))))), pair "answers" (objectOf ps)]))
+def reportFor : Bool -> List Trial -> ReferenceKind -> Cutoffs -> Option Json := fun (audit : Bool) (rs : List Trial) (k : ReferenceKind) (cuts : Cutoffs) => bind (boolIf audit (collect Trial Json (detail k cuts) rs) (collect Metric Json (summary k rs) (methods cuts))) (fun (rows : List Json) => some (jsonArray rows))
+def answerCount : ReferenceKind -> Option Int := fun (k : ReferenceKind) => bind (scanSet (pair [firstStored] [correctTarget])) (fun (xs : Scan) => bind (listGet xs 0) (fun (r : SearchRow) => bind (predictions k (pair (pair (minimumScore 1) emptyScore) (pair (minimumScore 1) emptyScore)) (pair (pair "A" (bothFields "T-301" "R-901")) (pair (pair (pair 1 firstStored) (pair 1 firstStored)) r))) (fun (ps : List (Prod Text Json)) => some (natToInt (listLen ps)))))
+
+def decisionLabelsLaw : Path (List Json) [referenceJSON none, referenceJSON (some (inl "T-4")), referenceJSON (some (inr "R-7")), fieldAt (leaderJSON (pair 19 firstStored)) "id", fieldAt (leaderJSON (pair 19 firstStored)) "score"] [jsonNull, jsonText "T-4", jsonText "R-7", jsonText "C01", jsonInt 19] := refl
+def thresholdInfoLaw : Path (List Json) [cutoffJSON none, fieldAt (cutoffJSON (some (pair (minimumScore 73) balanced))) "minimum", fieldAt (cutoffJSON (some (pair (minimumScore 73) balanced))) "calibration"] [jsonNull, jsonInt 73, metrics balanced] := refl
+def orderingLaw : Path (Prod (Option Int) (Option Int)) (pair (answerCount trackingKind) (answerCount receiptKind)) (pair (some 6) (some 6)) := refl
+
+def refuseAllLaw : Path (Prod (List Json) (Option Outcomes)) (pair [fieldAt (cutoffJSON (some (pair never emptyScore))) "minimum", fieldAt (cutoffJSON (some (pair (minimumScore 1000000000) emptyScore))) "minimum"] (smallTrial (minimum words never) "A")) (pair [jsonInt 1000000001, jsonInt 1000000000] (some (counts 0 0 0 1 0))) := refl

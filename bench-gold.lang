@@ -1,0 +1,26 @@
+import "bench-data.lang" (Example, SampleId, sid)
+import "bench-corpus.lang" (devQueries, testQueries)
+import "field-types.lang" (ReferenceKind, Reference, trackingKind, receiptKind)
+
+-- An accepted receipt implies that tracking is also available in this bank.
+def Truth : Type 0 := Sum Unit (Prod Text (Option Text))
+def Label : Type 0 := Prod SampleId Truth
+def Census : Type 0 := Prod Nat (Prod Nat Nat)
+def neither : Truth := inl unit
+def onlyParcel : Text -> Truth := fun (t : Text) => inr (pair t none)
+def bothFields : Text -> Text -> Truth := fun (t r : Text) => inr (pair t (some r))
+def expected : ReferenceKind -> Truth -> Option Reference := fun (k : ReferenceKind) => either (fun (_ : Unit) => none) (fun (p : Prod Text (Option Text)) => either (fun (_ : Unit) => some (inl (first p))) (fun (_ : Unit) => bind (second p) (fun (r : Text) => some (inr r))) k)
+def exampleIds : List Example -> List SampleId := fun (xs : List Example) => fold (fun (x : Example) (rs : List SampleId) => cons (sid x) rs) nil xs
+def labelIds : List Label -> List SampleId := fun (xs : List Label) => fold (fun (x : Label) (rs : List SampleId) => cons (first x) rs) nil xs
+def noValues : List Reference := nil
+def positives : ReferenceKind -> List Label -> Nat := fun (k : ReferenceKind) (xs : List Label) => listLen (fold (fun (x : Label) (rs : List Reference) => option rs (fun (v : Reference) => cons v rs) (expected k (second x))) noValues xs)
+def census : List Label -> Census := fun (xs : List Label) => pair (listLen xs) (pair (positives trackingKind xs) (positives receiptKind xs))
+
+-- Fixed answers use payloads, not positions. Two parcel records can
+-- legitimately supply the same tracking code on different occasions.
+def devKey : List Label := [pair "V01" (bothFields "T-301" "R-903"), pair "V02" (bothFields "T-307" "R-907"), pair "V03" (onlyParcel "T-302"), pair "V04" neither, pair "V05" (bothFields "T-301" "R-901"), pair "V06" (onlyParcel "T-306"), pair "V07" neither, pair "V08" (bothFields "T-305" "R-905"), pair "V09" (onlyParcel "T-307"), pair "V10" (bothFields "T-304" "R-904"), pair "V11" neither, pair "V12" (bothFields "T-308" "R-908")]
+def testKey : List Label := [pair "Q01" (bothFields "T-701" "R-803"), pair "Q02" (onlyParcel "T-705"), pair "Q03" neither, pair "Q04" (bothFields "T-716" "R-816"), pair "Q05" (bothFields "T-707" "R-807"), pair "Q06" neither, pair "Q07" (onlyParcel "T-709"), pair "Q08" (bothFields "T-715" "R-815"), pair "Q09" (bothFields "T-701" "R-801"), pair "Q10" (bothFields "T-710" "R-810"), pair "Q11" neither, pair "Q12" (bothFields "T-706" "R-806"), pair "Q13" (onlyParcel "T-704"), pair "Q14" (bothFields "T-709" "R-809"), pair "Q15" neither, pair "Q16" (onlyParcel "T-714"), pair "Q17" (bothFields "T-708" "R-808"), pair "Q18" neither, pair "Q19" (bothFields "T-702" "R-802"), pair "Q20" (bothFields "T-714" "R-814"), pair "Q21" (onlyParcel "T-711"), pair "Q22" neither, pair "Q23" (bothFields "T-705" "R-805"), pair "Q24" (bothFields "T-713" "R-813"), pair "Q25" (onlyParcel "T-701"), pair "Q26" (bothFields "T-711" "R-811"), pair "Q27" (onlyParcel "T-706"), pair "Q28" neither, pair "Q29" (bothFields "T-704" "R-804"), pair "Q30" (bothFields "T-712" "R-812"), pair "Q31" (onlyParcel "T-716"), pair "Q32" neither]
+
+def keyLaw : Path (Prod Census Census) (pair (census devKey) (census testKey)) (pair (pair 12 (pair 9 6)) (pair 32 (pair 24 16))) := refl
+def idsLaw : Path (Prod (List SampleId) (List SampleId)) (pair (labelIds devKey) (labelIds testKey)) (pair (exampleIds devQueries) (exampleIds testQueries)) := refl
+def expectLaw : Path (List (Option Reference)) [expected trackingKind (onlyParcel "T-4"), expected receiptKind (onlyParcel "T-4"), expected trackingKind (bothFields "T-1" "R-2"), expected receiptKind (bothFields "T-1" "R-2"), expected receiptKind neither, expected trackingKind neither] [some (inl "T-4"), none, some (inl "T-1"), some (inr "R-2"), none, none] := refl

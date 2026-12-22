@@ -1,0 +1,10 @@
+import "bench-search.lang" (pathBench)
+import "bench-input.lang" (cancelledRun)
+import "retrieval.lang" (SearchFormat, summaries, witnesses)
+import "output.lang" (stopWith)
+
+def pathMode : List Bytes -> Option (Option SearchFormat) := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 1) (bind (listGet xs 0) (fun (raw : Bytes) => bind (bytesToText raw) (fun (s : Text) => boolIf (textEq s "policy") (some none) (boolIf (textEq s "errand") (some (some summaries)) (boolIf (textEq s "dual") (some (some witnesses)) none))))) none
+def runMode : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "usage") pathBench (pathMode xs)
+def run : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv runMode) cancelledRun
+
+def pathModeLaw : Path (List (Option (Option SearchFormat))) [pathMode [b"policy"], pathMode [b"errand"], pathMode [b"dual"], pathMode nil, pathMode [b"unknown"], pathMode [b"dual", b"errand"]] [some none, some (some summaries), some (some witnesses), none, none, none] := refl

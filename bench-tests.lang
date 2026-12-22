@@ -1,0 +1,26 @@
+import "bench-sim.lang" (readAsset, withSql, computeScores, scoreQuery, Shape, matchesBytes, requestHash, responseHash)
+import "bench-input.lang" (cancelledRun)
+import "checking.lang" (asObject, strField, every)
+import "test-runner.lang" (Case, Transcript, stdoutText, goodRun, Outcome, cleanRun, denied, execTool, satisfies)
+import "tests.lang" (runAll)
+
+def sameScores : Text -> Option Json -> Bool := fun (expected : Text) => option false (fun (j : Json) => textEq expected (jsonPrint j))
+def trial : Text -> Text -> List Shape -> Text -> Text -> Case := fun (sql title : Text) (layout : List Shape) (vectors expected : Text) => pair title (scriptBind (Option Json) Bool (computeScores (scoreQuery 2 layout "\{\"model\":\"nomic-embed-text:latest\",\"embeddings\":{vectors}}" sql)) (fun (r : Option Json) => scriptPure Bool (sameScores expected r)))
+
+def analyticLaw : Path (List Bool) [sameScores "[[1]]" (some (asObject "[[1]]")), sameScores "[[1]]" (some (asObject "[[2]]")), sameScores "[[1]]" none, sameScores "null" none] [true, false, false, false] := refl
+def integrityLaw : Path (Prod Bool Bool) (pair (matchesBytes requestHash b"") (matchesBytes responseHash b"{}")) (pair false false) := refl
+
+def numericCases : Text -> List Case := fun (sql : Text) => ([trial sql "parallel, opposite and orthogonal" [pair 3 1] "[[1,0],[-2,0],[0,3],[4,0]]" "[[[1000000000,-1000000000,0]]]", trial sql "norm changes the winner" [pair 2 1] "[[30,40],[1,0],[1,0]]" "[[[600000000,1000000000]]]", trial sql "banks and query order" [pair 1 2, pair 2 1] "[[1,0],[1,0],[0,1],[1,0],[0,1],[0,1]]" "[[[1000000000],[0]],[[0,1000000000]]]", trial sql "zero length" [pair 1 1] "[[0,0],[1,0]]" "null", trial sql "ragged row" [pair 1 1] "[[1,0],[1]]" "null", trial sql "wrong vector count" [pair 1 1] "[[1,0],[1,0],[-1,0]]" "null", trial sql "string coefficient" [pair 1 1] "[[1,0],[1,\"2\"]]" "null", trial sql "non-finite length" [pair 1 1] "[[1,0],[1,1e999]]" "null"])
+def numeric : Entry := entryOf 4194304 4 (withSql (fun (sql : Text) => runAll (numericCases sql))) cancelledRun
+
+def testCountLaw : Path Nat (listLen (numericCases "sql")) 8 := refl
+
+-- A policy-only run must reproduce every byte except the verification tag.
+def matchesRelease : Bytes -> Transcript -> Bool := fun (raw : Bytes) (t : Transcript) => option false (fun (s : Text) => every [cleanRun t, textEq (strField (asObject s) "verification") "dual", textEq (strField (asObject (stdoutText t)) "verification") "policy", textEq (textReplace "\"verification\":\"dual\"" "\"verification\":\"policy\"" s) (stdoutText t)]) (bytesToText raw)
+def runCheck : Text -> List Bytes -> (Transcript -> Bool) -> Case := fun (title : Text) (xs : List Bytes) (checkResult : Transcript -> Bool) => pair title (scriptBind Outcome Bool (execTool (cons b"run" xs) b"") (fun (v : Outcome) => scriptPure Bool (satisfies checkResult v)))
+def replayCases : Bytes -> Bytes -> List Case := fun (a b : Bytes) => ([runCheck "published metrics" [b"benchmark.lang", b"compare", b"policy"] (matchesRelease a), runCheck "published decisions" [b"benchmark.lang", b"audit", b"policy"] (matchesRelease b), runCheck "unknown mode" [b"benchmark.lang", b"compare", b"unchecked"] (denied (exitCodeOf 1) "usage"), runCheck "extra mode" [b"benchmark.lang", b"audit", b"dual", b"policy"] (denied (exitCodeOf 1) "usage")])
+def replay : Entry := entryOf 41943040 4 (readAsset b"benchmark/results.json" (fun (a : Bytes) => readAsset b"benchmark/audit.json" (fun (b : Bytes) => runAll (replayCases a b)))) cancelledRun
+
+def saved : Bytes := b"{\"answer\":1,\"verification\":\"dual\"}\n"
+def repeatRun : Transcript := pair (exitCodeOf 0) (pair "\{\"answer\":1,\"verification\":\"policy\"}\n" "")
+def replayLaw : Path (List Bool) [matchesRelease saved repeatRun, matchesRelease b"{}" goodRun, matchesRelease saved goodRun, matchesRelease b"{\"answer\":2,\"verification\":\"dual\"}\n" repeatRun, matchesRelease saved (pair (exitCodeOf 1) (second repeatRun)), matchesRelease saved (pair (exitCodeOf 0) (pair (stdoutText repeatRun) "warning")), matchesRelease (textToBytes (stdoutText repeatRun)) repeatRun] [true, false, false, false, false, false, false] := refl

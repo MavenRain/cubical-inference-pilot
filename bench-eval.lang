@@ -1,0 +1,37 @@
+import "bench-data.lang" (Example, SampleId, sid)
+import "bench-corpus.lang" (firstStored)
+import "bench-input.lang" (Encoding, words, annotated)
+import "bench-gold.lang" (Label, expected, bothFields)
+import "bench-sim.lang" (Cosine, Similarities, Matrix)
+import "bench-score.lang" (Answer, Outcomes, emptyScore, combineScores, observe, decide, fit, top, Winner, Fit, Cutoff, minimumScore, CalibrationRow, counts)
+import "bench-search.lang" (zipExact, collect, offered, answer, rowOf, attempt, hitReference, Scan, SearchRow, SourceRow, Hit, forField, scanSet, correctTarget, laterTarget, wrongOwner)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind, Reference)
+
+def Leaders : Type 0 := Prod Winner Winner
+def Trial : Type 0 := Prod Label (Prod Leaders SearchRow)
+def Cutoffs : Type 0 := Prod Fit Fit
+def Method : Type 0 := Sum (Prod Encoding (Option Cutoff)) (Sum Unit Unit)
+def nearestWords : Method := inl (pair words none)
+def nearestRich : Method := inl (pair annotated none)
+def minimum : Encoding -> Cutoff -> Method := fun (e : Encoding) (v : Cutoff) => inl (pair e (some v))
+def filtered : Method := inr (inl unit)
+def paths : Method := inr (inr unit)
+def rankBoth : List Example -> Matrix -> Matrix -> Option (List Leaders) := fun (ds : List Example) (w a : Matrix) => bind (collect Similarities Winner (top ds) w) (fun (l : List Winner) => bind (collect Similarities Winner (top ds) a) (zipExact Winner Winner l))
+def choose : Encoding -> Leaders -> Winner := fun (e : Encoding) (v : Leaders) => either (fun (_ : Unit) => first v) (fun (_ : Unit) => second v) e
+def fieldScore : ReferenceKind -> Winner -> Option (Prod Cosine Reference) := fun (k : ReferenceKind) (w : Winner) => bind (offered k (second w)) (fun (r : Reference) => some (pair (first w) r))
+def calibrationRow : ReferenceKind -> Encoding -> Prod Label Leaders -> Option CalibrationRow := fun (k : ReferenceKind) (e : Encoding) (r : Prod Label Leaders) => bind (fieldScore k (choose e (second r))) (fun (s : Prod Cosine Reference) => some (pair (expected k (second (first r))) s))
+def tune : ReferenceKind -> List Label -> List Leaders -> Option Cutoffs := fun (k : ReferenceKind) (ys : List Label) (vs : List Leaders) => bind (zipExact Label Leaders ys vs) (fun (rows : List (Prod Label Leaders)) => bind (collect (Prod Label Leaders) CalibrationRow (calibrationRow k words) rows) (fun (ws : List CalibrationRow) => bind (collect (Prod Label Leaders) CalibrationRow (calibrationRow k annotated) rows) (fun (anns : List CalibrationRow) => some (pair (fit ws) (fit anns)))))
+def bindLabel : Trial -> Option Trial := fun (r : Trial) => boolIf (textEq (first (first r)) (sid (first (first (second (second r)))))) (some r) none
+def trials : List Label -> List Leaders -> Scan -> Option (List Trial) := fun (labels : List Label) (vs : List Leaders) (rows : Scan) => bind (zipExact Leaders SearchRow vs rows) (fun (rs : List (Prod Leaders SearchRow)) => bind (zipExact Label (Prod Leaders SearchRow) labels rs) (collect Trial Trial bindLabel))
+def verifyTop : ReferenceKind -> SourceRow -> Example -> Option Answer := fun (k : ReferenceKind) (q : SourceRow) (doc : Example) => bind (rowOf doc) (fun (d : SourceRow) => some (bind (attempt k q d) (fun (h : Hit) => some (hitReference h))))
+def checkTop : ReferenceKind -> Example -> Example -> Option Answer := fun (k : ReferenceKind) (q d : Example) => bind (rowOf q) (fun (v : SourceRow) => verifyTop k v d)
+def byCosine : ReferenceKind -> Winner -> Option Cutoff -> Option Answer := fun (k : ReferenceKind) (w : Winner) (cut : Option Cutoff) => bind (fieldScore k w) (fun (p : Prod Cosine Reference) => some (option (some (second p)) (fun (t : Cutoff) => decide t (first p) (second p)) cut))
+def chooseAnswer : ReferenceKind -> Method -> Leaders -> SearchRow -> Option Answer := fun (k : ReferenceKind) (m : Method) (vs : Leaders) (row : SearchRow) => either (fun (p : Prod Encoding (Option Cutoff)) => byCosine k (choose (first p) vs) (second p)) (fun (variant : Sum Unit Unit) => either (fun (_ : Unit) => verifyTop k (first row) (second (second vs))) (fun (_ : Unit) => some (answer (forField k (second row)))) variant) m
+def measure : ReferenceKind -> Method -> Trial -> Option Outcomes := fun (k : ReferenceKind) (m : Method) (r : Trial) => bind (chooseAnswer k m (first (second r)) (second (second r))) (fun (response : Answer) => some (observe (expected k (second (first r))) response))
+def summarize : ReferenceKind -> Method -> List Trial -> Option Outcomes := fun (k : ReferenceKind) (m : Method) (rs : List Trial) => bind (collect Trial Outcomes (measure k m) rs) (fun (xs : List Outcomes) => some (fold combineScores emptyScore xs))
+def smallTrial : Method -> SampleId -> Option Outcomes := fun (m : Method) (id : SampleId) => bind (scanSet (pair [firstStored] [correctTarget])) (fun (rs : Scan) => bind (trials [pair id (bothFields "T-301" "R-901")] [pair (pair 20 firstStored) (pair 34 firstStored)] rs) (summarize receiptKind m))
+
+def pairingLaw : Path (List (Option (List Leaders))) [rankBoth [firstStored] [[20]] [[34]], rankBoth [firstStored] [[20]] nil, rankBoth [firstStored] [[20]] [[1, 2]], rankBoth [firstStored] [[1, 2]] [[20]]] [some [pair (pair 20 firstStored) (pair 34 firstStored)], none, none, none] := refl
+def splitBindLaw : Path (List (Option Outcomes)) [smallTrial nearestRich "A", smallTrial nearestRich "wrong", smallTrial filtered "A", smallTrial paths "A", smallTrial (minimum annotated (minimumScore 35)) "A", smallTrial (minimum words (minimumScore 20)) "A"] [some (counts 1 0 0 0 0), none, some (counts 1 0 0 0 0), some (counts 1 0 0 0 0), some (counts 0 0 0 1 0), some (counts 1 0 0 0 0)] := refl
+def conditionalLaw : Path (List (Option Answer)) [checkTop trackingKind laterTarget firstStored, checkTop receiptKind laterTarget firstStored, checkTop trackingKind wrongOwner firstStored, checkTop receiptKind correctTarget firstStored] [some (some (inl "T-301")), some none, some none, some (some (inr "R-901"))] := refl
+def fittingLaw : Path (Option Cutoffs) (tune receiptKind [pair "A" (bothFields "T-301" "R-901")] [pair (pair 20 firstStored) (pair 34 firstStored)]) (some (pair (pair (minimumScore 20) (counts 1 0 0 0 0)) (pair (minimumScore 34) (counts 1 0 0 0 0)))) := refl
