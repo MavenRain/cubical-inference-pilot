@@ -1,0 +1,108 @@
+-- Five successive frame values lie on the boundary of one chart.
+#define on-four (A : U) (a b c d e : Effect A) (v : Triple A) (m l j i : II)
+  : (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (j === 0_I)) \/
+      ((i === 1_I) /\ (j === 1_I) /\ (l === 0_I)) \/
+      ((i === 1_I) /\ (j === 1_I) /\ (l === 1_I) /\ (m === 0_I)) \/
+      ((i === 1_I) /\ (j === 1_I) /\ (l === 1_I) /\ (m === 1_I))) -> Triple A
+  := \ u -> recOR (i === 0_I |-> a v ,
+      (i === 1_I) /\ (j === 0_I) |-> b v ,
+      (i === 1_I) /\ (j === 1_I) /\ (l === 0_I) |-> c v ,
+      (i === 1_I) /\ (j === 1_I) /\ (l === 1_I) /\ (m === 0_I) |-> d v ,
+      (i === 1_I) /\ (j === 1_I) /\ (l === 1_I) /\ (m === 1_I) |-> e v)
+#define FourChart (A : U) (a b c d e : Effect A) (m l j i : II) : U
+  := Σ (v : Triple A) ,
+       (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (j === 0_I)) \/
+          ((i === 1_I) /\ (j === 1_I) /\ (l === 0_I)) \/
+          ((i === 1_I) /\ (j === 1_I) /\ (l === 1_I) /\ (m === 0_I)) \/
+          ((i === 1_I) /\ (j === 1_I) /\ (l === 1_I) /\ (m === 1_I))) -> Triple A
+         [ TOP |-> on-four A a b c d e v m l j i u ]
+
+-- The prefix and suffix cells share qr. They are fixed at m=0 and
+-- i=1. All other reassociations will be restrictions of this filler.
+#define Quad (A : U) (a b c d e : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v) (s : Leg A d e v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r) (rs : Fill A c d e v r s)
+  (front : Cell A a b c d v p q r pq qr) (back : Cell A b c d e v q r s qr rs) : U
+  := (m : II) -> (l : II) -> (j : II) ->
+       PathP (\ i -> Σ (view : FourChart A a b c d e m l j i) , ReceiptAt (index-path i))
+         ((v , \ u -> a v) , before) (back m l j)
+       [ m === 0_I |-> front l j , l === 0_I |-> second pq j , j === 0_I |-> p ]
+
+#define QuadAt (A : U) (a b c d e : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v) (s : Leg A d e v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r) (rs : Fill A c d e v r s)
+  (front : Cell A a b c d v p q r pq qr) (back : Cell A b c d e v q r s qr rs) : U
+  := Σ (key : Σ (bcd : Triple (Effect A)) , bcd =_{Triple (Effect A)} (b , (c , d))) ,
+       Quad A a b c d e v p q r s pq qr rs front back
+#define quad (A : U) (a b c d e : Effect A) (v : Triple A)
+  : QuadAt A a b c d e v (leg A a b v) (leg A b c v) (leg A c d v) (leg A d e v)
+      (panel A a b c v) (panel A b c d v) (panel A c d e v)
+      (second (cell A a b c d v)) (second (cell A b c d e v))
+  := (((b , (c , d)) , refl) ,
+      \ m l j i -> ((v , \ u -> on-four A a b c d e v m l j i u) , indexed-field i))
+
+-- Directed composition here needs an explicit pasting square. Reading
+-- its last edge supplies the composite. We retain all three squares,
+-- both complete comparisons to the direct lift, and the comparison
+-- between those comparisons over the very same pentagon.
+#define Splice (X : U) (x y z : X) (p : Line X x y) (q : Line X y z) : U
+  := (j : II) -> Line X x (q j) [ j === 0_I |-> p ]
+#define Pentagon (X : U) (L B M N R D : X) (u : Line X L D) (v : Line X R D) : U
+  := Σ (lb : Line X L B) ,
+     Σ (br : Line X B R) ,
+     Σ (lm : Line X L M) ,
+     Σ (mn : Line X M N) ,
+     Σ (nr : Line X N R) ,
+     Σ (short : Splice X L B R lb br) ,
+     Σ (part : Splice X L M N lm mn) ,
+     Σ (long : Splice X L N R (part 1_I) nr) ,
+     Σ (f : PathP (\ i -> Line X (short 1_I i) D) u v) ,
+     Σ (g : PathP (\ i -> Line X (long 1_I i) D) u v) ,
+     Σ (h : Line (Line X L R) (short 1_I) (long 1_I)) ,
+       PathP (\ m -> PathP (\ i -> Line X (h m i) D) u v) f g
+
+-- Each of the five turns below is computed on its own face. For
+-- compatible pastings they restrict to a common corner. A line of
+-- such fillers moves the comparisons with the destination.
+#define walk-four (A : U) (a b c d e : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v) (s : Leg A d e v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r) (rs : Fill A c d e v r s)
+  (front : Cell A a b c d v p q r pq qr) (back : Cell A b c d e v q r s qr rs)
+  (net last : Quad A a b c d e v p q r s pq qr rs front back)
+  (w : Line (Quad A a b c d e v p q r s pq qr rs front back) net last)
+  : Pentagon (Leg A a e v)
+      (net 1_I 1_I 1_I) (net 1_I 1_I 1_I) (net 1_I 1_I 1_I)
+      (net 1_I 1_I 1_I) (net 1_I 1_I 1_I) (last 1_I 1_I 1_I)
+      (\ k -> w k 1_I 1_I 1_I) (\ k -> w k 1_I 1_I 1_I)
+  := (turn A a c d e v (paste-legs A a b c v p q pq) r s
+         (left-panel A a b c d v p q r pq qr front) rs (\ m l -> net m l 1_I) ,
+     (turn A a b c e v p q (paste-legs A c d e v r s rs)
+         pq (right-panel A b c d e v q r s qr rs back) (net 1_I) ,
+     (\ t -> paste-legs A a d e v (turn A a b c d v p q r pq qr front t) s
+         (refl , \ m -> net m 1_I 1_I) ,
+     (turn A a b d e v p (paste-legs A b c d v q r qr) s
+         (right-panel A a b c d v p q r pq qr front)
+         (left-panel A b c d e v q r s qr rs back) (\ m j -> net m 1_I j) ,
+     (\ t -> paste-legs A a b e v p (turn A b c d e v q r s qr rs back t)
+         (refl , net 1_I 1_I) ,
+     (\ j i -> net 1_I 1_I 1_I ,
+     (\ j i -> net 1_I 1_I 1_I ,
+     (\ j i -> net 1_I 1_I 1_I ,
+     (\ i k -> w k 1_I 1_I 1_I ,
+     (\ i k -> w k 1_I 1_I 1_I ,
+     (\ m i -> net 1_I 1_I 1_I ,
+      \ m i k -> w k 1_I 1_I 1_I)))))))))))
+
+-- Bind the three ordered interior frames and both overlapping cells
+-- before specializing the comparison to the canonical filler.
+#define close-four (A : U) (a b c d e : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v) (s : Leg A d e v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r) (rs : Fill A c d e v r s)
+  (front : CellAt A a b c d v p q r pq qr) (back : CellAt A b c d e v q r s qr rs)
+  (net : QuadAt A a b c d e v p q r s pq qr rs (second front) (second back))
+  : Pentagon (Leg A a e v)
+      (second net 1_I 1_I 1_I) (second net 1_I 1_I 1_I) (second net 1_I 1_I 1_I)
+      (second net 1_I 1_I 1_I) (second net 1_I 1_I 1_I) (second net 1_I 1_I 1_I)
+      (\ k -> second net 1_I 1_I 1_I) (\ k -> second net 1_I 1_I 1_I)
+  := walk-four A a b c d e v p q r s pq qr rs (second front) (second back)
+       (second net) (second net) (\ k -> second net)

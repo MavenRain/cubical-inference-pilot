@@ -42,3 +42,12 @@ def LegRef : Type 0 := Prod Source LinkRef
 -- Require exactly three registered handoffs, preserving their order.
 def complete : Nat -> Bool := fun (n : Nat) => intEq 3 (natToInt n)
 def handoffs : List LegRef -> Option (Triple LegRef) := fun (xs : List LegRef) => boolIf (complete (listLen xs)) (bind (listGet xs 0) (fun (p : LegRef) => bind (listGet xs 1) (fun (q : LegRef) => bind (listGet xs 2) (fun (r : LegRef) => some (row3 LegRef p q r))))) none
+
+-- The complete binary tree has sixteen leaves, thirty handoffs and
+-- thirty-one visited registrations. A shared suffix can lower each count.
+def withinRelays : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 30
+def withinCharts : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 31
+
+def Four : Type 0 := Prod (Triple LegRef) LegRef
+def exactlyFour : Nat -> Bool := fun (n : Nat) => intEq (natToInt n) 4
+def four : List LegRef -> Option Four := fun (xs : List LegRef) => boolIf (exactlyFour (listLen xs)) (bind (listGet xs 0) (fun (p : LegRef) => bind (listGet xs 1) (fun (q : LegRef) => bind (listGet xs 2) (fun (r : LegRef) => bind (listGet xs 3) (fun (s : LegRef) => some (pair (row3 LegRef p q r) s)))))) none

@@ -1,0 +1,11 @@
+import "journey-frame.lang" (RoleFrame, Row, Passage, cross)
+import "action-types.lang" (DeliveryTag)
+import "journey-edge.lang" (Joined, stitch)
+import "pentagon-projection.lang" (fillSquare)
+import "pentagon-rotation.lang" (Family, CompareParallel, assemble)
+import "pentagon-turn.lang" (rotateJoined)
+
+def compareJoined : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> CompareParallel RoleFrame (Joined A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) => fillSquare (Passage A t f a b) (cross A t f a b)
+
+-- This square has the two and three rotations as its literal sides.
+def joinedPentagon : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> Family RoleFrame (Joined A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) => assemble RoleFrame (Joined A t f) (stitch A t f) (rotateJoined A t f) (compareJoined A t f)

@@ -1,0 +1,8 @@
+import "action-types.lang" (DeliveryTag)
+import "journey-frame.lang" (RoleFrame, Row)
+import "pentagon-rotation.lang" (Rotation)
+import "journey-edge.lang" (Joined, stitch)
+import "association.lang" (rebracket, comparisonLaw)
+
+-- Keep the path and its comparison together through every rotation.
+def rotateJoined : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> Rotation RoleFrame (Joined A t f) (stitch A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (i : I) => pack (rebracket A t f a b c d p q r @ i) (comparisonLaw A t f a b c d p q r @ i)

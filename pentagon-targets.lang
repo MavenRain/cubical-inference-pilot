@@ -1,0 +1,27 @@
+import "pentagon-run.lang" (withPacket, generate, shared, pipe)
+import "pentagon-audit.lang" (coherent, action, shapes)
+import "association-audit.lang" (at, items)
+import "action-tests.lang" (record, set, cardinality)
+import "action-targets.lang" (column)
+import "journey-tests.lang" (summary)
+import "permutation.lang" (Permutation, Position, p0, p1, p2, abc, acb, bac, bca, cab, cba)
+import "delivery-circuit.lang" (controlName)
+import "test-runner.lang" (Case, Outcome, satisfies)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson)
+import "checking.lang" (asObject, fieldAt, objectOf, every)
+import "bridge-input.lang" (sameJSON)
+
+-- Independent expected rows. All targets use one identity and receipt.
+def expected : Position -> Position -> Position -> Json := fun (a b c : Position) => objectOf [pair "slots" (column a b c "sender" "courier" "recipient"), pair "names" (column a b c "Nora" "Theo" "Paz"), pair "disclosure" (column a b c "full" "initials" "omit")]
+def evidence : Json := asObject "\{\"event\":\"D-8\",\"interval\":\{\"start\":65,\"end\":66},\"parcel\":\{\"carrier\":\"POST\",\"id\":\"P-7\"},\"receipt\":\"R-98\",\"status\":\"completed\"}"
+def expectedLaw : Path Json (expected p1 p2 p0) (asObject "\{\"slots\":[\"courier\",\"recipient\",\"sender\"],\"names\":[\"Theo\",\"Paz\",\"Nora\"],\"disclosure\":[\"initials\",\"omit\",\"full\"]}") := refl
+def reverse : Json -> Text -> Json := fun (j : Json) (key : Text) => set j key (jsonArray (fold (fun (x : Json) (tail : List Json) => listAppend tail [x]) nil (items (fieldAt j key))))
+def reorder : Json -> Json := fun (j : Json) => set (set j "plan" (reverse (fieldAt j "plan") "relays")) "charts" (reverse (fieldAt j "charts") "charts")
+def orderLaw : Path Json (reorder (asObject "\{\"plan\":\{\"relays\":[1,2,3]},\"registry\":true,\"charts\":\{\"charts\":[0,1]}}")) (asObject "\{\"plan\":\{\"relays\":[3,2,1]},\"registry\":true,\"charts\":\{\"charts\":[1,0]}}") := refl
+
+def valid : Permutation -> Json -> Json -> Bool := fun (p : Permutation) (after j : Json) => every [coherent j, summary 8 3 1 (controlName p) (fieldAt j "journey"), cardinality 3 (fieldAt j "pentagons"), sameJSON (fieldAt (action j) "after") after, sameJSON (fieldAt (action j) "evidence") evidence]
+def trial : Permutation -> Bytes -> Position -> Position -> Position -> Case := fun (p : Permutation) (name : Bytes) (a b c : Position) => pair "all five groupings with target {controlName p}" (scriptMap Outcome Bool (satisfies (record (valid p (expected a b c)))) (pipe (generate b"target" [name]) nil))
+def reversed : Json -> Bool := fun (j : Json) => boolAnd (valid cab (expected p1 p2 p0) j) (sameJSON (at (fieldAt j "pentagons") 0) (shapes (jsonInt 0) (jsonInt 7) (jsonInt 5) (jsonInt 2) (jsonInt 0)))
+def cases : Json -> List Case := fun (j : Json) => cons (pair "reverse relay and chart declarations" (scriptMap Outcome Bool (satisfies (record reversed)) (withPacket nil (jsonPrint (reorder j))))) [trial abc b"abc" p0 p1 p2, trial acb b"acb" p0 p2 p1, trial bac b"bac" p1 p0 p2, trial bca b"bca" p2 p0 p1, trial cab b"cab" p1 p2 p0, trial cba b"cba" p2 p1 p0]
+def checks : Entry := entryOf 134217728 4 (readJson shared (fun (j : Json) => runAll (cases j))) interruptTests

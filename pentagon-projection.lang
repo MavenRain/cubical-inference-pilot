@@ -1,0 +1,13 @@
+import "associator.lang" (returnAlong)
+
+-- A path equipped with a comparison to a fixed target.
+def To : (X : Type 1) -> X -> Type 1 := fun (X : Type 1) (z : X) => Sigma (x : X) (Path X x z)
+def forget : (X : Type 1) -> (z : X) -> (u v : To X z) -> Path (To X z) u v -> Path X (witness u) (witness v) := fun (X : Type 1) (z : X) (u v : To X z) (p : Path (To X z) u v) (i : I) => witness (p @ i)
+
+-- The contraction uses each supplied comparison. It makes no
+-- assumption about equality of arbitrary paths in X.
+def center : (X : Type 1) -> (z : X) -> To X z := fun (X : Type 1) (z : X) => pack z refl
+def contract : (X : Type 1) -> (z : X) -> (u : To X z) -> Path (To X z) u (center X z) := fun (X : Type 1) (z : X) (u : To X z) (i : I) => pack (payload u @ i) (fun (j : I) => payload u @ (i \/ j))
+def grow : (X : Type 1) -> (z : X) -> (u : To X z) -> Path (To X z) (center X z) u := fun (X : Type 1) (z : X) (u : To X z) => returnAlong (To X z) u (center X z) (contract X z u)
+
+def fillSquare : (X : Type 1) -> (z : X) -> (u v : To X z) -> (p q : Path (To X z) u v) -> Path (Path (To X z) u v) p q := fun (X : Type 1) (z : X) (u v : To X z) (p q : Path (To X z) u v) (l i : I) => hcomp (To X z) (~l \/ l \/ ~i \/ i) (fun (n : I) => [ ~l -> grow X z (p @ i) @ n, l -> grow X z (q @ i) @ n, ~i -> grow X z u @ n, i -> grow X z v @ n ]) (center X z)

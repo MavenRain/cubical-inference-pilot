@@ -1,8 +1,8 @@
-import "journey-plan.lang" (Chart, Charts, Trace, Traces, Conflict)
-import "action-io.lang" (Arguments, flag, refusal)
-import "output.lang" (Output, Format, summaryOnly, lineOutput, problem, memberOf, moduleText, stopWith)
+import "journey-plan.lang" (Chart, Charts, Trace, Traces, Conflict, chartKey, inspect, LegRef, LinkRef, withinCharts)
+import "action-io.lang" (Arguments, flag, refusal, Next, guestModules)
+import "output.lang" (Output, Format, summaryOnly, lineOutput, problem, memberOf, moduleText, stopWith, writeResult)
 import "rzk-proof.lang" (hasEvent, rzkResult)
-import "action-admit.lang" (Job, Fields, sourceFields)
+import "action-admit.lang" (Job, Fields, sourceFields, journeys)
 import "action-report.lang" (result, arrange, display)
 import "route-admit.lang" (markJSON, readMark)
 import "bridge-input.lang" (sameJSON)
@@ -10,8 +10,13 @@ import "bridge-links.lang" (Mark)
 import "delivery-circuit.lang" (controlName, readControl)
 import "permutation.lang" (Permutation)
 import "bench-input.lang" (arrayOf)
-import "bench-search.lang" (collect)
-import "checking.lang" (fieldAt, strField, objectOf, Source, CheckedSource, asObject)
+import "bench-search.lang" (collect, mapList)
+import "checking.lang" (fieldAt, strField, objectOf, Source, CheckedSource, asObject, checkSource)
+import "action-plan.lang" (Rule, Rules, edge)
+import "action-render.lang" (Named, Names, number, nameOf)
+import "route-graph.lang" (Step, Route, Family, routes, station)
+import "bridge-proof.lang" (markLiteral, rzkMark)
+import "action-errand.lang" (relay)
 
 def chartJSON : Chart -> Json := fun (c : Chart) => objectOf [pair "at" (markJSON (first c)), pair "code" (jsonText (controlName (second c)))]
 def chartsJSON : Charts -> Json := fun (cs : Charts) => objectOf [pair "schema" (jsonText "role-charts-v1"), pair "charts" (arrayOf Chart chartJSON cs)]
@@ -19,7 +24,10 @@ def chartsJSON : Charts -> Json := fun (cs : Charts) => objectOf [pair "schema" 
 def within : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 15
 def readChart : Json -> Option Chart := fun (j : Json) => bind (readMark (fieldAt j "at")) (fun (m : Mark) => bind (readControl (strField j "code")) (fun (p : Permutation) => some (pair m p)))
 def checked : Json -> Charts -> Option Charts := fun (j : Json) (cs : Charts) => boolIf (sameJSON j (chartsJSON cs)) (some cs) none
-def parseCharts : Json -> Option Charts := fun (j : Json) => bind (jsonAsArray (fieldAt j "charts")) (fun (xs : List Json) => boolIf (within (listLen xs)) (bind (collect Json Chart readChart xs) (checked j)) none)
+def parseChartsUnder : (Nat -> Bool) -> Json -> Option Charts := fun (limit : Nat -> Bool) (j : Json) => bind (jsonAsArray (fieldAt j "charts")) (fun (xs : List Json) => boolIf (limit (listLen xs)) (bind (collect Json Chart readChart xs) (checked j)) none)
+def parseCharts : Json -> Option Charts := parseChartsUnder within
+def parseFourCharts : Json -> Option Charts := parseChartsUnder withinCharts
+def relayE : Source -> Rule -> Source := relay
 
 def Invocation : Type 0 := Prod Arguments Bytes
 def formatAt : List Bytes -> Option Format := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 4) (option (some summaryOnly) (fun (s : Bytes) => bind (bytesToText s) flag) (listGet xs 3)) none
@@ -51,10 +59,17 @@ def forRoute : Source -> GroupFormat := fun (n : Source) => inl (inr n)
 def forCell : GroupFormat := inr (inl unit)
 def forBundle : GroupFormat := inr (inr unit)
 def pickFile : Source -> Option GroupFormat := fun (n : Source) => boolIf (memberOf n ["0", "1", "2", "3", "4", "5", "6", "7"]) (some (forRoute n)) none
-def knownFormat : Format -> Option Bytes -> Option GroupFormat := fun (fmt : Format) (id : Option Bytes) => either (either (fun (_ : Unit) => some groupSummary) (fun (_ : Unit) => bind id (fun (b : Bytes) => bind (bytesToText b) pickFile))) (fun (u : Sum Unit Unit) => option (some (inr u)) (fun (_ : Bytes) => none) id) fmt
-def readFormat : Option Bytes -> Option Bytes -> Option GroupFormat := fun (key index : Option Bytes) => option (some groupSummary) (fun (b : Bytes) => bind (bytesToText b) (fun (s : Source) => bind (flag s) (fun (fmt : Format) => knownFormat fmt index))) key
+def selectFormat : (Source -> Option GroupFormat) -> Format -> Option Bytes -> Option GroupFormat := fun (pick : Source -> Option GroupFormat) (fmt : Format) (id : Option Bytes) => either (either (fun (_ : Unit) => some groupSummary) (fun (_ : Unit) => bind id (fun (b : Bytes) => bind (bytesToText b) pick))) (fun (u : Sum Unit Unit) => option (some (inr u)) (fun (_ : Bytes) => none) id) fmt
+def modeWith : (Source -> Option GroupFormat) -> Option Bytes -> Option Bytes -> Option GroupFormat := fun (pick : Source -> Option GroupFormat) (key index : Option Bytes) => option (some groupSummary) (fun (b : Bytes) => bind (bytesToText b) (fun (s : Source) => bind (flag s) (fun (fmt : Format) => selectFormat pick fmt index))) key
+def knownFormat : Format -> Option Bytes -> Option GroupFormat := selectFormat pickFile
+def readFormat : Option Bytes -> Option Bytes -> Option GroupFormat := modeWith pickFile
 def groupFlag : List Bytes -> Option GroupFormat := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 5) (readFormat (listGet xs 3) (listGet xs 4)) none
 def pipeFlag : List Bytes -> Option GroupFormat := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 2) (readFormat (listGet xs 0) (listGet xs 1)) none
+
+-- The fourth level adds eight possible route indices.
+def pickFourFile : Source -> Option GroupFormat := fun (n : Source) => boolIf (memberOf n ["8", "9", "10", "11", "12", "13", "14", "15"]) (some (forRoute n)) (pickFile n)
+def fourMode : Option Bytes -> Option Bytes -> Option GroupFormat := modeWith pickFourFile
+def fourArgs : List Bytes -> Option (Prod Bytes GroupFormat) := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 3) (bind (listGet xs 0) (fun (p : Bytes) => bind (fourMode (listGet xs 1) (listGet xs 2)) (fun (fmt : GroupFormat) => some (pair p fmt)))) none
 def groupArgs : List Bytes -> Option GroupCall := fun (xs : List Bytes) => bind (listGet xs 0) (fun (p : Bytes) => bind (listGet xs 1) (fun (g : Bytes) => bind (listGet xs 2) (fun (c : Bytes) => bind (groupFlag xs) (fun (fmt : GroupFormat) => some (pair (pair (pair p g) c) fmt)))))
 
 -- Original route ordinals are canonical decimal text from number.
@@ -62,12 +77,65 @@ def Files : Type 0 := List (Prod Source Source)
 def groupInfo : Source -> Source -> Source -> Source -> Json := fun (n p q r : Source) => objectOf [pair "route" (asObject n), pair "left" (jsonArray [jsonArray [asObject p, asObject q], asObject r]), pair "right" (jsonArray [asObject p, jsonArray [asObject q, asObject r]])]
 def studyResult : Json -> List Json -> Json := fun (j : Json) (xs : List Json) => objectOf [pair "schema" (jsonText "route-association-result-v1"), pair "journey" j, pair "associations" (jsonArray xs)]
 def sourceAt : Files -> Source -> Output := fun (xs : Files) (n : Source) => fold (fun (x : Prod Source Source) (next : Output) => boolIf (textEq n (first x)) (pair (second x) (exitCodeOf 0)) next) (refusal "route-not-eligible") xs
-def groupBundle : Json -> Certificates -> Files -> Source -> Json := fun (j : Json) (es : Certificates) (xs : Files) (d : Source) => objectOf [pair "schema" (jsonText "route-association-bundle-v1"), pair "result" j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "journeyErrand" (jsonText (first es)), pair "actionErrand" (jsonText (first (second es))), pair "pilotErrand" (jsonText (second (second es))), pair "rzk" (jsonText d), pair "errand" (arrayOf (Prod Source Source) (fun (x : Prod Source Source) => objectOf [pair "route" (asObject (first x)), pair "source" (jsonText (second x))]) xs)]
-def groupOutput : GroupFormat -> Json -> Certificates -> Files -> Source -> Output := fun (fmt : GroupFormat) (j : Json) (es : Certificates) (xs : Files) (d : Source) => either (either (fun (_ : Unit) => lineOutput j) (sourceAt xs)) (either (fun (_ : Unit) => pair d (exitCodeOf 0)) (fun (_ : Unit) => lineOutput (groupBundle j es xs d))) fmt
+def grouped : Source -> Source -> Json -> Certificates -> Files -> Source -> Json := fun (schema key : Source) (j : Json) (es : Certificates) (xs : Files) (d : Source) => objectOf [pair "schema" (jsonText schema), pair "result" j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair key (jsonText (first es)), pair "actionErrand" (jsonText (first (second es))), pair "pilotErrand" (jsonText (second (second es))), pair "rzk" (jsonText d), pair "errand" (arrayOf (Prod Source Source) (fun (x : Prod Source Source) => objectOf [pair "route" (asObject (first x)), pair "source" (jsonText (second x))]) xs)]
+def groupBundle : Json -> Certificates -> Files -> Source -> Json := grouped "route-association-bundle-v1" "journeyErrand"
+def groupOutputFor : Source -> Source -> GroupFormat -> Json -> Certificates -> Files -> Source -> Output := fun (schema key : Source) (fmt : GroupFormat) (j : Json) (es : Certificates) (xs : Files) (d : Source) => either (either (fun (_ : Unit) => lineOutput j) (sourceAt xs)) (either (fun (_ : Unit) => pair d (exitCodeOf 0)) (fun (_ : Unit) => lineOutput (grouped schema key j es xs d))) fmt
+def groupOutput : GroupFormat -> Json -> Certificates -> Files -> Source -> Output := groupOutputFor "route-association-bundle-v1" "journeyErrand"
 
 -- The directed program still ends in agreement. Rzk prints a progress
 -- line for every declaration, including the additional route cells.
 def cellCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 32768 32768
+-- Up to sixteen checked four-leg traces share a single Rzk transcript.
+def pentagonCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 45000000000) 65536 131072
 
-def checkCell : Source -> (CheckedSource -> Script ExitCode) -> Script ExitCode := fun (s : Source) (k : CheckedSource -> Script ExitCode) => option (stopWith "checker-rzk-setup") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp (textToBytes s)) (fun (r : ProcResult) => k (rzkResult s r))) cellCommand
-def verifyCell : Source -> (CheckedSource -> Script ExitCode) -> Script ExitCode := fun (extra : Source) (k : CheckedSource -> Script ExitCode) => boolIf (hasEvent extra) (moduleText b"presentation.rzk" (fun (prefix : Source) => checkCell "{prefix}\n{extra}" k)) (stopWith "invalid-circuit")
+def checkUsing : Option CmdSpec -> Source -> (CheckedSource -> Script ExitCode) -> Script ExitCode := fun (cmd : Option CmdSpec) (s : Source) (k : CheckedSource -> Script ExitCode) => option (stopWith "checker-rzk-setup") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp (textToBytes s)) (fun (r : ProcResult) => k (rzkResult s r))) cmd
+def checkCell : Source -> (CheckedSource -> Script ExitCode) -> Script ExitCode := checkUsing cellCommand
+def verifyUsing : Option CmdSpec -> Source -> (CheckedSource -> Script ExitCode) -> Script ExitCode := fun (cmd : Option CmdSpec) (extra : Source) (k : CheckedSource -> Script ExitCode) => boolIf (hasEvent extra) (moduleText b"presentation.rzk" (fun (prefix : Source) => checkUsing cmd "{prefix}\n{extra}" k)) (stopWith "invalid-circuit")
+def verifyCell : Source -> (CheckedSource -> Script ExitCode) -> Script ExitCode := verifyUsing cellCommand
+
+-- Names in the generated programs are numeric ordinals, never raw
+-- text from the registry. Missing references make the proof fail.
+def NamesByStop : Type 0 := Map Text Source
+def keyed : Charts -> NamesByStop := fun (cs : Charts) => fold (fun (c : Named Chart) (d : NamesByStop) => mapInsert d (chartKey (first (second c))) (first c)) mapEmpty (number Chart cs)
+def named : NamesByStop -> Mark -> Source := fun (d : NamesByStop) (m : Mark) => option "Missing" (fun (s : Source) => s) (mapLookup d (chartKey m))
+def outgoing : Rules -> Mark -> Bool := fun (rs : Rules) (m : Mark) => fold (fun (r : Rule) (yes : Bool) => boolOr (textEq (chartKey m) (chartKey (first (first r)))) yes) false rs
+
+def frameText : Rules -> Source -> Mark -> Source := fun (rs : Rules) (n : Source) (m : Mark) => boolIf (outgoing rs m) "asFrame r order{n} requested" "unitMap Position"
+def stationE : Rules -> Source -> Chart -> Source := fun (rs : Rules) (n : Source) (c : Chart) => "def station{n} : Registration := {markLiteral (first c)}\ndef chart{n} : ChartAt station{n} := declareAt station{n} {controlName (second c)}\ndef order{n} : Permutation := orderAt station{n} chart{n}\ndef frame{n} : SlotProofs -> RoleFrame := fun (r : SlotProofs) => {frameText rs n (first c)}\n"
+def stationD : Rules -> Source -> Chart -> Source := fun (_ : Rules) (n : Source) (c : Chart) => "#define station-{n} : Registration := {rzkMark (first c)}\n#define chart-{n} (A : U) : Indexed Registration (Effect A) station-{n}\n  := at-key Registration (Effect A) station-{n} ({controlName (second c)} A)\n#define order-{n} (A : U) : Effect A := order-at A station-{n} (chart-{n} A)\n"
+def usingStops : (Source -> Source -> Source -> Source) -> NamesByStop -> Source -> Rule -> Source := fun (render : Source -> Source -> Source -> Source) (d : NamesByStop) (n : Source) (x : Rule) => render n (named d (first (first x))) (named d (second (first x)))
+def slotPair : Source -> Source -> Source := fun (a b : Source) => "(frame{a} r) (frame{b} r)"
+def issuedLeg : Source -> Source -> Source -> Source := fun (n a b : Source) => "def stepCode{n} : Permutation := controlAt station{a} station{b} relay{n}\ndef hop{n} : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> LegAt A t f {slotPair a b} station{a} station{b} := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (f : Row A) => recordLeg A t f {slotPair a b} station{a} station{b} (leg A t f {slotPair a b})\n"
+def readLeg : Source -> Source -> Source -> Source := fun (n a b : Source) => "def readHop{n} : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> LegView A t := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (v : Triple A) => pair (firstThen order{a} stepCode{n}) (views A t (finalRow A v) {slotPair a b} (takeLeg A t (finalRow A v) {slotPair a b} station{a} station{b} (hop{n} r A t (finalRow A v))))\ndef stepLaw{n} : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> Path (LegView A t) (readHop{n} r A t v) (expectedLeg A t v order{a} order{b} stepCode{n}) := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (v : Triple A) => refl\n"
+def edgeE : NamesByStop -> Source -> Rule -> Source := usingStops (fun (n a b : Source) => "{issuedLeg n a b}{readLeg n a b}")
+def orderPair : Source -> Source -> Source := fun (a b : Source) => "(order-{a} A) (order-{b} A)"
+def edgeD : NamesByStop -> Source -> Rule -> Source := usingStops (fun (n a b : Source) => "#define advance-{n} (A : U) (v : Triple A) : Triple A\n  := control-at A station-{a} station-{b} (relay-{n} A) (order-{a} A v)\n#define step-law-{n} (A : U) : Line (Effect A) (advance-{n} A) (order-{b} A)\n  := \\ i -> advance-{n} A\n#define hop-{n} (A : U) (v : Triple A)\n  : LegAt A {orderPair a b} v station-{a} station-{b}\n  := record-leg A (order-{a} A) (step-law-{n} A 1_I) v station-{a} station-{b}\n       (leg A (order-{a} A) (step-law-{n} A 1_I) v)\n")
+
+-- A named directed edge and the code for its source and target charts.
+def locate : NamesByStop -> Names -> Step -> LinkRef := fun (d : NamesByStop) (rs : Names) (s : Step) => pair (nameOf rs s) (pair (named d (first (edge s))) (named d (second (edge s))))
+def pieces : NamesByStop -> Names -> Route -> List LegRef := fun (d : NamesByStop) (rs : Names) (p : Route) => number LinkRef (mapList Step LinkRef (locate d rs) (first p))
+def indexInPath : LegRef -> Source := fun (p : LegRef) => first p
+def relayName : LegRef -> Source := fun (p : LegRef) => first (second p)
+def sourceName : LegRef -> Source := fun (p : LegRef) => first (second (second p))
+def targetName : LegRef -> Source := fun (p : LegRef) => second (second (second p))
+
+def renderCharts : (Rules -> Source -> Chart -> Source) -> Rules -> Charts -> Source := fun (emit : Rules -> Source -> Chart -> Source) (xs : Rules) (cs : Charts) => textJoin "" (mapList (Named Chart) Source (fun (c : Named Chart) => emit xs (first c) (second c)) (number Chart cs))
+
+def Anchors : Type 0 := Source -> Source -> Source -> Source
+def boundsE : Anchors := fun (n a b : Source) => "def bounds{n} : Path (Prod Permutation Permutation) (pair order{a} order{b}) (pair abc requested) := refl\n"
+def boundsD : Anchors := fun (n a b : Source) => "#define bounds-{n} (A : U)\n  : Line (Pair (Effect A)) (order-{a} A , order-{b} A) (abc A , requested A)\n  := \\ i -> (order-{a} A , order-{b} A)\n"
+def renderBounds : Anchors -> NamesByStop -> Family -> Source := fun (emit : Anchors) (d : NamesByStop) (ps : Family) => textJoin "" (mapList (Named Route) Source (fun (x : Named Route) => emit (first x) (named d (station (second x) 0)) (named d (first (second (second x))))) (number Route (routes ps)))
+
+-- Check the shared action and the concrete specialization separately.
+-- Each route then quantifies over the same slot equivalence witnesses.
+def genericModules : List Bytes := fold (fun (file : Bytes) (tail : List Bytes) => boolIf (option false (fun (s : Text) => textEq s "delivery.lang") (bytesToText file)) tail (cons file tail)) nil guestModules
+
+def adapter : Permutation -> Source := fun (p : Permutation) => "def requested : Permutation := {controlName p}\ndef registered : SlotProofs := fun (p : Permutation) => payload (slotEquiv p)\ndef pilotLaw : (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> Path (Passage A t (outputAt A (intent A requested) v) (slotEquiv requested) (unitMap Position)) (whole registered A t (intent A requested) v) (fun (i : I) => pack (permutationPath requested @ i) (movement permutationPath deliveryPayload A t (intent A requested) v @ i)) := fun (A : Type 0) (t : DeliveryTag) (v : Triple A) => oneLift registered A t (intent A requested) v\n"
+
+def requireProof : Source -> Next -> Script ExitCode := fun (s : Source) (k : Next) => scriptBind CheckedSource ExitCode (checkSource s) (resultCase Text Source (Script ExitCode) stopWith k)
+
+def withTraces : Job -> Charts -> (Traces -> Script ExitCode) -> Script ExitCode := fun (x : Job) (cs : Charts) (k : Traces -> Script ExitCode) => option (stopWith "chart-coverage") (resultCase Conflict Traces (Script ExitCode) (fun (c : Conflict) => writeResult (disagree c)) k) (inspect cs (journeys x))
+
+-- Only emit the needed declarations. Renumbering would break the
+-- links to the handoffs in the original graph certificate.
+def subset : (A : Type 0) -> (Source -> A -> Source) -> List A -> List Source -> Source := fun (A : Type 0) (emit : Source -> A -> Source) (xs : List A) (keep : List Source) => textJoin "" (fold (fun (x : Named A) (tail : List Source) => boolIf (memberOf (first x) keep) (cons (emit (first x) (second x)) tail) tail) nil (number A xs))

@@ -1,0 +1,22 @@
+import "pentagon-plan-laws.lang" (fourth)
+import "route-graph.lang" (converge, resolveFour, table, tooDeep)
+import "route-graph-laws.lang" (hub, depot, dock, hop, finalAt)
+import "route-admit.lang" (Verdict, EntryRow, granted, denied, certified, reviewWith)
+import "bridge-input.lang" (Card, readCard, printedJSON)
+import "bridge-links.lang" (printed, other)
+import "action-plan.lang" (Rules)
+import "action-input.lang" (Request, parseRequest, requestJSON, parseUnder)
+import "action-input-laws.lang" (privacy, declaration)
+import "permutation.lang" (cab)
+import "journey-plan.lang" (withinRelays)
+
+-- Parsing isolates the size limit. Coverage and duplicates are checked
+-- separately when the declarations are matched to the graph.
+def five : Rules := [declaration, declaration, declaration, declaration, declaration]
+def fifteen : Rules := listAppend five (listAppend five five)
+def large : Card -> Request := fun (c : Card) => pair c (pair privacy (pair cab fifteen))
+def roundTrip : (Json -> Option Request) -> Option Request := fun (parse : Json -> Option Request) => bind (readCard printedJSON) (fun (c : Card) => parse (requestJSON (large c)))
+def inputLaw : Path (Prod (Option Request) (Option Request)) (pair (roundTrip parseRequest) (roundTrip (parseUnder withinRelays))) (pair none (bind (readCard printedJSON) (fun (c : Card) => some (large c)))) := refl
+
+def inspect : (Card -> Option EntryRow) -> Option Verdict := fun (check : Card -> Option EntryRow) => bind (bind (readCard printedJSON) check) (fun (x : EntryRow) => some (second (second x)))
+def screenedLaw : Path (Prod (Option Verdict) (Option Verdict)) (pair (inspect (reviewWith converge (table fourth))) (inspect (reviewWith resolveFour (table fourth)))) (pair (some (denied tooDeep)) (some (granted (certified (pair printed (pair (pair [hop printed hub, hop hub depot, hop depot dock, hop dock other] (finalAt other)) [])))))) := refl

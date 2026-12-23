@@ -1,0 +1,16 @@
+import "action-types.lang" (DeliveryTag)
+import "journey-frame.lang" (RoleFrame, Row, Passage, cross)
+import "journey-edge.lang" (Joined, Over, carried)
+import "pentagon-rotation.lang" (ReadSquare, IssueFour, CertifiedFamily, storeDiagram)
+import "pentagon-joined.lang" (joinedPentagon)
+import "pentagon-fields.lang" (PentagonCertificate, attach, retained)
+
+-- Over is a dependent section over the slot line of a crossing.
+-- Its values pair the row with a receipt indexed by delivery identity.
+def FourProof : (A : Type 0) -> (t : DeliveryTag) -> Row A -> RoleFrame -> RoleFrame -> Type 1 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a e : RoleFrame) => PentagonCertificate (Passage A t f a e) (cross A t f a e) (Over A t f a e) (carried A t f a e)
+def diagramFour : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> ReadSquare RoleFrame (Joined A t f) (FourProof A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a e : RoleFrame) (c : FourProof A t f a e) => witness c
+
+-- exactRoute at routeBoundary recovers the input diagram for all
+-- registrations, rows, tags and composable arrows simultaneously.
+def routeBoundary : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> CertifiedFamily RoleFrame (Joined A t f) (FourProof A t f) (diagramFour A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) => storeDiagram RoleFrame (Joined A t f) (FourProof A t f) (diagramFour A t f) (fun (a e : RoleFrame) => attach (Passage A t f a e) (cross A t f a e) (Over A t f a e) (carried A t f a e)) (fun (a e : RoleFrame) => retained (Passage A t f a e) (cross A t f a e) (Over A t f a e) (carried A t f a e)) (joinedPentagon A t f)
+def certifyFour : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> IssueFour RoleFrame (Joined A t f) (FourProof A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) => witness (payload (routeBoundary A t f))

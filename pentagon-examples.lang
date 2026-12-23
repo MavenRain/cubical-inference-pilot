@@ -1,0 +1,54 @@
+import "action-stress.lang" (Station, Example, network, rules, single, both, end, at, privacy, size, Shape)
+import "route-graph.lang" (Fault, Family, resolveFour, networkTable)
+import "route-admit.lang" (networkJSON, markJSON, readMark)
+import "action-input.lang" (requestJSON)
+import "bridge-input.lang" (Card, readCard, printedJSON)
+import "bridge-links.lang" (Mark, printed)
+import "permutation.lang" (Permutation, abc, acb, bac, bca, cab, cba, firstThen, inverse3)
+import "delivery-circuit.lang" (controlName, readControl)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "checking.lang" (objectOf)
+import "output.lang" (writeResult, lineOutput, stopWith)
+
+def stop : Text -> Mark := fun (n : Text) => pair "S-{n}1" (pair (pair "PILOT" "K-{n}1") "V-{n}1")
+def stops : List Mark := [stop "A", stop "B", stop "C", stop "D", stop "E", stop "F"]
+def labelLaw : Path (List (Option Mark)) (mapList Mark (Option Mark) (fun (m : Mark) => readMark (markJSON m)) stops) (mapList Mark (Option Mark) (fun (m : Mark) => some m) stops) := refl
+def order : Permutation -> Permutation -> Permutation := fun (p q : Permutation) => firstThen (inverse3 p) q
+def transitionLaw : Path (List Permutation) [firstThen bac (order bac bca), firstThen cab (order cab cba), firstThen bca (order bca acb), firstThen cba (order cba acb), firstThen acb (order acb cab)] [bca, cba, acb, acb, cab] := refl
+
+-- In the counterexample both incoming edges at D are changed, and
+-- the outgoing edge compensates. The independent chart stays fixed.
+def branches : Permutation -> Permutation -> Example := fun (d t : Permutation) => cons (both printed (stop "A") (stop "B") bac cab) [both (stop "A") (stop "C") (stop "D") (order bac bca) (order bac d), single (stop "B") (stop "D") (order cab d), single (stop "C") (stop "E") (order bca acb), single (stop "D") (stop "E") (order d acb), single (stop "E") (stop "F") (order acb t), end (stop "F")]
+def mixed : Example := [both printed (stop "B") (stop "A") cab cab, end (stop "A"), single (stop "B") (stop "D") (order cab cba), single (stop "D") (stop "E") (order cba acb), single (stop "E") (stop "F") (order acb cab), end (stop "F")]
+def shape : Permutation -> Example -> Option Shape := fun (t : Permutation) (xs : Example) => resultCase Fault Family (Option Shape) (fun (_ : Fault) => none) (size t (rules xs)) (resolveFour (networkTable (network xs)) printed)
+def triple : Option Shape := some (pair 8 (pair 3 1))
+def examplesLaw : Path (List (Option Shape)) [shape cab (branches cba cab), shape cab (branches bca cab), shape abc (branches cba abc), shape cab mixed] [triple, triple, triple, some (pair 5 (pair 2 0))] := refl
+
+-- A full binary tree with long identifiers. The final handoff to
+-- registration 30 is the only difference in the failing case.
+def leaves : List Text := ["15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30"]
+def splitAt : Text -> Text -> Text -> Station := fun (x y z : Text) => both (at x) (at y) (at z) cab cab
+def wide : Permutation -> Example := fun (last : Permutation) => listAppend [both printed (at "1") (at "2") bac cab, both (at "1") (at "3") (at "4") cba bca, both (at "2") (at "5") (at "6") cab bac, both (at "3") (at "7") (at "8") bca bca, both (at "4") (at "9") (at "10") bac bac, both (at "5") (at "11") (at "12") bca bca, both (at "6") (at "13") (at "14") bac bac, splitAt "7" "15" "16", splitAt "8" "17" "18", splitAt "9" "19" "20", splitAt "10" "21" "22", splitAt "11" "23" "24", splitAt "12" "25" "26", splitAt "13" "27" "28", both (at "14") (at "29") (at "30") cab last] (mapList Text Station (fun (n : Text) => end (at n)) leaves)
+def wideLaw : Path (List (Option Shape)) [shape bca (wide cab), shape bca (wide abc)] [some (pair 30 (pair 16 14)), none] := refl
+
+def Chart : Type 0 := Prod Mark Permutation
+def Charts : Type 0 := List Chart
+def sharedCharts : Permutation -> Charts := fun (t : Permutation) => cons (pair printed abc) [pair (stop "A") bac, pair (stop "B") cab, pair (stop "C") bca, pair (stop "D") cba, pair (stop "E") acb, pair (stop "F") t]
+def mixedCharts : Charts := [pair printed abc, pair (stop "A") cab, pair (stop "B") cab, pair (stop "D") cba, pair (stop "E") acb, pair (stop "F") cab]
+def many : Permutation -> List Text -> Charts := fun (p : Permutation) => mapList Text Chart (fun (n : Text) => pair (at n) p)
+def allCharts : Charts := listAppend [pair printed abc, pair (at "1") bac, pair (at "2") cab, pair (at "3") bca, pair (at "4") cba, pair (at "5") bca, pair (at "6") cba] (listAppend (many cab ["7", "8", "9", "10", "11", "12", "13", "14"]) (many bca leaves))
+def chartCountLaw : Path (List Nat) [listLen (sharedCharts cab), listLen mixedCharts, listLen allCharts] [7, 6, 31] := refl
+
+def atStop : Chart -> Json := fun (c : Chart) => objectOf [pair "at" (markJSON (first c)), pair "code" (jsonText (controlName (second c)))]
+def charts : Charts -> Json := fun (cs : Charts) => objectOf [pair "schema" (jsonText "role-charts-v1"), pair "charts" (arrayOf Chart atStop cs)]
+def packet : Json -> Json -> Json -> Json := fun (p g c : Json) => objectOf [pair "plan" p, pair "registry" g, pair "charts" c]
+def packetLaw : (p g c : Json) -> Path Json (packet p g c) (objectOf [pair "plan" p, pair "registry" g, pair "charts" c]) := fun (p g c : Json) => refl
+def send : Permutation -> Example -> Charts -> Script ExitCode := fun (t : Permutation) (xs : Example) (cs : Charts) => option (stopWith "missing-synthetic-card") (fun (c : Card) => writeResult (lineOutput (packet (requestJSON (pair c (pair privacy (pair t (rules xs))))) (networkJSON (network xs)) (charts cs)))) (readCard printedJSON)
+def example : Permutation -> Script ExitCode := fun (t : Permutation) => send t (branches cba t) (sharedCharts t)
+def shared : Entry := entryOf 134217728 4 (example cab) cancelledRun
+def compensated : Entry := entryOf 134217728 4 (send cab (branches bca cab) (sharedCharts cab)) cancelledRun
+def unequal : Entry := entryOf 134217728 4 (send cab mixed mixedCharts) cancelledRun
+def sixteen : Entry := entryOf 134217728 4 (send bca (wide cab) allCharts) cancelledRun
+def badLast : Entry := entryOf 134217728 4 (send bca (wide abc) allCharts) cancelledRun
+def target : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option (stopWith "usage") example (bind (listGet xs 0) (fun (b : Bytes) => bind (bytesToText b) readControl)))) cancelledRun

@@ -1,0 +1,72 @@
+import "association-audit.lang" (items, at, IndexedPath, handoff)
+import "checking.lang" (asObject, objectOf, fieldAt, every, strField)
+import "bridge-input.lang" (sameJSON)
+import "bench-search.lang" (zipExact, mapList)
+import "action-tests.lang" (cardinality, set)
+import "permutation.lang" (Permutation, Triple, row3, place, firstThen, abc, cab)
+import "delivery-circuit.lang" (controlName, readControl)
+
+-- Read the four leaf numbers from the balanced tree. Reconstruct each
+-- of the five shapes independently of the production traversal.
+-- Pass the tail once. Repeating the continuation under boolIf would
+-- traverse both branches in the strict runtime at every route.
+def include : Json -> Int -> List IndexedPath -> List IndexedPath := fun (p : Json) (n : Int) (rest : List IndexedPath) => boolIf (cardinality 4 (fieldAt p "steps")) (cons (pair (jsonInt n) p) rest) rest
+def endIndex : Int -> List IndexedPath := fun (_ : Int) => nil
+def eligible : List Json -> List IndexedPath := fun (ps : List Json) => fold (fun (p : Json) (next : Int -> List IndexedPath) (n : Int) => include p n (next (intAdd n 1))) endIndex ps 0
+def paths : Json := asObject "[\{\"steps\":[\"p\"]},\{\"steps\":[\"p\",\"q\",\"r\",\"s\"],\"route\":\{\"marks\":[\"A\",\"B\",\"C\",\"D\",\"E\"]}}]"
+def one : IndexedPath := pair (jsonInt 1) (at paths 1)
+def indexLaw : Path (List IndexedPath) (eligible (listAppend (items paths) (items paths))) [one, pair (jsonInt 3) (at paths 1)] := refl
+def relays : Json := asObject "[\{\"from\":\"C\",\"to\":\"D\",\"code\":\"r\"},\{\"from\":\"D\",\"to\":\"E\",\"code\":\"s\"},\{\"from\":\"B\",\"to\":\"C\",\"code\":\"q\"},\{\"from\":\"A\",\"to\":\"B\",\"code\":\"p\"}]"
+def example : Json := asObject "\{\"route\":1,\"twoSteps\":[[[[3,2],0],1],[[3,2],[0,1]],[3,[2,[0,1]]]],\"threeSteps\":[[[[3,2],0],1],[[3,[2,0]],1],[3,[[2,0],1]],[3,[2,[0,1]]]]}"
+def node : Json -> Json -> Json := fun (a b : Json) => jsonArray [a, b]
+def shapes : Json -> Json -> Json -> Json -> Json -> Json := fun (i p q r s : Json) => objectOf [pair "route" i, pair "twoSteps" (jsonArray [node (node (node p q) r) s, node (node p q) (node r s), node p (node q (node r s))]), pair "threeSteps" (jsonArray [node (node (node p q) r) s, node (node p (node q r)) s, node p (node (node q r) s), node p (node q (node r s))])]
+-- Decode and serialize the relay table once for all eligible paths.
+def Table : Type 0 := List Text
+def index : Json -> Table := fun (j : Json) => mapList Json Text jsonPrint (items j)
+def hit : Table -> Json -> Json -> Bool := fun (xs : Table) (n want : Json) => option false (textEq (jsonPrint want)) (bind (jsonAsInt n) (fun (i : Int) => bind (intToNat i) (fun (k : Nat) => listGet xs k)))
+def tableLaw : Path (List Bool) [hit (index relays) (jsonInt 3) (at relays 3), hit (index relays) (jsonInt 0) (at relays 1), hit (index relays) (jsonInt 4) jsonNull, hit (index relays) (jsonInt 0) (at relays 0), hit (index relays) (jsonText "0") (at relays 0)] [true, false, false, true, false] := refl
+def edges : Table -> Json -> Json -> Json -> Json -> Json -> Json -> Bool := fun (table : Table) (stops codes p q r s : Json) => every [cardinality 5 stops, cardinality 4 codes, hit table p (handoff (at stops 0) (at stops 1) (at codes 0)), hit table q (handoff (at stops 1) (at stops 2) (at codes 1)), hit table r (handoff (at stops 2) (at stops 3) (at codes 2)), hit table s (handoff (at stops 3) (at stops 4) (at codes 3))]
+def compare : Table -> IndexedPath -> Json -> Json -> Json -> Json -> Json -> Bool := fun (table : Table) (x : IndexedPath) (j p q r s : Json) => boolAnd (sameJSON j (shapes (first x) p q r s)) (edges table (fieldAt (fieldAt (second x) "route") "marks") (fieldAt (second x) "steps") p q r s)
+def balanced : Json -> Json := fun (j : Json) => at (fieldAt j "twoSteps") 1
+def inspectRow : Table -> IndexedPath -> Json -> Bool := fun (table : Table) (x : IndexedPath) (j : Json) => compare table x j (at (at (balanced j) 0) 0) (at (at (balanced j) 0) 1) (at (at (balanced j) 1) 0) (at (at (balanced j) 1) 1)
+def audit : Json -> IndexedPath -> Json -> Bool := fun (table : Json) => inspectRow (index table)
+def wrongMiddle : Json := set example "threeSteps" (asObject "[[[[3,2],0],1],[[3,[0,2]],1],[3,[[2,0],1]],[3,[2,[0,1]]]]")
+def auditLaw : Path (List Bool) [audit relays one example, audit relays one wrongMiddle, audit relays one (set example "route" (jsonInt 0)), audit relays one (set example "twoSteps" (fieldAt example "threeSteps")), audit (jsonArray [at relays 0, at relays 2, at relays 1, at relays 3]) one example, audit relays (pair (jsonInt 1) (set (at paths 1) "steps" (asObject "[\"p\",\"r\",\"q\",\"s\"]"))) example] [true, false, false, false, false, false] := refl
+def verifyRows : Table -> List Json -> List Json -> Bool := fun (table : Table) (ps cells : List Json) => boolAnd (intLt 0 (natToInt (listLen cells))) (option false (fun (zs : List (Prod IndexedPath Json)) => fold (fun (z : Prod IndexedPath Json) (ok : Bool) => boolAnd (inspectRow table (first z) (second z)) ok) true zs) (zipExact IndexedPath Json (eligible ps) cells))
+def covered : Json -> List Json -> List Json -> Bool := fun (table : Json) => verifyRows (index table)
+def coverageLaw : Path (List Bool) [covered relays (items paths) [example], covered relays [] [], covered relays (items paths) [], covered relays (items paths) [example, example], covered relays (listAppend (items paths) (items paths)) [example], covered relays [at paths 1] [example]] [true, false, false, false, false, false] := refl
+
+-- Independently replay each permutation on the published names, roles
+-- and disclosure levels, including the shorter routes in a mixed graph.
+def array3 : Triple Json -> Json := fun (v : Triple Json) => jsonArray [first v, first (second v), second (second v)]
+def permute : Permutation -> Json -> Json := fun (p : Permutation) (v : Json) => boolIf (cardinality 3 v) (array3 (place Json p (row3 Json (at v 0) (at v 1) (at v 2)))) jsonNull
+def labels : Json := asObject "[\"sender\",\"courier\",\"recipient\"]"
+def placeLaw : Path (List Json) [permute abc labels, permute cab labels, permute cab (asObject "[0,1]"), permute abc (asObject "[0,1,2,3]")] [labels, asObject "[\"courier\",\"recipient\",\"sender\"]", jsonNull, jsonNull] := refl
+def Codes : Type 0 := List Permutation
+def prefixes : List Json -> Permutation -> Option Codes := fun (steps : List Json) (target : Permutation) => fold (fun (j : Json) (more : Permutation -> Option Codes) (p : Permutation) => bind (bind (jsonAsText j) readControl) (fun (q : Permutation) => bind (more (firstThen p q)) (fun (tail : Codes) => some (cons p tail)))) (fun (p : Permutation) => boolIf (textEq (controlName p) (controlName target)) (some [p]) none) steps abc
+def fields : Permutation -> Json -> Json := fun (p : Permutation) (b : Json) => objectOf [pair "slots" (permute p (fieldAt b "slots")), pair "names" (permute p (fieldAt b "names")), pair "disclosure" (permute p (fieldAt b "disclosure"))]
+def shown : Json -> Json -> Permutation -> Json := fun (b station : Json) (p : Permutation) => objectOf [pair "at" station, pair "code" (jsonText (controlName p)), pair "fields" (fields p b)]
+def Point : Type 0 := Prod Json Permutation
+def matches : Json -> List Json -> List Point -> Bool := fun (b : Json) (trace : List Json) (xs : List Point) => option false (fun (zs : List (Prod Point Json)) => fold (fun (z : Prod Point Json) (ok : Bool) => boolAnd (sameJSON (shown b (first (first z)) (second (first z))) (second z)) ok) true zs) (zipExact Point Json xs trace)
+def walk : Json -> List Json -> List Json -> List Json -> Permutation -> Bool := fun (before : Json) (stops steps trace : List Json) (target : Permutation) => every [cardinality 3 (fieldAt before "names"), cardinality 3 (fieldAt before "slots"), cardinality 3 (fieldAt before "disclosure"), option false (matches before trace) (bind (prefixes steps target) (zipExact Json Permutation stops))]
+def startFields : Json := objectOf [pair "slots" labels, pair "names" (asObject "[\"x\",\"y\",\"z\"]"), pair "disclosure" (asObject "[\"full\",\"omit\",\"initials\"]")]
+def finalFields : Json := asObject "\{\"slots\":[\"courier\",\"recipient\",\"sender\"],\"names\":[\"y\",\"z\",\"x\"],\"disclosure\":[\"omit\",\"initials\",\"full\"]}"
+def point : Text -> Text -> Json -> Json := fun (at code : Text) (fields : Json) => objectOf [pair "at" (jsonText at), pair "code" (jsonText code), pair "fields" fields]
+def beginning : Json := point "A" "abc" startFields
+def ending : Json := point "B" "cab" finalFields
+def passes : List Json -> Bool := fun (trace : List Json) => walk startFields [jsonText "A", jsonText "B"] [jsonText "cab"] trace cab
+def traceLaw : Path (List Bool) [passes [beginning, ending], passes [beginning, point "B" "cab" startFields], passes [beginning, point "B" "abc" finalFields], passes [beginning, point "C" "cab" finalFields], passes [ending], passes [beginning, ending, ending], walk startFields [jsonText "A", jsonText "B"] [jsonText "abc"] [beginning, ending] cab, walk startFields [jsonText "A", jsonText "B"] [jsonText "cab"] [beginning, ending] abc] [true, false, false, false, false, false, false, false] := refl
+
+def routeOK : Json -> Permutation -> Json -> Json -> Bool := fun (before : Json) (target : Permutation) (route trace : Json) => boolAnd (textEq (strField route "action") (controlName target)) (walk before (items (fieldAt (fieldAt route "route") "marks")) (items (fieldAt route "steps")) (items trace) target)
+def sample : Json := asObject "\{\"route\":\{\"marks\":[\"A\",\"B\"]},\"action\":\"cab\",\"steps\":[\"cab\"]}"
+def checkRow : Json -> Bool := fun (p : Json) => routeOK startFields cab p (jsonArray [beginning, ending])
+def routeLaw : Path (List Bool) [checkRow sample, checkRow (set sample "action" (jsonText "abc")), checkRow (set sample "steps" (asObject "[\"???\"]")), checkRow (set sample "route" jsonNull)] [true, false, false, false] := refl
+
+def replay : Json -> List Json -> List Json -> Bool := fun (a : Json) (ps ts : List Json) => option false (fun (p : Permutation) => boolAnd (sameJSON (fieldAt a "after") (fields p (fieldAt a "before"))) (option false (fun (zs : List (Prod Json Json)) => fold (fun (z : Prod Json Json) (ok : Bool) => boolAnd (routeOK (fieldAt a "before") p (first z) (second z)) ok) true zs) (zipExact Json Json ps ts))) (readControl (strField a "target"))
+def sampleAction : Json := objectOf [pair "target" (jsonText "cab"), pair "before" startFields, pair "after" finalFields]
+def sampleTrace : Json := jsonArray [beginning, ending]
+def replayLaw : Path (List Bool) [replay sampleAction [sample] [sampleTrace], replay sampleAction [sample] [], replay sampleAction [sample] [sampleTrace, sampleTrace], replay (set sampleAction "after" startFields) [sample] [sampleTrace], replay (set sampleAction "target" (jsonText "xx")) [sample] [sampleTrace]] [true, false, false, false, false] := refl
+
+def inspect : Json -> Json -> List Json -> Bool := fun (j a : Json) (ps : List Json) => every [textEq (strField j "schema") "route-pentagon-result-v1", textEq (strField (fieldAt j "journey") "schema") "route-journey-result-v1", textEq (strField a "schema") "route-action-result-v1", replay a ps (items (fieldAt (fieldAt j "journey") "journeys")), covered (fieldAt a "relays") ps (items (fieldAt j "pentagons"))]
+def action : Json -> Json := fun (j : Json) => fieldAt (fieldAt j "journey") "action"
+def coherent : Json -> Bool := fun (j : Json) => inspect j (action j) (items (fieldAt (action j) "paths"))

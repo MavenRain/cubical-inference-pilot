@@ -1,0 +1,14 @@
+import "journey-frame.lang" (joinLegs)
+import "associator.lang" (associate)
+import "pentagon-shape.lang" (twoSteps, threeSteps)
+import "pentagon-rotation.lang" (Connect, Rotation, Reassociation, twice, thrice)
+
+-- Index ordinary paths by an arbitrary family of endpoints. This lets
+-- the same traversal used for Joined arrows act on ordinary paths in
+-- Type 1 without assuming that the indexing type itself is large.
+def Arrows : (V : Type 0) -> (X : Type 1) -> (V -> X) -> V -> V -> Type 1 := fun (V : Type 0) (X : Type 1) (x : V -> X) (a b : V) => Path X (x a) (x b)
+def composeAt : (V : Type 0) -> (X : Type 1) -> (x : V -> X) -> Connect V (Arrows V X x) := fun (V : Type 0) (X : Type 1) (x : V -> X) (a b c : V) => joinLegs X (x a) (x b) (x c)
+def rotationAt : (V : Type 0) -> (X : Type 1) -> (x : V -> X) -> Rotation V (Arrows V X x) (composeAt V X x) := fun (V : Type 0) (X : Type 1) (x : V -> X) (a b c d : V) => associate X (x a) (x b) (x c) (x d)
+def RouteSide : (V : Type 0) -> (X : Type 1) -> (V -> X) -> Type 1 := fun (V : Type 0) (X : Type 1) (x : V -> X) => Reassociation V (Arrows V X x) (composeAt V X x)
+def traversal : (V : Type 0) -> (X : Type 1) -> (x : V -> X) -> Prod (RouteSide V X x) (RouteSide V X x) := fun (V : Type 0) (X : Type 1) (x : V -> X) => pair (twice V (Arrows V X x) (composeAt V X x) (rotationAt V X x)) (thrice V (Arrows V X x) (composeAt V X x) (rotationAt V X x))
+def boundaryLaw : (V : Type 0) -> (X : Type 1) -> (x : V -> X) -> Path (Prod (RouteSide V X x) (RouteSide V X x)) (traversal V X x) (pair (fun (a b c d e : V) => twoSteps X (x a) (x b) (x c) (x d) (x e)) (fun (a b c d e : V) => threeSteps X (x a) (x b) (x c) (x d) (x e))) := fun (V : Type 0) (X : Type 1) (x : V -> X) => refl

@@ -1,0 +1,35 @@
+import "pentagon-run.lang" (withFile, shared, bundle)
+import "association-run.lang" (firstRoute)
+import "journey-mutations.lang" (Rewrite, guest, guestField, directed, failed)
+import "test-runner.lang" (Case, Transcript, Outcome, cleanRun, stdoutText)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (Source, objectOf, asObject, strField)
+
+-- Replace the middle rotation on the long side with the valid final
+-- rotation from the short side. Keep the first and last trees fixed.
+def wrongMiddle : Rewrite := textReplace "(u a b d e p (m b c d q r) s)" "(u a b c e p q (m c d e r s))"
+def otherFront : Rewrite := textReplace "(cell A (abc A) (order-1 A) (order-3 A) (order-5 A) v)" "(cell A (abc A) (order-1 A) (order-4 A) (order-5 A) v)"
+def otherBack : Rewrite := textReplace "(cell A (order-1 A) (order-3 A) (order-5 A) (requested A) v)" "(cell A (order-1 A) (order-4 A) (order-5 A) (requested A) v)"
+def otherChart : Rewrite := textReplace "(quad A (abc A) (order-1 A) (order-3 A) (order-5 A) (requested A) v)" "(quad A (abc A) (order-1 A) (order-4 A) (order-5 A) (requested A) v)"
+def interiorLaw : Path (List Source) [wrongMiddle "(u a b d e p (m b c d q r) s)", otherFront "(cell A (abc A) (order-1 A) (order-3 A) (order-5 A) v)", otherBack "(cell A (order-1 A) (order-3 A) (order-5 A) (requested A) v)", otherChart "(quad A (abc A) (order-1 A) (order-3 A) (order-5 A) (requested A) v)"] ["(u a b c e p q (m c d e r s))", "(cell A (abc A) (order-1 A) (order-4 A) (order-5 A) v)", "(cell A (order-1 A) (order-4 A) (order-5 A) (requested A) v)", "(quad A (abc A) (order-1 A) (order-4 A) (order-5 A) (requested A) v)"] := refl
+
+def otherReceipt : Rewrite := fun (s : Source) => textReplace "on-four A a b c d e v m l j i u) , indexed-field i" "on-four A a b c d e v m l j i u) , at-key DeliveryIdentity DeliveryReceipt (index-path i) receipt-R_hy_99" (textReplace "#data DeliveryReceipt := receipt-R_hy_98" "#data DeliveryReceipt := receipt-R_hy_98 | receipt-R_hy_99" s)
+def receiptLaw : Path Source (otherReceipt "#data DeliveryReceipt := receipt-R_hy_98\non-four A a b c d e v m l j i u) , indexed-field i") "#data DeliveryReceipt := receipt-R_hy_98 | receipt-R_hy_99\non-four A a b c d e v m l j i u) , at-key DeliveryIdentity DeliveryReceipt (index-path i) receipt-R_hy_99" := refl
+
+def wrongReceipt : Rewrite := textReplace "regroup0 r A deliveryTag" "regroup0 r A (pair (first deliveryTag) (pack (inr \"R-99\") refl))"
+def wrongLast : Rewrite := textReplace "(second stops0 secondStop) (second stops0 arrival) (hop7" "(second stops0 firstStop) (second stops0 arrival) (hop7"
+def wrongLastD : Rewrite := textReplace "(first (second (second (second stops-0)))) (second (second (second (second stops-0)))) (hop-7" "(first (second (second stops-0))) (second (second (second (second stops-0)))) (hop-7"
+def ignoreLast : Rewrite := textReplace "(second stops0 secondStop) (second stops0 arrival) relay7" "(second stops0 firstStop) (second stops0 arrival) relay7"
+def anotherTarget : Rewrite := textReplace "target-lift A (effect-0 A) (requested A) (agrees-0 A) v" "target-lift A (effect-0 A) (abc A) (agrees-0 A) v"
+def repeatShort : Rewrite := textReplace "compareWays V E m fill (twice V E m u) (thrice V E m u)" "compareWays V E m fill (twice V E m u) (twice V E m u)"
+def repeatRaw : Rewrite := textReplace "(threeSteps (To X z)" "(twoSteps (To X z)"
+def wrongWall : Rewrite := textReplace "h -> grow X z (t @ l @ i) @ n" "h -> grow X z (s @ l @ i) @ n"
+def fixedField : Rewrite := textReplace "read (comparisons X z u v p q h @ m @ l @ k)" "read z"
+def fixedComparison : Rewrite := textReplace "payload (h @ m @ l)" "payload (p @ l)"
+def noRotation : Rewrite := textReplace "(comparisonLaw A t f a b c d p q r @ i)" "(payload (bracketLeft A t f a b c d p q r))"
+def dropPentagon : Rewrite := textReplace "net 1_I 1_I 1_I ,\n      \\ m i k -> w k 1_I 1_I 1_I" "net 1_I 1_I 1_I ,\n      \\ m i k -> net 1_I 1_I 1_I"
+
+def cases : Json -> List Case := fun (j : Json) => cons (guestField "genericErrand" j "substitute two steps for three" repeatRaw "projectPentagon" "PATH_UIP") [guestField "genericErrand" j "copy one outer wall over the other" wrongWall "fillCube" "PATH_UIP", guest j "change just the middle rotation" wrongMiddle "thrice" "TYPE_MISMATCH", guest j "take the short route twice" repeatShort "solve" "TYPE_MISMATCH", guest j "freeze the dependent field" fixedField "fieldCube" "TYPE_MISMATCH", guest j "freeze the comparison cube" fixedComparison "comparisons" "TYPE_MISMATCH", guest j "use the initial comparison throughout a rotation" noRotation "rotateJoined" "TYPE_MISMATCH", guest j "borrow a different registration on the final leg" wrongLast "regroup0" "TYPE_MISMATCH", guest j "substitute another receipt" wrongReceipt "certified0" "TYPE_MISMATCH", guestField "actionErrand" j "read the fourth control at the third stop" ignoreLast "steps0" "TYPE_MISMATCH", directed j "borrow the prefix cell from a parallel branch" otherFront "TypeErrorUnify" "CellAt A (abc A) (order-1 A) (order-3 A)", directed j "borrow the suffix cell from a parallel branch" otherBack "TypeErrorUnify" "CellAt A (order-1 A) (order-3 A) (order-5 A)", directed j "change only the central chart on the four-cell" otherChart "TypeErrorUnify" "QuadAt A (abc A) (order-1 A) (order-3 A)", directed j "borrow a different final registration" wrongLastD "TypeErrorUnify" "LegAt A (order-5 A) (order-6 A)", directed j "change only the receipt in the four-cell" otherReceipt "TypeErrorUnifyTerms" "receipt-R_hy_99", directed j "alter the agreed destination" anotherTarget "TypeErrorUnifyTerms" "target-lift A (effect-0 A) (abc A) (agrees-0 A) v", directed j "freeze the filler while the comparison moves" dropPentagon "TypeErrorUnifyTerms" "last 1ᵢ 1ᵢ 1ᵢ\nwith term\n  net 1ᵢ 1ᵢ 1ᵢ"]
+def proofs : Json -> Json := fun (j : Json) => objectOf [pair "genericErrand" (jsonText (strField j "genericErrand")), pair "actionErrand" (jsonText (strField j "actionErrand")), pair "errand" (jsonText (firstRoute j)), pair "rzk" (jsonText (strField j "rzk"))]
+def start : Transcript -> Script ExitCode := fun (t : Transcript) => boolIf (cleanRun t) (runAll (cases (proofs (asObject (stdoutText t))))) failed
+def checks : Entry := entryOf 134217728 4 (scriptBind Outcome ExitCode (withFile shared bundle) (option failed start)) interruptTests

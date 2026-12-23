@@ -1,0 +1,16 @@
+import "journey-plan.lang" (LegRef, withinRelays, withinCharts, Four, four, exactlyFour)
+import "route-graph.lang" (Graph, Resolution, table, converge, resolveFour, joined, denied, cycle, tooDeep, conflict)
+import "route-graph-laws.lang" (go, hop, endAt, finalAt, hub, depot, dock, both, wrong)
+import "bridge-links.lang" (Mark, printed, other)
+import "association-plan-laws.lang" (firstLegRef, nextLegRef, lastLegRef, exampleTriple)
+
+def throughDock : Graph := [go printed hub, go hub depot, go depot dock]
+def fourth : Graph := listAppend throughDock [go dock other, endAt other]
+def extra : Mark := pair "H-4" (pair (pair "WEST" "H-4") "V-13")
+def fourWalk : Graph -> Resolution := fun (g : Graph) => resolveFour (table g) printed
+def depthLaw : Path (List Resolution) [fourWalk (listAppend throughDock [endAt dock]), fourWalk fourth, fourWalk (listAppend throughDock [go dock other, go other extra, endAt extra]), fourWalk (listAppend throughDock [go dock other, go other printed]), fourWalk (listAppend throughDock [both dock other wrong, endAt other]), converge (table fourth) printed] [joined (pair (pair [hop printed hub, hop hub depot, hop depot dock] (finalAt dock)) []), joined (pair (pair [hop printed hub, hop hub depot, hop depot dock, hop dock other] (finalAt other)) []), denied tooDeep, denied cycle, denied conflict, denied tooDeep] := refl
+def widthLaw : Path (List (Prod Bool Bool)) [pair (withinRelays 0) (withinCharts 0), pair (withinRelays 29) (withinCharts 30), pair (withinRelays 30) (withinCharts 31), pair (withinRelays 31) (withinCharts 32)] [pair true true, pair true true, pair true true, pair false false] := refl
+def endLeg : LegRef := pair "3" (pair "8" (pair "2" "9"))
+def triple : List LegRef := [firstLegRef, nextLegRef, lastLegRef]
+def arityLaw : Path (List Bool) [exactlyFour 0, exactlyFour 1, exactlyFour 2, exactlyFour 3, exactlyFour 4, exactlyFour 5] [false, false, false, false, true, false] := refl
+def orderLaw : Path (List (Option Four)) [four [], four [endLeg], four [firstLegRef, endLeg], four triple, four (listAppend triple [endLeg]), four (listAppend triple [endLeg, endLeg])] [none, none, none, none, some (pair exampleTriple endLeg), none] := refl

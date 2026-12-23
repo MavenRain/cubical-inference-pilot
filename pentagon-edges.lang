@@ -1,0 +1,23 @@
+import "action-types.lang" (DeliveryTag)
+import "journey-frame.lang" (RoleFrame, Row)
+import "pentagon-rotation.lang" (Connect, Rotation, Reassociation, twice, thrice, CompareParallel, exactSquare)
+import "journey-edge.lang" (Joined, stitch)
+import "association.lang" (bracketLeft, bracketRight)
+import "pentagon-turn.lang" (rotateJoined)
+import "pentagon-joined.lang" (compareJoined)
+
+-- The five registered vertices in the same order as the report.
+def allLeft : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d e : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> (s : Joined A t f d e) -> Joined A t f a e := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d e : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (s : Joined A t f d e) => stitch A t f a d e (bracketLeft A t f a b c d p q r) s
+def middlePair : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d e : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> (s : Joined A t f d e) -> Joined A t f a e := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d e : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (s : Joined A t f d e) => stitch A t f a c e (stitch A t f a b c p q) (stitch A t f c d e r s)
+def leanLeft : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d e : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> (s : Joined A t f d e) -> Joined A t f a e := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d e : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (s : Joined A t f d e) => stitch A t f a d e (bracketRight A t f a b c d p q r) s
+def leanRight : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d e : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> (s : Joined A t f d e) -> Joined A t f a e := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d e : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (s : Joined A t f d e) => stitch A t f a b e p (bracketLeft A t f b c d e q r s)
+def allRight : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d e : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> (s : Joined A t f d e) -> Joined A t f a e := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d e : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (s : Joined A t f d e) => stitch A t f a b e p (bracketRight A t f b c d e q r s)
+
+-- Exchange the order of the interval and the four-arrow arguments.
+-- Evaluating the resulting path recovers exactly the two sides.
+def BothWays : (V : Type 0) -> (E : V -> V -> Type 1) -> Connect V E -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) => Sigma (short long : Reassociation V E m) (Path (Reassociation V E m) short long)
+def turnPath : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (u : Rotation V E m) -> CompareParallel V E -> Path (Reassociation V E m) (twice V E m u) (thrice V E m u) := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (u : Rotation V E m) (fill : CompareParallel V E) (i : I) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => exactSquare V E m u fill a b c d e p q r s @ i
+def checkTurns : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> Rotation V E m -> CompareParallel V E -> BothWays V E m := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (u : Rotation V E m) (fill : CompareParallel V E) => pack (twice V E m u) (pack (thrice V E m u) (turnPath V E m u fill))
+-- The first two projections specialize twice and thrice. The third
+-- is their equality for the actual stitching and rotation operations.
+def joinedTours : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> BothWays RoleFrame (Joined A t f) (stitch A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) => checkTurns RoleFrame (Joined A t f) (stitch A t f) (rotateJoined A t f) (compareJoined A t f)

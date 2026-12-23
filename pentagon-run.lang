@@ -1,0 +1,21 @@
+import "hybrid-tests.lang" (run)
+import "dual-tests.lang" (checkOne)
+import "test-runner.lang" (Outcome, Transcript, cleanRun, stdoutText)
+
+-- Leave room for sixteen complete route sources and the aggregate Rzk
+-- program. Every subprocess is bounded and reads a single packet.
+def capture : List Bytes -> Option CmdSpec := fun (args : List Bytes) => cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 240000000000) 4194304 8192
+def captureLaw : (args : List Bytes) -> Path (Option CmdSpec) (capture args) (cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 240000000000) 4194304 8192) := fun (args : List Bytes) => refl
+
+def shared : Bytes := b"pentagons/shared.json"
+def unequal : Bytes := b"pentagons/unequal.json"
+def bundle : List Bytes := [b"--bundle"]
+def call : Bytes -> List Bytes -> List Bytes := fun (path : Bytes) (flags : List Bytes) => run b"pentagons.lang" b"prove" (cons path flags)
+def generate : Bytes -> List Bytes -> List Bytes := run b"pentagon-examples.lang"
+def callsLaw : Path (List (List Bytes)) [call shared bundle, call unequal [b"--errand", b"1"], call b"-" [b"--rzk"], generate b"target" [b"bac"]] [[b"run", b"pentagons.lang", b"prove", b"pentagons/shared.json", b"--bundle"], [b"run", b"pentagons.lang", b"prove", b"pentagons/unequal.json", b"--errand", b"1"], [b"run", b"pentagons.lang", b"prove", b"-", b"--rzk"], [b"run", b"pentagon-examples.lang", b"target", b"bac"]] := refl
+
+def withPacket : List Bytes -> Text -> Script Outcome := fun (flags : List Bytes) => checkOne (capture (call b"-" flags))
+def withFile : Bytes -> List Bytes -> Script Outcome := fun (f : Bytes) (flags : List Bytes) => checkOne (capture (call f flags)) ""
+def feed : List Bytes -> Transcript -> Script Outcome := fun (flags : List Bytes) (t : Transcript) => boolIf (cleanRun t) (withPacket flags (stdoutText t)) (scriptPure Outcome none)
+def pipe : List Bytes -> List Bytes -> Script Outcome := fun (args flags : List Bytes) => scriptBind Outcome Outcome (checkOne (capture args) "") (option (scriptPure Outcome none) (feed flags))
+def scenario : Bytes -> List Bytes -> Script Outcome := fun (name : Bytes) => pipe (generate name nil)

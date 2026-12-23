@@ -522,6 +522,21 @@ In [the first Errand proof](associations/route-0.lang), `regroup0` passes the sa
 
 Try replacing the first command's plan with `journeys/compensated.json`. The command still stops at H, even though the first route goes through D. All routes must pass the chart checks before any proof is exported. The [walkthrough](associations/README.md) explains how the two checkers establish the result and what happens on shorter routes.
 
+## Pentagon coherence for four handoffs
+
+Run the same four registered handoffs through all five groupings.
+
+```sh
+langc run pentagons.lang prove pentagons/shared.json
+langc run pentagons.lang prove pentagons/shared.json --rzk
+```
+
+Open [the report](pentagons/result.json) at `pentagons[0]`. Both lists start at `[[[0,2],5],7]` and end at `[0,[2,[5,7]]]`. The shorter list passes through the balanced grouping `[[0,2],[5,7]]`. The longer one groups 2 with 5 first. Each move applies the same three-handoff reassociation as in the previous experiment.
+
+Read `journey.journeys[0]` alongside those trees. At S-C1 the names are Paz, Nora and Theo. At S-E1 they are Nora, Paz and Theo. Both intermediate rows matter. The [Errand certificate](pentagons/route-0.lang) carries the comparisons to the direct path through the change of grouping. The [Rzk proof](pentagons/shared.rzk) uses the faces of one compatible four-dimensional cell.
+
+Try `pentagons/compensated.json` in the first command. A change at S-D1 on another branch is undone before the destination, so a check of the final row alone would miss it. The command identifies the mismatch and withholds all proofs. The [walkthrough](pentagons/README.md) also shows how to change just one face of a generated proof.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

@@ -22,10 +22,13 @@ def ruleJSON : Rule -> Json := fun (x : Rule) => objectOf [pair "from" (markJSON
 def readRule : Json -> Option Rule := fun (j : Json) => bind (readMark (fieldAt j "from")) (fun (a : Mark) => bind (readMark (fieldAt j "to")) (fun (b : Mark) => bind (readControl (strField j "code")) (fun (p : Permutation) => some (pair (pair a b) p))))
 
 def requestJSON : Request -> Json := fun (r : Request) => objectOf [pair "schema" (jsonText "route-actions-v1"), pair "source" (cardJSON (first r)), pair "target" (jsonText (controlName (first (second (second r))))), pair "disclosure" (policyJSON (first (second r))), pair "relays" (arrayOf Rule ruleJSON (second (second (second r))))]
-def readRules : List Json -> Option Rules := fun (xs : List Json) => boolIf (ruleLimit (listLen xs)) (collect Json Rule readRule xs) none
-def readContract : Json -> Option Contract := fun (j : Json) => bind (readPolicy (fieldAt j "disclosure")) (fun (v : Policy) => bind (readControl (strField j "target")) (fun (p : Permutation) => bind (bind (jsonAsArray (fieldAt j "relays")) readRules) (fun (xs : Rules) => some (pair v (pair p xs)))))
+def rulesUnder : (Nat -> Bool) -> List Json -> Option Rules := fun (limit : Nat -> Bool) (xs : List Json) => boolIf (limit (listLen xs)) (collect Json Rule readRule xs) none
+def readRules : List Json -> Option Rules := rulesUnder ruleLimit
+def contractUnder : (Nat -> Bool) -> Json -> Option Contract := fun (limit : Nat -> Bool) (j : Json) => bind (readPolicy (fieldAt j "disclosure")) (fun (v : Policy) => bind (readControl (strField j "target")) (fun (p : Permutation) => bind (bind (jsonAsArray (fieldAt j "relays")) (rulesUnder limit)) (fun (xs : Rules) => some (pair v (pair p xs)))))
+def readContract : Json -> Option Contract := contractUnder ruleLimit
 
 -- Re-encoding checks the schema and rejects any unused fields, including
 -- unrecognized information inside a relay or registration.
 def checked : Json -> Request -> Option Request := fun (j : Json) (r : Request) => boolIf (sameJSON j (requestJSON r)) (some r) none
-def parseRequest : Json -> Option Request := fun (j : Json) => bind (readCard (fieldAt j "source")) (fun (c : Card) => bind (readContract j) (fun (x : Contract) => checked j (pair c x)))
+def parseUnder : (Nat -> Bool) -> Json -> Option Request := fun (limit : Nat -> Bool) (j : Json) => bind (readCard (fieldAt j "source")) (fun (c : Card) => bind (contractUnder limit j) (fun (x : Contract) => checked j (pair c x)))
+def parseRequest : Json -> Option Request := parseUnder ruleLimit

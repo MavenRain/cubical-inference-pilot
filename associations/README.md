@@ -110,4 +110,4 @@ The tests reproduce the exports and measurements, reverse declarations and chart
 
 ## Next experiment
 
-**Pentagon coherence for four handoffs.** There are five groupings of four paths. Starting at `(((p · q) · r) · s)`, two reassociations or three can reach `p · (q · (r · s))`. First compare those sequences for generic paths and carry the field, receipt and comparisons through that higher cell. Then extend the graph bound to four handoffs and test whether a substituted inner face is detected even when the endpoint displays agree.
+[Pentagon coherence for four handoffs](../pentagons/README.md) compares the two ways to reassociate four paths. The new command checks all five groupings and detects a substituted interior face even when the endpoint displays agree. The three-handoff command here keeps its original bound.

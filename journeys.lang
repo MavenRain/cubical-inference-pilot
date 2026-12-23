@@ -1,60 +1,33 @@
-import "journey-plan.lang" (Chart, Charts, Traces, Conflict, chartKey, inspect, LegRef, LinkRef, handoffs)
-import "journey-io.lang" (Inputs, inputs, Certificates, Invocation, arguments, parseCharts, report, disagree, publish, GroupFormat, GroupCall, groupArgs, pipeFlag, Files, groupInfo, studyResult, groupOutput, verifyCell)
-import "action-io.lang" (load, errandSource, guestModules, include, Next, readRequest, process, refusal)
+import "journey-plan.lang" (Chart, Charts, Traces, LegRef, handoffs)
+import "journey-io.lang" (Inputs, inputs, Certificates, Invocation, arguments, parseCharts, report, publish, GroupFormat, GroupCall, groupArgs, pipeFlag, Files, groupInfo, studyResult, groupOutput, verifyCell, NamesByStop, keyed, named, outgoing, stationE, stationD, slotPair, edgeE, orderPair, edgeD, pieces, indexInPath, relayName, sourceName, targetName, renderCharts, boundsE, boundsD, renderBounds, genericModules, adapter, requireProof, withTraces, subset)
+import "action-io.lang" (load, errandSource, include, Next, readRequest, process, refusal)
 import "action-input.lang" (Request, parseRequest)
-import "action-admit.lang" (Job, plan, journeys, target, ticket)
+import "action-admit.lang" (Job, plan, target, ticket)
 import "action-plan.lang" (Rule, Rules, edge)
-import "action-render.lang" (Named, Names, references, number, nameOf, renderRules, showAll)
+import "action-render.lang" (Named, Names, references, number, renderRules, showAll)
 import "action-errand.lang" (stopPair, owner, relay, route)
 import "action-rzk.lang" (adjacent, theory)
 import "cube-rzk.lang" (insertCubes)
-import "route-graph.lang" (Route, Step, Family, routes, station, trail)
+import "route-graph.lang" (Route, Family, routes, station, trail)
 import "cube-errand.lang" (marks)
-import "bridge-links.lang" (Mark, printed, other, issued)
-import "bridge-proof.lang" (markLiteral, rzkMark)
+import "bridge-links.lang" (printed, other, issued)
 import "delivery-circuit.lang" (controlName)
 import "permutation.lang" (Permutation, abc, cab, Triple, row3)
-import "checking.lang" (Source, CheckedSource, checkSource, every)
-import "output.lang" (Format, summaryOnly, writeResult, moduleText, verifyRzk, stopWith, memberOf)
+import "checking.lang" (Source, CheckedSource, every)
+import "output.lang" (Format, summaryOnly, writeResult, moduleText, verifyRzk, stopWith)
 import "hybrid-vectors.lang" (readJson, usage)
 import "bench-input.lang" (cancelledRun)
 import "bench-search.lang" (mapList)
 import "delivery-proof.lang" (appears)
-
--- Names in the generated programs are numeric ordinals, never raw
--- text from the registry. Missing references make the proof fail.
-def NamesByStop : Type 0 := Map Text Source
-def keyed : Charts -> NamesByStop := fun (cs : Charts) => fold (fun (c : Named Chart) (d : NamesByStop) => mapInsert d (chartKey (first (second c))) (first c)) mapEmpty (number Chart cs)
-def named : NamesByStop -> Mark -> Source := fun (d : NamesByStop) (m : Mark) => option "Missing" (fun (s : Source) => s) (mapLookup d (chartKey m))
-def outgoing : Rules -> Mark -> Bool := fun (rs : Rules) (m : Mark) => fold (fun (r : Rule) (yes : Bool) => boolOr (textEq (chartKey m) (chartKey (first (first r)))) yes) false rs
 
 def chartsExample : Charts := [pair printed abc, pair other cab]
 def keyLaw : Path (List Source) [named (keyed chartsExample) printed, named (keyed chartsExample) other, named (keyed []) printed] ["0", "1", "Missing"] := refl
 def fromExample : Rules := [pair (pair printed other) cab]
 def terminalLaw : Path (List Bool) [outgoing fromExample printed, outgoing fromExample other, outgoing [] printed] [true, false, false] := refl
 
-def frameText : Rules -> Source -> Mark -> Source := fun (rs : Rules) (n : Source) (m : Mark) => boolIf (outgoing rs m) "asFrame r order{n} requested" "unitMap Position"
-def stationE : Rules -> Source -> Chart -> Source := fun (rs : Rules) (n : Source) (c : Chart) => "def station{n} : Registration := {markLiteral (first c)}\ndef chart{n} : ChartAt station{n} := declareAt station{n} {controlName (second c)}\ndef order{n} : Permutation := orderAt station{n} chart{n}\ndef frame{n} : SlotProofs -> RoleFrame := fun (r : SlotProofs) => {frameText rs n (first c)}\n"
-def stationD : Rules -> Source -> Chart -> Source := fun (_ : Rules) (n : Source) (c : Chart) => "#define station-{n} : Registration := {rzkMark (first c)}\n#define chart-{n} (A : U) : Indexed Registration (Effect A) station-{n}\n  := at-key Registration (Effect A) station-{n} ({controlName (second c)} A)\n#define order-{n} (A : U) : Effect A := order-at A station-{n} (chart-{n} A)\n"
-def usingStops : (Source -> Source -> Source -> Source) -> NamesByStop -> Source -> Rule -> Source := fun (render : Source -> Source -> Source -> Source) (d : NamesByStop) (n : Source) (x : Rule) => render n (named d (first (first x))) (named d (second (first x)))
-def slotPair : Source -> Source -> Source := fun (a b : Source) => "(frame{a} r) (frame{b} r)"
-def issuedLeg : Source -> Source -> Source -> Source := fun (n a b : Source) => "def stepCode{n} : Permutation := controlAt station{a} station{b} relay{n}\ndef hop{n} : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> LegAt A t f {slotPair a b} station{a} station{b} := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (f : Row A) => recordLeg A t f {slotPair a b} station{a} station{b} (leg A t f {slotPair a b})\n"
-def readLeg : Source -> Source -> Source -> Source := fun (n a b : Source) => "def readHop{n} : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> LegView A t := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (v : Triple A) => pair (firstThen order{a} stepCode{n}) (views A t (finalRow A v) {slotPair a b} (takeLeg A t (finalRow A v) {slotPair a b} station{a} station{b} (hop{n} r A t (finalRow A v))))\ndef stepLaw{n} : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> Path (LegView A t) (readHop{n} r A t v) (expectedLeg A t v order{a} order{b} stepCode{n}) := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (v : Triple A) => refl\n"
-def edgeE : NamesByStop -> Source -> Rule -> Source := usingStops (fun (n a b : Source) => "{issuedLeg n a b}{readLeg n a b}")
-def orderPair : Source -> Source -> Source := fun (a b : Source) => "(order-{a} A) (order-{b} A)"
-def edgeD : NamesByStop -> Source -> Rule -> Source := usingStops (fun (n a b : Source) => "#define advance-{n} (A : U) (v : Triple A) : Triple A\n  := control-at A station-{a} station-{b} (relay-{n} A) (order-{a} A v)\n#define step-law-{n} (A : U) : Line (Effect A) (advance-{n} A) (order-{b} A)\n  := \\ i -> advance-{n} A\n#define hop-{n} (A : U) (v : Triple A)\n  : LegAt A {orderPair a b} v station-{a} station-{b}\n  := record-leg A (order-{a} A) (step-law-{n} A 1_I) v station-{a} station-{b}\n       (leg A (order-{a} A) (step-law-{n} A 1_I) v)\n")
-
 def stationLaw : Path (List Bool) [appears "asFrame r order0 requested" (stationE fromExample "0" (pair printed abc)), appears "unitMap Position" (stationE fromExample "1" (pair other cab)), appears "Indexed" (stationD fromExample "1" (pair other cab)), appears "station-1 (cab A)" (stationD fromExample "1" (pair other cab))] [true, true, true, true] := refl
 def linkExample : Rule := pair (pair printed other) cab
 def edgeLaw : Path (List Bool) [appears "controlAt station0 station1 relay4" (edgeE (keyed chartsExample) "4" linkExample), appears "expectedLeg A t v order0 order1 stepCode4" (edgeE (keyed chartsExample) "4" linkExample), appears "control-at A station-0 station-1 (relay-4 A)" (edgeD (keyed chartsExample) "4" linkExample), appears "advance-4 A" (edgeD (keyed chartsExample) "4" linkExample), appears "leg A (order-0 A) (step-law-4 A 1_I)" (edgeD (keyed chartsExample) "4" linkExample)] [true, true, true, true, true] := refl
-
--- A named directed edge and the code for its source and target charts.
-def locate : NamesByStop -> Names -> Step -> LinkRef := fun (d : NamesByStop) (rs : Names) (s : Step) => pair (nameOf rs s) (pair (named d (first (edge s))) (named d (second (edge s))))
-def pieces : NamesByStop -> Names -> Route -> List LegRef := fun (d : NamesByStop) (rs : Names) (p : Route) => number LinkRef (mapList Step LinkRef (locate d rs) (first p))
-def indexInPath : LegRef -> Source := fun (p : LegRef) => first p
-def relayName : LegRef -> Source := fun (p : LegRef) => first (second p)
-def sourceName : LegRef -> Source := fun (p : LegRef) => first (second (second p))
-def targetName : LegRef -> Source := fun (p : LegRef) => second (second (second p))
 
 -- Keep the partial composite with its final frame in Errand or its
 -- comparison in Rzk. Errand carries the comparison inside Joined.
@@ -83,16 +56,11 @@ def finishD : Source -> Draft -> Source := fun (n : Source) (h : Draft) => "\n#d
 def finishLaw : Path (List Bool) [appears "assembled2 : WithProof" (finishE "2" sampleE), appears "compare2" (finishE "2" sampleE), appears "deliveryTag (finalRow A v)" (finishE "2" sampleE), appears "assembled-2" (finishD "2" sampleD), appears "movement A (requested A) v" (finishD "2" sampleD), appears "single-lift A (requested A) v" (finishD "2" baseD)] [true, true, true, true, true, true] := refl
 
 def PathRenderer : Type 0 := Source -> List LegRef -> Source
-def renderCharts : (Rules -> Source -> Chart -> Source) -> Rules -> Charts -> Source := fun (emit : Rules -> Source -> Chart -> Source) (xs : Rules) (cs : Charts) => textJoin "" (mapList (Named Chart) Source (fun (c : Named Chart) => emit xs (first c) (second c)) (number Chart cs))
 def renderJourneys : PathRenderer -> NamesByStop -> Names -> Family -> Source := fun (emit : PathRenderer) (d : NamesByStop) (rs : Names) (ps : Family) => textJoin "" (mapList (Named Route) Source (fun (p : Named Route) => emit (first p) (pieces d rs (second p))) (number Route (routes ps)))
 def only : Route := pair [] (pair other (pair (second issued) (pair none none)))
 def mention : Rules -> Source -> Chart -> Source := fun (_ : Rules) (n : Source) (c : Chart) => "{n}={controlName (second c)} "
 def rendererLaw : Path (Prod Source Source) (pair (renderCharts mention fromExample chartsExample) (renderJourneys (fun (n : Source) (ps : List LegRef) => "path-{n} ") (keyed chartsExample) (references fromExample) (pair only [only, only]))) (pair "0=abc 1=cab " "path-0 path-1 path-2 ") := refl
 
-def Anchors : Type 0 := Source -> Source -> Source -> Source
-def boundsE : Anchors := fun (n a b : Source) => "def bounds{n} : Path (Prod Permutation Permutation) (pair order{a} order{b}) (pair abc requested) := refl\n"
-def boundsD : Anchors := fun (n a b : Source) => "#define bounds-{n} (A : U)\n  : Line (Pair (Effect A)) (order-{a} A , order-{b} A) (abc A , requested A)\n  := \\ i -> (order-{a} A , order-{b} A)\n"
-def renderBounds : Anchors -> NamesByStop -> Family -> Source := fun (emit : Anchors) (d : NamesByStop) (ps : Family) => textJoin "" (mapList (Named Route) Source (fun (x : Named Route) => emit (first x) (named d (station (second x) 0)) (named d (first (second (second x))))) (number Route (routes ps)))
 def anchorLaw : Path (List Bool) [appears "pair order1 order1" (renderBounds boundsE (keyed chartsExample) (pair only [])), appears "pair abc requested" (boundsE "3" "0" "1"), appears "(order-7 A , order-2 A)" (boundsD "5" "7" "2"), appears "(abc A , requested A)" (boundsD "5" "7" "2")] [true, true, true, true] := refl
 
 def routeE : PathRenderer := fun (n : Source) (xs : List LegRef) => finishE n (assemble (addE n) baseE xs)
@@ -111,20 +79,14 @@ def Finish : Type 0 := ProofPair -> Script ExitCode
 def withDirected : Build -> Certificates -> Finish -> Source -> Source -> Source -> Script ExitCode := fun (b : Build) (e : Certificates) (k : Finish) (cells actions legs : Source) => option (stopWith "invalid-circuit") (fun (d : Source) => k (pair e d)) (bind (theory cells actions (first b)) (insertCubes "{legs}\n{suffixD (second b) (first (plan (first b))) (second (plan (first b)))}"))
 def withTemplates : Build -> Finish -> Certificates -> Script ExitCode := fun (b : Build) (k : Finish) (es : Certificates) => moduleText b"cube.rzk.in" (fun (cells : Source) => moduleText b"action.rzk.in" (fun (actions : Source) => moduleText b"journey.rzk.in" (withDirected b es k cells actions)))
 
--- Check the shared action and the concrete specialization separately.
--- Each route then quantifies over the same slot equivalence witnesses.
-def genericModules : List Bytes := fold (fun (file : Bytes) (tail : List Bytes) => boolIf (option false (fun (s : Text) => textEq s "delivery.lang") (bytesToText file)) tail (cons file tail)) nil guestModules
 def modulesLaw : Path (List Bytes) genericModules [b"positive.lang", b"permutation.lang", b"delivery-circuit.lang", b"disclosure.lang", b"field-types.lang", b"bridge-types.lang", b"route-types.lang", b"cube-types.lang", b"action-core.lang", b"action-types.lang"] := refl
-def adapter : Permutation -> Source := fun (p : Permutation) => "def requested : Permutation := {controlName p}\ndef registered : SlotProofs := fun (p : Permutation) => payload (slotEquiv p)\ndef pilotLaw : (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> Path (Passage A t (outputAt A (intent A requested) v) (slotEquiv requested) (unitMap Position)) (whole registered A t (intent A requested) v) (fun (i : I) => pack (permutationPath requested @ i) (movement permutationPath deliveryPayload A t (intent A requested) v @ i)) := fun (A : Type 0) (t : DeliveryTag) (v : Triple A) => oneLift registered A t (intent A requested) v\n"
 def adapterLaw : Path (List Bool) [appears "def requested : Permutation := cab" (adapter cab), appears "def registered : SlotProofs" (adapter cab), appears "movement permutationPath deliveryPayload" (adapter abc), appears "oneLift registered" (adapter abc)] [true, true, true, true] := refl
 def routeHeader : Job -> Source := fun (x : Job) => "\n-- The request fixes the expected role action independently of the relays.\ndef requested : Permutation := {controlName (target x)}\n{owner (ticket x)}\n{renderRules relay (second (plan x))}{showAll (route (references (second (plan x)))) (fun (_ _ : Source) => "") (first (plan x))}"
 def proofs : Build -> Source -> Source -> Source -> Source -> Source -> Certificates := fun (b : Build) (core frame edges kernel action : Source) => pair "{core}\n{routeHeader (first b)}\n{frame}\n{edges}\n{suffixE (second b) (first (plan (first b))) (second (plan (first b)))}" (pair action "{core}\n{kernel}\n{frame}\n{adapter (target (first b))}")
 def usingCore : Build -> Finish -> Next := fun (b : Build) (k : Finish) (core : Source) => moduleText b"journey-frame.lang" (fun (frame : Source) => moduleText b"journey-edge.lang" (fun (edges : Source) => moduleText b"delivery.lang" (fun (kernel : Source) => errandSource (first b) (fun (action : Source) => withTemplates b k (proofs b core frame edges kernel action)))))
 def programs : Build -> Finish -> Script ExitCode := fun (b : Build) (k : Finish) => fold include (usingCore b k) genericModules ""
-def requireProof : Source -> Next -> Script ExitCode := fun (s : Source) (k : Next) => scriptBind CheckedSource ExitCode (checkSource s) (resultCase Text Source (Script ExitCode) stopWith k)
 def checkShared : Finish -> Finish := fun (k : Finish) (p : ProofPair) => requireProof (first (first p)) (fun (e : Source) => requireProof (first (second (first p))) (fun (a : Source) => requireProof (second (second (first p))) (fun (u : Source) => k (pair (pair e (pair a u)) (second p)))))
 def checkAll : Format -> Json -> Finish := fun (fmt : Format) (j : Json) => checkShared (fun (p : ProofPair) => verifyRzk (second p) (fun (d : CheckedSource) => writeResult (publish fmt j (first p) d)))
-def withTraces : Job -> Charts -> (Traces -> Script ExitCode) -> Script ExitCode := fun (x : Job) (cs : Charts) (k : Traces -> Script ExitCode) => option (stopWith "chart-coverage") (resultCase Conflict Traces (Script ExitCode) (fun (c : Conflict) => writeResult (disagree c)) k) (inspect cs (journeys x))
 def verify : Format -> Job -> Charts -> Script ExitCode := fun (fmt : Format) (x : Job) (cs : Charts) => withTraces x cs (fun (ts : Traces) => programs (pair x cs) (checkAll fmt (report x ts)))
 def validate : Format -> Job -> Json -> Script ExitCode := fun (fmt : Format) (x : Job) (j : Json) => option (stopWith "invalid-charts") (verify fmt x) (parseCharts j)
 def withCharts : Bytes -> Format -> Job -> Script ExitCode := fun (p : Bytes) (fmt : Format) (x : Job) => readJson p (validate fmt x)
@@ -144,9 +106,6 @@ def lastRef : LegRef := pair "2" (pair "5" (pair "6" "2"))
 def threeRefs : Three := row3 LegRef firstLegRef nextLegRef lastRef
 def selectedLaw : Path (List Selected) (pickRoute (pair "0" only) [firstLegRef] (pickRoute (pair "1" only) [firstLegRef, nextLegRef, lastRef] (pickRoute (pair "2" only) [] []))) [pair "1" (pair only threeRefs)] := refl
 
--- Only emit the needed declarations. Renumbering would break the
--- links to the handoffs in the original graph certificate.
-def subset : (A : Type 0) -> (Source -> A -> Source) -> List A -> List Source -> Source := fun (A : Type 0) (emit : Source -> A -> Source) (xs : List A) (keep : List Source) => textJoin "" (fold (fun (x : Named A) (tail : List Source) => boolIf (memberOf (first x) keep) (cons (emit (first x) (second x)) tail) tail) nil (number A xs))
 def subsetLaw : Path (Prod Source Source) (pair (subset Chart (mention fromExample) chartsExample ["1"]) (subset Chart (mention fromExample) chartsExample ["1", "0", "1"])) (pair "1=cab " "0=abc 1=cab ") := refl
 
 def ordinals : Three -> Prod (List Source) (List Source) := fun (xs : Three) => pair [sourceName (first xs), targetName (first xs), targetName (first (second xs)), targetName (second (second xs))] [relayName (first xs), relayName (first (second xs)), relayName (second (second xs))]

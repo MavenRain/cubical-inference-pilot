@@ -1,0 +1,36 @@
+import "pentagon-run.lang" (scenario, shared, unequal, bundle, withFile)
+import "pentagon-audit.lang" (coherent, action, shapes, point, startFields)
+import "association-audit.lang" (items)
+import "association-study.lang" (encoded, count, aligned, hasText)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "checking.lang" (asObject, fieldAt, strField, objectOf, every)
+import "bridge-input.lang" (sameJSON)
+import "action-tests.lang" (cardinality, set)
+import "test-runner.lang" (Outcome, Transcript, cleanRun, stdoutText)
+import "output.lang" (writeResult, lineOutput, stopWith)
+
+-- Report UTF-8 source sizes. Only the complete bundle includes the
+-- final newline of the JSON transcript and JSON escaping overhead.
+def sizes : Json -> Json := fun (b : Json) => objectOf [pair "genericErrandBytes" (encoded (strField b "genericErrand")), pair "actionErrandBytes" (encoded (strField b "actionErrand")), pair "pilotErrandBytes" (encoded (strField b "pilotErrand")), pair "routeErrandBytes" (arrayOf Json (fun (x : Json) => encoded (strField x "source")) (items (fieldAt b "errand"))), pair "rzkBytes" (encoded (strField b "rzk"))]
+def sample : Json := asObject "\{\"genericErrand\":\"α\",\"actionErrand\":\"xy\",\"pilotErrand\":\"p\",\"errand\":[\{\"source\":\"r1\"},\{\"source\":\"二\"}],\"rzk\":\"Σλ\"}"
+def sizeLaw : Path Json (sizes sample) (asObject "\{\"genericErrandBytes\":2,\"actionErrandBytes\":2,\"pilotErrandBytes\":1,\"routeErrandBytes\":[2,3],\"rzkBytes\":4}") := refl
+def complete : Int -> Json -> Json -> Bool := fun (n : Int) (b r : Json) => every [textEq (strField b "schema") "route-pentagon-bundle-v1", sameJSON (fieldAt b "checkedBy") (jsonArray [jsonText "errand", jsonText "rzk"]), coherent r, cardinality n (fieldAt r "pentagons"), aligned (items (fieldAt r "pentagons")) (items (fieldAt b "errand")), hasText b "rzk", hasText b "genericErrand", hasText b "actionErrand", hasText b "pilotErrand"]
+def missingLaw : Path (List Bool) [complete 2 sample jsonNull, complete 0 jsonNull jsonNull] [false, false] := refl
+
+-- A single identity traversal makes a positive control for the
+-- measurement gate independent of the subprocess and saved outputs.
+def identityPath : Json := asObject "\{\"action\":\"abc\",\"route\":\{\"marks\":[\"A\",\"B\",\"C\",\"D\",\"E\"]},\"steps\":[\"abc\",\"abc\",\"abc\",\"abc\"]}"
+def identityTable : Json := asObject "[\{\"from\":\"A\",\"to\":\"B\",\"code\":\"abc\"},\{\"from\":\"B\",\"to\":\"C\",\"code\":\"abc\"},\{\"from\":\"C\",\"to\":\"D\",\"code\":\"abc\"},\{\"from\":\"D\",\"to\":\"E\",\"code\":\"abc\"}]"
+def identityAction : Json := objectOf [pair "schema" (jsonText "route-action-result-v1"), pair "before" startFields, pair "after" startFields, pair "paths" (jsonArray [identityPath]), pair "target" (jsonText "abc"), pair "relays" identityTable]
+def identityTrace : Json := arrayOf Text (fun (s : Text) => point s "abc" startFields) ["A", "B", "C", "D", "E"]
+def identityReport : Json := objectOf [pair "schema" (jsonText "route-pentagon-result-v1"), pair "journey" (objectOf [pair "schema" (jsonText "route-journey-result-v1"), pair "action" identityAction, pair "journeys" (jsonArray [identityTrace])]), pair "pentagons" (jsonArray [shapes (jsonInt 0) (jsonInt 0) (jsonInt 1) (jsonInt 2) (jsonInt 3)])]
+def valid : Json := set (set (set (set sample "schema" (jsonText "route-pentagon-bundle-v1")) "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"])) "errand" (asObject "[\{\"route\":0,\"source\":\"file\"}]")) "result" identityReport
+def present : Json -> Bool := fun (j : Json) => complete 1 j (fieldAt j "result")
+def positiveLaw : Path (List Bool) [present valid, complete 2 valid identityReport, present (set valid "errand" (jsonArray [])), present (set valid "genericErrand" (jsonText "")), present (set valid "checkedBy" (jsonArray [jsonText "errand"])), present (set valid "result" jsonNull), present (set valid "errand" (asObject "[\{\"route\":1,\"source\":\"file\"}]"))] [true, false, false, false, false, false, false] := refl
+
+def row : Text -> Json -> Json -> Json -> Json := fun (name : Text) (bytes b a : Json) => objectOf [pair "graph" (jsonText name), pair "routes" (count (fieldAt a "paths")), pair "relays" (count (fieldAt a "relays")), pair "eligible" (count (fieldAt b "errand")), pair "sources" (sizes b), pair "bundleBytes" bytes]
+def measured : Text -> Int -> Json -> Json -> Option Json := fun (name : Text) (n : Int) (bytes b : Json) => boolIf (complete n b (fieldAt b "result")) (some (row name bytes b (action (fieldAt b "result")))) none
+def observe : Text -> Int -> Transcript -> Option Json := fun (name : Text) (n : Int) (t : Transcript) => boolIf (cleanRun t) (measured name n (encoded (stdoutText t)) (asObject (stdoutText t))) none
+def take : Text -> Int -> Script Outcome -> (Json -> Script ExitCode) -> Script ExitCode := fun (name : Text) (n : Int) (task : Script Outcome) (k : Json -> Script ExitCode) => scriptBind Outcome ExitCode task (fun (out : Outcome) => option (stopWith "incomplete-study-{name}") k (bind out (observe name n)))
+def report : Json -> Json -> Json -> Script ExitCode := fun (a b c : Json) => writeResult (lineOutput (objectOf [pair "schema" (jsonText "route-pentagon-study-v1"), pair "cases" (jsonArray [a, b, c])]))
+def study : Entry := entryOf 134217728 4 (take "unequal" 1 (withFile unequal bundle) (fun (a : Json) => take "shared" 3 (withFile shared bundle) (fun (b : Json) => take "sixteen" 16 (scenario b"sixteen" bundle) (report a b)))) cancelledRun

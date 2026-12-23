@@ -1,4 +1,4 @@
-import "route-graph.lang" (Claim, Step, Route, ReceiptCheck, Table, Fault, converge, routes, owner, reason, Relay, Action, Node, Graph, table, Family, Targets, Junction, Network, networkTable, Forward)
+import "route-graph.lang" (Claim, Step, Route, ReceiptCheck, Table, Resolution, Fault, converge, routes, owner, reason, Relay, Action, Node, Graph, table, Family, Targets, Junction, Network, networkTable, Forward)
 import "bridge-links.lang" (Mark, Label)
 import "bridge-input.lang" (Card, Cards, Attachment, attach, labelJSON, readLabel, sameJSON)
 import "evidence-plan.lang" (VectorMode, KIndex, keyIndex, occurrence)
@@ -71,8 +71,10 @@ def retained : Card -> Verdict -> Option EntryRow := fun (c : Card) (v : Verdict
 def unanimous : Family -> Evidence -> ReferenceKind -> Bool := fun (ps : Family) (e : Evidence) (k : ReferenceKind) => fold (fun (r : Route) (ok : Bool) => boolAnd ok (consistent r e k)) true (routes ps)
 def permittedValues : Family -> Evidence -> SuppliedValues := fun (ps : Family) (e : Evidence) => pair (boolIf (unanimous ps e trackingKind) (trackingOf e) none) (boolIf (unanimous ps e receiptKind) (receiptOf e) none)
 def admitAt : Card -> Certificate -> Example -> Option EntryRow := fun (c : Card) (w : Certificate) (x : Example) => bind (rowOf (attach x (some (owner (first (second w)))) (permittedValues (second w) (facts x)))) (fun (d : SourceRow) => some (pair c (pair d (granted (certified w)))))
-def inspectAt : Table -> Card -> SuppliedValues -> Mark -> Option EntryRow := fun (d : Table) (c : Card) (v : SuppliedValues) (m : Mark) => resultCase Fault Family (Option EntryRow) (fun (f : Fault) => retained c (denied f)) (fun (ps : Family) => admitAt c (pair m ps) (attach (first (first c)) (some (owner (first ps))) v)) (converge d m)
-def review : Table -> Card -> Option EntryRow := fun (d : Table) (c : Card) => option (retained c (granted native)) (fun (a : Attachment) => inspectAt d c (second a) (pair (identity c) (first a))) (second c)
+def inspectWith : (Table -> Mark -> Resolution) -> Table -> Card -> SuppliedValues -> Mark -> Option EntryRow := fun (resolve : Table -> Mark -> Resolution) (d : Table) (c : Card) (v : SuppliedValues) (m : Mark) => resultCase Fault Family (Option EntryRow) (fun (f : Fault) => retained c (denied f)) (fun (ps : Family) => admitAt c (pair m ps) (attach (first (first c)) (some (owner (first ps))) v)) (resolve d m)
+def inspectAt : Table -> Card -> SuppliedValues -> Mark -> Option EntryRow := inspectWith converge
+def reviewWith : (Table -> Mark -> Resolution) -> Table -> Card -> Option EntryRow := fun (resolve : Table -> Mark -> Resolution) (d : Table) (c : Card) => option (retained c (granted native)) (fun (a : Attachment) => inspectWith resolve d c (second a) (pair (identity c) (first a))) (second c)
+def review : Table -> Card -> Option EntryRow := reviewWith converge
 def ledger : Table -> Cards -> Option Ledger := fun (d : Table) => collect Card EntryRow (review d)
 def visible : EntryRow -> SourceRow := fun (x : EntryRow) => first (second x)
 def catalog : Ledger -> Catalog := mapList EntryRow SourceRow visible

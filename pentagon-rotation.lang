@@ -1,0 +1,46 @@
+import "journey-frame.lang" (joinLegs)
+
+-- Whisker an associator with a fourth arrow without inspecting the
+-- internal representation of the arrows. Composition may depend on
+-- both endpoints. No coherence assumption is made about the associator.
+def Connect : (V : Type 0) -> (V -> V -> Type 1) -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) => (a b c : V) -> E a b -> E b c -> E a c
+def Rotation : (V : Type 0) -> (E : V -> V -> Type 1) -> Connect V E -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) => (a b c d : V) -> (p : E a b) -> (q : E b c) -> (r : E c d) -> Path (E a d) (m a c d (m a b c p q) r) (m a b d p (m b c d q r))
+def Reassociation : (V : Type 0) -> (E : V -> V -> Type 1) -> Connect V E -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) => (a b c d e : V) -> (p : E a b) -> (q : E b c) -> (r : E c d) -> (s : E d e) -> Path (E a e) (m a d e (m a c d (m a b c p q) r) s) (m a b e p (m b c e q (m c d e r s)))
+
+def twice : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> Rotation V E m -> Reassociation V E m := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (u : Rotation V E m) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => joinLegs (E a e) (m a d e (m a c d (m a b c p q) r) s) (m a c e (m a b c p q) (m c d e r s)) (m a b e p (m b c e q (m c d e r s))) (u a c d e (m a b c p q) r s) (u a b c e p q (m c d e r s))
+def thrice : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> Rotation V E m -> Reassociation V E m := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (u : Rotation V E m) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => joinLegs (E a e) (m a d e (m a c d (m a b c p q) r) s) (m a b e p (m b d e (m b c d q r) s)) (m a b e p (m b c e q (m c d e r s))) (joinLegs (E a e) (m a d e (m a c d (m a b c p q) r) s) (m a d e (m a b d p (m b c d q r)) s) (m a b e p (m b d e (m b c d q r) s)) (fun (i : I) => m a d e (u a b c d p q r @ i) s) (u a b d e p (m b c d q r) s)) (fun (i : I) => m a b e p (u b c d e q r s @ i))
+
+-- Compare the two explicit paths in the same hom type. This premise
+-- is available for arrows equipped with a path to one fixed lift.
+def CompareParallel : (V : Type 0) -> (V -> V -> Type 1) -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) => (a b : V) -> (x y : E a b) -> (p q : Path (E a b) x y) -> Path (Path (E a b) x y) p q
+def Agreement : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> Reassociation V E m -> Reassociation V E m -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (short long : Reassociation V E m) => (a b c d e : V) -> (p : E a b) -> (q : E b c) -> (r : E c d) -> (s : E d e) -> Path (Path (E a e) (m a d e (m a c d (m a b c p q) r) s) (m a b e p (m b c e q (m c d e r s)))) (short a b c d e p q r s) (long a b c d e p q r s)
+def compareWays : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> CompareParallel V E -> (short long : Reassociation V E m) -> Agreement V E m short long := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (fill : CompareParallel V E) (short long : Reassociation V E m) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => fill a e (m a d e (m a c d (m a b c p q) r) s) (m a b e p (m b c e q (m c d e r s))) (short a b c d e p q r s) (long a b c d e p q r s)
+
+def Coherent : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> Rotation V E m -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (u : Rotation V E m) => Agreement V E m (twice V E m u) (thrice V E m u)
+def solve : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (u : Rotation V E m) -> CompareParallel V E -> Coherent V E m u := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (u : Rotation V E m) (fill : CompareParallel V E) => compareWays V E m fill (twice V E m u) (thrice V E m u)
+
+-- A first-class square records its endpoints, both sides and a
+-- path between those very sides. Its boundary can be inspected.
+def Square : Type 1 -> Type 1 := fun (X : Type 1) => Sigma (x y : X) Sigma (p q : Path X x y) (Path (Path X x y) p q)
+def Family : (V : Type 0) -> (V -> V -> Type 1) -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) => (a b c d e : V) -> E a b -> E b c -> E c d -> E d e -> Square (E a e)
+def enclose : (X : Type 1) -> (x y : X) -> (p q : Path X x y) -> Path (Path X x y) p q -> Square X := fun (X : Type 1) (x y : X) (p q : Path X x y) (h : Path (Path X x y) p q) => pack x (pack y (pack p (pack q h)))
+def assemble : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> Rotation V E m -> CompareParallel V E -> Family V E := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (u : Rotation V E m) (fill : CompareParallel V E) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => enclose (E a e) (m a d e (m a c d (m a b c p q) r) s) (m a b e p (m b c e q (m c d e r s))) (twice V E m u a b c d e p q r s) (thrice V E m u a b c d e p q r s) (solve V E m u fill a b c d e p q r s)
+
+-- Recover the original theorem, including both named boundaries, from
+-- the square itself. Omitting a rotation would change this type.
+def exactSquare : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (u : Rotation V E m) -> CompareParallel V E -> Coherent V E m u := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (u : Rotation V E m) (fill : CompareParallel V E) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => payload (payload (payload (payload (assemble V E m u fill a b c d e p q r s))))
+
+-- An annotated diagram should return exactly the square it received.
+-- State this once as equality of functions over every choice of four
+-- composable arrows, then specialize to the field and receipt.
+def IssueFour : (V : Type 0) -> (V -> V -> Type 1) -> (V -> V -> Type 1) -> Type 1 := fun (V : Type 0) (E F : V -> V -> Type 1) => (a b c d e : V) -> E a b -> E b c -> E c d -> E d e -> F a e
+def ReadSquare : (V : Type 0) -> (V -> V -> Type 1) -> (V -> V -> Type 1) -> Type 1 := fun (V : Type 0) (E F : V -> V -> Type 1) => (a e : V) -> F a e -> Square (E a e)
+def Annotate : (V : Type 0) -> (V -> V -> Type 1) -> (V -> V -> Type 1) -> Type 1 := fun (V : Type 0) (E F : V -> V -> Type 1) => (a e : V) -> Square (E a e) -> F a e
+def diagramOf : (V : Type 0) -> (E F : V -> V -> Type 1) -> ReadSquare V E F -> IssueFour V E F -> Family V E := fun (V : Type 0) (E F : V -> V -> Type 1) (read : ReadSquare V E F) (issue : IssueFour V E F) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => read a e (issue a b c d e p q r s)
+def decorate : (V : Type 0) -> (E F : V -> V -> Type 1) -> Annotate V E F -> Family V E -> IssueFour V E F := fun (V : Type 0) (E F : V -> V -> Type 1) (write : Annotate V E F) (draw : Family V E) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => write a e (draw a b c d e p q r s)
+def KeepsSquare : (V : Type 0) -> (E F : V -> V -> Type 1) -> ReadSquare V E F -> Annotate V E F -> Type 1 := fun (V : Type 0) (E F : V -> V -> Type 1) (read : ReadSquare V E F) (write : Annotate V E F) => (a e : V) -> (d : Square (E a e)) -> Path (Square (E a e)) (read a e (write a e d)) d
+def preserved : (V : Type 0) -> (E F : V -> V -> Type 1) -> (read : ReadSquare V E F) -> (write : Annotate V E F) -> KeepsSquare V E F read write -> (draw : Family V E) -> Path (Family V E) (diagramOf V E F read (decorate V E F write draw)) draw := fun (V : Type 0) (E F : V -> V -> Type 1) (read : ReadSquare V E F) (write : Annotate V E F) (keep : KeepsSquare V E F read write) (draw : Family V E) (i : I) (a b c d e : V) (p : E a b) (q : E b c) (r : E c d) (s : E d e) => keep a e (draw a b c d e p q r s) @ i
+
+def CertifiedFamily : (V : Type 0) -> (E F : V -> V -> Type 1) -> ReadSquare V E F -> Type 1 := fun (V : Type 0) (E F : V -> V -> Type 1) (read : ReadSquare V E F) => Sigma (draw : Family V E) Sigma (issue : IssueFour V E F) (Path (Family V E) (diagramOf V E F read issue) draw)
+def storeDiagram : (V : Type 0) -> (E F : V -> V -> Type 1) -> (read : ReadSquare V E F) -> (write : Annotate V E F) -> KeepsSquare V E F read write -> Family V E -> CertifiedFamily V E F read := fun (V : Type 0) (E F : V -> V -> Type 1) (read : ReadSquare V E F) (write : Annotate V E F) (keep : KeepsSquare V E F read write) (draw : Family V E) => pack draw (pack (decorate V E F write draw) (preserved V E F read write keep draw))
+def exactRoute : (V : Type 0) -> (E F : V -> V -> Type 1) -> (read : ReadSquare V E F) -> (u : CertifiedFamily V E F read) -> Path (Family V E) (diagramOf V E F read (witness (payload u))) (witness u) := fun (V : Type 0) (E F : V -> V -> Type 1) (read : ReadSquare V E F) (u : CertifiedFamily V E F read) => payload (payload u)

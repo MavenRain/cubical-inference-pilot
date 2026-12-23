@@ -235,6 +235,17 @@ langc run journeys.lang associate actions/three.json actions/registry.json journ
 
 [Route 0](associations/result.json) uses relays 0, 2 and 5. The proof changes `[[0,2],5]` to `[0,[2,5]]` while retaining the intermediate registrations. The [offline study](associations/README.md#proof-sizes) covers up to eight eligible routes. The largest bundle takes 966,658 bytes.
 
+### Pentagon coherence for four handoffs
+
+Four handoffs have five possible groupings. In the [pentagon experiment](pentagons/README.md), two rotations and three rotations connect the same first and last groupings. The proof compares those sequences while keeping the role fields, indexed receipt and comparisons to the direct lift together.
+
+```sh
+langc run pentagons.lang prove pentagons/shared.json
+langc run pentagons.lang prove pentagons/shared.json --errand 0
+```
+
+[Route 0](pentagons/result.json) uses relays 0, 2, 5 and 7. The [negative tests](pentagon-mutations.lang) catch a substituted interior face even when the outer displays stay fixed. The [offline study](pentagons/README.md#proof-sizes) reaches 16 routes and 30 distinct relays. Its largest checked bundle takes 1,982,979 bytes.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -310,7 +321,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [check the pentagon for four handoffs](associations/README.md#next-experiment). There are five ways to group them. The two sequences of reassociations between the extreme groupings should agree on the carried fields and their comparisons to the direct lift.
+Next, [check the unit and triangle laws](pentagons/README.md#next-experiment). Can a certified identity step be inserted or removed without changing the field transport or its comparison to the direct lift?
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 
