@@ -1,37 +1,18 @@
-import "history-transport.lang" (Notice, Seal, noticeJSON, readNotice)
-import "history-policy.lang" (Certificate, Certificates, Notices, Register, Profile, profiles, title, synthetic, register, library, certify, proofDetails, certificateJSON, ranking, delivered, Requests, Request, Docket, Fields, Finding, PairOfFindings, Both, Judgement, askBoth, finish, clear, accepted, status, resolve, result, render, Comparison, scorecard)
+import "history-transport.lang" (Notice)
+import "history-policy.lang" (Certificate, Certificates, Notices, Register, Profile, profiles, title, synthetic, register, library, certify, proofDetails, certificateJSON, ranking, delivered, Requests, Request, Docket, Fields, Finding, PairOfFindings, Both, Judgement, askBoth, finish, clear, accepted, status, resolve, result, render, Comparison, scorecard, CertifiedGrid, Grids, certifyGrid, Bundle, Bundles, missing, BranchRegister, branchRegister, branchResult, historyJSON, Experiment, experiments, reference, experimentName, buildSynthetic, Query, inputJSON, requestOf, branchInput, branchOf, branchVariant, Question, slots, baseline, detail, branchReply, Matched, matchedAnswer, branchScenario)
 import "group-catalog.lang" (Edition, Editions, archive, build)
-import "group-input.lang" (Call, allCalls, code, suite)
+import "group-input.lang" (suite)
 import "group-rank.lang" (Owner, SourcePlan, SourceHit, SourceHits, selectSources)
 import "group-frozen.lang" (Trial, Trials, Snapshot, load)
 import "group-evidence.lang" (Screen, display, emptyField, Evidence, Report)
 import "hybrid-rank.lang" (Candidate, Shortlist, rankedId, Catalog)
-import "hybrid-input.lang" (unique)
 import "hybrid-vectors.lang" (usage, emitJSON, oneArgument, parseInputJSON, readJson)
 import "bench-data.lang" (SampleId)
 import "bench-search.lang" (collect, mapList, zipExact, answer, hitIds)
 import "bench-input.lang" (arrayOf, cancelledRun)
-import "field-types.lang" (validCode)
 import "bridge-input.lang" (sameJSON)
 import "checking.lang" (strField, fieldAt, objectOf, every)
 import "output.lang" (stopWith)
-
--- A request describes every registered history in the paired bank.
--- Canonical equality requires both fields even when either is null.
-def Query : Type 0 := Prod SampleId Notices
-def inputJSON : Query -> Json := fun (q : Query) => objectOf [pair "schema" (jsonText "history-query-v1"), pair "query" (jsonText (first q)), pair "observations" (arrayOf Notice noticeJSON (second q))]
-def label : Notice -> Text := fun (x : Notice) => first (first x)
-def known : Text -> Call -> Bool -> Bool := fun (s : Text) (c : Call) (rest : Bool) => boolOr (textEq (code c) s) rest
-def validSeal : Seal -> Bool := fun (s : Seal) => every [fold (known (first s)) false allCalls, intEq 64 (natToInt (textByteLen (second s))), option false (fun (_ : Text) => true) (patMatchWhole (matched (oneOrMore (oneOf "0123456789abcdef"))) (second s))]
-def exampleDigest : Text := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-def sealLaw : Path (List Bool) [validSeal (pair "S-A11/three" exampleDigest), validSeal (pair "S-C11/four" exampleDigest), validSeal (pair "S-A11" exampleDigest), validSeal (pair "S-A11/four" "{exampleDigest}a"), validSeal (pair "S-A11/four" "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdez"), validSeal (pair "S-A11/three" ""), validSeal (pair "S-A11/four" "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde")] [true, true, false, false, false, false, false] := refl
-
-def requestOf : Json -> Option Query := fun (j : Json) => bind (jsonAsArray (fieldAt j "observations")) (fun (xs : List Json) => boolIf (intEq (natToInt (listLen xs)) (natToInt (listLen allCalls))) (fun (_ : Unit) => bind (collect Json Notice readNotice xs) (fun (vs : Notices) => (fun (q : Query) => boolIf (every [validCode (first q), unique (mapList Notice Text label vs), every (mapList Notice Bool (fun (x : Notice) => validSeal (first x)) vs), sameJSON j (inputJSON q)]) (some q) none) (pair (strField j "query") vs))) (fun (_ : Unit) => none) unit)
-def sample : Call -> Notice := fun (c : Call) => pair (pair (code c) exampleDigest) (pair (inr "T-1") (inl unit))
-def stated : Notices := mapList Call Notice sample allCalls
-def demo : Query := pair "Q-A11" stated
-def malformed : Json := objectOf [pair "schema" (jsonText "history-query-v1"), pair "query" (jsonText "Q-A11"), pair "observations" (arrayOf Notice noticeJSON stated), pair "scores" (jsonArray [])]
-def inputLaw : Path (List (Option Query)) [requestOf (inputJSON demo), requestOf (inputJSON (pair "?" stated)), requestOf (inputJSON (pair "Q-A11" [])), requestOf malformed, requestOf jsonNull] [some demo, none, none, none, none] := refl
 
 -- Reconstruct both role readings with the original veto before applying
 -- history evidence. Refuse drift even if a changed transfer has the same value.
@@ -55,11 +36,8 @@ def sameSlot : Paired -> Bool := fun (v : Paired) => boolAnd (intEq (first (firs
 def unchanged : SourceHits -> Shortlist -> Bool := fun (hs : SourceHits) (xs : Shortlist) => option false (fun (ps : List Paired) => every (mapList Paired Bool sameSlot ps)) (keys hs xs)
 def slotLaw : (c : Candidate) -> (x : SourceHit) -> Path (Prod (List Bool) (Option (List Paired))) (pair [unchanged [] [], unchanged [x] [], unchanged [] [c]] (keys [pair (pair (first c) (rankedId c)) (second x)] [c])) (pair [true, false, false] (some [pair (originalOwner c) (originalOwner c)])) := fun (c : Candidate) (x : SourceHit) => refl
 def sameLaw : Path (List Bool) (mapList Paired Bool sameSlot [pair (pair 7 "S") (pair 7 "S"), pair (pair 7 "S") (pair 6 "S"), pair (pair 7 "S") (pair 8 "S"), pair (pair 7 "S") (pair 7 "T")]) [true, false, false, false] := refl
-def Question : Type 0 := Prod SampleId (Prod SourceHits (Prod Requests Both))
 def Questions : Type 0 := List Question
-def slots : Question -> SourceHits := fun (q : Question) => first (second q)
 def inputs : Question -> Requests := fun (q : Question) => first (second (second q))
-def baseline : Question -> Both := fun (q : Question) => second (second (second q))
 def verify : Trial -> SourceHits -> Requests -> Option Question := fun (t : Trial) (hs : SourceHits) (rs : Requests) => (fun (a b : Judgement) (es : Evidence) => boolIf (every [unchanged hs (first (second (second (second t)))), sameReport (raw a) (first es), sameReport (raw b) (second es)]) (some (pair (first t) (pair hs (pair rs (pair a b))))) none) (before (first rs)) (before (second rs)) (second (second (second (second t))))
 def question : Screen -> SourcePlan -> Trial -> Option Question := fun (m : Screen) (p : SourcePlan) (t : Trial) => bind (selectSources p (first (second t))) (fun (hs : SourceHits) => bind (askBoth m (first (second (second t))) hs) (verify t hs))
 
@@ -84,8 +62,10 @@ def answerJSON : Editions -> Question -> Register -> Both -> Json := fun (es : E
 def finishSearch : Trial -> Notices -> Ready := fun (t : Trial) (vs : Notices) (s : Snapshot) (es : Editions) (p : SourcePlan) (cs : Certificates) => option (stopWith "source-replay-mismatch") (fun (q : Question) => option (stopWith "invalid-history-binding") (fun (r : Register) => option (stopWith "invalid-field-evidence") (fun (b : Both) => emitJSON (answerJSON es q r b)) (resolve (second r) (inputs q))) (register (docs s) p cs vs)) (question (board s) p t)
 def evaluate : Query -> Snapshot -> Script ExitCode := fun (q : Query) (s : Snapshot) => option (stopWith "unknown-query") (fun (t : Trial) => openBank (finishSearch t (second q)) s) (findTrial (first q) (trials s))
 def parse : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-history-query") (fun (q : Query) => load (evaluate q)) (requestOf j)
-def stdin : Capped StdioErr Bytes -> Script ExitCode := fun (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b parse) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
-def request : Bytes -> Script ExitCode := fun (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) stdin) (readJson p parse)
+def stdinUsing : (Json -> Script ExitCode) -> Capped StdioErr Bytes -> Script ExitCode := fun (reader : Json -> Script ExitCode) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b reader) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def stdin : Capped StdioErr Bytes -> Script ExitCode := stdinUsing parse
+def requestUsing : (Json -> Script ExitCode) -> Bytes -> Script ExitCode := fun (reader : Json -> Script ExitCode) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdinUsing reader)) (readJson p reader)
+def request : Bytes -> Script ExitCode := requestUsing parse
 def search : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument request)) cancelledRun
 
 def verbose : List Bytes -> Option Bool := fun (args : List Bytes) => boolIf (intLe (natToInt (listLen args)) 1) (option (some false) (fun (f : Bytes) => boolIf (bytesEq f b"--queries") (some true) none) (listGet args 0)) none
@@ -97,10 +77,28 @@ def compare : Evaluated -> Comparison := fun (e : Evaluated) => pair (baseline (
 def comparisonLaw : (q : Question) -> (b : Both) -> Path Comparison (compare (pair q b)) (pair (baseline q) b) := fun (q : Question) (b : Both) => refl
 def ordered : Question -> Json := fun (q : Question) => objectOf [pair "query" (jsonText (first q)), pair "ranking" (ranking (slots q)), pair "baseline" (result (baseline q))]
 def evaluated : Evaluated -> Json := fun (e : Evaluated) => objectOf [pair "query" (jsonText (first (first e))), pair "reconciled" (result (second e))]
-def detail : (A : Type 0) -> (A -> Json) -> Bool -> List A -> Json := fun (A : Type 0) (f : A -> Json) (full : Bool) (xs : List A) => boolIf full (arrayOf A f xs) jsonNull
 def detailLaw : (xs : Questions) -> Path (Prod Json Json) (pair (detail Question ordered false xs) (detail Question ordered true xs)) (pair jsonNull (arrayOf Question ordered xs)) := fun (xs : Questions) => refl
 def scenario : Bool -> Questions -> Profile -> Register -> Option Json := fun (full : Bool) (qs : Questions) (p : Profile) (r : Register) => bind (collect Question Evaluated (runCase r) qs) (fun (xs : List Evaluated) => some (objectOf [pair "profile" (jsonText (title p)), pair "observations" (delivered r), pair "totals" (scorecard (mapList Evaluated Comparison compare xs)), pair "queries" (detail Evaluated evaluated full xs)]))
 def experiment : Bool -> Snapshot -> SourcePlan -> Certificates -> Questions -> Profile -> Option Json := fun (full : Bool) (s : Snapshot) (plan : SourcePlan) (cs : Certificates) (qs : Questions) (p : Profile) => bind (synthetic (first (board s)) cs p) (fun (vs : Notices) => bind (register (docs s) plan cs vs) (scenario full qs p))
-def report : Bool -> Snapshot -> Certificates -> Questions -> List Json -> Json := fun (full : Bool) (s : Snapshot) (cs : Certificates) (qs : Questions) (rows : List Json) => objectOf [pair "schema" (jsonText "history-study-v1"), pair "sourceCount" (jsonInt (natToInt (listLen (docs s)))), pair "queryCount" (jsonInt (natToInt (listLen qs))), pair "proofs" (arrayOf Certificate certificateJSON cs), pair "rankings" (detail Question ordered full qs), pair "scenarios" (jsonArray rows)]
+def studyJSON : Text -> Bool -> Snapshot -> Certificates -> Questions -> List Json -> Json := fun (schema : Text) (full : Bool) (s : Snapshot) (cs : Certificates) (qs : Questions) (rows : List Json) => objectOf [pair "schema" (jsonText schema), pair "sourceCount" (jsonInt (natToInt (listLen (docs s)))), pair "queryCount" (jsonInt (natToInt (listLen qs))), pair "proofs" (arrayOf Certificate certificateJSON cs), pair "rankings" (detail Question ordered full qs), pair "scenarios" (jsonArray rows)]
+def report : Bool -> Snapshot -> Certificates -> Questions -> List Json -> Json := studyJSON "history-study-v1"
 def study : Bool -> Ready := fun (full : Bool) (s : Snapshot) (_ : Editions) (p : SourcePlan) (cs : Certificates) => option (stopWith "source-replay-mismatch") (fun (qs : Questions) => option (stopWith "invalid-history-study") (fun (xs : List Json) => emitJSON (report full s cs qs xs)) (collect Profile Json (experiment full s p cs qs) profiles)) (collect Trial Question (question (board s) p) (trials s))
 def benchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (full : Bool) => load (openBank (study full))) (verbose args))) cancelledRun
+
+def GridReady : Type 0 := Snapshot -> Editions -> SourcePlan -> Certificates -> Grids -> Script ExitCode
+def withGrids : GridReady -> Ready := fun (k : GridReady) (s : Snapshot) (es : Editions) (p : SourcePlan) (cs : Certificates) => option (stopWith "invalid-branch-routes") (k s es p cs) (collect Edition CertifiedGrid certifyGrid es)
+def branchSampleFor : Experiment -> GridReady := fun (x : Experiment) (s : Snapshot) (_ : Editions) (_ : SourcePlan) (_ : Certificates) (gs : Grids) => option (stopWith "missing-source-fields") (fun (vs : Notices) => emitJSON (branchInput (pair "Q-A11" vs))) (buildSynthetic (first (board s)) gs x)
+def branchExample : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fun (b : Bytes) => option usage (fun (x : Experiment) => load (openBank (withGrids (branchSampleFor x)))) (branchVariant b)))) cancelledRun
+def historyRows : Snapshot -> BranchRegister -> Option (List Json) := fun (s : Snapshot) (r : BranchRegister) => collect Bundle Json (historyJSON (first (board s))) (first r)
+def branchAnswer : Snapshot -> Editions -> Question -> BranchRegister -> Script ExitCode := fun (s : Snapshot) (es : Editions) (q : Question) (r : BranchRegister) => option (stopWith "invalid-branch-history") (fun (rows : List Json) => option (stopWith "invalid-field-evidence") (fun (b : Both) => emitJSON (branchReply es q rows (first r) b)) (resolve (second r) (inputs q))) (historyRows s r)
+def finishBranch : Trial -> Notices -> GridReady := fun (t : Trial) (vs : Notices) (s : Snapshot) (es : Editions) (p : SourcePlan) (_ : Certificates) (gs : Grids) => option (stopWith "source-replay-mismatch") (fun (q : Question) => option (stopWith "invalid-branch-binding") (branchAnswer s es q) (branchRegister (docs s) p gs vs)) (question (board s) p t)
+def evaluateBranch : Query -> Snapshot -> Script ExitCode := fun (q : Query) (s : Snapshot) => option (stopWith "unknown-query") (fun (t : Trial) => openBank (withGrids (finishBranch t (second q))) s) (findTrial (first q) (trials s))
+def parseBranchInput : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-branch-query") (fun (q : Query) => load (evaluateBranch q)) (branchOf j)
+def branchSearch : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (requestUsing parseBranchInput))) cancelledRun
+
+-- The reference uses the earlier history engine on the same questions.
+-- Its answers define sourceEligible for the corresponding scenario.
+def matchedCase : Register -> BranchRegister -> Question -> Option Matched := fun (a : Register) (b : BranchRegister) (q : Question) => bind (resolve (second a) (inputs q)) (fun (old : Both) => bind (resolve (second b) (inputs q)) (fun (fresh : Both) => some (pair (first q) (pair old fresh))))
+def branchExperiment : Bool -> Snapshot -> SourcePlan -> Certificates -> Grids -> Questions -> Experiment -> Option Json := fun (full : Bool) (s : Snapshot) (p : SourcePlan) (cs : Certificates) (gs : Grids) (qs : Questions) (x : Experiment) => bind (synthetic (first (board s)) cs (reference x)) (fun (prev : Notices) => bind (register (docs s) p cs prev) (fun (a : Register) => bind (buildSynthetic (first (board s)) gs x) (fun (vs : Notices) => bind (branchRegister (docs s) p gs vs) (fun (b : BranchRegister) => bind (historyRows s b) (fun (rows : List Json) => bind (collect Question Matched (matchedCase a b) qs) (fun (ms : List Matched) => some (branchScenario full x rows (missing (first b)) ms)))))))
+def branchStudy : Bool -> GridReady := fun (full : Bool) (s : Snapshot) (_ : Editions) (p : SourcePlan) (cs : Certificates) (gs : Grids) => option (stopWith "source-replay-mismatch") (fun (qs : Questions) => option (stopWith "invalid-branch-study") (fun (xs : List Json) => emitJSON (studyJSON "branch-study-v1" full s cs qs xs)) (collect Experiment Json (branchExperiment full s p cs gs qs) experiments)) (collect Trial Question (question (board s) p) (trials s))
+def branchBenchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (full : Bool) => load (openBank (withGrids (branchStudy full)))) (verbose args))) cancelledRun

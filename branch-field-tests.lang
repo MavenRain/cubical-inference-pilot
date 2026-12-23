@@ -1,0 +1,80 @@
+import "group-controls.lang" (Edit, modify, changeFirst, reversed)
+import "bench-search.lang" (mapList)
+import "group-tests.lang" (check, fresh)
+import "hybrid-tests.lang" (run, asSaved, fails)
+import "hybrid-vectors.lang" (readJson)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Transcript, Case, cleanRun, denied, stdoutText)
+import "action-tests.lang" (set)
+import "association-audit.lang" (items, at)
+import "checking.lang" (objectOf, fieldAt, asObject, strField, every)
+import "bridge-input.lang" (sameJSON)
+import "bench-sim.lang" (readAsset)
+import "bench-input.lang" (arrayOf)
+import "history-tests.lang" (replace, reorder, noTracking, firstNotice, onProfile, onQuery, onRank, named, covered)
+
+def search : Bytes -> List Bytes := fun (p : Bytes) => run b"reconcile.lang" b"branchSearch" [p]
+def audit : Bytes -> List Bytes := fun (p : Bytes) => run b"branch-oracle.lang" b"check" [p]
+def summary : Bytes -> List Bytes := fun (p : Bytes) => run b"branch-oracle.lang" b"summary" [p]
+def bench : List Bytes -> List Bytes := run b"reconcile.lang" b"branchBenchmark"
+def example : Bytes -> List Bytes := fun (p : Bytes) => run b"reconcile.lang" b"branchExample" [p]
+def cutoff : List Bytes := run b"history-cutoff.lang" b"branchCheck" []
+def callsLaw : Path (List (List Bytes)) [search b"-", example b"split", audit b"-", summary b"-", bench [], bench [b"--queries"], cutoff] [[b"run", b"reconcile.lang", b"branchSearch", b"-"], [b"run", b"reconcile.lang", b"branchExample", b"split"], [b"run", b"branch-oracle.lang", b"check", b"-"], [b"run", b"branch-oracle.lang", b"summary", b"-"], [b"run", b"reconcile.lang", b"branchBenchmark"], [b"run", b"reconcile.lang", b"branchBenchmark", b"--queries"], [b"run", b"history-cutoff.lang", b"branchCheck"]] := refl
+
+def flags : List Case := [fails "no input" (run b"reconcile.lang" b"branchSearch" []) "usage", fails "two inputs" (run b"reconcile.lang" b"branchSearch" [b"-", b"-"]) "usage", fails "unknown intervention" (example b"unknown") "usage", fails "extra example flag" (run b"reconcile.lang" b"branchExample" [b"split", b"-"]) "usage", fails "unsupported benchmark flag" (bench [b"--other"]) "usage", fails "repeated benchmark flag" (bench [b"--queries", b"--queries"]) "usage", fails "no audit input" (run b"branch-oracle.lang" b"check" []) "usage", fails "cutoff rejects arguments" (run b"history-cutoff.lang" b"branchCheck" [b"extra"]) "usage"]
+def checks : Entry := entryOf 134217728 4 (runAll flags) interruptTests
+def examples : Entry := entryOf 134217728 4 (runAll [fresh "canonical split request" (example b"split") b"branch-fields/split.json", fresh "search with full proof details" (search b"branch-fields/split.json") b"branch-fields/result.json", fresh "eighteen controlled cutoffs" cutoff b"branch-fields/cutoff.json"]) interruptTests
+def benchmark : Entry := entryOf 134217728 4 (runAll [fresh "compact study" (bench []) b"branch-fields/study.json", fresh "every query and field" (bench [b"--queries"]) b"branch-fields/audit.json"]) interruptTests
+
+def overflow : Edit := fun (j : Json) => jsonArray (listAppend (items j) (items j))
+def invalid : Text -> Text -> Text -> Case := fun (name input reason : Text) => check name (search b"-") input (denied (exitCodeOf 3) reason)
+def bad : Text -> Json -> Case := fun (name : Text) (j : Json) => invalid name (jsonPrint j) "invalid-branch-query"
+def malformed : Json -> List Case := fun (j : Json) => ([invalid "invalid JSON" "[" "invalid-json", bad "caller ranking" (set j "ranking" (jsonArray [])), bad "caller proof" (set j "proofs" jsonNull), bad "history schema" (set j "schema" (jsonText "history-query-v1")), bad "duplicate branch" (modify "observations" (reorder [0, 0]) j), bad "over 32 reports" (modify "observations" overflow j), bad "no array" (set j "observations" jsonNull), bad "history instead of branch" (firstNotice (replace "candidate" (jsonText "S-A11/three")) j), bad "wrong arm" (firstNotice (replace "candidate" (jsonText "S-A11/three/depot/north")) j), bad "native has no branches" (firstNotice (replace "candidate" (jsonText "S-A01/three/depot/east")) j), bad "malformed digest" (firstNotice (replace "contextSha256" (jsonText "00")) j), bad "omitted field is invalid" (firstNotice noTracking j), bad "receipt syntax" (firstNotice (replace "receipt" (jsonText "INVALID")) j), bad "tracking type" (firstNotice (replace "tracking" (jsonInt 123)) j), bad "reported status" (firstNotice (replace "status" (jsonText "eligible")) j), bad "missing report as explicit null" (modify "observations" (changeFirst (fun (_ : Json) => jsonNull)) j), bad "query must be a code" (set j "query" jsonNull), invalid "unknown query" (jsonPrint (set j "query" (jsonText "Q-Z99"))) "unknown-query"])
+def inputs : Entry := entryOf 134217728 4 (readJson b"branch-fields/split.json" (fun (q : Json) => runAll (malformed q))) interruptTests
+
+def backwards : Edit := fun (j : Json) => jsonArray (fold (fun (x : Json) (tail : List Json) => listAppend tail [x]) nil (items j))
+def borrow : Nat -> Edit := fun (n : Nat) (j : Json) => changeFirst (replace "contextSha256" (fieldAt (at j n) "contextSha256")) j
+def a : Json := objectOf [pair "candidate" (jsonText "A"), pair "contextSha256" (jsonText "aa")]
+def b : Json := objectOf [pair "candidate" (jsonText "B"), pair "contextSha256" (jsonText "bb")]
+def c : Json := objectOf [pair "candidate" (jsonText "C"), pair "contextSha256" (jsonText "cc")]
+def abc : Json := jsonArray [a, b, c]
+def permutationLaw : Path (Prod Json Json) (pair (backwards abc) (overflow abc)) (pair (jsonArray [c, b, a]) (jsonArray [a, b, c, a, b, c])) := refl
+def borrowLaw : Path (List Json) [borrow 1 abc, borrow 2 abc] [jsonArray [set a "contextSha256" (jsonText "bb"), b, c], jsonArray [set a "contextSha256" (jsonText "cc"), b, c]] := refl
+
+def allEight : List Text := ["S-A11/three/depot/east", "S-A11/three/depot/west", "S-A11/three/relay/east", "S-A11/three/relay/west", "S-A11/four/depot/east", "S-A11/four/depot/west", "S-A11/four/relay/east", "S-A11/four/relay/west"]
+def absentField : Json := objectOf [pair "status" (jsonText "withheld"), pair "value" jsonNull, pair "sources" (jsonArray []), pair "catalogConflict" (jsonBool false), pair "withheldBy" (jsonArray []), pair "contradictedBy" (jsonArray []), pair "missingBy" (arrayOf Text jsonText allEight)]
+def absentRole : Json := objectOf [pair "roleError" jsonNull, pair "tracking" absentField, pair "receipt" absentField]
+def absentBoth : Json := objectOf [pair "supplied" absentRole, pair "qwenReplay" absentRole]
+def emptyAnswers : Json -> Bool := fun (j : Json) => sameJSON j absentBoth
+def emptyLaw : Path (List Bool) [emptyAnswers absentBoth, emptyAnswers (set absentBoth "qwenReplay" jsonNull), emptyAnswers (modify "supplied" (modify "tracking" (replace "missingBy" (jsonArray []))) absentBoth)] [true, false, false] := refl
+def emptyReply : Transcript -> Bool := fun (t : Transcript) => boolAnd (cleanRun t) (emptyAnswers (fieldAt (asObject (stdoutText t)) "reconciled"))
+def stale : Json -> Text -> Edit -> Case := fun (j : Json) (name : Text) (e : Edit) => invalid name (jsonPrint (e j)) "invalid-branch-binding"
+def bindings : Json -> Bytes -> List Case := fun (q : Json) (expected : Bytes) => ([check "permutation of all submissions" (search b"-") (jsonPrint (modify "observations" backwards q)) (asSaved expected), stale q "same steps on sibling" (modify "observations" (borrow 1)), stale q "other history on same source" (modify "observations" (borrow 4)), stale q "other source outside query" (modify "observations" (borrow 8)), stale q "unknown full digest" (firstNotice (replace "contextSha256" (jsonText "0000000000000000000000000000000000000000000000000000000000000000"))), check "sparse input with no evidence" (search b"-") (jsonPrint (set q "observations" (jsonArray []))) emptyReply])
+def identities : Entry := entryOf 134217728 4 (readJson b"branch-fields/split.json" (fun (q : Json) => readAsset b"branch-fields/result.json" (fun (b : Bytes) => runAll (bindings q b)))) interruptTests
+
+def reply : Int -> Int -> Int -> Int -> Int -> Json := fun (p h b q f : Int) => objectOf [pair "profiles" (jsonInt p), pair "histories" (jsonInt h), pair "branches" (jsonInt b), pair "comparedQueries" (jsonInt q), pair "comparedFields" (jsonInt f)]
+def accepted : Bool -> Json -> Bool := fun (full : Bool) (j : Json) => sameJSON j (boolIf full (reply 10 80 320 960 3840) (reply 10 80 320 0 0))
+def replyLaw : Path (List Bool) [accepted true (reply 10 80 320 960 3840), accepted false (reply 10 80 320 0 0), accepted false (reply 10 80 320 960 3840), accepted true (reply 9 80 320 960 3840), accepted true (reply 10 79 320 960 3840), accepted true (reply 10 80 319 960 3840), accepted true (reply 10 80 320 959 3840), accepted true (reply 10 80 320 960 3839), accepted true jsonNull] [true, true, false, false, false, false, false, false, false] := refl
+def deny : Json -> Text -> Edit -> Case := fun (j : Json) (name : Text) (edit : Edit) => check name (audit b"-") (jsonPrint (edit j)) (denied (exitCodeOf 3) "branch-audit-mismatch")
+def positive : Bool -> Transcript -> Bool := fun (full : Bool) (t : Transcript) => boolAnd (cleanRun t) (accepted full (asObject (stdoutText t)))
+
+def onReceipt : Text -> Edit -> Edit := fun (r : Text) (e : Edit) => onProfile "split" (onQuery "Q-A11" (modify r (modify "receipt" e)))
+def firstHistory : Edit -> Edit := fun (e : Edit) => onProfile "split" (modify "histories" (changeFirst e))
+def firstBranch : Edit -> Edit := fun (e : Edit) => firstHistory (modify "branches" (changeFirst e))
+def reportChecks : Json -> List Case := fun (j : Json) => ([check "full audit on stdin" (audit b"-") (jsonPrint j) (positive true), check "compact summary" (summary b"branch-fields/study.json") "" (positive false), fails "missing individual rows" (audit b"branch-fields/study.json") "branch-audit-mismatch", fails "extra rows in summary" (summary b"branch-fields/audit.json") "branch-audit-mismatch", deny j "old proof digest" (modify "proofs" (changeFirst (replace "contextSha256" (jsonText "bad")))), deny j "frozen cosine" (onRank (replace "cosineE9" (jsonInt 1))), deny j "history order" (onRank (modify "histories" reversed)), deny j "wrong control" (onProfile "split" (replace "reference" (jsonText "mixed"))), deny j "missing history" (onProfile "split" (modify "histories" (reorder [0, 1, 2, 3, 4, 5, 6]))), deny j "reconciled total" (onProfile "split" (modify "totals" (modify "supplied" (modify "tracking" (replace "eligible" (jsonInt 64))))))])
+def reports : Entry := entryOf 134217728 4 (readJson b"branch-fields/audit.json" (fun (j : Json) => runAll (reportChecks j))) interruptTests
+def falsified : Json -> List Case := fun (j : Json) => ([deny j "field leaked on conflict" (onReceipt "supplied" (replace "value" (jsonText "R-A11"))), deny j "sibling blamed" (onReceipt "qwenReplay" (replace "withheldBy" (jsonArray [jsonText "S-A11/three/depot/east"]))), deny j "secondary reason lost" (onReceipt "supplied" (replace "withheldBy" (jsonArray []))), deny j "missing treated as explicit" (onProfile "one-missing" (onQuery "Q-A11" (modify "supplied" (modify "tracking" (replace "missingBy" (jsonArray [])))))), deny j "duplicate source credit" (onProfile "agreement" (onQuery "Q-A11" (modify "supplied" (modify "tracking" (replace "sources" (jsonArray [jsonText "S-A11", jsonText "S-A11"])))))), deny j "out of scope courier" (onProfile "one-disputed" (onQuery "Q-A07" (modify "qwenReplay" (modify "tracking" (replace "status" (jsonText "conflict")))))), deny j "branch digest" (firstBranch (replace "contextSha256" (jsonText "bad"))), deny j "branch report" (firstBranch (modify "report" (replace "tracking" jsonNull))), deny j "retained branch lost" (firstHistory (modify "branches" (reorder [0, 1, 2]))), deny j "history verdict" (firstHistory (modify "receipt" (replace "status" (jsonText "eligible")))), deny j "native evidence" (modify "rankings" (changeFirst (replace "baseline" jsonNull))), deny j "missing Qwen replay" (onProfile "split" (onQuery "Q-A11" (replace "qwenReplay" jsonNull)))])
+def tampering : Entry := entryOf 134217728 4 (readJson b"branch-fields/audit.json" (fun (j : Json) => runAll (falsified j))) interruptTests
+
+-- The example must be the same answer as the matching audit row, with
+-- all four original transport words and the previous proof transcript.
+def sameRecord : Json -> Json -> Json -> Bool := fun (rank answer result : Json) => (fun (equal : Json -> Text -> Bool) => every [equal rank "query", equal rank "ranking", equal rank "baseline", equal answer "query", equal answer "reconciled"]) (fun (j : Json) (s : Text) => sameJSON (fieldAt j s) (fieldAt result s))
+def firstRow : Json := objectOf [pair "query" (jsonText "Q-A11"), pair "ranking" a, pair "baseline" b]
+def detail : Json := objectOf [pair "query" (jsonText "Q-A11"), pair "reconciled" c]
+def response : Json := objectOf [pair "query" (jsonText "Q-A11"), pair "ranking" a, pair "baseline" b, pair "reconciled" c]
+def recordLaw : Path (List Bool) [sameRecord firstRow detail response, sameRecord (set firstRow "query" jsonNull) detail response, sameRecord firstRow (set detail "query" jsonNull) response, sameRecord firstRow detail (set response "ranking" c), sameRecord firstRow detail (set response "baseline" a), sameRecord firstRow detail (set response "reconciled" b)] [true, false, false, false, false, false] := refl
+
+def locate : Text -> Text -> Json -> Json := fun (k value : Text) (j : Json) => fold (fun (x tail : Json) => boolIf (textEq (strField x k) value) x tail) jsonNull (items j)
+def locateLaw : Path (List Json) [locate "query" "Q-A11" (jsonArray [a, detail]), locate "query" "Q-Z99" (jsonArray [detail]), locate "query" "Q-A11" jsonNull] [detail, jsonNull, jsonNull] := refl
+def consistent : Json -> Json -> Json -> Bool := fun (old result study : Json) => (fun (q : Text) (part : Json) => every [covered result, textEq q "Q-A11", sameJSON (fieldAt result "proofs") (fieldAt old "proofs"), sameJSON (fieldAt result "histories") (fieldAt part "histories"), sameRecord (locate "query" q (fieldAt study "rankings")) (locate "query" q (fieldAt part "queries")) result]) (strField result "query") (locate "profile" "split" (fieldAt study "scenarios"))
+def coverage : Entry := entryOf 134217728 4 (readJson b"reconciliation/result.json" (fun (old : Json) => readJson b"branch-fields/result.json" (fun (result : Json) => readJson b"branch-fields/audit.json" (fun (study : Json) => runAll [pair "split example agrees with the proof bank and audit" (scriptPure Bool (consistent old result study))])))) interruptTests

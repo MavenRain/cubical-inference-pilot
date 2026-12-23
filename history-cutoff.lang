@@ -1,7 +1,8 @@
-import "history-transport.lang" (Notice, Payload, Seal, noticeJSON)
-import "history-policy.lang" (Register, Certificate, Certificates, library, certify, register, roster, ranking, askBoth, Requests, consider, Judgement, render, names, disclosed, certificateJSON)
+import "history-transport.lang" (Notice, Payload, Seal, noticeJSON, Four, square, each, project, Branch, positions, Itinerary, BranchEvent, Events, de, dw, re, rw, blank)
+import "history-policy.lang" (Register, Certificate, Certificates, library, certify, register, roster, ranking, askBoth, Requests, consider, Judgement, render, names, disclosed, certificateJSON, Grids, CertifiedGrid, certifyGrid, submitted, BranchRegister, branchRegister, Bundle, missing, branchRole, historyJSON)
 import "group-rank.lang" (SourcePlan, SourceHits, Ranking, Ranked, selectSources, flatView, allHistories)
 import "group-input.lang" (one, two)
+import "group-classes.lang" (Depth, three, four)
 import "group-catalog.lang" (Edition, Editions, archive, build, originName)
 import "group-frozen.lang" (Snapshot, load)
 import "group-evidence.lang" (screen)
@@ -90,10 +91,64 @@ def recordingLaw : Path (List Checked) [records [], records [pair true rowData, 
 def verify : Fixture -> Catalog -> SourceHits -> Register -> Judgement -> Option Observation := fun (c : Fixture) (ds : Catalog) (hs : SourceHits) (r : Register) (v : Judgement) => (fun (j : Json) => some (pair (matches c hs j) (format c ds hs r j))) (render v)
 def evaluate : Fixture -> SourceRow -> Catalog -> SourceHits -> Register -> Option Observation := fun (c : Fixture) (q : SourceRow) (ds : Catalog) (hs : SourceHits) (r : Register) => bind (askBoth (screen ds) (pair (verified q) (verified q)) hs) (fun (xs : Requests) => bind (consider (second r) (first xs)) (verify c ds hs r))
 def test : Editions -> Certificates -> Fixture -> SourceRow -> Catalog -> Option Observation := fun (es : Editions) (cs : Certificates) (c : Fixture) (q : SourceRow) (ds : Catalog) => bind (library es ds) (fun (p : SourcePlan) => bind (selectSources p (first (first (second (second c))))) (fun (hs : SourceHits) => bind (register ds p cs (mapList Certificate Notice (assign (first (second (second (second c))))) cs)) (evaluate c q ds hs)))
-def runCase : Example -> Editions -> Certificates -> Fixture -> Option Observation := fun (x : Example) (es : Editions) (cs : Certificates) (c : Fixture) => (fun (k : Context) => bind (targets k (facts x)) (fun (e : Evidence) => bind (rowOf (alter x "Q-CONTROL" (publicFields e))) (fun (q : SourceRow) => bind (collect Example SourceRow rowOf [x, rowC02, rowC04, rowC06, alter x "N-A11" (side k e)]) (test es cs c q)))) (first (second c))
+def withBoard : Example -> Context -> (SourceRow -> Catalog -> Option Observation) -> Option Observation := fun (x : Example) (k : Context) (checkBoard : SourceRow -> Catalog -> Option Observation) => bind (targets k (facts x)) (fun (e : Evidence) => bind (rowOf (alter x "Q-CONTROL" (publicFields e))) (fun (q : SourceRow) => bind (collect Example SourceRow rowOf [x, rowC02, rowC04, rowC06, alter x "N-A11" (side k e)]) (checkBoard q)))
+def runCase : Example -> Editions -> Certificates -> Fixture -> Option Observation := fun (x : Example) (es : Editions) (cs : Certificates) (c : Fixture) => withBoard x (first (second c)) (test es cs c)
 def send : SourceRow -> Editions -> Script ExitCode := fun (d : SourceRow) (es : Editions) => option (stopWith "invalid-certified-route") (fun (cs : Certificates) => resultCase Text (List Json) (Script ExitCode) (fun (e : Text) => stopWith "cutoff-reconciliation-mismatch {e}") (fun (rows : List Json) => emitJSON (objectOf [pair "schema" (jsonText "history-cutoff-v1"), pair "scores" (jsonText "controlled"), pair "proofs" (arrayOf Certificate certificateJSON cs), pair "cases" (jsonArray rows)])) (records (mapList Fixture Observation (fun (c : Fixture) => option (pair false (jsonText (first c))) (fun (x : Observation) => x) (runCase (first d) es cs c)) fixtures))) (collect Edition Certificate certify es)
-def ready : Snapshot -> Script ExitCode := fun (s : Snapshot) => option (stopWith "cutoff-source-missing") (fun (front : SourceRow) => build (archive (first s)) [pair (first one) none, pair (first two) none] (send front)) (mapLookup (first (first (second (second s)))) "S-A11")
+def useProofs : (SourceRow -> Editions -> Script ExitCode) -> Snapshot -> Script ExitCode := fun (use : SourceRow -> Editions -> Script ExitCode) (s : Snapshot) => option (stopWith "cutoff-source-missing") (fun (front : SourceRow) => build (archive (first s)) [pair (first one) none, pair (first two) none] (use front)) (mapLookup (first (first (second (second s)))) "S-A11")
+def ready : Snapshot -> Script ExitCode := useProofs send
 def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq 0 (natToInt (listLen args))) (load ready) usage)) cancelledRun
 
 def readable : Context -> Bool := fun (k : Context) => option false (fun (_ : SourceRow) => true) (bind (targets k (facts firstStored)) (fun (e : Evidence) => rowOf (alter firstStored "N-A11" (side k e))))
 def readableLaw : Path (List Bool) (mapList Context Bool readable [duplicate, inconsistent, later]) [true, true, true] := refl
+
+-- Supply the eight reports in a typed square per history, independently
+-- of the benchmark generator. The added control source is native.
+def Panel : Type 0 := Four (Option Payload)
+def Votes : Type 0 := Prod Panel Panel
+def reports : Option Payload -> Option Payload -> Option Payload -> Option Payload -> Panel := square (Option Payload)
+def all : Option Payload -> Panel := fun (x : Option Payload) => reports x x x x
+def ok : Option Payload := some agree
+def full : Panel := all ok
+def pause : Panel := reports ok (some heldR) ok ok
+def loss : Panel := reports ok ok none ok
+def challenge : Panel := reports ok ok ok (some contraryT)
+def mixed : Panel := reports none (some heldR) (some contraryT) ok
+def voteAt : Votes -> Depth -> Panel := fun (xs : Votes) => either (fun (_ : Unit) => first xs) (fun (_ : Unit) => second xs)
+def setReports : Panel -> Four Itinerary -> Events := fun (vs : Panel) (ts : Four Itinerary) => (fun (place : Branch -> BranchEvent) => square BranchEvent (place de) (place dw) (place re) (place rw)) (fun (p : Branch) => pair (first (project Itinerary ts p)) (project (Option Payload) vs p))
+def panelLaw : Path (Prod Panel Panel) (pair (voteAt (pair mixed loss) three) (voteAt (pair mixed loss) four)) (pair mixed loss) := refl
+def deliveryLaw : (a b c d : Itinerary) -> Path Events (setReports mixed (square Itinerary a b c d)) (square BranchEvent (pair (first a) none) (pair (first b) (some heldR)) (pair (first c) (some contraryT)) (pair (first d) ok)) := fun (a b c d : Itinerary) => refl
+
+def submittedGrid : Votes -> CertifiedGrid -> Option Bundle := fun (vs : Votes) (g : CertifiedGrid) => bind (second (first (first g))) (fun (d : Depth) => some (pair (first g) (setReports (voteAt vs d) (second (second g)))))
+def expected : Text -> Json -> List Text -> List Text -> List Text -> List Text -> Bool -> Json := fun (s : Text) (v : Json) (ids quiet lost bad : List Text) (catalog : Bool) => objectOf [pair "status" (jsonText s), pair "value" v, pair "sources" (names ids), pair "withheldBy" (names quiet), pair "missingBy" (names lost), pair "contradictedBy" (names bad), pair "catalogConflict" (jsonBool catalog)]
+def supported : Text -> List Text -> Json := fun (value : Text) (xs : List Text) => expected "eligible" (jsonText value) xs [] [] [] false
+def t : Json := supported "T-A07" ["S-A11"]
+def r : Json := supported "R-A11" ["S-A11"]
+def nativeT : Json := supported "T-A07" ["N-A11"]
+def nativeR : Json := supported "R-A11" ["N-A11"]
+def laterR : Json := supported "R-LATER-1" ["N-A11"]
+def jointT : Json := supported "T-A07" ["S-A11", "N-A11"]
+def jointR : Json := supported "R-A11" ["S-A11", "N-A11"]
+def refused : List Text -> List Text -> Json := fun (quiet lost : List Text) => expected "withheld" jsonNull [] quiet lost [] false
+def veto : List Text -> List Text -> List Text -> Bool -> Json := fun (quiet lost bad : List Text) => expected "conflict" jsonNull [] quiet lost bad
+def allEight : List Text := ["S-A11/three/depot/east", "S-A11/three/depot/west", "S-A11/three/relay/east", "S-A11/three/relay/west", "S-A11/four/depot/east", "S-A11/four/depot/west", "S-A11/four/relay/east", "S-A11/four/relay/west"]
+def quietR : List Text := ["S-A11/four/depot/west"]
+def absent : List Text := ["S-A11/four/relay/east"]
+def contrary : List Text := ["S-A11/four/relay/west"]
+def mixedLoss : List Text := ["S-A11/four/depot/east"]
+def quietT : List Text := ["S-A11/three/depot/east"]
+def challengeR : Panel := reports ok ok ok (some contraryR)
+def pauseT : Panel := reports (some heldT) ok ok ok
+def BranchCase : Type 0 := Prod Text (Prod Context (Prod Layout (Prod Votes Json)))
+def scenario : Text -> Context -> Layout -> Panel -> Panel -> Json -> Json -> BranchCase := fun (name : Text) (k : Context) (d : Layout) (a b : Panel) (x y : Json) => pair name (pair k (pair d (pair (pair a b) (control x y))))
+def branchMatch : BranchCase -> SourceHits -> Json -> Bool := fun (c : BranchCase) (hs : SourceHits) (j : Json) => boolAnd (matchesRank (first (second (second c))) (projected (flatView hs)) (projected (allHistories hs))) (sameJSON (second (second (second (second c)))) j)
+def branchProbe : BranchCase := scenario "probe" duplicate (pair [] (pair [] [])) full loss (refused [] absent) (refused [] absent)
+def branchGuardLaw : Path (List Bool) [branchMatch branchProbe [] (control (refused [] absent) (refused [] absent)), branchMatch branchProbe [] (control (refused absent []) (refused [] absent)), branchMatch branchProbe [] (control (refused [] quietR) (refused [] absent)), branchMatch branchProbe [] (control t r), branchMatch (scenario "rank" duplicate boundary full full t r) [] (control t r)] [true, false, false, false, false] := refl
+
+def branchCases : List BranchCase := [scenario "agree-at-four" duplicate boundary full full t r, scenario "fifth-branch-holds" duplicate boundary full pause t (refused quietR []), scenario "fifth-branch-disagrees" duplicate boundary full challenge (veto [] [] contrary false) r, scenario "fifth-branch-missing" duplicate boundary full loss (refused [] absent) (refused [] absent), scenario "across-histories" duplicate boundary pauseT challenge (veto quietT [] contrary false) r, scenario "within-history" duplicate boundary full mixed (veto [] mixedLoss absent false) (refused quietR mixedLoss), scenario "unanimous-substitute" duplicate boundary (all (some contraryT)) (all (some contraryT)) (veto [] [] allEight false) r, scenario "two-sources" duplicate together full full jointT jointR, scenario "fallback-when-missing" duplicate together full loss (expected "eligible" (jsonText "T-A07") ["N-A11"] [] absent [] false) (expected "eligible" (jsonText "R-A11") ["N-A11"] [] absent [] false), scenario "fallback-when-held" duplicate together pauseT full (expected "eligible" (jsonText "T-A07") ["N-A11"] quietT [] [] false) jointR, scenario "unranked-absence" duplicate outside full loss nativeT nativeR, scenario "unranked-veto" duplicate outside full challengeR nativeT (veto [] [] contrary false), scenario "catalog-and-branch" inconsistent boundary full challengeR t (veto [] [] contrary true), scenario "separate-delivery" later outside full challengeR nativeT laterR, scenario "same-parcel" later outside full challenge (veto [] [] contrary false) laterR, scenario "no-reports" duplicate boundary (all none) (all none) (refused [] allEight) (refused [] allEight), scenario "explicit-withdrawals" duplicate boundary (all (some blank)) (all (some blank)) (refused allEight []) (refused allEight []), scenario "one-held-here" duplicate boundary full (reports (some heldR) ok ok ok) t (refused mixedLoss [])]
+def branchRecord : BranchCase -> Catalog -> SourceHits -> List Json -> Json -> Json := fun (c : BranchCase) (ds : Catalog) (hs : SourceHits) (js : List Json) (v : Json) => objectOf [pair "case" (jsonText (first c)), pair "context" (jsonText (contextName (first (second c)))), pair "catalog" (names (roster ds)), pair "scores" (arrayOf Int jsonInt (first (first (second (second c))))), pair "oldTopFour" (names (projected (flatView hs))), pair "ranking" (ranking hs), pair "histories" (jsonArray js), pair "supplied" v]
+def observeBranches : BranchCase -> SourceRow -> Catalog -> SourceHits -> BranchRegister -> Option Observation := fun (c : BranchCase) (q : SourceRow) (ds : Catalog) (hs : SourceHits) (b : BranchRegister) => bind (askBoth (screen ds) (pair (verified q) (verified q)) hs) (fun (xs : Requests) => bind (consider (second b) (first xs)) (fun (answer : Judgement) => bind (collect Bundle Json (historyJSON (first (screen ds))) (first b)) (fun (js : List Json) => (fun (v : Json) => some (pair (branchMatch c hs v) (branchRecord c ds hs js v))) (branchRole (missing (first b)) answer))))
+def testBranches : Editions -> Grids -> BranchCase -> SourceRow -> Catalog -> Option Observation := fun (es : Editions) (gs : Grids) (c : BranchCase) (q : SourceRow) (ds : Catalog) => bind (library es ds) (fun (p : SourcePlan) => bind (selectSources p (first (first (second (second c))))) (fun (hs : SourceHits) => bind (collect CertifiedGrid Bundle (submittedGrid (first (second (second (second c))))) gs) (fun (bs : List Bundle) => bind (branchRegister ds p gs (submitted bs)) (observeBranches c q ds hs))))
+def runBranch : Example -> Editions -> Grids -> BranchCase -> Observation := fun (x : Example) (es : Editions) (gs : Grids) (c : BranchCase) => option (pair false (jsonText (first c))) (fun (v : Observation) => v) (withBoard x (first (second c)) (testBranches es gs c))
+def branchCasesJSON : Certificates -> List Json -> Json := fun (cs : Certificates) (rows : List Json) => objectOf [pair "schema" (jsonText "branch-cutoff-v1"), pair "scores" (jsonText "controlled"), pair "proofs" (arrayOf Certificate certificateJSON cs), pair "cases" (jsonArray rows)]
+def sendBranches : SourceRow -> Editions -> Script ExitCode := fun (d : SourceRow) (es : Editions) => option (stopWith "invalid-certified-route") (fun (cs : Certificates) => option (stopWith "invalid-branch-routes") (fun (gs : Grids) => resultCase Text (List Json) (Script ExitCode) (fun (e : Text) => stopWith "branch-cutoff-mismatch {e}") (fun (rows : List Json) => emitJSON (branchCasesJSON cs rows)) (records (mapList BranchCase Observation (runBranch (first d) es gs) branchCases))) (collect Edition CertifiedGrid certifyGrid es)) (collect Edition Certificate certify es)
+def branchCheck : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq 0 (natToInt (listLen args))) (load (useProofs sendBranches)) usage)) cancelledRun

@@ -1,0 +1,101 @@
+import "history-oracle.lang" (Card, identified, allSources, Action, Intervention, profiles, listed, long, has, credited, fixture, items, Row, totals, Contextual, Interests, Scopes, scopedRows, detail)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (mapList, collect, zipExact)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bench-sim.lang" (readAsset)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (fieldAt, strField, objectOf, every)
+import "hybrid-vectors.lang" (oneArgument, readJson, parseInputJSON, emitJSON, digest)
+import "output.lang" (stopWith)
+import "group-frozen.lang" (load, Snapshot)
+
+-- An independent table of exceptions to agreement. Each entry names a
+-- source and an absolute branch. The three lists are explicit withdrawals,
+-- missing reports and contradictions, in that order.
+def Site : Type 0 := Prod SampleId Text
+def Sites : Type 0 := List Site
+def Exceptions : Type 0 := Prod Sites (Prod Sites Sites)
+def Changes : Type 0 := Prod Exceptions Exceptions
+def Case : Type 0 := Prod Text (Prod Text Changes)
+def unchanged : Exceptions := pair [] (pair [] [])
+def suffixes : List Text := ["depot/east", "depot/west", "relay/east", "relay/west"]
+def localSites : SampleId -> List Text -> Sites := fun (s : SampleId) (xs : List Text) => mapList Text Site (fun (p : Text) => pair s "{s}/{p}") xs
+def everywhere : List SampleId -> Sites := fun (ids : List SampleId) => fold (fun (id : SampleId) (xs : Sites) => listAppend (localSites id (mapList Text Text (fun (p : Text) => "four/{p}") suffixes)) xs) nil ids
+def control : Intervention -> Case := fun (x : Intervention) => (fun (spread : Action -> Exceptions) => pair (first x) (pair (first x) (pair (spread (first (second x))) (spread (second (second x)))))) (fun (a : Action) => pair (everywhere (first a)) (pair [] (everywhere (second a))))
+def eachAt : Text -> Sites := fun (s : Text) => mapList SampleId Site (fun (id : SampleId) => pair id "{id}/{s}") allSources
+def withheld : Exceptions := pair (eachAt "four/depot/west") (pair [] [])
+def dissent : Exceptions := pair [] (pair [] (eachAt "four/depot/west"))
+def missing : Exceptions := pair [] (pair (eachAt "three/relay/east") [])
+def splitT : Exceptions := pair (localSites "S-C11" ["three/relay/west"]) (pair (localSites "S-B11" ["four/depot/east"]) (localSites "S-B11" ["four/depot/west"]))
+def splitR : Exceptions := pair (localSites "S-A11" ["three/depot/west"]) (pair (localSites "S-B11" ["four/depot/east"]) (listAppend (localSites "S-A11" ["four/relay/east"]) (localSites "S-C11" ["four/relay/east", "four/relay/west"])))
+def isolated : Text -> Exceptions -> Exceptions -> Case := fun (s : Text) (t r : Exceptions) => pair s (pair "agreement" (pair t r))
+def cases : List Case := listAppend (mapList Intervention Case control profiles) [isolated "one-withheld" unchanged withheld, isolated "one-disputed" dissent unchanged, isolated "one-missing" missing missing, isolated "split" splitT splitR]
+def point : Site -> Text := second
+def labels : Sites -> List Text := mapList Site Text point
+def tableLaw : Path (Prod (List Text) (List Text)) (pair (labels (everywhere ["S-A11"])) (mapList Case Text first cases)) (pair ["S-A11/four/depot/east", "S-A11/four/depot/west", "S-A11/four/relay/east", "S-A11/four/relay/west"] ["agreement", "withhold-tracking", "withhold-receipt", "dispute-tracking", "dispute-receipt", "mixed", "one-withheld", "one-disputed", "one-missing", "split"]) := refl
+
+def filterSites : (Site -> Bool) -> Sites -> Sites := fun (keep : Site -> Bool) (xs : Sites) => fold (fun (s : Site) (ys : Sites) => boolIf (keep s) (cons s ys) ys) nil xs
+def restrict : (Site -> Bool) -> (Site -> Bool) -> Exceptions -> Exceptions := fun (local global : Site -> Bool) (e : Exceptions) => pair (filterSites local (first e)) (pair (filterSites local (first (second e))) (filterSites global (second (second e))))
+def atSource : List SampleId -> Site -> Bool := fun (ids : List SampleId) (s : Site) => listed (first s) ids
+def atLabel : List Text -> Site -> Bool := fun (names : List Text) (s : Site) => listed (second s) names
+def loss : Exceptions -> Sites := fun (e : Exceptions) => listAppend (first e) (first (second e))
+def contrary : Exceptions -> Sites := fun (e : Exceptions) => second (second e)
+def cause : Text -> Sites -> Prod Text Json := fun (k : Text) (xs : Sites) => pair k (arrayOf Text jsonText (labels xs))
+def why : Exceptions -> List (Prod Text Json) := fun (e : Exceptions) => ([cause "withheldBy" (first e), cause "missingBy" (first (second e)), cause "contradictedBy" (contrary e)])
+def predictedStatus : Exceptions -> Text -> Text := fun (e : Exceptions) (s : Text) => boolIf (has (labels (contrary e))) "conflict" (boolIf (has (labels (loss e))) "withheld" s)
+def scoped : List SampleId -> List SampleId -> Exceptions -> Exceptions := fun (hits scope : List SampleId) => restrict (atSource hits) (atSource scope)
+def statuses : Path (List Text) [predictedStatus unchanged "eligible", predictedStatus withheld "eligible", predictedStatus missing "eligible", predictedStatus dissent "eligible", predictedStatus splitT "eligible", predictedStatus splitR "eligible"] ["eligible", "withheld", "withheld", "conflict", "conflict", "conflict"] := refl
+def scopeLaw : Path (List Exceptions) [scoped ["S-B11"] ["S-B11"] splitT, scoped [] ["S-B11"] splitT, scoped ["S-C11"] [] splitT, scoped [] [] splitR] [pair [] (pair [pair "S-B11" "S-B11/four/depot/east"] [pair "S-B11" "S-B11/four/depot/west"]), pair [] (pair [] [pair "S-B11" "S-B11/four/depot/west"]), pair [pair "S-C11" "S-C11/three/relay/west"] (pair [] []), unchanged] := refl
+
+def owners : Sites -> List SampleId := mapList Site SampleId first
+def supporters : Exceptions -> List SampleId -> List SampleId := fun (e : Exceptions) (xs : List SampleId) => fold (fun (s : SampleId) (ys : List SampleId) => boolIf (listed s (owners (loss e))) ys (cons s ys)) nil xs
+def predict : Exceptions -> List SampleId -> Json -> Json := fun (changes : Exceptions) (scope : List SampleId) (j : Json) => (fun (e : Exceptions) (base : Text) => (fun (left : List SampleId) => (fun (s : Text) => (fun (ok : Bool) => objectOf (listAppend [pair "status" (jsonText s), pair "value" (boolIf ok (fieldAt j "value") jsonNull), pair "sources" (arrayOf Text jsonText (boolIf ok left nil)), pair "catalogConflict" (jsonBool (textEq base "conflict"))] (why e))) (textEq s "eligible")) (boolIf (boolOr (textEq base "conflict") (has (labels (contrary e)))) "conflict" (boolIf (has left) base (predictedStatus e base)))) (supporters e (credited j))) (scoped (credited j) scope changes) (strField j "status")
+def fromA : Json := fixture "eligible" (jsonText "T-A07") ["S-A11"]
+def fromB : Json := fixture "eligible" (jsonText "T-B07") ["S-B11"]
+def fromBoth : Json := fixture "eligible" (jsonText "T-B07") ["S-B11", "S-X01"]
+def expectedField : Text -> Json -> List SampleId -> List Text -> List Text -> List Text -> Json := fun (s : Text) (v : Json) (xs quiet absent bad : List Text) => objectOf [pair "status" (jsonText s), pair "value" v, pair "sources" (arrayOf Text jsonText xs), pair "withheldBy" (arrayOf Text jsonText quiet), pair "missingBy" (arrayOf Text jsonText absent), pair "contradictedBy" (arrayOf Text jsonText bad), pair "catalogConflict" (jsonBool false)]
+def predictionLaw : Path (List Json) [predict splitT ["S-A11"] fromA, predict splitT ["S-B11"] fromB, predict missing ["S-B11"] fromBoth, predict missing ["S-B11"] fromB, predict withheld ["S-A11"] fromA, predict dissent ["S-B11"] fromA] [expectedField "eligible" (jsonText "T-A07") ["S-A11"] [] [] [], expectedField "conflict" jsonNull [] [] ["S-B11/four/depot/east"] ["S-B11/four/depot/west"], expectedField "eligible" (jsonText "T-B07") ["S-X01"] [] ["S-B11/three/relay/east"] [], expectedField "withheld" jsonNull [] [] ["S-B11/three/relay/east"] [], expectedField "withheld" jsonNull [] ["S-A11/four/depot/west"] [] [], expectedField "conflict" jsonNull [] [] [] ["S-B11/four/depot/west"]] := refl
+
+def role : Changes -> Interests -> Json -> Json := fun (x : Changes) (sc : Interests) (j : Json) => objectOf [pair "roleError" (fieldAt j "roleError"), pair "tracking" (predict (first x) (first sc) (fieldAt j "tracking")), pair "receipt" (predict (second x) (second sc) (fieldAt j "receipt"))]
+def answer : Changes -> Contextual -> Json := fun (x : Changes) (q : Contextual) => (fun (b : Json) (s : Scopes) => objectOf [pair "query" (fieldAt (first q) "query"), pair "reconciled" (objectOf [pair "supplied" (role x (first s) (fieldAt b "supplied")), pair "qwenReplay" (role x (second s) (fieldAt b "qwenReplay"))])]) (fieldAt (first q) "baseline") (second q)
+
+-- Derive each route key independently from the previous proof transcript.
+def Stamp : Type 0 := Prod Text Text
+def key : Stamp -> Prod Text Json -> Stamp := fun (parent : Stamp) (p : Prod Text Json) => (fun (name : Text) => pair name (digest (textToBytes (jsonPrint (jsonArray [jsonText "branch-report-v1", jsonText name, jsonText (second parent), second p]))))) "{first parent}/{first p}"
+def names : Text -> List Text := fun (parent : Text) => mapList Text Text (fun (p : Text) => "{parent}/{p}") suffixes
+def fieldAtHistory : List Text -> Exceptions -> Text -> Json := fun (ids : List Text) (x : Exceptions) (v : Text) => (fun (e : Exceptions) => (fun (s : Text) => objectOf (listAppend [pair "status" (jsonText s), pair "value" (boolIf (textEq s "eligible") (jsonText v) jsonNull)] (why e))) (predictedStatus e "eligible")) (restrict (atLabel ids) (atLabel ids) x)
+def reading : Text -> Exceptions -> Text -> Text -> Json := fun (id : Text) (x : Exceptions) (value alt : Text) => boolIf (listed id (labels (first x))) jsonNull (jsonText (boolIf (listed id (labels (contrary x))) alt value))
+def reportAt : Changes -> Card -> Text -> Json := fun (x : Changes) (c : Card) (id : Text) => boolIf (listed id (labels (first (second (first x))))) jsonNull (objectOf [pair "tracking" (reading id (first x) (first (second c)) "T-ALT-1"), pair "receipt" (reading id (second x) (second (second c)) "R-ALT-1")])
+def a3 : List Text := names "S-A11/three"
+def a4 : List Text := names "S-A11/four"
+def b4 : List Text := names "S-B11/four"
+def toHistory : Text -> Json -> List Text -> List Text -> List Text -> Json := fun (s : Text) (v : Json) (quiet absent bad : List Text) => objectOf [pair "status" (jsonText s), pair "value" v, pair "withheldBy" (arrayOf Text jsonText quiet), pair "missingBy" (arrayOf Text jsonText absent), pair "contradictedBy" (arrayOf Text jsonText bad)]
+def localLaw : Path (List Json) [fieldAtHistory a3 splitR "R-A11", fieldAtHistory a4 splitR "R-A11", fieldAtHistory b4 splitT "T-B07", fieldAtHistory b4 splitR "R-B11", fieldAtHistory a4 splitT "T-A07"] [toHistory "withheld" jsonNull ["S-A11/three/depot/west"] [] [], toHistory "conflict" jsonNull [] [] ["S-A11/four/relay/east"], toHistory "conflict" jsonNull [] ["S-B11/four/depot/east"] ["S-B11/four/depot/west"], toHistory "withheld" jsonNull [] ["S-B11/four/depot/east"] [], toHistory "eligible" (jsonText "T-A07") [] [] []] := refl
+def splitReport : SampleId -> Text -> Json := fun (s : SampleId) (p : Text) => reportAt (pair splitT splitR) (pair s (pair "T-1" "R-1")) "{s}/{p}"
+def reportLaw : Path (List Json) [splitReport "S-A11" "three/depot/west", splitReport "S-A11" "four/relay/east", splitReport "S-B11" "four/depot/east", splitReport "S-B11" "four/depot/west", splitReport "S-C11" "three/relay/west"] [objectOf [pair "tracking" (jsonText "T-1"), pair "receipt" jsonNull], objectOf [pair "tracking" (jsonText "T-1"), pair "receipt" (jsonText "R-ALT-1")], jsonNull, objectOf [pair "tracking" (jsonText "T-ALT-1"), pair "receipt" (jsonText "R-1")], objectOf [pair "tracking" jsonNull, pair "receipt" (jsonText "R-1")]] := refl
+
+def evidence : Changes -> Card -> Stamp -> Json := fun (x : Changes) (c : Card) (p : Stamp) => objectOf [pair "candidate" (jsonText (first p)), pair "contextSha256" (jsonText (second p)), pair "report" (reportAt x c (first p))]
+def Origin : Type 0 := Prod Card (Prod Stamp (List Stamp))
+def origin : Json -> Option Origin := fun (j : Json) => (fun (p : Stamp) => bind (identified (first p)) (fun (c : Card) => bind (zipExact Text Json suffixes (items (fieldAt (fieldAt j "journey") "action") "paths")) (fun (ps : List (Prod Text Json)) => some (pair c (pair p (mapList (Prod Text Json) Stamp (key p) ps)))))) (pair (strField j "candidate") (strField j "contextSha256"))
+def history : Changes -> Origin -> Json := fun (x : Changes) (o : Origin) => (fun (c : Card) (p : Stamp) (ps : List Stamp) => objectOf [pair "candidate" (jsonText (first p)), pair "contextSha256" (jsonText (second p)), pair "branches" (arrayOf Stamp (evidence x c) ps), pair "tracking" (fieldAtHistory (names (first p)) (first x) (first (second c))), pair "receipt" (fieldAtHistory (names (first p)) (second x) (second (second c)))]) (first o) (first (second o)) (second (second o))
+def lookup : List Json -> Text -> Option Json := fun (xs : List Json) (name : Text) => fold (fun (j : Json) (rest : Option Json) => boolIf (textEq (strField j "profile") name) (some j) rest) none xs
+def oldResult : Json -> Json := fun (q : Json) => objectOf [pair "sourceRanked" (fieldAt q "reconciled")]
+def scenario : Bool -> List Origin -> List Contextual -> List Json -> Case -> Option Json := fun (full : Bool) (os : List Origin) (qs : List Contextual) (previous : List Json) (x : Case) => (fun (ref : Text) (edits : Changes) => bind (lookup previous ref) (fun (prev : Json) => (fun (ys : List Json) => bind (zipExact Json Json (mapList Json Json oldResult (items prev "queries")) ys) (fun (rs : List Row) => some (objectOf [pair "profile" (jsonText (first x)), pair "reference" (jsonText ref), pair "histories" (arrayOf Origin (history edits) os), pair "totals" (totals rs), pair "queries" (detail full ys)]))) (mapList Contextual Json (answer edits) qs))) (first (second x)) (second (second x))
+def expected : Bool -> Snapshot -> Json -> Json -> Option Json := fun (full : Bool) (s : Snapshot) (old proof : Json) => bind (collect Json Origin origin (items proof "proofs")) (fun (os : List Origin) => bind (scopedRows s (items old "rankings")) (fun (qs : List Contextual) => bind (collect Case Json (scenario full os qs (items old "scenarios")) cases) (fun (rows : List Json) => some (objectOf [pair "schema" (jsonText "branch-study-v1"), pair "queryCount" (jsonInt 96), pair "sourceCount" (jsonInt 48), pair "proofs" (fieldAt old "proofs"), pair "rankings" (detail full (items old "rankings")), pair "scenarios" (jsonArray rows)]))))
+def accept : Json -> Json -> Bool := sameJSON
+def named : Text -> Json := fun (s : Text) => objectOf [pair "profile" (jsonText s)]
+def oldLaw : Path (Prod (List (Option Json)) Json) (pair [lookup [] "x", lookup [named "x", named "y"] "y", lookup [named "x"] "z"] (oldResult (objectOf [pair "reconciled" fromB]))) (pair [none, some (named "y"), none] (objectOf [pair "sourceRanked" fromB])) := refl
+def reviewLaw : Path (List Bool) [accept fromA fromA, accept fromA fromB, accept fromB fromBoth, accept (named "one-missing") (named "one-withheld")] [true, false, false, false] := refl
+
+-- The reference has its own archived ranks and proofs. An input under
+-- examination never supplies either of them.
+def historyAudit : Text := "64d64f116b59008f8607cf0ba2de6cf4acbefd08212d8ef8937c1a66649393a4"
+def historyProofs : Text := "5a5f7009e62325fc4a6fd95cad7c1fd49ea39005ef98e3bbd7ef5d70f73af7ac"
+def pinned : Bytes -> Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (p : Bytes) (h : Text) (k : Json -> Script ExitCode) => readAsset p (fun (b : Bytes) => boolIf (textEq (digest b) h) (parseInputJSON b k) (stopWith "history-reference-changed"))
+def referenceData : (Json -> Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Json -> Script ExitCode) => pinned b"reconciliation/audit.json" historyAudit (fun (prior : Json) => pinned b"reconciliation/result.json" historyProofs (k prior))
+def report : Bool -> Json -> Json -> Script ExitCode := fun (full : Bool) (actual target : Json) => boolIf (accept actual target) (emitJSON (objectOf [pair "profiles" (jsonInt 10), pair "histories" (jsonInt 80), pair "branches" (jsonInt 320), pair "comparedQueries" (jsonInt (boolIf full 960 0)), pair "comparedFields" (jsonInt (boolIf full 3840 0))])) (stopWith "branch-audit-mismatch")
+def checkAgainst : Bool -> Json -> Script ExitCode := fun (full : Bool) (j : Json) => referenceData (fun (prior proof : Json) => load (fun (s : Snapshot) => option (stopWith "invalid-history-reference") (report full j) (expected full s prior proof)))
+def stdin : Bool -> Capped StdioErr Bytes -> Script ExitCode := fun (full : Bool) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b (checkAgainst full)) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def fromFile : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdin full)) (readJson p (checkAgainst full))
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile true))) cancelledRun
+def summary : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile false))) cancelledRun

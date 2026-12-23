@@ -1,0 +1,30 @@
+import "history-policy.lang"
+import "history-transport.lang" (Branch, positions, each, Payload, Four, square, de, dw, re, rw, Seal, Itinerary, east, Notice)
+import "group-classes.lang" (Identity, registered, three, four, native)
+import "field-types.lang" (trackingKind, receiptKind)
+import "bench-search.lang" (mapList)
+import "permutation.lang" (cab)
+
+def namesLaw : Path (Prod (List Text) (List Text)) (pair (mapList Experiment Text experimentName experiments) (mapList Experiment Text (fun (x : Experiment) => title (reference x)) experiments)) (pair ["agreement", "withhold-tracking", "withhold-receipt", "dispute-tracking", "dispute-receipt", "mixed", "one-withheld", "one-disputed", "one-missing", "split"] ["agreement", "withhold-tracking", "withhold-receipt", "dispute-tracking", "dispute-receipt", "mixed", "agreement", "agreement", "agreement", "agreement"]) := refl
+def selectionLaw : (A : Type 0) -> (x y z w : A) -> Path (List A) (mapList Branch A (byBranch A x y z w) (each Branch positions)) [x, y, z, w] := fun (A : Type 0) (x y z w : A) => refl
+def value : Payload := disclosed "T-1" "R-1"
+def ok : Option Payload := some value
+def noT : Option Payload := some (pair (inl unit) (inr "R-1"))
+def noR : Option Payload := some (pair (inr "T-1") (inl unit))
+def badT : Option Payload := some (disclosed "T-ALT-1" "R-1")
+def badR : Option Payload := some (disclosed "T-1" "R-ALT-1")
+def Row : Type 0 := List (Option Payload)
+def full : Row := [ok, ok, ok, ok]
+def dividedAt : Text -> Prod Row Row := fun (s : Text) => pair (mapList Branch (Option Payload) (fun (p : Branch) => dividedReport s three p value) (each Branch positions)) (mapList Branch (Option Payload) (fun (p : Branch) => dividedReport s four p value) (each Branch positions))
+def dividedLaw : Path (List (Prod Row Row)) (mapList Text (Prod Row Row) dividedAt ["S-A11", "S-B11", "S-C11", "S-D11"]) [pair [ok, noR, ok, ok] [ok, ok, badR, ok], pair full [none, badT, ok, ok], pair [ok, ok, ok, noT] [ok, ok, badR, badR], pair full full] := refl
+def short : Identity := registered "S-A11" three (jsonInt 3)
+def long : Identity := registered "S-A11" four (jsonInt 4)
+def at : Experiment -> Identity -> Row := fun (p : Experiment) (x : Identity) => mapList Branch (Option Payload) (fun (b : Branch) => intervention p x b value) (each Branch positions)
+def variants : Experiment -> Prod Row Row := fun (p : Experiment) => pair (at p short) (at p long)
+def variantsLaw : Path (List (Prod Row Row)) (mapList Experiment (Prod Row Row) variants [broadcast agree, broadcast (contest trackingKind), broadcast (holdField receiptKind), oneHeld, oneDisputed, oneMissing, divided]) [pair full full, pair full [badT, badT, badT, badT], pair full [noR, noR, noR, noR], pair full [ok, noR, ok, ok], pair full [ok, badT, ok, ok], pair [ok, ok, none, ok] full, dividedAt "S-A11"] := refl
+
+def trip : Text -> Itinerary := fun (n : Text) => pair (pair n n) east
+def illustration : CertifiedGrid := pair short (pair cab (square Itinerary (trip "a") (trip "b") (trip "c") (trip "d")))
+def sample : Text -> Notice := fun (n : Text) => pair (pair n n) value
+def mockGridLaw : Path (List Notices) [mockGrid oneMissing illustration value, mockGrid divided illustration value] [[sample "a", sample "b", sample "d"], [sample "a", pair (pair "b" "b") (pair (inr "T-1") (inl unit)), sample "c", sample "d"]] := refl
+def mockLookupLaw : Path (Prod (Option Notices) (Option Notices)) (pair (buildSynthetic mapEmpty [] divided) (buildSynthetic mapEmpty [illustration] divided)) (pair (some []) none) := refl

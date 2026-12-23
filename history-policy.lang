@@ -1,9 +1,9 @@
-import "history-transport.lang" (Observation, FamilyOf, Payload, Seal, Notice, Wiring, Verdict, Reason, held, contrary, reconcile, select, wiring, transmit, noticeJSON)
+import "history-transport.lang" (Observation, FamilyOf, Payload, Seal, Notice, Wiring, Verdict, Reason, held, contrary, reconcile, select, wiring, transmit, noticeJSON, Branch, BranchEvent, Events, Four, Itinerary, Grid, grid, handover, each, project, positions, branchName, combine, withheld, showReading, readNotice)
 import "group-classes.lang" (Identity, Depth, sourceOf, distinct)
 import "group-catalog.lang" (Edition, Editions, buildDecks, originName)
 import "group-rank.lang" (SourcePlan, SourceHits, SourceHit, Family, plan, selectSources, members)
 import "group-evidence.lang" (Lookup, Screen, Roles)
-import "field-types.lang" (Reference, ReferenceKind, trackingKind, receiptKind)
+import "field-types.lang" (Reference, ReferenceKind, trackingKind, receiptKind, validCode)
 import "bench-data.lang" (SampleId, Example, sid, facts, values)
 import "bench-search.lang" (SourceRow, Hit, Hits, hitReference, scanField, offered, answer, answerJSON, hitIds, collect, mapList, zipExact)
 import "bench-input.lang" (arrayOf)
@@ -14,6 +14,8 @@ import "hybrid-vectors.lang" (digest)
 import "retrieval.lang" (sameReference)
 import "checking.lang" (objectOf, fieldAt, every, strField)
 import "bridge-input.lang" (sameJSON)
+import "group-input.lang" (Call, allCalls, code)
+import "hybrid-input.lang" (unique)
 
 -- Keep the exact key internally. The label and context digest are a
 -- portable handle for the caller, checked against the rebuilt certificate.
@@ -51,9 +53,13 @@ def Policy : Type 0 := Prod Rules Rules
 def emptyRules : Rules := pair mapEmpty mapEmpty
 def disputedBy : Rules -> Option Text -> List Text := fun (r : Rules) (k : Option Text) => option nil (fun (xs : List Text) => xs) (bind k (mapLookup (second r)))
 def enter : SampleId -> Option Text -> Panel -> Rules -> Rules := fun (id : SampleId) (k : Option Text) (v : Panel) (r : Rules) => pair (mapInsert (first r) id v) (option (second r) (fun (s : Text) => mapInsert (second r) s (listAppend (second (second v)) (disputedBy r k))) k)
-def indexRow : ReferenceKind -> Ledger -> SourcePlan -> SourceRow -> Option Rules -> Option Rules := fun (k : ReferenceKind) (m : Ledger) (p : SourcePlan) (x : SourceRow) (tail : Option Rules) => bind tail (fun (r : Rules) => (fun (d : Example) => option (some r) (fun (a : Reference) => bind (mapLookup (second p) (sid d)) (fun (xs : Family) => bind (assess m k a xs) (fun (v : Panel) => some (enter (sid d) (indexKey k d) v r)))) (offered k d)) (first x))
-def rulesFor : Catalog -> Ledger -> SourcePlan -> ReferenceKind -> Option Rules := fun (ds : Catalog) (m : Ledger) (p : SourcePlan) (k : ReferenceKind) => fold (indexRow k m p) (some emptyRules) ds
-def prepare : Catalog -> Ledger -> SourcePlan -> Option Policy := fun (ds : Catalog) (m : Ledger) (p : SourcePlan) => bind (rulesFor ds m p trackingKind) (fun (t : Rules) => bind (rulesFor ds m p receiptKind) (fun (r : Rules) => some (pair t r)))
+def Assessor : Type 0 := ReferenceKind -> Reference -> Family -> Option Panel
+def indexUsing : ReferenceKind -> Assessor -> SourcePlan -> SourceRow -> Option Rules -> Option Rules := fun (k : ReferenceKind) (gather : Assessor) (p : SourcePlan) (x : SourceRow) (tail : Option Rules) => bind tail (fun (r : Rules) => (fun (d : Example) => option (some r) (fun (a : Reference) => bind (mapLookup (second p) (sid d)) (fun (xs : Family) => bind (gather k a xs) (fun (v : Panel) => some (enter (sid d) (indexKey k d) v r)))) (offered k d)) (first x))
+def rulesUsing : Catalog -> Assessor -> SourcePlan -> ReferenceKind -> Option Rules := fun (ds : Catalog) (gather : Assessor) (p : SourcePlan) (k : ReferenceKind) => fold (indexUsing k gather p) (some emptyRules) ds
+def prepareUsing : Catalog -> Assessor -> SourcePlan -> Option Policy := fun (ds : Catalog) (gather : Assessor) (p : SourcePlan) => bind (rulesUsing ds gather p trackingKind) (fun (t : Rules) => bind (rulesUsing ds gather p receiptKind) (fun (r : Rules) => some (pair t r)))
+def indexRow : ReferenceKind -> Ledger -> SourcePlan -> SourceRow -> Option Rules -> Option Rules := fun (k : ReferenceKind) (m : Ledger) (p : SourcePlan) (x : SourceRow) (tail : Option Rules) => indexUsing k (assess m) p x tail
+def rulesFor : Catalog -> Ledger -> SourcePlan -> ReferenceKind -> Option Rules := fun (ds : Catalog) (m : Ledger) (p : SourcePlan) (k : ReferenceKind) => rulesUsing ds (assess m) p k
+def prepare : Catalog -> Ledger -> SourcePlan -> Option Policy := fun (ds : Catalog) (m : Ledger) (p : SourcePlan) => prepareUsing ds (assess m) p
 
 -- Compute possible transfers once per query and role binding. Every
 -- scenario uses the same four distinct sources and the full dispute index.
@@ -130,3 +136,86 @@ def Comparison : Type 0 := Prod Both Both
 def breakdown : (Both -> Judgement) -> Channel -> List Comparison -> Transitions := fun (f : Both -> Judgement) (g : Channel) => mapList Comparison Transition (fun (x : Comparison) => pair (readout g (f (first x))) (readout g (f (second x))))
 def forRoles : List Comparison -> (Both -> Judgement) -> Json := fun (xs : List Comparison) (see : Both -> Judgement) => objectOf [pair "tracking" (metrics (breakdown see first xs)), pair "receipt" (metrics (breakdown see second xs))]
 def scorecard : List Comparison -> Json := fun (xs : List Comparison) => objectOf [pair "supplied" (forRoles xs first), pair "qwenReplay" (forRoles xs second)]
+
+-- One grid for each checked history. A missing branch remains in the
+-- grid as an event so its provenance survives both reconciliation steps.
+def CertifiedGrid : Type 0 := Prod Identity Grid
+def Grids : Type 0 := List CertifiedGrid
+def certifyGrid : Edition -> Option CertifiedGrid := fun (e : Edition) => bind (second (first (first e))) (fun (d : Depth) => bind (grid d (sourceOf (first e)) (seal (first e)) (fieldAt (journey e) "action")) (fun (g : Grid) => some (pair (first e) g)))
+def Bundle : Type 0 := Prod Identity Events
+def Bundles : Type 0 := List Bundle
+def flatten : Bundles -> List BranchEvent := fun (xs : Bundles) => fold (fun (b : Bundle) (es : List BranchEvent) => listAppend (each BranchEvent (second b)) es) nil xs
+def submitted : Bundles -> Notices := fun (xs : Bundles) => fold (fun (x : BranchEvent) (vs : Notices) => option vs (fun (v : Payload) => cons (pair (first x) v) vs) (second x)) nil (flatten xs)
+def missing : Bundles -> List Text := fun (xs : Bundles) => fold (fun (x : BranchEvent) (vs : List Text) => option (cons (first (first x)) vs) (fun (_ : Payload) => vs) (second x)) nil (flatten xs)
+def receive : Submitted -> CertifiedGrid -> Option Bundle := fun (m : Submitted) (c : CertifiedGrid) => bind (handover (fun (name : Text) => mapLookup m name) (second c)) (fun (es : Events) => some (pair (first c) es))
+def bindGrids : Grids -> Notices -> Option Bundles := fun (gs : Grids) (vs : Notices) => bind (collect CertifiedGrid Bundle (receive (fold offer mapEmpty vs)) gs) (fun (xs : Bundles) => boolIf (intEq (natToInt (listLen (submitted xs))) (natToInt (listLen vs))) (some xs) none)
+
+def EventLedger : Type 0 := Map Text Events
+def eventLedger : Bundles -> EventLedger := fun (xs : Bundles) => fold (fun (x : Bundle) (m : EventLedger) => mapInsert m (second (first x)) (second x)) mapEmpty xs
+def vote : ReferenceKind -> BranchEvent -> Ballot := fun (k : ReferenceKind) (x : BranchEvent) => pair (first (first x)) (option (inl unit) (select k) (second x))
+def forHistory : ReferenceKind -> Reference -> Events -> Panel := fun (k : ReferenceKind) (v : Reference) (es : Events) => judge v (pair (vote k (first (first es))) [vote k (second (first es)), vote k (first (second es)), vote k (second (second es))])
+def merge : Panel -> Panel -> Panel := fun (x y : Panel) => pair (combine Reference (first x) (first y)) (pair (listAppend (first (second x)) (first (second y))) (listAppend (second (second x)) (second (second y))))
+def fromGrid : EventLedger -> ReferenceKind -> Reference -> Identity -> Option Panel := fun (m : EventLedger) (k : ReferenceKind) (v : Reference) (x : Identity) => option (some (pair (inr v) clear)) (fun (_ : Depth) => bind (mapLookup m (second x)) (fun (es : Events) => some (forHistory k v es))) (second (first x))
+def acrossHistories : EventLedger -> ReferenceKind -> Reference -> Family -> Option Panel := fun (m : EventLedger) (k : ReferenceKind) (v : Reference) (xs : Family) => bind (collect Identity Panel (fromGrid m k v) (members xs)) (fun (ps : List Panel) => some (fold merge (pair (inr v) clear) ps))
+
+def BranchRegister : Type 0 := Prod Bundles Policy
+def branchRegister : Catalog -> SourcePlan -> Grids -> Notices -> Option BranchRegister := fun (ds : Catalog) (p : SourcePlan) (gs : Grids) (vs : Notices) => bind (bindGrids gs vs) (fun (xs : Bundles) => bind (prepareUsing ds (acrossHistories (eventLedger xs)) p) (fun (ps : Policy) => some (pair xs ps)))
+def Parts : Type 0 := Prod (List Text) (List Text)
+def separate : List Text -> List Text -> Parts := fun (ids xs : List Text) => fold (fun (s : Text) (z : Parts) => boolIf (fold (fun (id : Text) (b : Bool) => boolOr (textEq id s) b) false ids) (pair (first z) (cons s (second z))) (pair (cons s (first z)) (second z))) (pair [] []) xs
+def Labels : Type 0 := List (Prod Text Json)
+def reasons : List Text -> Causes -> Labels := fun (missingIds : List Text) (cs : Causes) => (fun (p : Parts) => cons (pair "withheldBy" (names (first p))) (cons (pair "missingBy" (names (second p))) (cons (pair "contradictedBy" (names (second cs))) nil))) (separate missingIds (first cs))
+def branchField : List Text -> Text -> Finding -> Json := fun (ids : List Text) (s : Text) (f : Finding) => (fun (hs : Hits) => objectOf (listAppend [pair "status" (jsonText s), pair "value" (answerJSON (answer hs)), pair "sources" (names (hitIds hs)), pair "catalogConflict" (jsonBool (first (second f)))] (reasons ids (second (second f))))) (accepted f)
+def branchRole : List Text -> Judgement -> Json := fun (ids : List Text) => (fun (unboundField : Json) (f : Finding -> Json) => resultCase Text PairOfFindings Json (fun (e : Text) => objectOf [pair "roleError" (jsonText e), pair "tracking" unboundField, pair "receipt" unboundField]) (fun (fs : PairOfFindings) => objectOf [pair "roleError" jsonNull, pair "tracking" (f (first fs)), pair "receipt" (f (second fs))])) (branchField ids "unbound" noResult) (fun (x : Finding) => branchField ids (status x) x)
+def branchResult : List Text -> Both -> Json := fun (ids : List Text) (v : Both) => objectOf [pair "supplied" (branchRole ids (first v)), pair "qwenReplay" (branchRole ids (second v))]
+def historyField : List Text -> Panel -> Json := fun (ids : List Text) (p : Panel) => (fun (s : Text) (j : Json) => objectOf (listAppend [pair "status" (jsonText s), pair "value" j] (reasons ids (second p)))) (either (either (fun (_ : Unit) => "withheld") (fun (_ : Unit) => "conflict")) (fun (_ : Reference) => "eligible") (first p)) (either (fun (_ : Reason) => jsonNull) (fun (a : Reference) => answerJSON (some a)) (first p))
+def branchJSON : BranchEvent -> Json := fun (e : BranchEvent) => objectOf [pair "candidate" (jsonText (first (first e))), pair "contextSha256" (jsonText (second (first e))), pair "report" (option jsonNull (fun (v : Payload) => objectOf [pair "tracking" (showReading (first v)), pair "receipt" (showReading (second v))]) (second e))]
+
+def historyJSON : Lookup -> Bundle -> Option Json := fun (m : Lookup) (b : Bundle) => bind (mapLookup m (sourceOf (first b))) (fun (x : SourceRow) => bind (offered trackingKind (first x)) (fun (t : Reference) => bind (offered receiptKind (first x)) (fun (r : Reference) => (fun (g : Events) (s : Seal) (ids : List Text) => some (objectOf [pair "candidate" (jsonText (first s)), pair "contextSha256" (jsonText (second s)), pair "branches" (arrayOf BranchEvent branchJSON (each BranchEvent g)), pair "tracking" (historyField ids (forHistory trackingKind t g)), pair "receipt" (historyField ids (forHistory receiptKind r g))])) (second b) (seal (first b)) (missing [b]))))
+
+-- Repeating an old profile on all four branches gives the control for
+-- that history. The other cases intervene on selected branches alone.
+def Change : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def Experiment : Type 0 := Sum Profile Change
+def oneHeld : Experiment := inr (inl (inl unit))
+def oneDisputed : Experiment := inr (inl (inr unit))
+def oneMissing : Experiment := inr (inr (inl unit))
+def divided : Experiment := inr (inr (inr unit))
+def broadcast : Profile -> Experiment := fun (p : Profile) => inl p
+def experiments : List Experiment := listAppend (mapList Profile Experiment broadcast profiles) [oneHeld, oneDisputed, oneMissing, divided]
+def reference : Experiment -> Profile := either (fun (p : Profile) => p) (fun (_ : Change) => agree)
+def experimentName : Experiment -> Text := either title (either (either (fun (_ : Unit) => "one-withheld") (fun (_ : Unit) => "one-disputed")) (either (fun (_ : Unit) => "one-missing") (fun (_ : Unit) => "split")))
+def byBranch : (A : Type 0) -> A -> A -> A -> A -> Branch -> A := fun (A : Type 0) (x y z w : A) => project A (pair (pair x y) (pair z w))
+def dividedReport : SampleId -> Depth -> Branch -> Payload -> Option Payload := fun (id : SampleId) (d : Depth) (b : Branch) (v : Payload) => (fun (ok lessT lessR moreT moreR : Option Payload) (choose : Option Payload -> Option Payload -> Option Payload -> Option Payload -> Branch -> Option Payload) => either (fun (_ : Unit) => boolIf (textEq id "S-A11") (choose ok lessR ok ok b) (boolIf (textEq id "S-C11") (choose ok ok ok lessT b) ok)) (fun (_ : Unit) => boolIf (textEq id "S-A11") (choose ok ok moreR ok b) (boolIf (textEq id "S-B11") (choose none moreT ok ok b) (boolIf (textEq id "S-C11") (choose ok ok moreR moreR b) ok))) d) (some v) (some (vary id (holdField trackingKind) v)) (some (vary id (holdField receiptKind) v)) (some (vary id (contest trackingKind) v)) (some (vary id (contest receiptKind) v)) (byBranch (Option Payload))
+def intervention : Experiment -> Identity -> Branch -> Payload -> Option Payload := fun (p : Experiment) (x : Identity) (b : Branch) (v : Payload) => (fun (ok : Option Payload) (pick : Option Payload -> Option Payload) => either (fun (old : Profile) => some (propose old x v)) (fun (change : Change) => option ok (fun (d : Depth) => either (either (fun (_ : Unit) => pick (some (propose (holdField receiptKind) x v))) (fun (_ : Unit) => pick (some (propose (contest trackingKind) x v)))) (either (fun (_ : Unit) => either (fun (_ : Unit) => byBranch (Option Payload) ok ok none ok b) (fun (_ : Unit) => ok) d) (fun (_ : Unit) => dividedReport (sourceOf x) d b v)) change) (second (first x))) p) (some v) (fun (a : Option Payload) => byBranch (Option Payload) (some v) a (some v) (some v) b)
+
+def mockGrid : Experiment -> CertifiedGrid -> Payload -> Notices := fun (p : Experiment) (c : CertifiedGrid) (v : Payload) => fold (fun (b : Branch) (vs : Notices) => option vs (fun (u : Payload) => cons (pair (first (project Itinerary (second (second c)) b)) u) vs) (intervention p (first c) b v)) nil (each Branch positions)
+def buildSynthetic : Lookup -> Grids -> Experiment -> Option Notices := fun (m : Lookup) (gs : Grids) (p : Experiment) => bind (collect CertifiedGrid Notices (fun (c : CertifiedGrid) => bind (bind (mapLookup m (sourceOf (first c))) original) (fun (v : Payload) => some (mockGrid p c v))) gs) (fun (xss : List Notices) => some (fold (fun (xs more : Notices) => listAppend xs more) nil xss))
+
+-- A request describes every registered history in the paired bank.
+-- Canonical equality requires both fields even when either is null.
+def Query : Type 0 := Prod SampleId Notices
+def inputJSON : Query -> Json := fun (q : Query) => objectOf [pair "schema" (jsonText "history-query-v1"), pair "query" (jsonText (first q)), pair "observations" (arrayOf Notice noticeJSON (second q))]
+def label : Notice -> Text := fun (x : Notice) => first (first x)
+def known : Text -> Call -> Bool -> Bool := fun (s : Text) (c : Call) (rest : Bool) => boolOr (textEq (code c) s) rest
+def validDigest : Text -> Bool := fun (d : Text) => boolAnd (intEq 64 (natToInt (textByteLen d))) (option false (fun (_ : Text) => true) (patMatchWhole (matched (oneOrMore (oneOf "0123456789abcdef"))) d))
+def validSeal : Seal -> Bool := fun (s : Seal) => boolAnd (fold (known (first s)) false allCalls) (validDigest (second s))
+def requestOf : Json -> Option Query := fun (j : Json) => bind (jsonAsArray (fieldAt j "observations")) (fun (xs : List Json) => boolIf (intEq (natToInt (listLen xs)) (natToInt (listLen allCalls))) (fun (_ : Unit) => bind (collect Json Notice readNotice xs) (fun (vs : Notices) => (fun (q : Query) => boolIf (every [validCode (first q), unique (mapList Notice Text label vs), every (mapList Notice Bool (fun (x : Notice) => validSeal (first x)) vs), sameJSON j (inputJSON q)]) (some q) none) (pair (strField j "query") vs))) (fun (_ : Unit) => none) unit)
+
+-- Branch input is sparse. Only a missing observation suppresses both
+-- fields as missing. A submitted null is an explicit field withdrawal.
+def branchInput : Query -> Json := fun (q : Query) => objectOf [pair "schema" (jsonText "branch-query-v1"), pair "query" (jsonText (first q)), pair "observations" (arrayOf Notice noticeJSON (second q))]
+def knownBranch : Text -> Call -> Bool -> Bool := fun (s : Text) (c : Call) (rest : Bool) => fold (fun (b : Branch) (more : Bool) => boolOr (textEq (branchName (code c) b) s) more) rest (each Branch positions)
+def validBranchSeal : Seal -> Bool := fun (s : Seal) => boolAnd (fold (knownBranch (first s)) false allCalls) (validDigest (second s))
+def withinBank : List Json -> Bool := fun (xs : List Json) => intLe (natToInt (listLen xs)) (intMul (natToInt (listLen (each Branch positions))) (natToInt (listLen allCalls)))
+def branchOf : Json -> Option Query := fun (j : Json) => bind (jsonAsArray (fieldAt j "observations")) (fun (xs : List Json) => boolIf (withinBank xs) (fun (_ : Unit) => bind (collect Json Notice readNotice xs) (fun (vs : Notices) => (fun (q : Query) => boolIf (every [validCode (first q), unique (mapList Notice Text label vs), every (mapList Notice Bool (fun (x : Notice) => validBranchSeal (first x)) vs), sameJSON j (branchInput q)]) (some q) none) (pair (strField j "query") vs))) (fun (_ : Unit) => none) unit)
+def branchVariant : Bytes -> Option Experiment := fun (b : Bytes) => fold (fun (p : Experiment) (tail : Option Experiment) => boolIf (bytesEq b (textToBytes (experimentName p))) (some p) tail) none experiments
+
+-- Output is derived from the same ranked question in both studies.
+def Question : Type 0 := Prod SampleId (Prod SourceHits (Prod Requests Both))
+def slots : Question -> SourceHits := fun (q : Question) => first (second q)
+def baseline : Question -> Both := fun (q : Question) => second (second (second q))
+def detail : (A : Type 0) -> (A -> Json) -> Bool -> List A -> Json := fun (A : Type 0) (f : A -> Json) (full : Bool) (xs : List A) => boolIf full (arrayOf A f xs) jsonNull
+def branchReply : Editions -> Question -> List Json -> Bundles -> Both -> Json := fun (es : Editions) (q : Question) (rows : List Json) (xs : Bundles) (b : Both) => objectOf [pair "schema" (jsonText "branch-retrieval-v1"), pair "query" (jsonText (first q)), pair "proofs" (arrayOf Edition proofDetails es), pair "histories" (jsonArray rows), pair "ranking" (ranking (slots q)), pair "baseline" (result (baseline q)), pair "reconciled" (branchResult (missing xs) b)]
+def Matched : Type 0 := Prod SampleId Comparison
+def matchedAnswer : List Text -> Matched -> Json := fun (ids : List Text) (m : Matched) => objectOf [pair "query" (jsonText (first m)), pair "reconciled" (branchResult ids (second (second m)))]
+def branchScenario : Bool -> Experiment -> List Json -> List Text -> List Matched -> Json := fun (full : Bool) (x : Experiment) (rows : List Json) (ids : List Text) (xs : List Matched) => objectOf [pair "profile" (jsonText (experimentName x)), pair "reference" (jsonText (title (reference x))), pair "histories" (jsonArray rows), pair "totals" (scorecard (mapList Matched Comparison (fun (m : Matched) => second m) xs)), pair "queries" (detail Matched (matchedAnswer ids) full xs)]

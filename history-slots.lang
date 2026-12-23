@@ -1,0 +1,13 @@
+import "history-transport.lang" (Observation, PairOfFields, Cell, readings, walk, Branch, east, gate, relayShort, relayLong)
+import "group-classes.lang" (Depth)
+import "field-types.lang" (DeliveryIdentity, TrackingNumber, DeliveryReceipt, TrackingAt, ReceiptAt, tagTracking, tagReceipt)
+import "permutation.lang" (Controls, Position, pick3)
+
+def SlotReport : Type 0 := PairOfFields TrackingNumber DeliveryReceipt
+def tagObservation : (A B : Type 0) -> (A -> B) -> Observation A -> Observation B := fun (A B : Type 0) (f : A -> B) => either (fun (_ : Unit) => inl unit) (fun (v : A) => inr (f v))
+def SlotValue : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Cell (TrackingAt (first d)) (ReceiptAt d)
+def locateFields : (d : DeliveryIdentity) -> SlotReport -> PairOfFields (TrackingAt (first d)) (ReceiptAt d) := fun (d : DeliveryIdentity) (v : SlotReport) => pair (tagObservation TrackingNumber (TrackingAt (first d)) (tagTracking (first d)) (first v)) (tagObservation DeliveryReceipt (ReceiptAt d) (tagReceipt d) (second v))
+def readSlot : (d : DeliveryIdentity) -> SlotReport -> Controls -> Position -> SlotValue d := fun (d : DeliveryIdentity) (v : SlotReport) (ps : Controls) => pick3 (SlotValue d) (walk (TrackingAt (first d)) (ReceiptAt d) ps (readings (TrackingAt (first d)) (ReceiptAt d) (locateFields d v)))
+
+def BranchInput : Type 0 := Option SlotReport
+def branchWord : Depth -> Branch -> Controls := fun (d : Depth) (b : Branch) => either (fun (_ : Unit) => either (fun (_ : Unit) => east) (fun (_ : Unit) => relayShort) (first b)) (fun (_ : Unit) => either (fun (_ : Unit) => gate) (fun (_ : Unit) => relayLong) (first b)) d

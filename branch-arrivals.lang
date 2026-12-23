@@ -1,0 +1,20 @@
+import "history-slots.lang" (SlotReport, locateFields, BranchInput, branchWord)
+import "history-transport.lang" (PairOfFields, Four, Branch, square, project, de, dw, re, rw, arrive)
+import "field-types.lang" (DeliveryIdentity, TrackingAt, ReceiptAt)
+import "permutation.lang" (Controls, cab)
+import "group-classes.lang" (Depth, three, four)
+
+-- The outer Option records failure of the inverse routing check.
+-- The inner Option is retained even when both field readings are withheld.
+def Input : Type 0 := BranchInput
+def Located : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => PairOfFields (TrackingAt (first d)) (ReceiptAt d)
+def Arrival : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Option (Option (Located d))
+def Batch : Type 0 := Prod (Four Input) (Four Input)
+def Outcomes : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Prod (Four (Arrival d)) (Four (Arrival d))
+def send : (d : DeliveryIdentity) -> Controls -> Input -> Arrival d := fun (d : DeliveryIdentity) (ps : Controls) => option (some none) (fun (v : SlotReport) => bind (arrive (TrackingAt (first d)) (ReceiptAt d) cab ps (locateFields d v)) (fun (u : Located d) => some (some u)))
+def direct : (d : DeliveryIdentity) -> Input -> Arrival d := fun (d : DeliveryIdentity) => option (some none) (fun (v : SlotReport) => some (some (locateFields d v)))
+def round : (d : DeliveryIdentity) -> Depth -> Four Input -> Four (Arrival d) := fun (d : DeliveryIdentity) (depth : Depth) (xs : Four Input) => (fun (f : Branch -> Arrival d) => square (Arrival d) (f de) (f dw) (f re) (f rw)) (fun (b : Branch) => send d (branchWord depth b) (project Input xs b))
+def untouched : (d : DeliveryIdentity) -> Four Input -> Four (Arrival d) := fun (d : DeliveryIdentity) (xs : Four Input) => square (Arrival d) (direct d (first (first xs))) (direct d (second (first xs))) (direct d (first (second xs))) (direct d (second (second xs)))
+def routed : (d : DeliveryIdentity) -> Batch -> Outcomes d := fun (d : DeliveryIdentity) (xs : Batch) => pair (round d three (first xs)) (round d four (second xs))
+def original : (d : DeliveryIdentity) -> Batch -> Outcomes d := fun (d : DeliveryIdentity) (xs : Batch) => pair (untouched d (first xs)) (untouched d (second xs))
+def allEight : (d : DeliveryIdentity) -> (xs : Batch) -> Path (Outcomes d) (routed d xs) (original d xs) := fun (d : DeliveryIdentity) (xs : Batch) => refl

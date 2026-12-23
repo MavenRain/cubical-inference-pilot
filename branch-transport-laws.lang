@@ -1,0 +1,44 @@
+import "history-transport.lang"
+import "group-classes.lang" (three, four)
+import "bench-search.lang" (mapList)
+import "permutation.lang" (Controls, abc, cab, bac, bca, cba)
+import "checking.lang" (objectOf)
+
+def slotLaw : (A : Type 0) -> (a b c d : A) -> Path (List A) (mapList Branch A (project A (square A a b c d)) (each Branch positions)) [a, b, c, d] := fun (A : Type 0) (a b c d : A) => refl
+def fourLaw : (A : Type 0) -> (a b c d : A) -> Path (List (Option (Four A))) [fourOf A [], fourOf A [a, b, c], fourOf A [a, b, c, d], fourOf A [a, b, c, d, a]] [none, none, some (square A a b c d), none] := fun (A : Type 0) (a b c d : A) => refl
+def branchNameLaw : Path (List Text) (mapList Branch Text (branchName "S-A11/three") (each Branch positions)) ["S-A11/three/depot/east", "S-A11/three/depot/west", "S-A11/three/relay/east", "S-A11/three/relay/west"] := refl
+
+def marker : Text -> Json := fun (s : Text) => objectOf [pair "source" (jsonText "S-A11"), pair "alias" (objectOf [pair "issuer" (jsonText s)])]
+def route : List Text -> List Text -> Json := fun (ms ps : List Text) => objectOf [pair "route" (objectOf [pair "marks" (jsonArray (mapList Text Json marker ms))]), pair "action" (jsonText "cab"), pair "steps" (jsonArray (mapList Text Json jsonText ps))]
+def shortPath : Branch -> Json := fun (b : Branch) => route (issuers three b) (either (fun (_ : Unit) => cons "bac" (cons "cab" (cons "cba" nil))) (fun (_ : Unit) => cons "bca" (cons "bac" (cons "cba" nil))) (first b))
+def eastPath : Json := route ["DOCK", "DEPOT", "EAST", "END"] ["bac", "cab", "cba"]
+def westPath : Json := route ["DOCK", "RELAY", "WEST", "GATE", "END"] ["bca", "bac", "abc", "cba"]
+def parent : Seal := pair "S-A11/three" "parent"
+def markerLaw : Path (List Bool) [markers three "S-A11" de eastPath, markers three "S-B11" de eastPath, markers three "S-A11" dw eastPath, markers three "S-A11" re eastPath, markers four "S-A11" rw westPath, markers three "S-A11" rw westPath, markers four "S-A11" de eastPath, markers three "S-A11" de jsonNull] [true, false, false, false, true, false, false, false] := refl
+def matching : Seal -> Branch -> Json -> Bool := fun (p : Seal) (b : Branch) (j : Json) => textEq (second (branchSeal parent de eastPath)) (second (branchSeal p b j))
+def sealLaw : Path (Prod Text (List Bool)) (pair (first (branchSeal parent de eastPath)) [matching parent de eastPath, matching parent de (shortPath de), matching parent dw eastPath, matching parent de (shortPath dw), matching (pair "S-A11/three" "other") de eastPath, matching (pair "S-B11/three" "parent") de eastPath]) (pair "S-A11/three/depot/east" [true, true, false, false, false, false]) := refl
+def eastTrip : Itinerary := pair (branchSeal parent de eastPath) east
+def tripLaw : Path (List (Option Itinerary)) [itinerary three "S-A11" parent cab (pair de eastPath), itinerary three "S-A11" parent cab (pair dw eastPath), itinerary three "S-A11" parent abc (pair de eastPath), itinerary three "S-A11" parent cab (pair de (route (issuers three de) ["cab"]))] [some eastTrip, none, none, none] := refl
+def action : List Branch -> Json := fun (xs : List Branch) => objectOf [pair "target" (jsonText "cab"), pair "paths" (jsonArray (mapList Branch Json shortPath xs))]
+def known : Branch -> Controls -> Itinerary := fun (p : Branch) (cs : Controls) => pair (branchSeal parent p (shortPath p)) cs
+def relaySteps : Controls := [bca, bac, cba]
+def valid : Grid := pair cab (square Itinerary (known de east) (known dw east) (known re relaySteps) (known rw relaySteps))
+def layout : List Branch -> Option Grid := fun (ps : List Branch) => grid three "S-A11" parent (action ps)
+def gridLaw : Path (List (Option Grid)) [layout [de, dw, re, rw], layout [de, dw, re], layout [de, dw, re, rw, rw], layout [de, dw, re, re], layout [dw, de, re, rw]] [some valid, none, none, none, none] := refl
+
+def item : Payload := pair (inr "T-1") (inr "R-2")
+def paused : Payload := pair withheld (inr "R-2")
+def firstSeal : Seal := first eastTrip
+def handed : Option Notice -> Option BranchEvent := transportOne cab eastTrip
+def event : Payload -> Option BranchEvent := fun (v : Payload) => some (pair firstSeal (some v))
+def handLaw : Path (List (Option BranchEvent)) [handed none, handed (some (pair firstSeal blank)), handed (some (pair firstSeal paused)), handed (some (pair firstSeal item)), handed (some (pair (pair "B" (second firstSeal)) item)), handed (some (pair (pair (first firstSeal) "stale") item)), transportOne abc eastTrip none, transportOne abc eastTrip (some (pair firstSeal item))] [some (pair firstSeal none), event blank, event paused, event item, none, none, none, none] := refl
+def branchKey : Branch -> Seal := fun (p : Branch) => first (project Itinerary (second valid) p)
+def pick : Text -> Option Notice := fun (s : Text) => boolIf (textEq s (first (branchKey de))) (some (pair (branchKey de) item)) (boolIf (textEq s (first (branchKey dw))) (some (pair (branchKey dw) paused)) (boolIf (textEq s (first (branchKey rw))) (some (pair (branchKey rw) blank)) none))
+def sample : Events := square BranchEvent (pair (branchKey de) (some item)) (pair (branchKey dw) (some paused)) (pair (branchKey re) none) (pair (branchKey rw) (some blank))
+def corrupt : Grid := pair cab (square Itinerary eastTrip (known dw east) (known re relaySteps) (known rw [abc, abc, abc]))
+def handoverLaw : Path (List (Option Events)) [handover pick valid, handover pick corrupt, handover (fun (_ : Text) => some (pair firstSeal item)) valid] [some sample, none, none] := refl
+
+def depotMark : Json := objectOf [pair "source" (jsonText "D-A11"), pair "alias" (objectOf [pair "issuer" (jsonText "DEPOT")])]
+def varied : List Json := [marker "DOCK", depotMark, marker "EAST", marker "END"]
+def variedPath : Json := objectOf [pair "route" (objectOf [pair "marks" (jsonArray varied)])]
+def originLaw : Path (Prod (List Bool) (List Bool)) (pair [startsAt "S-A11" [], startsAt "S-A11" [jsonNull], startsAt "S-A11" varied, startsAt "D-A11" varied, startsAt "S-A11" [depotMark, marker "DOCK"]] [markers three "S-A11" de variedPath, markers three "D-A11" de variedPath]) (pair [false, false, true, false, false] [true, false]) := refl

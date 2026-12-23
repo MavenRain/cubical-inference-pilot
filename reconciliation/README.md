@@ -112,4 +112,4 @@ langc run history-tests.lang identities
 
 ## Next experiment
 
-**Reconcile observations from individual branches.** The four branches of a checked history currently carry a single shared report. Give each branch its own report and record its origin. Test whether one missing or contradictory branch changes the history verdict, then reconcile the histories as here. Keep one vote per source and field, retain the responsible branch names, and compare coverage with this audit while holding ranks and role bindings fixed.
+[Branch-level reconciliation](../branch-fields/README.md) gives each of the four branches its own optional report. It compares all six profiles here with the same observations repeated on each branch, then changes individual reports while holding the source ranking and role bindings fixed.

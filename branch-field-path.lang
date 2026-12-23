@@ -1,0 +1,41 @@
+import "history-transport.lang" (Branch, Via, Four, each, positions, de, dw, re, rw, east, gate, relayShort, relayLong)
+import "history-slots.lang" (SlotReport, SlotValue, readSlot, BranchInput, branchWord)
+import "group-rank.lang" (SourceHits)
+import "group-classes.lang" (Depth, three, four)
+import "source-path.lang" (Occurrence)
+import "field-types.lang" (DeliveryIdentity, Indexed, atKey)
+import "permutation.lang" (Controls, Position)
+import "journey-frame.lang" (RoleFrame, slotSpan)
+import "bench-search.lang" (mapList)
+
+def relay : Controls := relayShort
+def relayGate : Controls := relayLong
+
+-- The east and west arms share controls but retain different indices.
+def word : Depth -> Branch -> Controls := branchWord
+def covered : Depth -> List Controls := fun (d : Depth) => mapList Branch Controls (word d) (each Branch positions)
+def wordLaw : Path (Prod (List Controls) (List Controls)) (pair (covered three) (covered four)) (pair [east, east, relay, relay] [gate, gate, relayGate, relayGate]) := refl
+
+-- Parameterize the key to keep the dependent proof independent of the
+-- size of a ranked list. The application below uses Occurrence xs.
+def Location : Type 0 -> Type 0 := fun (H : Type 0) => Prod H Branch
+def Input : Type 0 := BranchInput
+def Base : Type 0 -> Type 0 := fun (H : Type 0) => Location H -> DeliveryIdentity
+def Reports : Type 0 -> Type 0 := fun (H : Type 0) => Location H -> Input
+def Frames : Type 0 -> Type 0 := fun (H : Type 0) => Location H -> RoleFrame
+def Stored : (H : Type 0) -> H -> DeliveryIdentity -> Type 0 := fun (H : Type 0) (h : H) (d : DeliveryIdentity) => Indexed H (SlotValue d) h
+def Value : (H : Type 0) -> Location H -> DeliveryIdentity -> Type 0 := fun (H : Type 0) (k : Location H) (d : DeliveryIdentity) => Indexed Branch (Option (Stored H (first k) d)) (second k)
+def commands : (H : Type 0) -> (H -> Depth) -> Location H -> Controls := fun (H : Type 0) (depth : H -> Depth) (k : Location H) => word (depth (first k)) (second k)
+def record : (H : Type 0) -> (h : H) -> (d : DeliveryIdentity) -> SlotReport -> Controls -> Position -> Stored H h d := fun (H : Type 0) (h : H) (d : DeliveryIdentity) (v : SlotReport) (ps : Controls) (s : Position) => atKey H (SlotValue d) h (readSlot d v ps s)
+def Here : Type 0 -> Branch -> Type 0 := fun (A : Type 0) (b : Branch) => Indexed Branch (Option A) b
+def tag : (A : Type 0) -> (b : Branch) -> (SlotReport -> A) -> Input -> Here A b := fun (A : Type 0) (b : Branch) (send : SlotReport -> A) (v : Input) => atKey Branch (Option A) b (bind v (fun (r : SlotReport) => some (send r)))
+def tagLaw : (A : Type 0) -> (b : Branch) -> (send : SlotReport -> A) -> (v : SlotReport) -> Path (Prod (Here A b) (Here A b)) (pair (tag A b send none) (tag A b send (some v))) (pair (atKey Branch (Option A) b none) (atKey Branch (Option A) b (some (send v)))) := fun (A : Type 0) (b : Branch) (send : SlotReport -> A) (v : SlotReport) => refl
+
+def observe : (H : Type 0) -> (H -> Depth) -> (k : Location H) -> (d : DeliveryIdentity) -> Input -> Position -> Value H k d := fun (H : Type 0) (depth : H -> Depth) (k : Location H) (d : DeliveryIdentity) (v : Input) (s : Position) => tag (Stored H (first k) d) (second k) (fun (r : SlotReport) => record H (first k) d r (commands H depth k) s) v
+def Section : (H : Type 0) -> Base H -> Type 0 := fun (H : Type 0) (d : Base H) => (k : Location H) -> Position -> Value H k (d k)
+def endpoint : (H : Type 0) -> (H -> Depth) -> (d : Base H) -> Reports H -> Frames H -> Section H d := fun (H : Type 0) (depth : H -> Depth) (d : Base H) (v : Reports H) (a : Frames H) (k : Location H) (s : Position) => observe H depth k (d k) (v k) (witness (a k) s)
+def Transport : (H : Type 0) -> (H -> Depth) -> (d e : Base H) -> Path (Base H) d e -> Reports H -> Frames H -> Frames H -> Type 0 := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a b : Frames H) => PathP (fun (i : I) => (k : Location H) -> slotSpan (a k) (b k) @ i -> Value H k ((p @ i) k)) (endpoint H depth d v a) (endpoint H depth e v b)
+def carryBranches : (H : Type 0) -> (depth : H -> Depth) -> (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a b : Frames H) -> Transport H depth d e p v a b := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a b : Frames H) (i : I) (k : Location H) (s : slotSpan (a k) (b k) @ i) => observe H depth k ((p @ i) k) (v k) (unglue s)
+def depthAt : (xs : SourceHits) -> Occurrence xs -> Depth := fun (xs : SourceHits) (h : Occurrence xs) => witness (payload (payload h))
+def Lift : (H : Type 0) -> (H -> Depth) -> Type 0 := fun (H : Type 0) (depth : H -> Depth) => (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a b : Frames H) -> Transport H depth d e p v a b
+def ranked : (xs : SourceHits) -> Lift (Occurrence xs) (depthAt xs) := fun (xs : SourceHits) => carryBranches (Occurrence xs) (depthAt xs)

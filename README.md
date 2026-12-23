@@ -292,6 +292,17 @@ langc run reconcile.lang benchmark
 
 With agreement, every decision on the 96 frozen queries matched the source baseline. The [mixed intervention](reconciliation/README.md#what-changed-on-the-frozen-queries) changed 18 of 192 field decisions with supplied roles and 16 with Qwen replay. Each change was an abstention. All four source slots and scores stayed fixed.
 
+### Reconcile reports from individual branches
+
+In [the split example](branch-fields/README.md), the short history has one branch that withholds the receipt. A branch of the longer history contradicts it. Search names both branches, blocks the receipt and still credits S-A11 once for tracking number `T-A07`.
+
+```sh
+langc run reconcile.lang branchSearch branch-fields/split.json
+langc run reconcile.lang branchBenchmark
+```
+
+Repeating each earlier report on its four branches preserved all 2,304 field decisions and source lists. Omitting one report per paired source reduced eligible decisions from 195 to 127 out of 384. The [frozen comparison](branch-fields/README.md#what-changed) keeps source ranks and role bindings fixed.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -367,7 +378,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [reconcile observations from individual branches](reconciliation/README.md#next-experiment). Each history currently sends one report along all four branches. Let the branches report independently, record which branch withheld or disputed a field, and preserve one vote per source.
+Next, [track shared evidence across branches](branch-fields/README.md#next-experiment). Distinguish a report copied across several routes from independent observations of the same field. Keep source votes fixed and measure how often the evidence has more than one origin.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

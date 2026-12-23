@@ -1,7 +1,7 @@
-import "history-transport.lang" (Observation, PairOfFields, Verdict, arrive, east, gate, reconcile)
+import "history-transport.lang" (Observation, PairOfFields, Verdict, arrive, east, gate, relayShort, relayLong, reconcile)
 import "field-types.lang" (TrackingNumber, DeliveryReceipt)
 import "retrieval.lang" (sameReference)
-import "permutation.lang" (Controls, cab, bac, bca, abc, cba)
+import "permutation.lang" (Controls, cab)
 
 def Report : Type 0 := PairOfFields TrackingNumber DeliveryReceipt
 def Anchor : Type 0 := Prod TrackingNumber DeliveryReceipt
@@ -14,8 +14,8 @@ def pairedLaw : (a : Anchor) -> (x y : Report) -> Path (Option Conclusions) (aft
 
 -- The east and west branches after each first stop share a word.
 -- This covers the two distinct prefixes at each of the two depths.
-def relay : Controls := [bca, bac, cba]
-def relayGate : Controls := [bca, bac, abc, cba]
+def relay : Controls := relayShort
+def relayGate : Controls := relayLong
 def transported : (T R : Type 0) -> PairOfFields T R -> List (Option (PairOfFields T R)) := fun (T R : Type 0) (x : PairOfFields T R) => ([arrive T R cab east x, arrive T R cab relay x, arrive T R cab gate x, arrive T R cab relayGate x])
 def preserved : (T R : Type 0) -> PairOfFields T R -> List (Option (PairOfFields T R)) := fun (T R : Type 0) (x : PairOfFields T R) => ([some x, some x, some x, some x])
 def roundTripLaw : (T R : Type 0) -> (t : Observation T) -> (r : Observation R) -> Path (List (Option (PairOfFields T R))) (transported T R (pair t r)) (preserved T R (pair t r)) := fun (T R : Type 0) (t : Observation T) (r : Observation R) => refl

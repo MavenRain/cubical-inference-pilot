@@ -602,6 +602,18 @@ Try a copy of the request with `"R-ALT-1"` in place of that withheld receipt. A 
 
 The [experiment and reproduction guide](reconciliation/README.md) explains the dependent paths and compares the six interventions. The baseline and observations stay visible for auditing. Use the reconciled fields to see which transfers the policy allows.
 
+## Inspect evidence from individual branches
+
+```sh
+langc run reconcile.lang branchExample split
+langc run reconcile.lang branchSearch branch-fields/split.json
+langc run history-cutoff.lang branchCheck
+```
+
+Start with [the split result](branch-fields/result.json). In `reconciled.supplied`, tracking still credits S-A11 once. The receipt has two explanations. Follow `withheldBy` to `S-A11/three/depot/west` and `contradictedBy` to `S-A11/four/relay/east`. Under `histories`, the first history withholds the receipt and the second conflicts. Both histories retain all four branch reports.
+
+In a copy of [the request](branch-fields/split.json), change the contrary receipt on `S-A11/four/relay/east` from `R-ALT-1` to `R-A11`. The receipt becomes withheld. Fill the null receipt on `S-A11/three/depot/west` with `R-A11` and the receipt becomes eligible. Delete that entire observation and both fields lose support from S-A11. The response names the missing branch in `missingBy`. The [experiment guide](branch-fields/README.md) explains how the route keys, field decisions and independent checks fit together.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

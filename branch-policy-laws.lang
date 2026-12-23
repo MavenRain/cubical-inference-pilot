@@ -1,0 +1,62 @@
+import "history-policy.lang"
+import "history-transport.lang" (Branch, Four, Itinerary, Grid, square, east, branchName, BranchEvent, Events, Payload, Seal, Notice, blank, held, contrary, Observation, Verdict, de, dw, re, rw)
+import "group-classes.lang" (unchanged, viaGate, native, Identity, registered, three, four)
+import "group-rank.lang" (Family, SourcePlan, plan)
+import "permutation.lang" (cab)
+import "field-types.lang" (Reference, ReferenceKind, trackingKind, receiptKind)
+import "bench-search.lang" (collect, SourceRow, rowOf, mapList)
+import "bench-corpus.lang" (firstStored, rowC02)
+import "bench-data.lang" (Example)
+import "hybrid-rank.lang" (Catalog)
+import "checking.lang" (objectOf)
+
+def a : Seal := pair "A/three/depot/east" "1"
+def b : Seal := pair "A/three/depot/west" "2"
+def c : Seal := pair "A/three/relay/east" "3"
+def d : Seal := pair "A/three/relay/west" "4"
+def good : Payload := disclosed "T-301" "R-901"
+def quiet : Payload := pair (inr "T-301") (inl unit)
+def wrong : Payload := disclosed "T-999" "R-901"
+def short : CertifiedGrid := pair unchanged (pair cab (square Itinerary (pair a east) (pair b east) (pair c east) (pair d east)))
+def someHeld : Events := square BranchEvent (pair a (some good)) (pair b (some quiet)) (pair c (some blank)) (pair d none)
+def absent : Events := square BranchEvent (pair a none) (pair b none) (pair c none) (pair d none)
+def events : Bundles := [pair unchanged someHeld]
+def sparse : Notices := [pair a good, pair b quiet, pair c blank]
+def submittedLaw : Path (List Notices) [submitted events, submitted [pair unchanged absent], submitted []] [sparse, [], []] := refl
+def missingLaw : Path (List (List Text)) [missing events, missing [pair unchanged absent], missing []] [[first d], [first a, first b, first c, first d], []] := refl
+def bindLaw : Path (List (Option Bundles)) [bindGrids [short] sparse, bindGrids [short] [pair c blank, pair b quiet, pair a good], bindGrids [short] [], bindGrids [short] (cons (pair c blank) sparse), bindGrids [short] [pair (pair (first a) "2") good], bindGrids [short] [pair (pair "alien" "1") good], bindGrids [] sparse] [some events, some events, some [pair unchanged absent], none, none, none, none] := refl
+
+def tracking : Reference := inl "T-301"
+def receipt : Reference := inr "R-901"
+def present : Seal -> Payload -> BranchEvent := fun (s : Seal) (v : Payload) => pair s (some v)
+def complete : Events := square BranchEvent (present a good) (present b good) (present c good) (present d good)
+def split : Events := square BranchEvent (present a good) (present b quiet) (present c wrong) (pair d none)
+def oneKind : ReferenceKind -> Reference -> Events -> Panel := fun (k : ReferenceKind) (v : Reference) (es : Events) => forHistory k v es
+def heldBy : List Text -> Panel := fun (xs : List Text) => pair (inl held) (pair xs [])
+def disputed : List Text -> List Text -> Panel := fun (xs ys : List Text) => pair (inl contrary) (pair xs ys)
+def support : Reference -> Panel := fun (v : Reference) => pair (inr v) clear
+def trackingFor : Events -> Panel := oneKind trackingKind tracking
+def receiptFor : Events -> Panel := oneKind receiptKind receipt
+def reviewLaw : Path (Prod (List Panel) (List Panel)) (pair (mapList Events Panel trackingFor [complete, someHeld, split, absent]) (mapList Events Panel receiptFor [complete, someHeld, split, absent])) (pair [support tracking, heldBy [first c, first d], disputed [first d] [first c], heldBy [first a, first b, first c, first d]] [support receipt, heldBy [first b, first c, first d], heldBy [first b, first d], heldBy [first a, first b, first c, first d]]) := refl
+def t : Panel := support tracking
+def u : Panel := heldBy ["x"]
+def v : Panel := disputed ["y"] ["z"]
+def mergeLaw : Path (List Panel) [merge t t, merge t u, merge u t, merge u u, merge u v, merge v u, merge v t, merge t v, merge v v] [t, u, u, heldBy ["x", "x"], disputed ["x", "y"] ["z"], disputed ["y", "x"] ["z"], v, v, disputed ["y", "y"] ["z", "z"]] := refl
+def two : EventLedger := eventLedger [pair unchanged complete, pair viaGate split]
+def lookupLaw : Path (List (Option Panel)) [fromGrid two trackingKind tracking unchanged, fromGrid two trackingKind tracking viaGate, fromGrid two receiptKind receipt viaGate, fromGrid two receiptKind receipt (native "A"), fromGrid mapEmpty trackingKind tracking viaGate] [some t, some (trackingFor split), some (receiptFor split), some (support receipt), none] := refl
+def siblings : Family := pair unchanged [viaGate]
+def combineLaw : Path (List (Option Panel)) [acrossHistories two trackingKind tracking siblings, acrossHistories two receiptKind receipt siblings, acrossHistories (eventLedger events) trackingKind tracking siblings, acrossHistories mapEmpty trackingKind tracking (pair (native "A") []), acrossHistories (eventLedger [pair unchanged someHeld, pair viaGate split]) trackingKind tracking siblings] [some (trackingFor split), some (receiptFor split), none, some t, some (disputed [first c, first d, first d] [first c])] := refl
+
+def x3 : Identity := registered "C01" three (jsonInt 3)
+def x4 : Identity := registered "C01" four (jsonInt 4)
+def fromIndex : Bundles -> Option (Prod Panel Panel) := fun (xs : Bundles) => bind (rowOf firstStored) (fun (r : SourceRow) => bind (plan ["C01"] [[x3, x4]]) (fun (p : SourcePlan) => bind (prepareUsing [r] (acrossHistories (eventLedger xs)) p) (fun (rs : Policy) => bind (mapLookup (first (first rs)) "C01") (fun (q : Panel) => bind (mapLookup (first (second rs)) "C01") (fun (z : Panel) => some (pair q z))))))
+def branchIndexLaw : Path (List (Option (Prod Panel Panel))) [fromIndex [pair x3 complete, pair x4 split], fromIndex [pair x3 complete, pair x4 complete], fromIndex [pair x4 someHeld, pair x3 complete], fromIndex [pair x3 complete], fromIndex []] [some (pair (trackingFor split) (receiptFor split)), some (pair t (support receipt)), some (pair (trackingFor someHeld) (receiptFor someHeld)), none, none] := refl
+
+def separateLaw : Path (List Parts) [separate ["m", "n"] ["a", "m", "s", "n"], separate ["m"] [], separate [] ["a"], separate ["a"] ["a"]] [pair ["a", "s"] ["m", "n"], pair [] [], pair ["a"] [], pair [] ["a"]] := refl
+def vetoed : Finding := finish true ["z"] (pair [] (pair ["m", "s"] ["z"]))
+def expectedBlock : Json := objectOf [pair "status" (jsonText "conflict"), pair "value" jsonNull, pair "sources" (jsonArray []), pair "withheldBy" (names ["s"]), pair "missingBy" (names ["m"]), pair "contradictedBy" (names ["z"]), pair "catalogConflict" (jsonBool true)]
+def branchFieldLaw : Path Json (branchField ["m"] (status vetoed) vetoed) expectedBlock := refl
+def verdict : Text -> Json -> List Text -> List Text -> List Text -> Json := fun (s : Text) (j : Json) (w m cc : List Text) => objectOf [pair "status" (jsonText s), pair "value" j, pair "withheldBy" (names w), pair "missingBy" (names m), pair "contradictedBy" (names cc)]
+def historyFieldLaw : Path (List Json) (mapList Panel Json (historyField [first d]) [t, support receipt, trackingFor split, receiptFor split]) [verdict "eligible" (jsonText "T-301") [] [] [], verdict "eligible" (jsonText "R-901") [] [] [], verdict "conflict" jsonNull [] [first d] [first c], verdict "withheld" jsonNull [first b] [first d] []] := refl
+def exampleEvent : Json -> Json := fun (j : Json) => objectOf [pair "candidate" (jsonText (first a)), pair "contextSha256" (jsonText (second a)), pair "report" j]
+def eventLaw : Path (List Json) [branchJSON (pair a none), branchJSON (present a blank), branchJSON (present a quiet)] [exampleEvent jsonNull, exampleEvent (objectOf [pair "tracking" jsonNull, pair "receipt" jsonNull]), exampleEvent (objectOf [pair "tracking" (jsonText "T-301"), pair "receipt" jsonNull])] := refl

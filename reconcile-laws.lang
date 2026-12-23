@@ -1,0 +1,35 @@
+import "history-policy.lang"
+import "history-transport.lang" (Notice, noticeJSON)
+import "group-input.lang" (Call, code, allCalls)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (objectOf)
+
+def exampleDigest : Text := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+def sealLaw : Path (List Bool) [validSeal (pair "S-A11/three" exampleDigest), validSeal (pair "S-C11/four" exampleDigest), validSeal (pair "S-A11" exampleDigest), validSeal (pair "S-A11/four" "{exampleDigest}a"), validSeal (pair "S-A11/four" "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdez"), validSeal (pair "S-A11/three" ""), validSeal (pair "S-A11/four" "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde")] [true, true, false, false, false, false, false] := refl
+def sample : Call -> Notice := fun (c : Call) => pair (pair (code c) exampleDigest) (pair (inr "T-1") (inl unit))
+def stated : Notices := mapList Call Notice sample allCalls
+def demo : Query := pair "Q-A11" stated
+def malformed : Json := objectOf [pair "schema" (jsonText "history-query-v1"), pair "query" (jsonText "Q-A11"), pair "observations" (arrayOf Notice noticeJSON stated), pair "scores" (jsonArray [])]
+def inputLaw : Path (List (Option Query)) [requestOf (inputJSON demo), requestOf (inputJSON (pair "?" stated)), requestOf (inputJSON (pair "Q-A11" [])), requestOf malformed, requestOf jsonNull] [some demo, none, none, none, none] := refl
+
+def branchSample : Text -> Notice := fun (id : Text) => pair (pair id exampleDigest) (pair (inl unit) (inr "R-1"))
+def leftReport : Notice := branchSample "S-A11/three/depot/east"
+def rightReport : Notice := branchSample "S-D11/four/relay/west"
+def branchSealLaw : Path (List Bool) [validBranchSeal (first leftReport), validBranchSeal (first rightReport), validBranchSeal (pair "S-A11/three" exampleDigest), validBranchSeal (pair "S-A11/four/relay/west" "abcdef"), validBranchSeal (pair "S-A11/four/relay/west" "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeF"), validBranchSeal (pair "S-A11/four/dock/west" exampleDigest), validBranchSeal (pair "S-Z11/three/depot/east" exampleDigest)] [true, true, false, false, false, false, false] := refl
+def sparseQuery : Query := pair "Q-A11" [rightReport, leftReport]
+def noReports : Query := pair "Q-B11" []
+def badClaims : Json := objectOf [pair "schema" (jsonText "branch-query-v1"), pair "query" (jsonText "Q-A11"), pair "observations" (jsonArray []), pair "proofs" (jsonArray [])]
+def branchInputLaw : Path (List (Option Query)) [branchOf (branchInput sparseQuery), branchOf (branchInput noReports), branchOf (branchInput (pair "?" [])), branchOf (branchInput demo), branchOf (inputJSON sparseQuery), branchOf (branchInput (pair "Q-B11" [leftReport, leftReport])), branchOf badClaims, branchOf jsonNull] [some sparseQuery, some noReports, none, none, none, none, none, none] := refl
+def branchVariantLaw : Path (Prod (List (Option Experiment)) (Option Experiment)) (pair (mapList Experiment (Option Experiment) (fun (p : Experiment) => branchVariant (textToBytes (experimentName p))) experiments) (branchVariant b"unknown")) (pair (mapList Experiment (Option Experiment) (fun (p : Experiment) => some p) experiments) none) := refl
+
+def replyLaw : (q : Question) -> (rows : List Json) -> (xs : Bundles) -> (b : Both) -> Path Json (branchReply [] q rows xs b) (objectOf [pair "schema" (jsonText "branch-retrieval-v1"), pair "query" (jsonText (first q)), pair "proofs" (jsonArray []), pair "histories" (jsonArray rows), pair "ranking" (ranking (slots q)), pair "baseline" (result (baseline q)), pair "reconciled" (branchResult (missing xs) b)]) := fun (q : Question) (rows : List Json) (xs : Bundles) (b : Both) => refl
+def matchedLaw : (id : SampleId) -> (a b : Both) -> (absent : List Text) -> Path Json (matchedAnswer absent (pair id (pair a b))) (objectOf [pair "query" (jsonText id), pair "reconciled" (branchResult absent b)]) := fun (id : SampleId) (a b : Both) (absent : List Text) => refl
+def branchScenarioLaw : (x : Experiment) -> (rows : List Json) -> (absent : List Text) -> (m : Matched) -> Path (Prod Json Json) (pair (branchScenario false x rows absent [m]) (branchScenario true x rows absent [m])) (pair (objectOf [pair "profile" (jsonText (experimentName x)), pair "reference" (jsonText (title (reference x))), pair "histories" (jsonArray rows), pair "totals" (scorecard [second m]), pair "queries" jsonNull]) (objectOf [pair "profile" (jsonText (experimentName x)), pair "reference" (jsonText (title (reference x))), pair "histories" (jsonArray rows), pair "totals" (scorecard [second m]), pair "queries" (jsonArray [matchedAnswer absent m])])) := fun (x : Experiment) (rows : List Json) (absent : List Text) (m : Matched) => refl
+
+-- Exercise the early size check independently of duplicate-name checks.
+def eightRows : List Json := mapList Notice Json noticeJSON stated
+def sixteenRows : List Json := listAppend eightRows eightRows
+def completeBank : List Json := listAppend sixteenRows sixteenRows
+def capacityLaw : Path (List Bool) [withinBank [], withinBank eightRows, withinBank completeBank, withinBank (cons jsonNull completeBank)] [true, true, true, false] := refl

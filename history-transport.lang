@@ -1,8 +1,9 @@
-import "permutation.lang" (Permutation, Triple, row3, Controls, place, inverse3, abc, bac, cab, cba)
+import "permutation.lang" (Permutation, Triple, row3, Controls, place, inverse3, abc, bac, cab, cba, bca)
 import "delivery-circuit.lang" (readControl, route3, controlName)
 import "field-types.lang" (Reference, ReferenceKind, validCode)
 import "group-classes.lang" (Depth)
-import "bench-search.lang" (collect, mapList)
+import "bench-search.lang" (collect, mapList, zipExact)
+import "bench-data.lang" (SampleId)
 import "checking.lang" (every, fieldAt, strField, objectOf)
 import "bridge-input.lang" (sameJSON)
 
@@ -19,6 +20,8 @@ def unpack : (T R : Type 0) -> Sheet T R -> Option (PairOfFields T R) := fun (T 
 def walk : (T R : Type 0) -> Controls -> Sheet T R -> Sheet T R := fun (T R : Type 0) (ps : Controls) => fold (fun (p : Permutation) (rest : Sheet T R -> Sheet T R) (xs : Sheet T R) => rest (route3 (Cell T R) p xs)) (fun (xs : Sheet T R) => xs) ps
 def east : Controls := [bac, cab, cba]
 def gate : Controls := [bac, cab, abc, cba]
+def relayShort : Controls := [bca, bac, cba]
+def relayLong : Controls := [bca, bac, abc, cba]
 
 def arrive : (T R : Type 0) -> Permutation -> Controls -> PairOfFields T R -> Option (PairOfFields T R) := fun (T R : Type 0) (p : Permutation) (ps : Controls) (v : PairOfFields T R) => unpack T R (place (Cell T R) (inverse3 p) (walk T R ps (readings T R v)))
 
@@ -57,3 +60,48 @@ def wiring : Depth -> Json -> Option Wiring := fun (d : Depth) (j : Json) => bin
 
 def samePayload : Payload -> Payload -> Bool := fun (a b : Payload) => boolAnd (sameJSON (showReading (first a)) (showReading (first b))) (sameJSON (showReading (second a)) (showReading (second b)))
 def transmit : Wiring -> Payload -> Option Payload := fun (w : Wiring) (v : Payload) => bind (collect Controls Payload (fun (ps : Controls) => arrive Text Text (first w) ps v) (second w)) (fun (xs : List Payload) => boolIf (every (mapList Payload Bool (samePayload v) xs)) (listGet xs 0) none)
+
+-- A certified history has two independent choices. Even branches with
+-- equal control words have distinct positions in this square.
+def Via : Type 0 := Sum Unit Unit
+def Arm : Type 0 := Sum Unit Unit
+def Branch : Type 0 := Prod Via Arm
+def depot : Via := inl unit
+def relay : Via := inr unit
+def eastArm : Arm := inl unit
+def westArm : Arm := inr unit
+def de : Branch := pair depot eastArm
+def dw : Branch := pair depot westArm
+def re : Branch := pair relay eastArm
+def rw : Branch := pair relay westArm
+def Four : Type 0 -> Type 0 := fun (A : Type 0) => Prod (Prod A A) (Prod A A)
+def square : (A : Type 0) -> A -> A -> A -> A -> Four A := fun (A : Type 0) (a b c d : A) => pair (pair a b) (pair c d)
+def positions : Four Branch := square Branch de dw re rw
+def each : (A : Type 0) -> Four A -> List A := fun (A : Type 0) (xs : Four A) => ([first (first xs), second (first xs), first (second xs), second (second xs)])
+def project : (A : Type 0) -> Four A -> Branch -> A := fun (A : Type 0) (xs : Four A) (p : Branch) => (fun (row : Prod A A) => either (fun (_ : Unit) => first row) (fun (_ : Unit) => second row) (second p)) (either (fun (_ : Unit) => first xs) (fun (_ : Unit) => second xs) (first p))
+def fourOf : (A : Type 0) -> List A -> Option (Four A) := fun (A : Type 0) (xs : List A) => boolIf (intEq (natToInt (listLen xs)) 4) (bind (listGet xs 0) (fun (a : A) => bind (listGet xs 1) (fun (b : A) => bind (listGet xs 2) (fun (c : A) => bind (listGet xs 3) (fun (d : A) => some (square A a b c d)))))) none
+def viaName : Via -> Text := either (fun (_ : Unit) => "depot") (fun (_ : Unit) => "relay")
+def armName : Arm -> Text := either (fun (_ : Unit) => "east") (fun (_ : Unit) => "west")
+def branchName : Text -> Branch -> Text := fun (id : Text) (p : Branch) => "{id}/{viaName (first p)}/{armName (second p)}"
+
+-- Names come from checked route markers. A context covers the parent
+-- history and the whole branch record, including aliases and handoffs.
+def viaIssuer : Via -> Text := either (fun (_ : Unit) => "DEPOT") (fun (_ : Unit) => "RELAY")
+def armIssuer : Arm -> Text := either (fun (_ : Unit) => "EAST") (fun (_ : Unit) => "WEST")
+def issuers : Depth -> Branch -> List Text := fun (d : Depth) (p : Branch) => listAppend ["DOCK", viaIssuer (first p), armIssuer (second p)] (either (fun (_ : Unit) => cons "END" nil) (fun (_ : Unit) => cons "GATE" (cons "END" nil)) d)
+def issuer : Json -> Text := fun (j : Json) => strField (fieldAt j "alias") "issuer"
+def startsAt : SampleId -> List Json -> Bool := fun (id : SampleId) (xs : List Json) => option false (fun (m : Json) => textEq id (strField m "source")) (listGet xs 0)
+def markers : Depth -> SampleId -> Branch -> Json -> Bool := fun (d : Depth) (id : SampleId) (p : Branch) (j : Json) => option false (fun (xs : List Json) => boolAnd (startsAt id xs) (sameJSON (jsonArray (mapList Json Json (fun (v : Json) => jsonText (issuer v)) xs)) (jsonArray (mapList Text Json jsonText (issuers d p))))) (jsonAsArray (fieldAt (fieldAt j "route") "marks"))
+def branchSeal : Seal -> Branch -> Json -> Seal := fun (s : Seal) (p : Branch) (j : Json) => (fun (name : Text) => pair name (hexEncode (sha256ToBytes (sha256 (textToBytes (jsonPrint (jsonArray [jsonText "branch-report-v1", jsonText name, jsonText (second s), j]))))))) (branchName (first s) p)
+def Itinerary : Type 0 := Prod Seal Controls
+def Grid : Type 0 := Prod Permutation (Four Itinerary)
+def itinerary : Depth -> Text -> Seal -> Permutation -> Prod Branch Json -> Option Itinerary := fun (d : Depth) (id : Text) (s : Seal) (target : Permutation) (x : Prod Branch Json) => boolIf (markers d id (first x) (second x)) (bind (parseBranch d target (second x)) (fun (ps : Controls) => some (pair (branchSeal s (first x) (second x)) ps))) none
+def grid : Depth -> Text -> Seal -> Json -> Option Grid := fun (d : Depth) (id : Text) (s : Seal) (j : Json) => bind (control (fieldAt j "target")) (fun (target : Permutation) => bind (jsonAsArray (fieldAt j "paths")) (fun (xs : List Json) => bind (zipExact Branch Json (each Branch positions) xs) (fun (zs : List (Prod Branch Json)) => bind (collect (Prod Branch Json) Itinerary (itinerary d id s target) zs) (fun (ts : List Itinerary) => bind (fourOf Itinerary ts) (fun (q : Four Itinerary) => some (pair target q))))))
+
+-- A missing report is distinct from a report withholding both fields.
+-- Validate the branch controls in both cases, including an empty sheet.
+def BranchEvent : Type 0 := Prod Seal (Option Payload)
+def Events : Type 0 := Four BranchEvent
+def blank : Payload := pair withheld withheld
+def transportOne : Permutation -> Itinerary -> Option Notice -> Option BranchEvent := fun (p : Permutation) (trip : Itinerary) (input : Option Notice) => (fun (s : Seal) (send : Payload -> Option Payload) => option (bind (send blank) (fun (_ : Payload) => some (pair s none))) (fun (r : Notice) => boolIf (boolAnd (textEq (first (first r)) (first s)) (textEq (second (first r)) (second s))) (bind (send (second r)) (fun (v : Payload) => some (pair s (some v)))) none) input) (first trip) (transmit (pair p [second trip]))
+def handover : (Text -> Option Notice) -> Grid -> Option Events := fun (lookup : Text -> Option Notice) (g : Grid) => bind (collect Itinerary BranchEvent (fun (t : Itinerary) => transportOne (first g) t (lookup (first (first t)))) (each Itinerary (second g))) (fourOf BranchEvent)
