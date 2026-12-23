@@ -1,0 +1,106 @@
+import "history-transport.lang" (Notice, Seal, noticeJSON, readNotice)
+import "history-policy.lang" (Certificate, Certificates, Notices, Register, Profile, profiles, title, synthetic, register, library, certify, proofDetails, certificateJSON, ranking, delivered, Requests, Request, Docket, Fields, Finding, PairOfFindings, Both, Judgement, askBoth, finish, clear, accepted, status, resolve, result, render, Comparison, scorecard)
+import "group-catalog.lang" (Edition, Editions, archive, build)
+import "group-input.lang" (Call, allCalls, code, suite)
+import "group-rank.lang" (Owner, SourcePlan, SourceHit, SourceHits, selectSources)
+import "group-frozen.lang" (Trial, Trials, Snapshot, load)
+import "group-evidence.lang" (Screen, display, emptyField, Evidence, Report)
+import "hybrid-rank.lang" (Candidate, Shortlist, rankedId, Catalog)
+import "hybrid-input.lang" (unique)
+import "hybrid-vectors.lang" (usage, emitJSON, oneArgument, parseInputJSON, readJson)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (collect, mapList, zipExact, answer, hitIds)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "field-types.lang" (validCode)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (strField, fieldAt, objectOf, every)
+import "output.lang" (stopWith)
+
+-- A request describes every registered history in the paired bank.
+-- Canonical equality requires both fields even when either is null.
+def Query : Type 0 := Prod SampleId Notices
+def inputJSON : Query -> Json := fun (q : Query) => objectOf [pair "schema" (jsonText "history-query-v1"), pair "query" (jsonText (first q)), pair "observations" (arrayOf Notice noticeJSON (second q))]
+def label : Notice -> Text := fun (x : Notice) => first (first x)
+def known : Text -> Call -> Bool -> Bool := fun (s : Text) (c : Call) (rest : Bool) => boolOr (textEq (code c) s) rest
+def validSeal : Seal -> Bool := fun (s : Seal) => every [fold (known (first s)) false allCalls, intEq 64 (natToInt (textByteLen (second s))), option false (fun (_ : Text) => true) (patMatchWhole (matched (oneOrMore (oneOf "0123456789abcdef"))) (second s))]
+def exampleDigest : Text := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+def sealLaw : Path (List Bool) [validSeal (pair "S-A11/three" exampleDigest), validSeal (pair "S-C11/four" exampleDigest), validSeal (pair "S-A11" exampleDigest), validSeal (pair "S-A11/four" "{exampleDigest}a"), validSeal (pair "S-A11/four" "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdez"), validSeal (pair "S-A11/three" ""), validSeal (pair "S-A11/four" "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde")] [true, true, false, false, false, false, false] := refl
+
+def requestOf : Json -> Option Query := fun (j : Json) => bind (jsonAsArray (fieldAt j "observations")) (fun (xs : List Json) => boolIf (intEq (natToInt (listLen xs)) (natToInt (listLen allCalls))) (fun (_ : Unit) => bind (collect Json Notice readNotice xs) (fun (vs : Notices) => (fun (q : Query) => boolIf (every [validCode (first q), unique (mapList Notice Text label vs), every (mapList Notice Bool (fun (x : Notice) => validSeal (first x)) vs), sameJSON j (inputJSON q)]) (some q) none) (pair (strField j "query") vs))) (fun (_ : Unit) => none) unit)
+def sample : Call -> Notice := fun (c : Call) => pair (pair (code c) exampleDigest) (pair (inr "T-1") (inl unit))
+def stated : Notices := mapList Call Notice sample allCalls
+def demo : Query := pair "Q-A11" stated
+def malformed : Json := objectOf [pair "schema" (jsonText "history-query-v1"), pair "query" (jsonText "Q-A11"), pair "observations" (arrayOf Notice noticeJSON stated), pair "scores" (jsonArray [])]
+def inputLaw : Path (List (Option Query)) [requestOf (inputJSON demo), requestOf (inputJSON (pair "?" stated)), requestOf (inputJSON (pair "Q-A11" [])), requestOf malformed, requestOf jsonNull] [some demo, none, none, none, none] := refl
+
+-- Reconstruct both role readings with the original veto before applying
+-- history evidence. Refuse drift even if a changed transfer has the same value.
+def previous : Docket -> Finding := fun (x : Docket) => finish (first (second x)) nil (pair (second (second x)) clear)
+def before : Request -> Judgement := resultCase Text Fields Judgement (resErr Text PairOfFindings) (fun (fs : Fields) => resOk Text PairOfFindings (pair (previous (first fs)) (previous (second fs))))
+def raw : Judgement -> Report := resultCase Text PairOfFindings Report (fun (e : Text) => pair (jsonText e) (pair emptyField emptyField)) (fun (xs : PairOfFindings) => pair jsonNull (pair (display (first (first xs))) (display (first (second xs)))))
+def sameReport : Report -> Report -> Bool := fun (x y : Report) => every [sameJSON (first x) (first y), sameJSON (first (second x)) (first (second y)), sameJSON (second (second x)) (second (second y))]
+def unbound : Report := pair (jsonText "no binding") (pair emptyField emptyField)
+def vetoed : Docket := pair none (pair true [])
+def quiet : Docket := pair none (pair false [])
+def bound : Request := resOk Text Fields (pair vetoed quiet)
+def priorLaw : Path (Prod Report (List Bool)) (pair (raw (before bound)) [sameReport unbound (raw (before (resErr Text Fields "no binding"))), sameReport unbound (pair jsonNull (second unbound)), sameReport unbound (pair (first unbound) (pair jsonNull emptyField)), sameReport unbound (pair (first unbound) (pair emptyField jsonNull))]) (pair (pair jsonNull (pair (display none) (display (some [])))) [true, false, false, false]) := refl
+
+-- Project both sides to the same precise score and source type.
+-- Equality of the keys for an arbitrary candidate is a path. The
+-- executable comparison is also exercised on unequal scores and IDs.
+def Paired : Type 0 := Prod Owner Owner
+def originalOwner : Candidate -> Owner := fun (c : Candidate) => pair (first c) (rankedId c)
+def keys : SourceHits -> Shortlist -> Option (List Paired) := fun (hs : SourceHits) (xs : Shortlist) => zipExact Owner Owner (mapList SourceHit Owner first hs) (mapList Candidate Owner originalOwner xs)
+def sameSlot : Paired -> Bool := fun (v : Paired) => boolAnd (intEq (first (first v)) (first (second v))) (textEq (second (first v)) (second (second v)))
+def unchanged : SourceHits -> Shortlist -> Bool := fun (hs : SourceHits) (xs : Shortlist) => option false (fun (ps : List Paired) => every (mapList Paired Bool sameSlot ps)) (keys hs xs)
+def slotLaw : (c : Candidate) -> (x : SourceHit) -> Path (Prod (List Bool) (Option (List Paired))) (pair [unchanged [] [], unchanged [x] [], unchanged [] [c]] (keys [pair (pair (first c) (rankedId c)) (second x)] [c])) (pair [true, false, false] (some [pair (originalOwner c) (originalOwner c)])) := fun (c : Candidate) (x : SourceHit) => refl
+def sameLaw : Path (List Bool) (mapList Paired Bool sameSlot [pair (pair 7 "S") (pair 7 "S"), pair (pair 7 "S") (pair 6 "S"), pair (pair 7 "S") (pair 8 "S"), pair (pair 7 "S") (pair 7 "T")]) [true, false, false, false] := refl
+def Question : Type 0 := Prod SampleId (Prod SourceHits (Prod Requests Both))
+def Questions : Type 0 := List Question
+def slots : Question -> SourceHits := fun (q : Question) => first (second q)
+def inputs : Question -> Requests := fun (q : Question) => first (second (second q))
+def baseline : Question -> Both := fun (q : Question) => second (second (second q))
+def verify : Trial -> SourceHits -> Requests -> Option Question := fun (t : Trial) (hs : SourceHits) (rs : Requests) => (fun (a b : Judgement) (es : Evidence) => boolIf (every [unchanged hs (first (second (second (second t)))), sameReport (raw a) (first es), sameReport (raw b) (second es)]) (some (pair (first t) (pair hs (pair rs (pair a b))))) none) (before (first rs)) (before (second rs)) (second (second (second (second t))))
+def question : Screen -> SourcePlan -> Trial -> Option Question := fun (m : Screen) (p : SourcePlan) (t : Trial) => bind (selectSources p (first (second t))) (fun (hs : SourceHits) => bind (askBoth m (first (second (second t))) hs) (verify t hs))
+
+def fixed : Candidate -> Candidate := fun (c : Candidate) => pair 7 (pair (pair "S" (second (first (second c)))) (second (second c)))
+def sameInput : (c : Candidate) -> (x : SourceHit) -> Path (List Bool) [unchanged [] [], unchanged [x] [], unchanged [] [c], unchanged [pair (pair 7 "S") (second x)] [fixed c], unchanged [pair (pair 7 "Y") (second x)] [fixed c], unchanged [pair (pair 8 "S") (second x)] [fixed c]] [true, false, false, true, false, false] := fun (c : Candidate) (x : SourceHit) => refl
+
+def docs : Snapshot -> Catalog := fun (s : Snapshot) => first (second s)
+def board : Snapshot -> Screen := fun (s : Snapshot) => first (second (second s))
+def trials : Snapshot -> Trials := fun (s : Snapshot) => second (second (second s))
+def findTrial : SampleId -> Trials -> Option Trial := fun (id : SampleId) (ts : Trials) => fold (fun (t : Trial) (tail : Option Trial) => boolIf (textEq id (first t)) (some t) tail) none ts
+def lookupLaw : (t : Trial) -> Path (List (Option Trial)) [findTrial "A" [], findTrial "B" [pair "A" (second t), pair "B" (second t)], findTrial "C" [pair "A" (second t)]] [none, some (pair "B" (second t)), none] := fun (t : Trial) => refl
+def variant : Bytes -> Option Profile := fun (b : Bytes) => fold (fun (p : Profile) (tail : Option Profile) => boolIf (bytesEq b (textToBytes (title p))) (some p) tail) none profiles
+def variantLaw : Path (Prod (List (Option Profile)) (Option Profile)) (pair (mapList Profile (Option Profile) (fun (p : Profile) => variant (textToBytes (title p))) profiles) (variant b"untrusted")) (pair (mapList Profile (Option Profile) (fun (p : Profile) => some p) profiles) none) := refl
+
+def Ready : Type 0 := Snapshot -> Editions -> SourcePlan -> Certificates -> Script ExitCode
+def validated : Ready -> Snapshot -> Editions -> Script ExitCode := fun (k : Ready) (s : Snapshot) (es : Editions) => option (stopWith "invalid-source-plan") (fun (p : SourcePlan) => option (stopWith "invalid-certified-route") (k s es p) (collect Edition Certificate certify es)) (library es (docs s))
+def openBank : Ready -> Snapshot -> Script ExitCode := fun (k : Ready) (s : Snapshot) => build (archive (first s)) suite (validated k s)
+def exampleFor : Profile -> Ready := fun (p : Profile) (s : Snapshot) (_ : Editions) (_ : SourcePlan) (cs : Certificates) => option (stopWith "missing-source-fields") (fun (vs : Notices) => emitJSON (inputJSON (pair "Q-A11" vs))) (synthetic (first (board s)) cs p)
+def example : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fun (b : Bytes) => option usage (fun (p : Profile) => load (openBank (exampleFor p))) (variant b)))) cancelledRun
+
+def answerJSON : Editions -> Question -> Register -> Both -> Json := fun (es : Editions) (q : Question) (r : Register) (v : Both) => objectOf [pair "schema" (jsonText "history-retrieval-v1"), pair "query" (jsonText (first q)), pair "proofs" (arrayOf Edition proofDetails es), pair "observations" (delivered r), pair "ranking" (ranking (slots q)), pair "baseline" (result (baseline q)), pair "reconciled" (result v)]
+def finishSearch : Trial -> Notices -> Ready := fun (t : Trial) (vs : Notices) (s : Snapshot) (es : Editions) (p : SourcePlan) (cs : Certificates) => option (stopWith "source-replay-mismatch") (fun (q : Question) => option (stopWith "invalid-history-binding") (fun (r : Register) => option (stopWith "invalid-field-evidence") (fun (b : Both) => emitJSON (answerJSON es q r b)) (resolve (second r) (inputs q))) (register (docs s) p cs vs)) (question (board s) p t)
+def evaluate : Query -> Snapshot -> Script ExitCode := fun (q : Query) (s : Snapshot) => option (stopWith "unknown-query") (fun (t : Trial) => openBank (finishSearch t (second q)) s) (findTrial (first q) (trials s))
+def parse : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-history-query") (fun (q : Query) => load (evaluate q)) (requestOf j)
+def stdin : Capped StdioErr Bytes -> Script ExitCode := fun (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b parse) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def request : Bytes -> Script ExitCode := fun (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) stdin) (readJson p parse)
+def search : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument request)) cancelledRun
+
+def verbose : List Bytes -> Option Bool := fun (args : List Bytes) => boolIf (intLe (natToInt (listLen args)) 1) (option (some false) (fun (f : Bytes) => boolIf (bytesEq f b"--queries") (some true) none) (listGet args 0)) none
+def flagsLaw : Path (List (Option Bool)) [verbose [], verbose [b"--queries"], verbose [b"-"], verbose [b"--queries", b"other"]] [some false, some true, none, none] := refl
+
+def Evaluated : Type 0 := Prod Question Both
+def runCase : Register -> Question -> Option Evaluated := fun (r : Register) (q : Question) => bind (resolve (second r) (inputs q)) (fun (b : Both) => some (pair q b))
+def compare : Evaluated -> Comparison := fun (e : Evaluated) => pair (baseline (first e)) (second e)
+def comparisonLaw : (q : Question) -> (b : Both) -> Path Comparison (compare (pair q b)) (pair (baseline q) b) := fun (q : Question) (b : Both) => refl
+def ordered : Question -> Json := fun (q : Question) => objectOf [pair "query" (jsonText (first q)), pair "ranking" (ranking (slots q)), pair "baseline" (result (baseline q))]
+def evaluated : Evaluated -> Json := fun (e : Evaluated) => objectOf [pair "query" (jsonText (first (first e))), pair "reconciled" (result (second e))]
+def detail : (A : Type 0) -> (A -> Json) -> Bool -> List A -> Json := fun (A : Type 0) (f : A -> Json) (full : Bool) (xs : List A) => boolIf full (arrayOf A f xs) jsonNull
+def detailLaw : (xs : Questions) -> Path (Prod Json Json) (pair (detail Question ordered false xs) (detail Question ordered true xs)) (pair jsonNull (arrayOf Question ordered xs)) := fun (xs : Questions) => refl
+def scenario : Bool -> Questions -> Profile -> Register -> Option Json := fun (full : Bool) (qs : Questions) (p : Profile) (r : Register) => bind (collect Question Evaluated (runCase r) qs) (fun (xs : List Evaluated) => some (objectOf [pair "profile" (jsonText (title p)), pair "observations" (delivered r), pair "totals" (scorecard (mapList Evaluated Comparison compare xs)), pair "queries" (detail Evaluated evaluated full xs)]))
+def experiment : Bool -> Snapshot -> SourcePlan -> Certificates -> Questions -> Profile -> Option Json := fun (full : Bool) (s : Snapshot) (plan : SourcePlan) (cs : Certificates) (qs : Questions) (p : Profile) => bind (synthetic (first (board s)) cs p) (fun (vs : Notices) => bind (register (docs s) plan cs vs) (scenario full qs p))
+def report : Bool -> Snapshot -> Certificates -> Questions -> List Json -> Json := fun (full : Bool) (s : Snapshot) (cs : Certificates) (qs : Questions) (rows : List Json) => objectOf [pair "schema" (jsonText "history-study-v1"), pair "sourceCount" (jsonInt (natToInt (listLen (docs s)))), pair "queryCount" (jsonInt (natToInt (listLen qs))), pair "proofs" (arrayOf Certificate certificateJSON cs), pair "rankings" (detail Question ordered full qs), pair "scenarios" (jsonArray rows)]
+def study : Bool -> Ready := fun (full : Bool) (s : Snapshot) (_ : Editions) (p : SourcePlan) (cs : Certificates) => option (stopWith "source-replay-mismatch") (fun (qs : Questions) => option (stopWith "invalid-history-study") (fun (xs : List Json) => emitJSON (report full s cs qs xs)) (collect Profile Json (experiment full s p cs qs) profiles)) (collect Trial Question (question (board s) p) (trials s))
+def benchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (full : Bool) => load (openBank (study full))) (verbose args))) cancelledRun

@@ -1,0 +1,132 @@
+import "history-transport.lang" (Observation, FamilyOf, Payload, Seal, Notice, Wiring, Verdict, Reason, held, contrary, reconcile, select, wiring, transmit, noticeJSON)
+import "group-classes.lang" (Identity, Depth, sourceOf, distinct)
+import "group-catalog.lang" (Edition, Editions, buildDecks, originName)
+import "group-rank.lang" (SourcePlan, SourceHits, SourceHit, Family, plan, selectSources, members)
+import "group-evidence.lang" (Lookup, Screen, Roles)
+import "field-types.lang" (Reference, ReferenceKind, trackingKind, receiptKind)
+import "bench-data.lang" (SampleId, Example, sid, facts, values)
+import "bench-search.lang" (SourceRow, Hit, Hits, hitReference, scanField, offered, answer, answerJSON, hitIds, collect, mapList, zipExact)
+import "bench-input.lang" (arrayOf)
+import "hybrid-roles.lang" (Binding)
+import "hybrid-rank.lang" (Catalog)
+import "hybrid-index.lang" (indexKey, disputed)
+import "hybrid-vectors.lang" (digest)
+import "retrieval.lang" (sameReference)
+import "checking.lang" (objectOf, fieldAt, every, strField)
+import "bridge-input.lang" (sameJSON)
+
+-- Keep the exact key internally. The label and context digest are a
+-- portable handle for the caller, checked against the rebuilt certificate.
+def Certificate : Type 0 := Prod Identity (Prod Seal Wiring)
+def Certificates : Type 0 := List Certificate
+def seal : Identity -> Seal := fun (x : Identity) => pair (originName x) (digest (textToBytes (second x)))
+def journey : Edition -> Json := fun (e : Edition) => fieldAt (second (second e)) "journey"
+def certify : Edition -> Option Certificate := fun (e : Edition) => bind (second (first (first e))) (fun (d : Depth) => bind (wiring d (fieldAt (journey e) "action")) (fun (w : Wiring) => some (pair (first e) (pair (seal (first e)) w))))
+def Notices : Type 0 := List Notice
+def Submitted : Type 0 := Map Text Notice
+def Attested : Type 0 := Prod Identity Notice
+def Ledger : Type 0 := Map Text Payload
+def offer : Notice -> Submitted -> Submitted := fun (v : Notice) (m : Submitted) => mapInsert m (first (first v)) v
+def deliver : Submitted -> Certificate -> Option Attested := fun (m : Submitted) (c : Certificate) => (fun (s : Seal) => bind (mapLookup m (first s)) (fun (v : Notice) => boolIf (textEq (second (first v)) (second s)) (bind (transmit (second (second c)) (second v)) (fun (u : Payload) => some (pair (first c) (pair s u)))) none)) (first (second c))
+def bindAll : Certificates -> Notices -> Option (List Attested) := fun (cs : Certificates) (vs : Notices) => boolIf (intEq (natToInt (listLen cs)) (natToInt (listLen vs))) (collect Certificate Attested (deliver (fold offer mapEmpty vs)) cs) none
+def ledger : List Attested -> Ledger := fun (xs : List Attested) => fold (fun (v : Attested) (m : Ledger) => mapInsert m (second (first v)) (second (second v))) mapEmpty xs
+def roster : Catalog -> List SampleId := mapList SourceRow SampleId (fun (r : SourceRow) => sid (first r))
+def library : Editions -> Catalog -> Option SourcePlan := fun (es : Editions) (ds : Catalog) => plan (roster ds) (first (second (buildDecks es ds)))
+
+-- The first list names explicit holds. The second names disclosures
+-- that contradict the source's scoped value, even in a lower-ranked card.
+def Ballot : Type 0 := Prod Text (Observation Reference)
+def Causes : Type 0 := Prod (List Text) (List Text)
+def clear : Causes := pair nil nil
+def Panel : Type 0 := Prod (Verdict Reference) Causes
+def ballot : Ledger -> ReferenceKind -> Reference -> Identity -> Option Ballot := fun (m : Ledger) (k : ReferenceKind) (a : Reference) (x : Identity) => option (some (pair (originName x) (inr a))) (fun (_ : Depth) => bind (mapLookup m (second x)) (fun (v : Payload) => some (pair (originName x) (select k v)))) (second (first x))
+def cite : Reference -> Ballot -> Causes -> Causes := fun (a : Reference) (b : Ballot) (xs : Causes) => either (fun (_ : Unit) => pair (cons (first b) (first xs)) (second xs)) (fun (v : Reference) => boolIf (sameReference a v) xs (pair (first xs) (cons (first b) (second xs)))) (second b)
+def judge : Reference -> FamilyOf Ballot -> Panel := fun (v : Reference) (bs : FamilyOf Ballot) => pair (reconcile Reference sameReference v (pair (second (first bs)) (mapList Ballot (Observation Reference) second (second bs)))) (fold (cite v) clear (cons (first bs) (second bs)))
+def assess : Ledger -> ReferenceKind -> Reference -> Family -> Option Panel := fun (m : Ledger) (k : ReferenceKind) (v : Reference) (xs : Family) => bind (ballot m k v (first xs)) (fun (b : Ballot) => bind (collect Identity Ballot (ballot m k v) (second xs)) (fun (bs : List Ballot) => some (judge v (pair b bs))))
+
+-- Build one entry per source and a second index by the original field
+-- scope. Only contradictions propagate to other sources sharing that scope.
+def Rules : Type 0 := Prod (Map Text Panel) (Map Text (List Text))
+def Policy : Type 0 := Prod Rules Rules
+def emptyRules : Rules := pair mapEmpty mapEmpty
+def disputedBy : Rules -> Option Text -> List Text := fun (r : Rules) (k : Option Text) => option nil (fun (xs : List Text) => xs) (bind k (mapLookup (second r)))
+def enter : SampleId -> Option Text -> Panel -> Rules -> Rules := fun (id : SampleId) (k : Option Text) (v : Panel) (r : Rules) => pair (mapInsert (first r) id v) (option (second r) (fun (s : Text) => mapInsert (second r) s (listAppend (second (second v)) (disputedBy r k))) k)
+def indexRow : ReferenceKind -> Ledger -> SourcePlan -> SourceRow -> Option Rules -> Option Rules := fun (k : ReferenceKind) (m : Ledger) (p : SourcePlan) (x : SourceRow) (tail : Option Rules) => bind tail (fun (r : Rules) => (fun (d : Example) => option (some r) (fun (a : Reference) => bind (mapLookup (second p) (sid d)) (fun (xs : Family) => bind (assess m k a xs) (fun (v : Panel) => some (enter (sid d) (indexKey k d) v r)))) (offered k d)) (first x))
+def rulesFor : Catalog -> Ledger -> SourcePlan -> ReferenceKind -> Option Rules := fun (ds : Catalog) (m : Ledger) (p : SourcePlan) (k : ReferenceKind) => fold (indexRow k m p) (some emptyRules) ds
+def prepare : Catalog -> Ledger -> SourcePlan -> Option Policy := fun (ds : Catalog) (m : Ledger) (p : SourcePlan) => bind (rulesFor ds m p trackingKind) (fun (t : Rules) => bind (rulesFor ds m p receiptKind) (fun (r : Rules) => some (pair t r)))
+
+-- Compute possible transfers once per query and role binding. Every
+-- scenario uses the same four distinct sources and the full dispute index.
+def Docket : Type 0 := Prod (Option Text) (Prod Bool Hits)
+def Fields : Type 0 := Prod Docket Docket
+def Request : Type 0 := Result Text Fields
+def Requests : Type 0 := Prod Request Request
+def docket : Screen -> Catalog -> SourceRow -> ReferenceKind -> Docket := fun (m : Screen) (ds : Catalog) (q : SourceRow) (k : ReferenceKind) => (fun (key : Option Text) => option (pair key (pair true nil)) (fun (hs : Hits) => pair key (pair (disputed (second m) k (first q)) hs)) (scanField k ds q)) (indexKey k (first q))
+def ask : Screen -> Catalog -> Binding -> Request := fun (m : Screen) (ds : Catalog) => resultCase Text SourceRow Request (resErr Text Fields) (fun (q : SourceRow) => resOk Text Fields (pair (docket m ds q trackingKind) (docket m ds q receiptKind)))
+def askBoth : Screen -> Roles -> SourceHits -> Option Requests := fun (m : Screen) (rs : Roles) (hs : SourceHits) => bind (collect SourceHit SourceRow (fun (h : SourceHit) => mapLookup (first m) (second (first h))) hs) (fun (ds : Catalog) => some (pair (ask m ds (first rs)) (ask m ds (second rs))))
+def Support : Type 0 := Prod Hits Causes
+def countHit : Rules -> Hit -> Option Support -> Option Support := fun (r : Rules) (h : Hit) (tail : Option Support) => bind tail (fun (s : Support) => bind (mapLookup (first r) (first h)) (fun (v : Panel) => either (fun (_ : Reason) => some (pair (first s) (pair (listAppend (first (second v)) (first (second s))) (listAppend (second (second v)) (second (second s)))))) (fun (a : Reference) => boolIf (sameReference a (hitReference h)) (some (pair (cons h (first s)) (second s))) none) (first v)))
+def Finding : Type 0 := Prod (Option Hits) (Prod Bool Causes)
+def finish : Bool -> List Text -> Support -> Finding := fun (prior : Bool) (vs : List Text) (s : Support) => (fun (bad : List Text) => pair (boolIf (boolOr prior (intLt 0 (natToInt (listLen bad)))) none (some (first s))) (pair prior (pair (first (second s)) bad))) (distinct Text (fun (x : Text) => x) (listAppend vs (second (second s))))
+def decide : Rules -> Docket -> Option Finding := fun (r : Rules) (d : Docket) => bind (fold (countHit r) (some (pair nil clear)) (second (second d))) (fun (s : Support) => some (finish (first (second d)) (disputedBy r (first d)) s))
+def status : Finding -> Text := fun (f : Finding) => option "conflict" (fun (hs : Hits) => boolIf (intLt 0 (natToInt (listLen hs))) "eligible" (boolIf (intLt 0 (natToInt (listLen (first (second (second f)))))) "withheld" "no-match")) (first f)
+def accepted : Finding -> Hits := fun (f : Finding) => option nil (fun (xs : Hits) => xs) (first f)
+def PairOfFindings : Type 0 := Prod Finding Finding
+def Judgement : Type 0 := Result Text PairOfFindings
+def consider : Policy -> Request -> Option Judgement := fun (p : Policy) => resultCase Text Fields (Option Judgement) (fun (e : Text) => some (resErr Text PairOfFindings e)) (fun (fs : Fields) => bind (decide (first p) (first fs)) (fun (a : Finding) => bind (decide (second p) (second fs)) (fun (b : Finding) => some (resOk Text PairOfFindings (pair a b)))))
+def Both : Type 0 := Prod Judgement Judgement
+def resolve : Policy -> Requests -> Option Both := fun (p : Policy) (qs : Requests) => bind (consider p (first qs)) (fun (a : Judgement) => bind (consider p (second qs)) (fun (b : Judgement) => some (pair a b)))
+
+-- Interventions for the synthetic paired bank. Only the longer route
+-- is changed. The query, source card, scores and bindings stay fixed.
+def Profile : Type 0 := Sum Unit (Sum ReferenceKind (Sum ReferenceKind Unit))
+def agree : Profile := inl unit
+def holdField : ReferenceKind -> Profile := fun (k : ReferenceKind) => inr (inl k)
+def contest : ReferenceKind -> Profile := fun (k : ReferenceKind) => inr (inr (inl k))
+def mixed : Profile := inr (inr (inr unit))
+def profiles : List Profile := [agree, holdField trackingKind, holdField receiptKind, contest trackingKind, contest receiptKind, mixed]
+def fieldName : ReferenceKind -> Text := either (fun (_ : Unit) => "tracking") (fun (_ : Unit) => "receipt")
+def title : Profile -> Text := either (fun (_ : Unit) => "agreement") (either (fun (k : ReferenceKind) => "withhold-{fieldName k}") (either (fun (k : ReferenceKind) => "dispute-{fieldName k}") (fun (_ : Unit) => "mixed")))
+def vary : SampleId -> Profile -> Payload -> Payload := fun (id : SampleId) (p : Profile) (v : Payload) => (fun (lessT lessR moreT moreR : Payload) => either (fun (_ : Unit) => v) (either (either (fun (_ : Unit) => lessT) (fun (_ : Unit) => lessR)) (either (either (fun (_ : Unit) => moreT) (fun (_ : Unit) => moreR)) (fun (_ : Unit) => boolIf (textEq id "S-A11") lessR (boolIf (textEq id "S-B11") moreT (boolIf (textEq id "S-C11") (pair (first lessT) (second moreR)) v))))) p) (pair (inl unit) (second v)) (pair (first v) (inl unit)) (pair (inr "T-ALT-1") (second v)) (pair (first v) (inr "R-ALT-1"))
+def propose : Profile -> Identity -> Payload -> Payload := fun (p : Profile) (x : Identity) (v : Payload) => option v (either (fun (_ : Unit) => v) (fun (_ : Unit) => vary (sourceOf x) p v)) (second (first x))
+def disclosed : Text -> Text -> Payload := fun (t r : Text) => pair (inr t) (inr r)
+def original : SourceRow -> Option Payload := fun (x : SourceRow) => (fun (v : Prod (Option Text) (Option Text)) => bind (first v) (fun (t : Text) => bind (second v) (fun (r : Text) => some (disclosed t r)))) (values (facts (first x)))
+def mock : Lookup -> Profile -> Certificate -> Option Notice := fun (m : Lookup) (p : Profile) (c : Certificate) => bind (bind (mapLookup m (sourceOf (first c))) original) (fun (v : Payload) => some (pair (first (second c)) (propose p (first c) v)))
+def synthetic : Lookup -> Certificates -> Profile -> Option Notices := fun (m : Lookup) (cs : Certificates) (p : Profile) => collect Certificate Notice (mock m p) cs
+def Register : Type 0 := Prod Notices Policy
+def register : Catalog -> SourcePlan -> Certificates -> Notices -> Option Register := fun (ds : Catalog) (p : SourcePlan) (cs : Certificates) (vs : Notices) => bind (bindAll cs vs) (fun (xs : List Attested) => bind (prepare ds (ledger xs) p) (fun (r : Policy) => some (pair (mapList Attested Notice second xs) r)))
+
+-- Decisions and provenance are separate. A held or dissenting
+-- observation is never reported as an eligible source.
+def names : List Text -> Json := arrayOf Text jsonText
+def reportField : Text -> Finding -> Json := fun (s : Text) (v : Finding) => (fun (hs : Hits) (c : Causes) => objectOf [pair "status" (jsonText s), pair "value" (answerJSON (answer hs)), pair "sources" (names (hitIds hs)), pair "withheldBy" (names (first c)), pair "contradictedBy" (names (second c)), pair "catalogConflict" (jsonBool (first (second v)))]) (accepted v) (second (second v))
+def noResult : Finding := pair (some nil) (pair false clear)
+def noField : Json := reportField "unbound" noResult
+def outcome : Finding -> Json := fun (x : Finding) => reportField (status x) x
+def render : Judgement -> Json := resultCase Text PairOfFindings Json (fun (e : Text) => objectOf [pair "roleError" (jsonText e), pair "tracking" noField, pair "receipt" noField]) (fun (fs : PairOfFindings) => objectOf [pair "roleError" jsonNull, pair "tracking" (outcome (first fs)), pair "receipt" (outcome (second fs))])
+def result : Both -> Json := fun (ds : Both) => objectOf [pair "supplied" (render (first ds)), pair "qwenReplay" (render (second ds))]
+def slot : SourceHit -> Json := fun (h : SourceHit) => objectOf [pair "source" (jsonText (second (first h))), pair "cosineE9" (jsonInt (first (first h))), pair "histories" (arrayOf Identity (fun (x : Identity) => jsonText (originName x)) (members (second h)))]
+def ranking : SourceHits -> Json := arrayOf SourceHit slot
+def delivered : Register -> Json := fun (r : Register) => arrayOf Notice noticeJSON (first r)
+def certificateJSON : Certificate -> Json := fun (c : Certificate) => objectOf [pair "candidate" (jsonText (first (first (second c)))), pair "contextSha256" (jsonText (second (first (second c))))]
+def proofDetails : Edition -> Json := fun (e : Edition) => objectOf [pair "candidate" (jsonText (originName (first e))), pair "contextSha256" (jsonText (second (seal (first e)))), pair "journey" (journey e)]
+
+def Reading : Type 0 := Prod Text (Prod (Option Reference) (List SampleId))
+def Transition : Type 0 := Prod Reading Reading
+def Transitions : Type 0 := List Transition
+def Channel : Type 0 := PairOfFindings -> Finding
+def unbound : Reading := pair "unbound" (pair none [])
+def readout : Channel -> Judgement -> Reading := fun (f : Channel) => resultCase Text PairOfFindings Reading (fun (_ : Text) => unbound) (fun (xs : PairOfFindings) => (fun (hs : Hits) => pair (status (f xs)) (pair (answer hs) (hitIds hs))) (accepted (f xs)))
+def sameValue : Option Reference -> Option Reference -> Bool := fun (a b : Option Reference) => option (option true (fun (_ : Reference) => false) b) (fun (x : Reference) => option false (sameReference x) b) a
+def decisionChanged : Transition -> Bool := fun (x : Transition) => boolNot (boolAnd (textEq (first (first x)) (first (second x))) (sameValue (first (second (first x))) (first (second (second x)))))
+def supportChanged : Transition -> Bool := fun (x : Transition) => boolNot (sameJSON (names (second (second (first x)))) (names (second (second (second x)))))
+
+def asStatus : Text -> Transition -> Bool := fun (s : Text) (x : Transition) => textEq s (first (second x))
+def wasEligible : Transition -> Bool := fun (x : Transition) => textEq "eligible" (first (first x))
+def totalWhere : Transitions -> (Transition -> Bool) -> Int := fun (xs : Transitions) (p : Transition -> Bool) => fold (fun (x : Transition) (n : Int) => boolIf (p x) (intAdd 1 n) n) 0 xs
+def cited : Transitions -> Int := fun (xs : Transitions) => fold (fun (x : Transition) (n : Int) => intAdd n (natToInt (listLen (second (second (second x)))))) 0 xs
+def metrics : Transitions -> Json := fun (xs : Transitions) => (fun (count : (Transition -> Bool) -> Json) => objectOf [pair "sourceEligible" (count wasEligible), pair "eligible" (count (asStatus "eligible")), pair "withheld" (count (asStatus "withheld")), pair "conflict" (count (asStatus "conflict")), pair "noMatch" (count (asStatus "no-match")), pair "unbound" (count (asStatus "unbound")), pair "lostEligible" (count (fun (x : Transition) => boolAnd (wasEligible x) (boolNot (asStatus "eligible" x)))), pair "gainedEligible" (count (fun (x : Transition) => boolAnd (boolNot (wasEligible x)) (asStatus "eligible" x))), pair "decisionChanges" (count decisionChanged), pair "supportChanges" (count supportChanged), pair "citedSources" (jsonInt (cited xs))]) (fun (p : Transition -> Bool) => jsonInt (totalWhere xs p))
+def Comparison : Type 0 := Prod Both Both
+def breakdown : (Both -> Judgement) -> Channel -> List Comparison -> Transitions := fun (f : Both -> Judgement) (g : Channel) => mapList Comparison Transition (fun (x : Comparison) => pair (readout g (f (first x))) (readout g (f (second x))))
+def forRoles : List Comparison -> (Both -> Judgement) -> Json := fun (xs : List Comparison) (see : Both -> Judgement) => objectOf [pair "tracking" (metrics (breakdown see first xs)), pair "receipt" (metrics (breakdown see second xs))]
+def scorecard : List Comparison -> Json := fun (xs : List Comparison) => objectOf [pair "supplied" (forRoles xs first), pair "qwenReplay" (forRoles xs second)]

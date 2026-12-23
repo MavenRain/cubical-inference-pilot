@@ -1,0 +1,47 @@
+import "history-transport.lang"
+import "permutation.lang" (Permutation, Controls, place, abc, bac, cab, cba)
+import "delivery-circuit.lang" (controlName)
+import "field-types.lang" (Reference, trackingKind, receiptKind)
+import "group-classes.lang" (three, four)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (objectOf)
+
+def roundTrip : (T R : Type 0) -> (a : Observation T) -> (b : Observation R) -> Path (Option (PairOfFields T R)) (unpack T R (readings T R (pair a b))) (some (pair a b)) := fun (T R : Type 0) (a : Observation T) (b : Observation R) => refl
+def twoRoutes : (T R : Type 0) -> (x : Sheet T R) -> Path (Prod (Sheet T R) (Sheet T R)) (pair (walk T R east x) (walk T R gate x)) (pair (place (Cell T R) cab x) (place (Cell T R) cab x)) := fun (T R : Type 0) (x : Sheet T R) => refl
+def transported : (T R : Type 0) -> (x : PairOfFields T R) -> Path (List (Option (PairOfFields T R))) [arrive T R cab east x, arrive T R cab gate x, arrive T R abc east x, arrive T R cab [bac, cba, cab] x] [some (pair (first x) (second x)), some (pair (first x) (second x)), none, none] := fun (T R : Type 0) (x : PairOfFields T R) => refl
+def conflict : Verdict Reference := inl contrary
+def blocked : Verdict Reference := inl held
+def supported : Verdict Reference := inr (inl "T-1")
+def decisions : List (Verdict Reference) := [blocked, conflict, supported]
+def withEach : Verdict Reference -> List (Verdict Reference) := fun (x : Verdict Reference) => mapList (Verdict Reference) (Verdict Reference) (combine Reference x) decisions
+def priorityLaw : Path (List (List (Verdict Reference))) (mapList (Verdict Reference) (List (Verdict Reference)) withEach decisions) [[blocked, conflict, blocked], [conflict, conflict, conflict], [blocked, conflict, supported]] := refl
+
+def item : Observation Text := inr "T-1"
+def other : Observation Text := inr "T-2"
+def decide : Observation Text -> List (Observation Text) -> Verdict Text := fun (x : Observation Text) (ys : List (Observation Text)) => reconcile Text textEq "T-1" (pair x ys)
+def unanimousLaw : Path (List (Verdict Text)) [decide item [], decide item [item, item], decide withheld [], decide withheld [item], decide item [withheld], decide item [other], decide other [item], decide other [other], decide item [withheld, other], decide item [other, withheld]] [inr "T-1", inr "T-1", inl held, inl held, inl held, inl contrary, inl contrary, inl contrary, inl contrary, inl contrary] := refl
+
+def valueLaw : Path (List (Option Reading)) [readValue jsonNull, readValue (jsonText "T-1"), readValue (jsonText ""), readValue (jsonText "bad"), readValue (jsonInt 1)] [some withheld, some item, none, none, none] := refl
+
+def label : Seal := pair "A/four" "context"
+def delivery : Payload := pair item (inr "R-1")
+def redacted : Payload := pair item withheld
+def missing : Json := objectOf [pair "candidate" (jsonText "A/four"), pair "contextSha256" (jsonText "context"), pair "tracking" (jsonText "T-1")]
+def extra : Json := objectOf [pair "candidate" (jsonText "A/four"), pair "contextSha256" (jsonText "context"), pair "tracking" (jsonText "T-1"), pair "receipt" jsonNull, pair "score" (jsonInt 99)]
+def noticeLaw : Path (List (Option Notice)) [readNotice (noticeJSON (pair label delivery)), readNotice (noticeJSON (pair label redacted)), readNotice missing, readNotice extra, readNotice (noticeJSON (pair label (pair item (inr "??")))), readNotice jsonNull] [some (pair label delivery), some (pair label redacted), none, none, none, none] := refl
+
+def scopeLaw : Path (List (Observation Reference)) [select trackingKind delivery, select receiptKind delivery, select trackingKind redacted, select receiptKind redacted, select trackingKind (pair withheld item), select receiptKind (pair withheld item)] [inr (inl "T-1"), inr (inr "R-1"), inr (inl "T-1"), inl unit, inl unit, inr (inr "T-1")] := refl
+
+def branch : Permutation -> Controls -> Json := fun (p : Permutation) (ps : Controls) => objectOf [pair "action" (jsonText (controlName p)), pair "steps" (arrayOf Permutation (fun (c : Permutation) => jsonText (controlName c)) ps)]
+def badCode : Json := objectOf [pair "action" (jsonText "cab"), pair "steps" (jsonArray [jsonText "bac", jsonText "zzz", jsonText "cba"])]
+def eastPath : Json := branch cab east
+def gatePath : Json := branch cab gate
+def branchLaw : Path (List (Option Controls)) [parseBranch three cab eastPath, parseBranch four cab gatePath, parseBranch three cab gatePath, parseBranch four cab eastPath, parseBranch three abc eastPath, parseBranch three cab badCode, parseBranch three cab jsonNull] [some east, some gate, none, none, none, none, none] := refl
+
+def eastAction : Wiring := pair cab [east, east, east, east]
+def action : List Json -> Json := fun (xs : List Json) => objectOf [pair "target" (jsonText "cab"), pair "paths" (jsonArray xs)]
+def wiringLaw : Path (List (Option Wiring)) [wiring three (action [eastPath, eastPath, eastPath, eastPath]), wiring three (action [eastPath, eastPath, eastPath]), wiring three (action [eastPath, eastPath, eastPath, eastPath, eastPath]), wiring three (action [eastPath, eastPath, gatePath, eastPath]), wiring three jsonNull] [some eastAction, none, none, none, none] := refl
+
+def crossed : Wiring := pair cab [east, east, east, [bac, cba, cab]]
+def transmitLaw : Path (List (Option Payload)) [transmit eastAction delivery, transmit eastAction redacted, transmit (pair cab [gate, gate, gate, gate]) (pair withheld withheld), transmit crossed delivery, transmit crossed (pair withheld withheld), transmit (pair cab []) delivery, transmit (pair cab [east]) redacted] [some delivery, some redacted, some (pair withheld withheld), none, none, none, some redacted] := refl

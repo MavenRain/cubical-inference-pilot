@@ -588,6 +588,20 @@ Run `langc run source-cutoff.lang check` to see a match move across the cutoff. 
 
 The [source study](sources/README.md) explains the counting rules, the dependent path over a retained history and the limits of the experiment.
 
+## When two checked histories disagree
+
+```sh
+langc run reconcile.lang example mixed
+langc run reconcile.lang search reconciliation/mixed.json
+langc run history-cutoff.lang check
+```
+
+Open the [mixed request](reconciliation/mixed.json). The two S-A11 histories have different context digests. Both carry T-A07, and only the first reports R-A11. In the [result](reconciliation/result.json), compare `baseline.supplied.receipt` with `reconciled.supplied.receipt`. The value has become `null`, and `withheldBy` names the longer route. Tracking still has one source. To inspect the handoffs, match the candidate name to `proofs[].journey.action.paths`.
+
+Try a copy of the request with `"R-ALT-1"` in place of that withheld receipt. A contrary claim changes `withheld` to `conflict`. Compare `one-remains` and `unranked-disagrees` in the [controlled output](reconciliation/cutoff.json). A second source can support a field that the first one withholds. A contradiction from outside the top four can still block a matching field.
+
+The [experiment and reproduction guide](reconciliation/README.md) explains the dependent paths and compares the six interventions. The baseline and observations stay visible for auditing. Use the reconciled fields to see which transfers the policy allows.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

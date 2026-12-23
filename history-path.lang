@@ -1,0 +1,29 @@
+import "history-transport.lang" (Observation, PairOfFields, Cell, readings, walk)
+import "field-types.lang" (DeliveryIdentity, TrackingNumber, DeliveryReceipt, TrackingAt, ReceiptAt, tagTracking, tagReceipt, Indexed, atKey)
+import "permutation.lang" (Controls, Position, pick3)
+import "group-rank.lang" (SourceHits)
+import "source-path.lang" (Occurrence)
+import "journey-frame.lang" (RoleFrame, slotSpan)
+
+def Report : Type 0 := PairOfFields TrackingNumber DeliveryReceipt
+
+-- The key contains the ranked occurrence, including the position of
+-- a sibling beyond slot four. The parcel and completed delivery remain
+-- different indices as the registration's coordinates change.
+def tagged : (A B : Type 0) -> (A -> B) -> Observation A -> Observation B := fun (A B : Type 0) (f : A -> B) => either (fun (_ : Unit) => inl unit) (fun (v : A) => inr (f v))
+def Scoped : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Cell (TrackingAt (first d)) (ReceiptAt d)
+def locate : (d : DeliveryIdentity) -> Report -> PairOfFields (TrackingAt (first d)) (ReceiptAt d) := fun (d : DeliveryIdentity) (v : Report) => pair (tagged TrackingNumber (TrackingAt (first d)) (tagTracking (first d)) (first v)) (tagged DeliveryReceipt (ReceiptAt d) (tagReceipt d) (second v))
+def field : (d : DeliveryIdentity) -> Report -> Controls -> Position -> Scoped d := fun (d : DeliveryIdentity) (v : Report) (ps : Controls) => pick3 (Scoped d) (walk (TrackingAt (first d)) (ReceiptAt d) ps (readings (TrackingAt (first d)) (ReceiptAt d) (locate d v)))
+def At : (xs : SourceHits) -> Occurrence xs -> DeliveryIdentity -> Type 0 := fun (xs : SourceHits) (k : Occurrence xs) (d : DeliveryIdentity) => Indexed (Occurrence xs) (Scoped d) k
+def mark : (xs : SourceHits) -> (k : Occurrence xs) -> (d : DeliveryIdentity) -> Report -> Controls -> Position -> At xs k d := fun (xs : SourceHits) (k : Occurrence xs) (d : DeliveryIdentity) (v : Report) (ps : Controls) (s : Position) => atKey (Occurrence xs) (Scoped d) k (field d v ps s)
+def line : (xs : SourceHits) -> (k : Occurrence xs) -> (d : DeliveryIdentity) -> Report -> Controls -> RoleFrame -> Position -> At xs k d := fun (xs : SourceHits) (k : Occurrence xs) (d : DeliveryIdentity) (v : Report) (ps : Controls) (a : RoleFrame) (s : Position) => mark xs k d v ps (witness a s)
+def Across : (xs : SourceHits) -> Occurrence xs -> (d e : DeliveryIdentity) -> Path DeliveryIdentity d e -> Report -> Controls -> RoleFrame -> RoleFrame -> Type 0 := fun (xs : SourceHits) (k : Occurrence xs) (d e : DeliveryIdentity) (p : Path DeliveryIdentity d e) (v : Report) (ps : Controls) (a b : RoleFrame) => PathP (fun (i : I) => slotSpan a b @ i -> At xs k (p @ i)) (line xs k d v ps a) (line xs k e v ps b)
+def carry : (xs : SourceHits) -> (k : Occurrence xs) -> (d e : DeliveryIdentity) -> (p : Path DeliveryIdentity d e) -> (v : Report) -> (ps : Controls) -> (a b : RoleFrame) -> Across xs k d e p v ps a b := fun (xs : SourceHits) (k : Occurrence xs) (d e : DeliveryIdentity) (p : Path DeliveryIdentity d e) (v : Report) (ps : Controls) (a b : RoleFrame) (i : I) (s : slotSpan a b @ i) => mark xs k (p @ i) v ps (unglue s)
+
+-- An equality in the base can carry a different row and route at each
+-- scored occurrence. The endpoint functions retain those individual keys.
+def Base : SourceHits -> Type 0 := fun (xs : SourceHits) => Occurrence xs -> DeliveryIdentity
+def Frames : SourceHits -> Type 0 := fun (xs : SourceHits) => Occurrence xs -> RoleFrame
+def All : (xs : SourceHits) -> Base xs -> Type 0 := fun (xs : SourceHits) (d : Base xs) => (k : Occurrence xs) -> Position -> At xs k (d k)
+def endpoint : (xs : SourceHits) -> (d : Base xs) -> (v : Occurrence xs -> Report) -> (ps : Occurrence xs -> Controls) -> (a : Frames xs) -> All xs d := fun (xs : SourceHits) (d : Base xs) (v : Occurrence xs -> Report) (ps : Occurrence xs -> Controls) (a : Frames xs) (k : Occurrence xs) => line xs k (d k) (v k) (ps k) (a k)
+def carryAll : (xs : SourceHits) -> (d e : Base xs) -> (p : Path (Base xs) d e) -> (v : Occurrence xs -> Report) -> (ps : Occurrence xs -> Controls) -> (a b : Frames xs) -> PathP (fun (i : I) => (k : Occurrence xs) -> slotSpan (a k) (b k) @ i -> At xs k ((p @ i) k)) (endpoint xs d v ps a) (endpoint xs e v ps b) := fun (xs : SourceHits) (d e : Base xs) (p : Path (Base xs) d e) (v : Occurrence xs -> Report) (ps : Occurrence xs -> Controls) (a b : Frames xs) (i : I) (k : Occurrence xs) => carry xs k (d k) (e k) (fun (j : I) => (p @ j) k) (v k) (ps k) (a k) (b k) @ i

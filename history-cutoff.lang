@@ -1,0 +1,99 @@
+import "history-transport.lang" (Notice, Payload, Seal, noticeJSON)
+import "history-policy.lang" (Register, Certificate, Certificates, library, certify, register, roster, ranking, askBoth, Requests, consider, Judgement, render, names, disclosed, certificateJSON)
+import "group-rank.lang" (SourcePlan, SourceHits, Ranking, Ranked, selectSources, flatView, allHistories)
+import "group-input.lang" (one, two)
+import "group-catalog.lang" (Edition, Editions, archive, build, originName)
+import "group-frozen.lang" (Snapshot, load)
+import "group-evidence.lang" (screen)
+import "hybrid-roles.lang" (verified)
+import "hybrid-rank.lang" (Catalog)
+import "bench-corpus.lang" (rowC02, rowC04, rowC06, firstStored)
+import "bench-search.lang" (SourceRow, rowOf, collect, mapList)
+import "bench-sim.lang" (Similarities)
+import "bench-data.lang" (Example, makeRow, lineOf, people, facts, supplied, publicFields, delivered)
+import "field-data.lang" (Evidence, parcelOf)
+import "field-types.lang" (ParcelClaim)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "checking.lang" (every, objectOf)
+import "bridge-input.lang" (sameJSON)
+import "output.lang" (stopWith)
+
+-- Hold all five source IDs fixed. The last source shares a parcel with
+-- the first one and may describe another occurrence of that parcel.
+def Context : Type 0 := Sum Unit (Sum Unit Unit)
+def duplicate : Context := inl unit
+def inconsistent : Context := inr (inl unit)
+def later : Context := inr (inr unit)
+def contextName : Context -> Text := either (fun (_ : Unit) => "same-delivery") (either (fun (_ : Unit) => "catalog-dispute") (fun (_ : Unit) => "other-delivery"))
+def separate : ParcelClaim -> Evidence := fun (p : ParcelClaim) => delivered p "D-OTHER-1" (pair 900 901)
+def targets : Context -> Evidence -> Option Evidence := fun (k : Context) (x : Evidence) => either (fun (_ : Unit) => some x) (either (fun (_ : Unit) => some x) (fun (_ : Unit) => bind (parcelOf x) (fun (p : ParcelClaim) => some (separate p)))) k
+def shifted : Option Evidence := bind (parcelOf (facts firstStored)) (fun (p : ParcelClaim) => some (separate p))
+def occurrenceLaw : Path (List (Option Evidence)) (mapList Context (Option Evidence) (fun (k : Context) => targets k (facts firstStored)) [duplicate, inconsistent, later]) [some (facts firstStored), some (facts firstStored), shifted] := refl
+def side : Context -> Evidence -> Evidence := fun (k : Context) => supplied "T-A07" (either (fun (_ : Unit) => "R-A11") (either (fun (_ : Unit) => "R-NATIVE-2") (fun (_ : Unit) => "R-LATER-1")) k)
+def extraLaw : (x : Evidence) -> Path (List Evidence) [side duplicate x, side inconsistent x, side later x] [supplied "T-A07" "R-A11" x, supplied "T-A07" "R-NATIVE-2" x, supplied "T-A07" "R-LATER-1" x] := fun (x : Evidence) => refl
+
+def Layout : Type 0 := Prod Similarities (Prod (List Text) (List Text))
+def leading : List Text := ["C02", "C04", "C06"]
+def front : List Text := listAppend leading ["S-A11/three"]
+def boundary : Layout := pair [60, 90, 80, 70, 60] (pair front (listAppend front ["S-A11/four"]))
+def outside : Layout := pair [50, 90, 80, 70, 60] (pair (listAppend leading ["N-A11"]) (listAppend leading ["N-A11"]))
+def together : Layout := pair [70, 90, 80, 50, 60] (pair ["C02", "C04", "S-A11/three", "S-A11/four"] ["C02", "C04", "S-A11/three", "S-A11/four", "N-A11"])
+def projected : Ranking -> List Text := mapList Ranked Text (fun (x : Ranked) => originName (second x))
+def matchesRank : Layout -> List Text -> List Text -> Bool := fun (d : Layout) (f a : List Text) => boolAnd (sameJSON (names (first (second d))) (names f)) (sameJSON (names (second (second d))) (names a))
+def placementLaw : Path (List Bool) [matchesRank boundary front (listAppend front ["S-A11/four"]), matchesRank boundary front front, matchesRank boundary leading (listAppend front ["S-A11/four"]), matchesRank outside front front, matchesRank outside (second (second outside)) (first (second outside))] [true, false, false, false, true] := refl
+
+def Witnesses : Type 0 := Prod Payload Payload
+def agree : Payload := disclosed "T-A07" "R-A11"
+def heldT : Payload := pair (inl unit) (inr "R-A11")
+def heldR : Payload := pair (inr "T-A07") (inl unit)
+def contraryT : Payload := disclosed "T-ALT-1" "R-A11"
+def contraryR : Payload := disclosed "T-A07" "R-ALT-1"
+def assign : Witnesses -> Certificate -> Notice := fun (w : Witnesses) (c : Certificate) => (fun (s : Seal) => pair s (boolIf (textEq (first s) "S-A11/three") (first w) (second w))) (first (second c))
+def trialSeal : Text -> Certificate -> Certificate := fun (name : Text) (c : Certificate) => pair (first c) (pair (pair name "digest") (second (second c)))
+def assignmentLaw : (c : Certificate) -> (a b : Payload) -> Path (Prod Notice Notice) (pair (assign (pair a b) (trialSeal "S-A11/three" c)) (assign (pair a b) (trialSeal "S-A11/four" c))) (pair (pair (pair "S-A11/three" "digest") a) (pair (pair "S-A11/four" "digest") b)) := fun (c : Certificate) (a b : Payload) => refl
+
+-- Expected fields include the exact source credit and blocker labels.
+def field : Text -> Json -> List Text -> List Text -> List Text -> Bool -> Json := fun (s : Text) (v : Json) (ids withheld disputed : List Text) (bad : Bool) => objectOf [pair "status" (jsonText s), pair "value" v, pair "sources" (names ids), pair "withheldBy" (names withheld), pair "contradictedBy" (names disputed), pair "catalogConflict" (jsonBool bad)]
+def credit : Text -> List Text -> Json := fun (v : Text) (ids : List Text) => field "eligible" (jsonText v) ids [] [] false
+def viaThree : List Text := ["S-A11/three"]
+def viaFour : List Text := ["S-A11/four"]
+def bothWays : List Text := listAppend viaThree viaFour
+def tA : Json := credit "T-A07" ["S-A11"]
+def rA : Json := credit "R-A11" ["S-A11"]
+def tN : Json := credit "T-A07" ["N-A11"]
+def rN : Json := credit "R-A11" ["N-A11"]
+def tBoth : Json := credit "T-A07" ["S-A11", "N-A11"]
+def rBoth : Json := credit "R-A11" ["S-A11", "N-A11"]
+def hold : List Text -> Json := fun (ids : List Text) => field "withheld" jsonNull [] ids [] false
+def dispute : List Text -> Json := fun (ids : List Text) => field "conflict" jsonNull [] [] ids false
+def catalogVeto : Json := field "conflict" jsonNull [] [] [] true
+def remaining : Json := field "eligible" (jsonText "T-A07") ["N-A11"] viaFour [] false
+def precedence : Json := field "conflict" jsonNull [] viaThree viaFour false
+def control : Json -> Json -> Json := fun (t r : Json) => objectOf [pair "roleError" jsonNull, pair "tracking" t, pair "receipt" r]
+def Fixture : Type 0 := Prod Text (Prod Context (Prod Layout (Prod Witnesses Json)))
+def fixture : Text -> Context -> Layout -> Payload -> Payload -> Json -> Json -> Fixture := fun (name : Text) (k : Context) (d : Layout) (a b : Payload) (t r : Json) => pair name (pair k (pair d (pair (pair a b) (control t r))))
+def fixtures : List Fixture := [fixture "agree-at-four" duplicate boundary agree agree tA rA, fixture "fifth-holds" duplicate boundary agree heldR tA (hold viaFour), fixture "fifth-disagrees" duplicate boundary agree contraryT (dispute viaFour) rA, fixture "first-disagrees" duplicate boundary contraryR agree tA (dispute viaThree), fixture "both-withhold" duplicate boundary heldT heldT (hold bothWays) rA, fixture "same-substitute" duplicate boundary contraryT contraryT (dispute bothWays) rA, fixture "disagreement-wins" duplicate boundary heldT contraryT precedence rA, fixture "two-sources" duplicate together agree agree tBoth rBoth, fixture "one-remains" duplicate together agree heldT remaining rBoth, fixture "unranked-holds" duplicate outside agree heldR tN rN, fixture "unranked-disagrees" duplicate outside agree contraryR tN (dispute viaFour), fixture "catalog-disputes" inconsistent boundary agree agree tA catalogVeto, fixture "two-vetoes" inconsistent boundary agree contraryR tA (field "conflict" jsonNull [] [] viaFour true), fixture "other-occurrence" later outside agree contraryR tN (credit "R-LATER-1" ["N-A11"]), fixture "shared-parcel" later outside agree contraryT (dispute viaFour) (credit "R-LATER-1" ["N-A11"])]
+def matches : Fixture -> SourceHits -> Json -> Bool := fun (c : Fixture) (hs : SourceHits) (j : Json) => boolAnd (matchesRank (first (second (second c))) (projected (flatView hs)) (projected (allHistories hs))) (sameJSON (second (second (second (second c)))) j)
+def probe : Fixture := fixture "probe" duplicate (pair [] (pair [] [])) agree heldR tA (hold viaFour)
+def checkLaw : Path (List Bool) [matches probe [] (control tA (hold viaFour)), matches probe [] (control tA (hold viaThree)), matches probe [] (control tBoth (hold viaFour)), matches probe [] (control tA rA), matches (fixture "bad" duplicate boundary agree heldR tA (hold viaFour)) [] (control tA (hold viaFour))] [true, false, false, false, false] := refl
+
+def alter : Example -> Text -> Evidence -> Example := fun (x : Example) (id : Text) (e : Evidence) => makeRow id (lineOf x) (people x) e
+def alterLaw : (x : Example) -> (e : Evidence) -> Path Example (alter x "N-A11" e) (pair "N-A11" (pair (first (second x)) e)) := fun (x : Example) (e : Evidence) => refl
+def format : Fixture -> Catalog -> SourceHits -> Register -> Json -> Json := fun (c : Fixture) (ds : Catalog) (hs : SourceHits) (r : Register) (j : Json) => objectOf [pair "case" (jsonText (first c)), pair "context" (jsonText (contextName (first (second c)))), pair "catalog" (names (roster ds)), pair "scores" (arrayOf Int jsonInt (first (first (second (second c))))), pair "oldTopFour" (names (projected (flatView hs))), pair "ranking" (ranking hs), pair "observations" (arrayOf Notice noticeJSON (first r)), pair "supplied" j]
+def Observation : Type 0 := Prod Bool Json
+def Checked : Type 0 := Result Text (List Json)
+def saveCase : Observation -> Checked -> Checked := fun (x : Observation) (t : Checked) => boolIf (first x) (resultCase Text (List Json) Checked (resErr Text (List Json)) (fun (xs : List Json) => resOk Text (List Json) (cons (second x) xs)) t) (resErr Text (List Json) (jsonPrint (second x)))
+def records : List Observation -> Checked := fun (xs : List Observation) => fold saveCase (resOk Text (List Json) []) xs
+def rowData : Json := jsonText "ok"
+def recordingLaw : Path (List Checked) [records [], records [pair true rowData, pair true jsonNull], records [pair false rowData, pair true jsonNull], records [pair true rowData, pair false jsonNull], records [pair false jsonNull, pair false rowData]] [resOk Text (List Json) [], resOk Text (List Json) [rowData, jsonNull], resErr Text (List Json) (jsonPrint rowData), resErr Text (List Json) (jsonPrint jsonNull), resErr Text (List Json) (jsonPrint jsonNull)] := refl
+def verify : Fixture -> Catalog -> SourceHits -> Register -> Judgement -> Option Observation := fun (c : Fixture) (ds : Catalog) (hs : SourceHits) (r : Register) (v : Judgement) => (fun (j : Json) => some (pair (matches c hs j) (format c ds hs r j))) (render v)
+def evaluate : Fixture -> SourceRow -> Catalog -> SourceHits -> Register -> Option Observation := fun (c : Fixture) (q : SourceRow) (ds : Catalog) (hs : SourceHits) (r : Register) => bind (askBoth (screen ds) (pair (verified q) (verified q)) hs) (fun (xs : Requests) => bind (consider (second r) (first xs)) (verify c ds hs r))
+def test : Editions -> Certificates -> Fixture -> SourceRow -> Catalog -> Option Observation := fun (es : Editions) (cs : Certificates) (c : Fixture) (q : SourceRow) (ds : Catalog) => bind (library es ds) (fun (p : SourcePlan) => bind (selectSources p (first (first (second (second c))))) (fun (hs : SourceHits) => bind (register ds p cs (mapList Certificate Notice (assign (first (second (second (second c))))) cs)) (evaluate c q ds hs)))
+def runCase : Example -> Editions -> Certificates -> Fixture -> Option Observation := fun (x : Example) (es : Editions) (cs : Certificates) (c : Fixture) => (fun (k : Context) => bind (targets k (facts x)) (fun (e : Evidence) => bind (rowOf (alter x "Q-CONTROL" (publicFields e))) (fun (q : SourceRow) => bind (collect Example SourceRow rowOf [x, rowC02, rowC04, rowC06, alter x "N-A11" (side k e)]) (test es cs c q)))) (first (second c))
+def send : SourceRow -> Editions -> Script ExitCode := fun (d : SourceRow) (es : Editions) => option (stopWith "invalid-certified-route") (fun (cs : Certificates) => resultCase Text (List Json) (Script ExitCode) (fun (e : Text) => stopWith "cutoff-reconciliation-mismatch {e}") (fun (rows : List Json) => emitJSON (objectOf [pair "schema" (jsonText "history-cutoff-v1"), pair "scores" (jsonText "controlled"), pair "proofs" (arrayOf Certificate certificateJSON cs), pair "cases" (jsonArray rows)])) (records (mapList Fixture Observation (fun (c : Fixture) => option (pair false (jsonText (first c))) (fun (x : Observation) => x) (runCase (first d) es cs c)) fixtures))) (collect Edition Certificate certify es)
+def ready : Snapshot -> Script ExitCode := fun (s : Snapshot) => option (stopWith "cutoff-source-missing") (fun (front : SourceRow) => build (archive (first s)) [pair (first one) none, pair (first two) none] (send front)) (mapLookup (first (first (second (second s)))) "S-A11")
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq 0 (natToInt (listLen args))) (load ready) usage)) cancelledRun
+
+def readable : Context -> Bool := fun (k : Context) => option false (fun (_ : SourceRow) => true) (bind (targets k (facts firstStored)) (fun (e : Evidence) => rowOf (alter firstStored "N-A11" (side k e))))
+def readableLaw : Path (List Bool) (mapList Context Bool readable [duplicate, inconsistent, later]) [true, true, true] := refl

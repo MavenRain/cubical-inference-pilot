@@ -1,0 +1,21 @@
+import "history-transport.lang" (Observation, PairOfFields, Verdict, arrive, east, gate, reconcile)
+import "field-types.lang" (TrackingNumber, DeliveryReceipt)
+import "retrieval.lang" (sameReference)
+import "permutation.lang" (Controls, cab, bac, bca, abc, cba)
+
+def Report : Type 0 := PairOfFields TrackingNumber DeliveryReceipt
+def Anchor : Type 0 := Prod TrackingNumber DeliveryReceipt
+def Conclusions : Type 0 := Prod (Verdict TrackingNumber) (Verdict DeliveryReceipt)
+def sameTracking : TrackingNumber -> TrackingNumber -> Bool := fun (a b : TrackingNumber) => sameReference (witness a) (witness b)
+def sameReceipt : DeliveryReceipt -> DeliveryReceipt -> Bool := fun (a b : DeliveryReceipt) => sameReference (witness a) (witness b)
+def assess : Anchor -> Report -> Report -> Conclusions := fun (a : Anchor) (x y : Report) => pair (reconcile TrackingNumber sameTracking (first a) (pair (first x) [first y])) (reconcile DeliveryReceipt sameReceipt (second a) (pair (second x) [second y]))
+def after : Anchor -> Report -> Report -> Option Conclusions := fun (a : Anchor) (x y : Report) => bind (arrive TrackingNumber DeliveryReceipt cab east x) (fun (u : Report) => bind (arrive TrackingNumber DeliveryReceipt cab gate y) (fun (v : Report) => some (assess a u v)))
+def pairedLaw : (a : Anchor) -> (x y : Report) -> Path (Option Conclusions) (after a x y) (some (assess a (pair (first x) (second x)) (pair (first y) (second y)))) := fun (a : Anchor) (x y : Report) => refl
+
+-- The east and west branches after each first stop share a word.
+-- This covers the two distinct prefixes at each of the two depths.
+def relay : Controls := [bca, bac, cba]
+def relayGate : Controls := [bca, bac, abc, cba]
+def transported : (T R : Type 0) -> PairOfFields T R -> List (Option (PairOfFields T R)) := fun (T R : Type 0) (x : PairOfFields T R) => ([arrive T R cab east x, arrive T R cab relay x, arrive T R cab gate x, arrive T R cab relayGate x])
+def preserved : (T R : Type 0) -> PairOfFields T R -> List (Option (PairOfFields T R)) := fun (T R : Type 0) (x : PairOfFields T R) => ([some x, some x, some x, some x])
+def roundTripLaw : (T R : Type 0) -> (t : Observation T) -> (r : Observation R) -> Path (List (Option (PairOfFields T R))) (transported T R (pair t r)) (preserved T R (pair t r)) := fun (T R : Type 0) (t : Observation T) (r : Observation R) => refl

@@ -1,0 +1,118 @@
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind, ParcelClaim)
+import "bench-data.lang" (SampleId, Example, facts, people, lineOf, publicFields, makeRow)
+import "bench-search.lang" (mapList, collect, zipExact, SourceRow, correctTarget, laterTarget, wrongOwner, rowOf)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bench-sim.lang" (readAsset)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (fieldAt, strField, every, objectOf)
+import "hybrid-vectors.lang" (oneArgument, readJson, parseInputJSON, emitJSON, digest)
+import "output.lang" (stopWith)
+import "group-frozen.lang" (load, Snapshot, Trial, Trials)
+import "group-evidence.lang" (Lookup, Roles)
+import "hybrid-roles.lang" (Binding, verified, decline)
+import "bench-corpus.lang" (firstStored, rowC04)
+import "delivery-proof.lang" (roles3)
+import "field-data.lang" (hasOccurrence, parcelOf, parcelJSON, evidenceJSON)
+
+-- This finite oracle predicts the paired bank from the preceding release.
+-- Its tables describe the interventions independently of the retriever.
+def Card : Type 0 := Prod SampleId (Prod Text Text)
+def cards : List Card := [pair "S-A11" (pair "T-A07" "R-A11"), pair "S-B11" (pair "T-B07" "R-B11"), pair "S-C11" (pair "T-C07" "R-C11"), pair "S-D11" (pair "T-D07" "R-D11")]
+def Action : Type 0 := Prod (List SampleId) (List SampleId)
+def Intervention : Type 0 := Prod Text (Prod Action Action)
+def allSources : List SampleId := mapList Card SampleId first cards
+def fixed : Action := pair [] []
+def held : Action := pair allSources []
+def disputed : Action := pair [] allSources
+def agreement : Intervention := pair "agreement" (pair fixed fixed)
+def mixed : Intervention := pair "mixed" (pair (pair ["S-C11"] ["S-B11"]) (pair ["S-A11"] ["S-C11"]))
+def profiles : List Intervention := [agreement, pair "withhold-tracking" (pair held fixed), pair "withhold-receipt" (pair fixed held), pair "dispute-tracking" (pair disputed fixed), pair "dispute-receipt" (pair fixed disputed), mixed]
+def listed : Text -> List Text -> Bool := fun (x : Text) (ys : List Text) => fold (fun (y : Text) (b : Bool) => boolOr (textEq x y) b) false ys
+def long : SampleId -> Text := fun (s : SampleId) => "{s}/four"
+def evidence : Action -> SampleId -> Text -> Text -> Json := fun (a : Action) (id : SampleId) (alt value : Text) => boolIf (listed id (first a)) jsonNull (jsonText (boolIf (listed id (second a)) alt value))
+def longer : Action -> SampleId -> Json := fun (a : Action) (id : SampleId) => evidence a id "T-ALT-1" "T-EXAMPLE-1"
+def evidenceLaw : Path (List Json) [longer (first (second mixed)) "S-A11", longer (first (second mixed)) "S-B11", longer (first (second mixed)) "S-C11", longer (first (second mixed)) "S-D11", longer held "S-E11", longer disputed "S-B11"] [jsonText "T-EXAMPLE-1", jsonText "T-ALT-1", jsonNull, jsonText "T-EXAMPLE-1", jsonText "T-EXAMPLE-1", jsonText "T-ALT-1"] := refl
+def reduced : Json -> Json := fun (j : Json) => objectOf [pair "candidate" (fieldAt j "candidate"), pair "contextSha256" (fieldAt j "contextSha256")]
+def identified : Text -> Option Card := fun (s : Text) => fold (fun (c : Card) (t : Option Card) => boolIf (listed s ["{first c}/three", long (first c)]) (some c) t) none cards
+def identifyLaw : Path (List (Option Card)) (mapList Text (Option Card) identified ["S-B11/three", "S-D11/four", "S-A11", "S-C11/fourth", "S-A11/four"]) [listGet cards 1, listGet cards 3, none, none, listGet cards 0] := refl
+def predict : Intervention -> Json -> Option Json := fun (x : Intervention) (j : Json) => (fun (name : Text) => bind (identified name) (fun (c : Card) => (fun (a : Prod Action Action) => some (objectOf [pair "candidate" (jsonText name), pair "contextSha256" (fieldAt j "contextSha256"), pair "tracking" (evidence (first a) (first c) "T-ALT-1" (first (second c))), pair "receipt" (evidence (second a) (first c) "R-ALT-1" (second (second c)))])) (boolIf (textEq (long (first c)) name) (second x) (pair fixed fixed)))) (strField j "candidate")
+
+def items : Json -> Text -> List Json := fun (j : Json) (s : Text) => option nil (fun (xs : List Json) => xs) (jsonAsArray (fieldAt j s))
+def credited : Json -> List SampleId := fun (j : Json) => mapList Json SampleId (fun (x : Json) => option "" (fun (s : Text) => s) (jsonAsText x)) (items j "sources")
+def Kept : Type 0 := Prod (List SampleId) (List Text)
+def remove : List SampleId -> List SampleId -> Kept := fun (blocked xs : List SampleId) => fold (fun (id : SampleId) (k : Kept) => boolIf (listed id blocked) (pair (first k) (cons (long id) (second k))) (pair (cons id (first k)) (second k))) (pair [] []) xs
+def removeLaw : Path (List Kept) [remove [] allSources, remove ["S-B11", "S-D11"] allSources, remove allSources ["S-A11"], remove allSources []] [pair allSources [], pair ["S-A11", "S-C11"] ["S-B11/four", "S-D11/four"], pair [] ["S-A11/four"], pair [] []] := refl
+def stored : ReferenceKind -> Card -> Text := fun (k : ReferenceKind) (c : Card) => either (fun (_ : Unit) => first (second c)) (fun (_ : Unit) => second (second c)) k
+-- In this bank the four affected cards have distinct field values.
+-- Check the table against the catalog before computing scopes per role.
+def dissent : ReferenceKind -> List SampleId -> Json -> List Text := fun (k : ReferenceKind) (ids : List SampleId) (v : Json) => fold (fun (c : Card) (t : List Text) => boolIf (boolAnd (listed (first c) ids) (sameJSON (jsonText (stored k c)) v)) (cons (long (first c)) t) t) nil cards
+def dissentLaw : Path (List (List Text)) [dissent trackingKind allSources (jsonText "T-A07"), dissent trackingKind [] (jsonText "T-A07"), dissent receiptKind allSources (jsonText "T-A07"), dissent receiptKind allSources (jsonText "R-C11"), dissent receiptKind allSources jsonNull] [["S-A11/four"], [], [], ["S-C11/four"], []] := refl
+def has : List Text -> Bool := fun (xs : List Text) => intLt 0 (natToInt (listLen xs))
+def label : Text -> Kept -> List Text -> Text := fun (base : Text) (z : Kept) (bad : List Text) => boolIf (has bad) "conflict" (boolIf (boolAnd (has (second z)) (boolNot (has (first z)))) "withheld" base)
+def heldOne : Kept := pair [] ["S-A11/four"]
+def labelLaw : Path (List Text) [label "eligible" heldOne [], label "eligible" (pair ["N"] ["S-A11/four"]) [], label "eligible" heldOne ["S-A11/three"], label "conflict" (pair [] []) [], label "unbound" (pair [] []) [], label "no-match" (pair [] []) []] ["withheld", "eligible", "conflict", "conflict", "unbound", "no-match"] := refl
+def outcome : Json -> Kept -> List Text -> Text -> Json := fun (j : Json) (z : Kept) (bad : List Text) (s : Text) => (fun (ok : Bool) => objectOf [pair "status" (jsonText s), pair "value" (boolIf ok (fieldAt j "value") jsonNull), pair "sources" (arrayOf Text jsonText (boolIf ok (first z) nil)), pair "catalogConflict" (jsonBool (textEq (strField j "status") "conflict")), pair "withheldBy" (arrayOf Text jsonText (second z)), pair "contradictedBy" (arrayOf Text jsonText bad)]) (textEq s "eligible")
+def sameParcel : Example -> Example -> Bool := fun (x y : Example) => option false (fun (p : ParcelClaim) => option false (fun (q : ParcelClaim) => sameJSON (parcelJSON p) (parcelJSON q)) (parcelOf (facts y))) (parcelOf (facts x))
+def relevant : ReferenceKind -> Example -> Example -> Bool := fun (k : ReferenceKind) (x y : Example) => every [sameJSON (roles3 (people x)) (roles3 (people y)), sameParcel x y, either (fun (_ : Unit) => true) (fun (_ : Unit) => every [hasOccurrence (facts x), hasOccurrence (facts y), sameJSON (evidenceJSON (publicFields (facts x))) (evidenceJSON (publicFields (facts y)))]) k]
+def exchanged : Example := makeRow "swapped" (lineOf correctTarget) (people rowC04) (facts correctTarget)
+def relevantTo : ReferenceKind -> List Bool := fun (k : ReferenceKind) => mapList Example Bool (relevant k firstStored) [correctTarget, wrongOwner, exchanged, laterTarget]
+def scopeLaw : Path (Prod (List Bool) (List Bool)) (pair (relevantTo trackingKind) (relevantTo receiptKind)) (pair [true, false, false, true] [true, false, false, false]) := refl
+
+def affected : Lookup -> Binding -> ReferenceKind -> List SampleId := fun (m : Lookup) (v : Binding) (k : ReferenceKind) => resultCase Text SourceRow (List SampleId) (fun (_ : Text) => nil) (fun (q : SourceRow) => fold (fun (id : SampleId) (xs : List SampleId) => option xs (fun (d : SourceRow) => boolIf (relevant k (first d) (first q)) (cons id xs) xs) (mapLookup m id)) nil allSources) v
+def syntheticScope : Example -> Option (List (List SampleId)) := fun (x : Example) => bind (rowOf firstStored) (fun (s : SourceRow) => bind (rowOf x) (fun (q : SourceRow) => (fun (m : Lookup) => some [affected m (verified q) trackingKind, affected m (verified q) receiptKind, affected m (decline "no roles") trackingKind]) (mapInsert mapEmpty "S-A11" s)))
+def affectedLaw : Path (List (Option (List (List SampleId)))) [syntheticScope correctTarget, syntheticScope laterTarget, syntheticScope wrongOwner] [some [["S-A11"], ["S-A11"], []], some [["S-A11"], [], []], some [[], [], []]] := refl
+def restrict : List SampleId -> Action -> Action := fun (ids : List SampleId) (a : Action) => pair (first a) (fold (fun (id : SampleId) (xs : List SampleId) => boolIf (listed id ids) (cons id xs) xs) nil (second a))
+def restrictLaw : Path (List Action) [restrict [] disputed, restrict ["S-D11"] disputed, restrict [] held, restrict ["S-A11"] (second (second mixed)), restrict ["S-C11"] (second (second mixed))] [fixed, pair [] ["S-D11"], held, pair ["S-A11"] [], second (second mixed)] := refl
+
+def checkCard : Lookup -> SampleId -> Bool := fun (m : Lookup) (id : SampleId) => option false (fun (d : SourceRow) => (fun (j : Json) => every [sameJSON (arrayOf Text jsonText (dissent trackingKind allSources (fieldAt j "tracking"))) (jsonArray [jsonText (long id)]), sameJSON (arrayOf Text jsonText (dissent receiptKind allSources (fieldAt j "receipt"))) (jsonArray [jsonText (long id)])]) (evidenceJSON (facts (first d)))) (mapLookup m id)
+def Interests : Type 0 := Prod (List SampleId) (List SampleId)
+def Scopes : Type 0 := Prod Interests Interests
+def Contextual : Type 0 := Prod Json Scopes
+def interests : Lookup -> Binding -> Interests := fun (m : Lookup) (b : Binding) => pair (affected m b trackingKind) (affected m b receiptKind)
+def align : Lookup -> Prod Json Trial -> Option Contextual := fun (m : Lookup) (z : Prod Json Trial) => (fun (r : Roles) => boolIf (textEq (strField (first z) "query") (first (second z))) (some (pair (first z) (pair (interests m (first r)) (interests m (second r))))) none) (first (second (second (second z))))
+def scopedRows : Snapshot -> List Json -> Option (List Contextual) := fun (s : Snapshot) (qs : List Json) => (fun (m : Lookup) => boolIf (every (mapList SampleId Bool (checkCard m) allSources)) (bind (zipExact Json Trial qs (second (second (second s)))) (collect (Prod Json Trial) Contextual (align m))) none) (first (first (second (second s))))
+def forecast : Action -> Json -> Json := fun (a : Action) (j : Json) => (fun (z : Kept) (bad : List Text) => outcome j z bad (label (strField j "status") z bad)) (remove (first a) (credited j)) (mapList SampleId Text long (second a))
+def role : Intervention -> Interests -> Json -> Json := fun (x : Intervention) (q : Interests) (j : Json) => objectOf [pair "roleError" (fieldAt j "roleError"), pair "tracking" (forecast (restrict (first q) (first (second x))) (fieldAt j "tracking")), pair "receipt" (forecast (restrict (second q) (second (second x))) (fieldAt j "receipt"))]
+def answers : Intervention -> Scopes -> Json -> Json := fun (x : Intervention) (p : Scopes) (j : Json) => objectOf [pair "supplied" (role x (first p) (fieldAt j "supplied")), pair "qwenReplay" (role x (second p) (fieldAt j "qwenReplay"))]
+def original : Json -> Json := fun (j : Json) => fieldAt j "sourceRanked"
+def question : Contextual -> Json := fun (c : Contextual) => objectOf [pair "query" (fieldAt (first c) "query"), pair "ranking" (fieldAt (original (first c)) "ranking"), pair "baseline" (answers agreement (second c) (original (first c)))]
+def after : Intervention -> Contextual -> Json := fun (x : Intervention) (c : Contextual) => objectOf [pair "query" (fieldAt (first c) "query"), pair "reconciled" (answers x (second c) (original (first c)))]
+
+def Census : Type 0 := Map Text Int
+def count : Census -> Text -> Int := fun (c : Census) (s : Text) => option 0 (fun (n : Int) => n) (mapLookup c s)
+def add : Text -> Int -> Census -> Census := fun (key : Text) (n : Int) (c : Census) => mapInsert c key (intAdd (count c key) n)
+def sample : Census := add "a" 2 (add "b" 7 (add "a" 3 mapEmpty))
+def addLaw : Path (List Int) (mapList Text Int (count sample) ["a", "b", "c"]) [5, 7, 0] := refl
+def mark : Text -> Bool -> Census -> Census := fun (s : Text) (b : Bool) (c : Census) => boolIf b (add s 1 c) c
+def update : Json -> Json -> Census -> Census := fun (x y : Json) (c : Census) => (fun (a b : Text) => (fun (prior currentOK : Bool) => add b 1 (add "citedSources" (natToInt (listLen (items y "sources"))) (mark "sourceEligible" prior (mark "lostEligible" (boolAnd prior (boolNot currentOK)) (mark "gainedEligible" (boolAnd currentOK (boolNot prior)) (mark "decisionChanges" (boolNot (boolAnd (textEq a b) (sameJSON (fieldAt x "value") (fieldAt y "value")))) (mark "supportChanges" (boolNot (sameJSON (fieldAt x "sources") (fieldAt y "sources"))) c))))))) (textEq a "eligible") (textEq b "eligible")) (strField x "status") (strField y "status")
+def counters : List Text := ["sourceEligible", "eligible", "withheld", "conflict", "noMatch", "unbound", "lostEligible", "gainedEligible", "decisionChanges", "supportChanges", "citedSources"]
+def bucket : Text -> Text := fun (s : Text) => boolIf (textEq "noMatch" s) "no-match" s
+def counts : Census -> List Int := fun (c : Census) => mapList Text Int (fun (s : Text) => count c (bucket s)) counters
+def fixture : Text -> Json -> List Text -> Json := fun (s : Text) (v : Json) (xs : List Text) => objectOf [pair "status" (jsonText s), pair "value" v, pair "sources" (arrayOf Text jsonText xs)]
+def yes : Json := fixture "eligible" (jsonText "T-1") ["a"]
+def more : Json := fixture "eligible" (jsonText "T-1") ["a", "b"]
+def other : Json := fixture "eligible" (jsonText "T-2") ["a"]
+def missing : Json := fixture "no-match" jsonNull []
+def denied : Json := fixture "withheld" jsonNull []
+def example : Census := update yes more (update yes denied (update yes other (update missing missing mapEmpty)))
+def censusLaw : Path (Prod (List Int) (List Int)) (pair (counts example) (counts (update missing yes mapEmpty))) (pair [3, 2, 1, 0, 1, 0, 1, 0, 2, 2, 3] [0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1]) := refl
+
+def Row : Type 0 := Prod Json Json
+def rowsFor : Text -> Text -> Row -> Census -> Census := fun (r k : Text) (p : Row) => update (fieldAt (fieldAt (original (first p)) r) k) (fieldAt (fieldAt (fieldAt (second p) "reconciled") r) k)
+def column : List Row -> Text -> Text -> Json := fun (xs : List Row) (r k : Text) => (fun (c : Census) => objectOf (mapList Text (Prod Text Json) (fun (s : Text) => pair s (jsonInt (count c (bucket s)))) counters)) (fold (rowsFor r k) mapEmpty xs)
+def fields : List Row -> Text -> Json := fun (xs : List Row) (r : Text) => objectOf [pair "tracking" (column xs r "tracking"), pair "receipt" (column xs r "receipt")]
+def totals : List Row -> Json := fun (xs : List Row) => objectOf [pair "supplied" (fields xs "supplied"), pair "qwenReplay" (fields xs "qwenReplay")]
+
+def detail : Bool -> List Json -> Json := fun (full : Bool) (xs : List Json) => boolIf full (jsonArray xs) jsonNull
+def detailLaw : (xs : List Json) -> Path (Prod Json Json) (pair (detail true xs) (detail false xs)) (pair (jsonArray xs) jsonNull) := fun (xs : List Json) => refl
+def scenario : Bool -> List Json -> List Contextual -> Intervention -> Option Json := fun (full : Bool) (proofs : List Json) (qs : List Contextual) (x : Intervention) => bind (collect Json Json (predict x) proofs) (fun (vs : List Json) => (fun (ys : List Json) => bind (zipExact Json Json (mapList Contextual Json first qs) ys) (fun (rs : List Row) => some (objectOf [pair "profile" (jsonText (first x)), pair "observations" (jsonArray vs), pair "totals" (totals rs), pair "queries" (detail full ys)]))) (mapList Contextual Json (after x) qs))
+def expected : Bool -> Snapshot -> Json -> Option Json := fun (full : Bool) (s : Snapshot) (old : Json) => bind (listGet (items old "scenarios") 2) (fun (bank : Json) => bind (scopedRows s (items bank "queries")) (fun (qs : List Contextual) => (fun (proofs : List Json) => bind (collect Intervention Json (scenario full proofs qs) profiles) (fun (rows : List Json) => some (objectOf [pair "schema" (jsonText "history-study-v1"), pair "queryCount" (jsonInt 96), pair "sourceCount" (jsonInt 48), pair "proofs" (jsonArray proofs), pair "rankings" (detail full (mapList Contextual Json question qs)), pair "scenarios" (jsonArray rows)]))) (mapList Json Json reduced (items (fieldAt old "proofs") "families"))))
+def accept : Json -> Json -> Bool := sameJSON
+def acceptLaw : Path (List Bool) [accept yes yes, accept yes other, accept yes more, accept denied missing, accept jsonNull yes] [true, false, false, false, false] := refl
+def report : Bool -> Json -> Json -> Script ExitCode := fun (full : Bool) (actual target : Json) => boolIf (accept actual target) (emitJSON (objectOf [pair "profiles" (jsonInt 6), pair "comparedQueries" (jsonInt (boolIf full 576 0)), pair "comparedFields" (jsonInt (boolIf full 2304 0))])) (stopWith "history-audit-mismatch")
+def prior : Text := "af5e3a405b20675be0ec9951db5ab738ec7e35d1e186d71679bffc22359d8004"
+def checkAgainst : Bool -> Json -> Script ExitCode := fun (full : Bool) (j : Json) => readAsset b"sources/audit.json" (fun (b : Bytes) => boolIf (textEq prior (digest b)) (parseInputJSON b (fun (old : Json) => load (fun (s : Snapshot) => option (stopWith "invalid-source-audit") (report full j) (expected full s old)))) (stopWith "source-audit-changed"))
+def stdin : Bool -> Capped StdioErr Bytes -> Script ExitCode := fun (full : Bool) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b (checkAgainst full)) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def fromFile : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdin full)) (readJson p (checkAgainst full))
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile true))) cancelledRun
+def summary : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile false))) cancelledRun

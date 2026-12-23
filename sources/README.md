@@ -119,4 +119,4 @@ These [34 runtime checks](../source-tests.lang) cover request errors, regenerati
 
 ## Next experiment
 
-**Reconcile field evidence across histories of one source.** Give each checked route its own transported tracking and receipt observations. Count support once per source and field. Test agreement, withheld values and disagreement between siblings, including a sibling beyond the old cutoff. Keep the catalog-wide conflict check and report which route caused each abstention. Measure changes in field coverage and decisions against this source-level baseline.
+[Per-history field reconciliation](../reconciliation/README.md) now tests agreement, withholding and contradiction on this paired bank. It reuses the four source slots, keeps the catalog-wide conflict check and records which history blocked a field. The [controlled cases](../reconciliation/README.md#why-the-cutoff-matters) include a sibling in fifth position.

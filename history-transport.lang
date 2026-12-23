@@ -1,0 +1,59 @@
+import "permutation.lang" (Permutation, Triple, row3, Controls, place, inverse3, abc, bac, cab, cba)
+import "delivery-circuit.lang" (readControl, route3, controlName)
+import "field-types.lang" (Reference, ReferenceKind, validCode)
+import "group-classes.lang" (Depth)
+import "bench-search.lang" (collect, mapList)
+import "checking.lang" (every, fieldAt, strField, objectOf)
+import "bridge-input.lang" (sameJSON)
+
+-- A withheld reading is explicit. Failure to find the context-bound
+-- row is a separate failure, outside this type.
+def Observation : Type 0 -> Type 0 := fun (A : Type 0) => Sum Unit A
+def PairOfFields : Type 0 -> Type 0 -> Type 0 := fun (T R : Type 0) => Prod (Observation T) (Observation R)
+def Cell : Type 0 -> Type 0 -> Type 0 := fun (T R : Type 0) => Sum (Observation T) (Sum Unit (Observation R))
+def Sheet : Type 0 -> Type 0 -> Type 0 := fun (T R : Type 0) => Triple (Cell T R)
+def readings : (T R : Type 0) -> PairOfFields T R -> Sheet T R := fun (T R : Type 0) (v : PairOfFields T R) => row3 (Cell T R) (inl (first v)) (inr (inl unit)) (inr (inr (second v)))
+def unpack : (T R : Type 0) -> Sheet T R -> Option (PairOfFields T R) := fun (T R : Type 0) (xs : Sheet T R) => either (fun (t : Observation T) => either (fun (_ : Observation T) => none) (either (fun (_ : Unit) => either (fun (_ : Observation T) => none) (either (fun (_ : Unit) => none) (fun (r : Observation R) => some (pair t r))) (second (second xs))) (fun (_ : Observation R) => none)) (first (second xs))) (fun (_ : Sum Unit (Observation R)) => none) (first xs)
+
+-- Each command moves the sheet into the next registration's coordinates.
+def walk : (T R : Type 0) -> Controls -> Sheet T R -> Sheet T R := fun (T R : Type 0) (ps : Controls) => fold (fun (p : Permutation) (rest : Sheet T R -> Sheet T R) (xs : Sheet T R) => rest (route3 (Cell T R) p xs)) (fun (xs : Sheet T R) => xs) ps
+def east : Controls := [bac, cab, cba]
+def gate : Controls := [bac, cab, abc, cba]
+
+def arrive : (T R : Type 0) -> Permutation -> Controls -> PairOfFields T R -> Option (PairOfFields T R) := fun (T R : Type 0) (p : Permutation) (ps : Controls) (v : PairOfFields T R) => unpack T R (place (Cell T R) (inverse3 p) (walk T R ps (readings T R v)))
+
+-- A family is nonempty. A contradictory observation outranks a hold,
+-- so no permutation of a family can turn a contradiction into support.
+def FamilyOf : Type 0 -> Type 0 := fun (A : Type 0) => Prod A (List A)
+def Reason : Type 0 := Sum Unit Unit
+def held : Reason := inl unit
+def contrary : Reason := inr unit
+def Verdict : Type 0 -> Type 0 := fun (A : Type 0) => Sum Reason A
+def combine : (A : Type 0) -> Verdict A -> Verdict A -> Verdict A := fun (A : Type 0) (x y : Verdict A) => either (fun (reason : Reason) => either (fun (_ : Unit) => either (fun (_ : Reason) => y) (fun (_ : A) => x) y) (fun (_ : Unit) => x) reason) (fun (_ : A) => y) x
+
+def reconcile : (A : Type 0) -> (A -> A -> Bool) -> A -> FamilyOf (Observation A) -> Verdict A := fun (A : Type 0) (eq : A -> A -> Bool) (a : A) (xs : FamilyOf (Observation A)) => fold (fun (x : Observation A) => combine A (either (fun (_ : Unit) => inl held) (fun (b : A) => boolIf (eq a b) (inr b) (inl contrary)) x)) (inr a) (cons (first xs) (second xs))
+def withheld : Observation Text := inl unit
+
+-- Runtime claims distinguish an explicit null from a missing or malformed field.
+def Reading : Type 0 := Observation Text
+def Payload : Type 0 := PairOfFields Text Text
+def Seal : Type 0 := Prod Text Text
+def Notice : Type 0 := Prod Seal Payload
+def showReading : Reading -> Json := either (fun (_ : Unit) => jsonNull) jsonText
+def noticeJSON : Notice -> Json := fun (v : Notice) => objectOf [pair "candidate" (jsonText (first (first v))), pair "contextSha256" (jsonText (second (first v))), pair "tracking" (showReading (first (second v))), pair "receipt" (showReading (second (second v)))]
+def readValue : Json -> Option Reading := fun (j : Json) => boolIf (sameJSON j jsonNull) (some withheld) (bind (jsonAsText j) (fun (s : Text) => boolIf (validCode s) (some (inr s)) none))
+
+def readNotice : Json -> Option Notice := fun (j : Json) => bind (readValue (fieldAt j "tracking")) (fun (t : Reading) => bind (readValue (fieldAt j "receipt")) (fun (r : Reading) => (fun (x : Notice) => boolIf (sameJSON (noticeJSON x) j) (some x) none) (pair (pair (strField j "candidate") (strField j "contextSha256")) (pair t r))))
+
+def select : ReferenceKind -> Payload -> Observation Reference := fun (k : ReferenceKind) (v : Payload) => either (fun (_ : Unit) => either (fun (_ : Unit) => inl unit) (fun (s : Text) => inr (inl s)) (first v)) (fun (_ : Unit) => either (fun (_ : Unit) => inl unit) (fun (s : Text) => inr (inr s)) (second v)) k
+
+-- The controls come from the checked action. A caller supplies no route.
+def Wiring : Type 0 := Prod Permutation (List Controls)
+def pathLength : Depth -> Int := either (fun (_ : Unit) => 3) (fun (_ : Unit) => 4)
+def control : Json -> Option Permutation := fun (j : Json) => bind (jsonAsText j) readControl
+def parseBranch : Depth -> Permutation -> Json -> Option Controls := fun (d : Depth) (p : Permutation) (j : Json) => bind (jsonAsArray (fieldAt j "steps")) (fun (xs : List Json) => boolIf (boolAnd (textEq (strField j "action") (controlName p)) (intEq (natToInt (listLen xs)) (pathLength d))) (collect Json Permutation control xs) none)
+
+def wiring : Depth -> Json -> Option Wiring := fun (d : Depth) (j : Json) => bind (control (fieldAt j "target")) (fun (p : Permutation) => bind (jsonAsArray (fieldAt j "paths")) (fun (xs : List Json) => boolIf (intEq (natToInt (listLen xs)) 4) (bind (collect Json Controls (parseBranch d p) xs) (fun (ps : List Controls) => some (pair p ps))) none))
+
+def samePayload : Payload -> Payload -> Bool := fun (a b : Payload) => boolAnd (sameJSON (showReading (first a)) (showReading (first b))) (sameJSON (showReading (second a)) (showReading (second b)))
+def transmit : Wiring -> Payload -> Option Payload := fun (w : Wiring) (v : Payload) => bind (collect Controls Payload (fun (ps : Controls) => arrive Text Text (first w) ps v) (second w)) (fun (xs : List Payload) => boolIf (every (mapList Payload Bool (samePayload v) xs)) (listGet xs 0) none)

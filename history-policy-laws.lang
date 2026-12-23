@@ -1,0 +1,102 @@
+import "history-policy.lang"
+import "history-transport.lang" (Notice, Payload, Seal, east, gate, FamilyOf, Verdict, held, contrary)
+import "group-classes.lang" (unchanged, viaGate, Identity, native, registered, three, four)
+import "field-types.lang" (Reference, ReferenceKind, trackingKind, receiptKind)
+import "bench-corpus.lang" (firstStored, rowC02, rowC04)
+import "checking.lang" (objectOf)
+import "bench-search.lang" (SourceRow, Hit, Hits, attempt, rowOf, correctTarget, contradiction, collect, hitIds, answer)
+import "bench-data.lang" (Example, sid)
+import "hybrid-rank.lang" (Catalog)
+import "group-rank.lang" (SourcePlan, plan)
+import "group-evidence.lang" (screen)
+import "hybrid-index.lang" (otherTracking)
+import "hybrid-roles.lang" (verified, decline)
+import "bench-search.lang" (mapList)
+import "permutation.lang" (cab, abc)
+
+def short : Seal := pair "A/three" "one"
+def long : Seal := pair "A/four" "two"
+def one : Certificate := pair unchanged (pair short (pair cab [east, east, east, east]))
+def two : Certificate := pair viaGate (pair long (pair cab [gate, gate, gate, gate]))
+def good : Payload := pair (inr "T-1") (inr "R-1")
+def partial : Payload := pair (inr "T-1") (inl unit)
+def changed : Payload := pair (inr "T-2") (inr "R-1")
+def stated : Notice := pair short good
+def hold : Notice := pair long partial
+def mismatch : Notice := pair (pair "A/four" "one") partial
+def valid : Submitted := offer stated (offer hold mapEmpty)
+def firstEntry : Attested := pair unchanged stated
+def lastEntry : Attested := pair viaGate hold
+def deliveryLaw : Path (List (Option Attested)) [deliver valid one, deliver valid two, deliver mapEmpty one, deliver (offer mismatch valid) two, deliver valid (pair viaGate (pair long (pair abc [gate, gate, gate, gate])))] [some firstEntry, some lastEntry, none, none, none] := refl
+def paired : Certificates := [one, two]
+def bothEntries : Option (List Attested) := some [firstEntry, lastEntry]
+def loadingLaw : Path (List (Option (List Attested))) [bindAll paired [stated, hold], bindAll paired [hold, stated], bindAll paired [stated], bindAll paired [stated, stated], bindAll paired [stated, hold, hold], bindAll paired [stated, mismatch], bindAll paired []] [bothEntries, bothEntries, none, none, none, none, none] := refl
+
+def anchor : Reference := inl "T-1"
+def receipt : Reference := inr "R-1"
+def samples : Ledger := ledger [firstEntry, lastEntry]
+def ballotLaw : Path (List (Option Ballot)) [ballot samples receiptKind receipt unchanged, ballot samples receiptKind receipt viaGate, ballot samples trackingKind anchor viaGate, ballot mapEmpty trackingKind anchor viaGate, ballot mapEmpty receiptKind receipt (native "N")] [some (pair "A/three" (inr receipt)), some (pair "A/four" (inl unit)), some (pair "A/four" (inr anchor)), none, some (pair "N" (inr receipt))] := refl
+def records : FamilyOf Ballot := pair (pair "H" (inl unit)) [pair "I" (inr anchor), pair "J" (inr (inl "T-2")), pair "K" (inr (inr "T-1")), pair "L" (inl unit)]
+def causesLaw : Path Panel (judge anchor records) (pair (inl contrary) (pair ["H", "L"] ["J", "K"])) := refl
+def newValue : Ledger := ledger [firstEntry, pair viaGate (pair long changed)]
+def together : Ledger -> ReferenceKind -> Reference -> Option Panel := fun (m : Ledger) (k : ReferenceKind) (v : Reference) => assess m k v (pair unchanged [viaGate])
+def reviewLaw : Path (List (Option Panel)) [together samples trackingKind anchor, together samples receiptKind receipt, together newValue trackingKind anchor, together newValue receiptKind receipt, together (ledger [firstEntry]) trackingKind anchor, assess mapEmpty trackingKind anchor (pair (native "N") nil)] [some (pair (inr anchor) clear), some (pair (inl held) (pair ["A/four"] [])), some (pair (inl contrary) (pair [] ["A/four"])), some (pair (inr receipt) clear), none, some (pair (inr anchor) clear)] := refl
+
+def wrong : Panel := pair (inl contrary) (pair [] ["A/four"])
+def supported : Panel := pair (inr anchor) clear
+def paused : Panel := pair (inl held) (pair ["B/three"] [])
+def indexCases : Rules := enter "E" none wrong (enter "D" (some "Q") (pair (inl contrary) (pair [] ["D/four"])) (enter "C" (some "Q") supported (enter "B" (some "R") paused (enter "A" (some "Q") wrong emptyRules))))
+def keyLaw : Path (Prod (List (List Text)) (List (Option Panel))) (pair (mapList (Option Text) (List Text) (disputedBy indexCases) [some "Q", some "R", some "S", none]) (mapList Text (Option Panel) (mapLookup (first indexCases)) ["A", "B", "C", "D", "E", "F"])) (pair [["D/four", "A/four"], [], [], []] [some wrong, some paused, some supported, some (pair (inl contrary) (pair [] ["D/four"])), some wrong, none]) := refl
+
+def a3 : Identity := registered "C01" three (jsonInt 3)
+def a4 : Identity := registered "C01" four (jsonInt 4)
+def firstValues : Payload := pair (inr "T-301") (inr "R-901")
+def replaceLast : Payload -> Ledger := fun (x : Payload) => mapInsert (mapInsert mapEmpty (second a3) firstValues) (second a4) x
+def trackOnly : Payload := pair (inr "T-301") (inl unit)
+def disagree : Payload := pair (inr "T-999") (inr "R-901")
+def checkFirst : Ledger -> Option (Prod Panel Panel) := fun (m : Ledger) => bind (rowOf firstStored) (fun (r : SourceRow) => bind (plan ["C01"] [[a3, a4]]) (fun (p : SourcePlan) => bind (prepare [r] m p) (fun (rs : Policy) => bind (mapLookup (first (first rs)) "C01") (fun (t : Panel) => bind (mapLookup (first (second rs)) "C01") (fun (v : Panel) => some (pair t v))))))
+def tOK : Panel := pair (inr (inl "T-301")) clear
+def rOK : Panel := pair (inr (inr "R-901")) clear
+def indexLaw : Path (List (Option (Prod Panel Panel))) [checkFirst (replaceLast firstValues), checkFirst (replaceLast trackOnly), checkFirst (replaceLast disagree), checkFirst mapEmpty] [some (pair tOK rOK), some (pair tOK (pair (inl held) (pair ["C01/four"] []))), some (pair (pair (inl contrary) (pair [] ["C01/four"])) rOK), none] := refl
+
+def oneHit : Option Hit := bind (rowOf correctTarget) (fun (q : SourceRow) => bind (rowOf firstStored) (attempt trackingKind q))
+def ballotBox : Panel -> Option (Prod (List Text) Causes) := fun (v : Panel) => bind oneHit (fun (h : Hit) => bind (countHit (enter "C01" none v emptyRules) h (some (pair [] clear))) (fun (s : Support) => some (pair (hitIds (first s)) (second s))))
+def ballotBoxLaw : Path (List (Option (Prod (List Text) Causes))) [ballotBox tOK, ballotBox paused, ballotBox wrong, ballotBox rOK, bind oneHit (fun (h : Hit) => bind (countHit emptyRules h (some (pair [] clear))) (fun (s : Support) => some (pair (hitIds (first s)) (second s))))] [some (pair ["C01"] clear), some (pair [] (second paused)), some (pair [] (second wrong)), none, none] := refl
+def compact : Finding -> Prod (Option (List Text)) (Prod Bool Causes) := fun (v : Finding) => pair (bind (first v) (fun (hs : Hits) => some (hitIds hs))) (second v)
+def sampleSupport : Hits := option nil (fun (h : Hit) => cons h nil) oneHit
+def kept : Support := pair sampleSupport clear
+def alerted : Support := pair sampleSupport (pair ["X"] ["A/four"])
+def finishLaw : Path (List (Prod (Option (List Text)) (Prod Bool Causes))) (mapList Finding (Prod (Option (List Text)) (Prod Bool Causes)) compact [finish false [] kept, finish true [] kept, finish false ["Z"] kept, finish false ["A/four", "D"] alerted, finish false [] alerted]) [pair (some ["C01"]) (pair false clear), pair none (pair true clear), pair none (pair false (pair [] ["Z"])), pair none (pair false (pair ["X"] ["A/four", "D"])), pair none (pair false (pair ["X"] ["A/four"]))] := refl
+def statusLaw : Path (List Text) (mapList Finding Text status [finish false [] kept, finish false [] (pair [] clear), finish false [] (pair [] (second paused)), finish true [] kept, finish false [] (pair sampleSupport (second paused)), finish false ["outside"] (pair [] (second paused))]) ["eligible", "no-match", "withheld", "conflict", "eligible", "conflict"] := refl
+
+def lessT : Payload := pair (inl unit) (inr "R-1")
+def otherT : Payload := pair (inr "T-ALT-1") (inr "R-1")
+def otherR : Payload := pair (inr "T-1") (inr "R-ALT-1")
+def oneProfile : Profile -> Payload := fun (p : Profile) => vary "S-A11" p good
+def mixedAt : Text -> Payload := fun (id : Text) => vary id mixed good
+def profilesLaw : Path (Prod (List Text) (Prod (List Payload) (List Payload))) (pair (mapList Profile Text title profiles) (pair (mapList Profile Payload oneProfile profiles) (mapList Text Payload mixedAt ["S-A11", "S-B11", "S-C11", "S-D11"]))) (pair ["agreement", "withhold-tracking", "withhold-receipt", "dispute-tracking", "dispute-receipt", "mixed"] (pair [good, lessT, partial, otherT, otherR, partial] [partial, otherT, pair (inl unit) (inr "R-ALT-1"), good])) := refl
+def interveneLaw : Path (List Payload) [propose (contest trackingKind) unchanged good, propose (contest trackingKind) viaGate good, propose (holdField receiptKind) viaGate good, propose (holdField receiptKind) (native "A") good] [good, otherT, partial, good] := refl
+
+def withSupport : Json := objectOf [pair "status" (jsonText "eligible"), pair "value" (jsonText "T-301"), pair "sources" (jsonArray [jsonText "C01"]), pair "withheldBy" (jsonArray [jsonText "B/three"]), pair "contradictedBy" (jsonArray []), pair "catalogConflict" (jsonBool false)]
+def disagreement : Json := objectOf [pair "status" (jsonText "conflict"), pair "value" jsonNull, pair "sources" (jsonArray []), pair "withheldBy" (jsonArray [jsonText "X"]), pair "contradictedBy" (jsonArray [jsonText "A/four"]), pair "catalogConflict" (jsonBool true)]
+def reportLaw : Path (Prod Json Json) (pair (outcome (finish false [] (pair sampleSupport (second paused)))) (outcome (finish true [] alerted))) (pair withSupport disagreement) := refl
+
+def decided : Judgement := resOk Text PairOfFindings (pair (finish false [] kept) (finish false [] (pair [] (second paused))))
+def passT : Reading := pair "eligible" (pair (some (inl "T-301")) ["C01"])
+def skipR : Reading := pair "withheld" (pair none [])
+def readoutLaw : Path (List Reading) [readout first decided, readout second decided, readout first (resErr Text PairOfFindings "declined")] [passT, skipR, unbound] := refl
+def sameValueLaw : Path (List Bool) [sameValue none none, sameValue (some anchor) none, sameValue none (some anchor), sameValue (some anchor) (some anchor), sameValue (some anchor) (some (inr "T-301")), sameValue (some anchor) (some (inl "T-999"))] [true, false, false, true, false, false] := refl
+def steps : Transitions := [pair passT passT, pair passT skipR, pair skipR unbound, pair passT (pair "eligible" (pair (some (inl "T-302")) ["C01"])), pair passT (pair "eligible" (pair (some (inl "T-301")) ["C02"])), pair unbound unbound]
+def decisionLaw : Path (List Bool) (mapList Transition Bool decisionChanged steps) [false, true, true, true, false, false] := refl
+def supportLaw : Path (List Bool) (mapList Transition Bool supportChanged steps) [false, true, false, false, true, false] := refl
+
+def miss : Reading := pair "no-match" (pair none [])
+def problem : Reading := pair "conflict" (pair none [])
+def transitions : Transitions := listAppend steps [pair miss passT, pair unbound miss, pair passT problem]
+def totalsLaw : Path (List Int) [totalWhere [] wasEligible, totalWhere transitions wasEligible, totalWhere transitions (asStatus "eligible"), totalWhere transitions supportChanged, totalWhere transitions decisionChanged] [0, 5, 4, 4, 6] := refl
+def citedLaw : Path (List Int) [cited [], cited transitions, cited [pair passT (pair "eligible" (pair (some (inl "T-301")) ["C01", "C02"]))]] [0, 4, 2] := refl
+def totals : Json := objectOf [pair "sourceEligible" (jsonInt 5), pair "eligible" (jsonInt 4), pair "withheld" (jsonInt 1), pair "conflict" (jsonInt 1), pair "noMatch" (jsonInt 1), pair "unbound" (jsonInt 2), pair "lostEligible" (jsonInt 2), pair "gainedEligible" (jsonInt 1), pair "decisionChanges" (jsonInt 6), pair "supportChanges" (jsonInt 4), pair "citedSources" (jsonInt 4)]
+def metricsLaw : Path Json (metrics transitions) totals := refl
+def err : Judgement := resErr Text PairOfFindings "unavailable"
+def switches : List Comparison := [pair (pair decided err) (pair err decided), pair (pair err decided) (pair decided err)]
+def splitLaw : Path (Prod Transitions Transitions) (pair (breakdown first first switches) (breakdown second second switches)) (pair [pair passT unbound, pair unbound passT] [pair unbound skipR, pair skipR unbound]) := refl
