@@ -1,0 +1,12 @@
+import "journey-frame.lang" (joinLegs)
+import "pentagon-projection.lang" (To, forget, center, grow)
+
+def forgetJoin : (X : Type 1) -> (z : X) -> (u v w : To X z) -> (p : Path (To X z) u v) -> (q : Path (To X z) v w) -> Path (Path X (witness u) (witness w)) (forget X z u w (joinLegs (To X z) u v w p q)) (joinLegs X (witness u) (witness v) (witness w) (forget X z u v p) (forget X z v w q)) := fun (X : Type 1) (z : X) (u v w : To X z) (p : Path (To X z) u v) (q : Path (To X z) v w) => refl
+
+-- Extend an arbitrary last path back along one more leg.
+-- Every lifted edge must still project to that exact leg.
+def extendTo : (X : Type 1) -> (x y z : X) -> (p : Path X x y) -> (t : Path X y z) -> Path (To X z) (pack x (joinLegs X x y z p t)) (pack y t) := fun (X : Type 1) (x y z : X) (p : Path X x y) (t : Path X y z) (i : I) => pack (p @ i) (fun (j : I) => hcomp X (~j \/ j \/ i) (fun (n : I) => [ ~j -> p @ i, j -> t @ n, i -> t @ (j /\ n) ]) (p @ (i \/ j)))
+def forgetExtension : (X : Type 1) -> (x y z : X) -> (p : Path X x y) -> (t : Path X y z) -> Path (Path X x y) (forget X z (pack x (joinLegs X x y z p t)) (pack y t) (extendTo X x y z p t)) p := fun (X : Type 1) (x y z : X) (p : Path X x y) (t : Path X y z) => refl
+
+-- Any two squares with the same four edges in To X z agree.
+def fillCube : (X : Type 1) -> (z : X) -> (u v : To X z) -> (p q : Path (To X z) u v) -> (s t : Path (Path (To X z) u v) p q) -> Path (Path (Path (To X z) u v) p q) s t := fun (X : Type 1) (z : X) (u v : To X z) (p q : Path (To X z) u v) (s t : Path (Path (To X z) u v) p q) (h l i : I) => hcomp (To X z) (~h \/ h \/ ~l \/ l \/ ~i \/ i) (fun (n : I) => [ ~h -> grow X z (s @ l @ i) @ n, h -> grow X z (t @ l @ i) @ n, ~l -> grow X z (p @ i) @ n, l -> grow X z (q @ i) @ n, ~i -> grow X z u @ n, i -> grow X z v @ n ]) (center X z)

@@ -1,0 +1,13 @@
+import "action-types.lang" (DeliveryTag)
+import "journey-frame.lang" (Row, RoleFrame, Total, point, Passage, cross)
+import "journey-edge.lang" (Joined, stitch)
+import "associator.lang" (associate)
+import "unit-triangle.lang" (triangle)
+import "unit-frames.lang" (still)
+import "unit-comparison.lang" (leftJoined, rightJoined)
+import "unit-lift.lang" (liftTurn)
+import "unit-rotation.lang" (Pivot)
+
+-- Lift the very same associator at p, reflexivity and q. The ordinary
+-- triangle supplies the homotopy needed to recover its comparison.
+def pivotJoined : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> Pivot RoleFrame (Joined A t f) (stitch A t f) (still A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) => liftTurn (Passage A t f a c) (cross A t f a c) (stitch A t f a b c (stitch A t f a b b p (still A t f b)) q) (stitch A t f a b c p (stitch A t f b b c (still A t f b) q)) (stitch A t f a b c p q) (associate (Total A t) (point A t f a) (point A t f b) (point A t f b) (point A t f c) (witness p) refl (witness q)) (fun (i : I) => stitch A t f a b c (rightJoined A t f a b p @ i) q) (fun (i : I) => stitch A t f a b c p (leftJoined A t f b c q @ i)) (triangle (Total A t) (point A t f a) (point A t f b) (point A t f c) (witness p) (witness q))

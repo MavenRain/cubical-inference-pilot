@@ -1,0 +1,17 @@
+import "journey-frame.lang" (joinLegs)
+import "associator.lang" (climb, returnAlong)
+import "pentagon-projection.lang" (To, forget)
+
+-- A comparison to z at the moving end of a path out of u.
+def Arm : (X : Type 1) -> (z : X) -> To X z -> Type 1 := fun (X : Type 1) (z : X) (u : To X z) => Sigma (v : To X z) (Path X (witness u) (witness v))
+
+-- In the base, s agrees with p followed by t. Move to that composite,
+-- then undo the extension along t while carrying its endpoint.
+def retractArm : (X : Type 1) -> (z : X) -> (u v w : To X z) -> (p : Path X (witness u) (witness v)) -> (s : Path (To X z) u w) -> (t : Path (To X z) v w) -> Path (Path X (witness u) (witness w)) (forget X z u w s) (joinLegs X (witness u) (witness v) (witness w) p (forget X z v w t)) -> Path (Arm X z u) (pack w (forget X z u w s)) (pack v p) := fun (X : Type 1) (z : X) (u v w : To X z) (p : Path X (witness u) (witness v)) (s : Path (To X z) u w) (t : Path (To X z) v w) (h : Path (Path X (witness u) (witness w)) (forget X z u w s) (joinLegs X (witness u) (witness v) (witness w) p (forget X z v w t))) => joinLegs (Arm X z u) (pack w (forget X z u w s)) (pack w (joinLegs X (witness u) (witness v) (witness w) p (forget X z v w t))) (pack v p) (fun (n : I) => pack w (h @ n)) (returnAlong (Arm X z u) (pack v p) (pack w (joinLegs X (witness u) (witness v) (witness w) p (forget X z v w t))) (fun (n : I) => pack (t @ n) (climb X (witness u) (witness v) (witness w) p (forget X z v w t) @ n)))
+
+-- The lifted rotation has p itself as its first projection. Its
+-- comparison starts with the one on s and follows all four boundaries.
+def armComparison : (X : Type 1) -> (z : X) -> (u v w : To X z) -> (p : Path X (witness u) (witness v)) -> (s : Path (To X z) u w) -> Path (Arm X z u) (pack w (forget X z u w s)) (pack v p) -> PathP (fun (i : I) => Path X (p @ i) z) (payload u) (payload v) := fun (X : Type 1) (z : X) (u v w : To X z) (p : Path X (witness u) (witness v)) (s : Path (To X z) u w) (r : Path (Arm X z u) (pack w (forget X z u w s)) (pack v p)) (i k : I) => hcomp X (~k \/ k \/ ~i \/ i) (fun (n : I) => [ ~k -> payload (r @ n) @ i, k -> z, ~i -> payload u @ k, i -> payload (witness (r @ n)) @ k ]) (payload (s @ i) @ k)
+
+def liftTurn : (X : Type 1) -> (z : X) -> (u v w : To X z) -> (p : Path X (witness u) (witness v)) -> (s : Path (To X z) u w) -> (t : Path (To X z) v w) -> Path (Path X (witness u) (witness w)) (forget X z u w s) (joinLegs X (witness u) (witness v) (witness w) p (forget X z v w t)) -> Path (To X z) u v := fun (X : Type 1) (z : X) (u v w : To X z) (p : Path X (witness u) (witness v)) (s : Path (To X z) u w) (t : Path (To X z) v w) (h : Path (Path X (witness u) (witness w)) (forget X z u w s) (joinLegs X (witness u) (witness v) (witness w) p (forget X z v w t))) (i : I) => pack (p @ i) (armComparison X z u v w p s (retractArm X z u v w p s t h) @ i)
+def exactTurn : (X : Type 1) -> (z : X) -> (u v w : To X z) -> (p : Path X (witness u) (witness v)) -> (s : Path (To X z) u w) -> (t : Path (To X z) v w) -> (h : Path (Path X (witness u) (witness w)) (forget X z u w s) (joinLegs X (witness u) (witness v) (witness w) p (forget X z v w t))) -> Path (Path X (witness u) (witness v)) (forget X z u v (liftTurn X z u v w p s t h)) p := fun (X : Type 1) (z : X) (u v w : To X z) (p : Path X (witness u) (witness v)) (s : Path (To X z) u w) (t : Path (To X z) v w) (h : Path (Path X (witness u) (witness w)) (forget X z u w s) (joinLegs X (witness u) (witness v) (witness w) p (forget X z v w t))) => refl

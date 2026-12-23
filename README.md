@@ -246,6 +246,17 @@ langc run pentagons.lang prove pentagons/shared.json --errand 0
 
 [Route 0](pentagons/result.json) uses relays 0, 2, 5 and 7. The [negative tests](pentagon-mutations.lang) catch a substituted interior face even when the outer displays stay fixed. The [offline study](pentagons/README.md#proof-sizes) reaches 16 routes and 30 distinct relays. Its largest checked bundle takes 1,982,979 bytes.
 
+### Unit and triangle coherence
+
+Relay 3 in the [shared example](units/shared.json) preserves the role order. It still takes a parcel from S-A1 to S-D1. An inserted pause at S-D1 has both endpoints at S-D1. Only that pause can be removed.
+
+```sh
+langc run units.lang prove units/shared.json
+langc run units.lang prove units/shared.json --errand 1
+```
+
+The [triangle](units/README.md) compares removing a pause directly with first changing the grouping. The proof carries the row, indexed receipt and comparison to the direct lift. The [study](units/study.json) checks 63 interior stops in three synthetic graphs, including a family of 16 routes.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -321,7 +332,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [check the unit and triangle laws](pentagons/README.md#next-experiment). Can a certified identity step be inserted or removed without changing the field transport or its comparison to the direct lift?
+Next, [test whether retrieval is stable under certified changes of grouping](units/README.md#next-experiment). A pause or a different parenthesization should leave a result's rank unchanged. A real handoff with the same role order must keep its evidence.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

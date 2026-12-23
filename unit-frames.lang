@@ -1,0 +1,17 @@
+import "journey-frame.lang" (Row, RoleFrame, Total, point, Passage, cross, slotSpan, slotFan, panel)
+import "journey-edge.lang" (Joined)
+import "permutation.lang" (Position)
+import "action-types.lang" (DeliveryTag)
+import "field-types.lang" (tagReceipt)
+
+-- A stationary step is reflexivity. Its comparison to the canonical
+-- Glue line must be supplied even when both endpoints are the same.
+def stillLine : (a : RoleFrame) -> Path (Path Type 0 Position Position) refl (slotSpan a a) := fun (a : RoleFrame) (m i : I) => Glue Position (~i \/ i \/ ~m) (fun (_ : I) => [ ~i -> pack Position a, i -> pack Position a, ~m -> pack Position a ])
+def identityBridge : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a : RoleFrame) -> Path (Passage A t f a a) refl (cross A t f a a) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a : RoleFrame) (m i : I) => pack (stillLine a @ m @ i) (pair (fun (s : stillLine a @ m @ i) => f (unglue s)) (tagReceipt (first t) (second t)))
+def still : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a : RoleFrame) -> Joined A t f a a := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a : RoleFrame) => pack refl (identityBridge A t f a)
+
+-- The m = 0 faces give exactly the roofs used by the ordinary unitors.
+def leftSlots : (a b : RoleFrame) -> PathP (fun (m : I) => PathP (fun (k : I) => Path Type 0 Position (slotSpan a b @ k)) (stillLine a @ m) (slotSpan a b)) (fun (k i : I) => slotSpan a b @ (k /\ i)) (slotFan a a b) := fun (a b : RoleFrame) (m k i : I) => Glue Position (~i \/ i /\ ~k \/ i /\ k \/ ~m /\ ~k) (fun (_ : I) => [ ~i -> pack Position a, i /\ ~k -> pack Position a, i /\ k -> pack Position b, ~m /\ ~k -> pack Position a ])
+def leftPanel : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> PathP (fun (m : I) => PathP (fun (k : I) => Path (Total A t) (point A t f a) (cross A t f a b @ k)) (identityBridge A t f a @ m) (cross A t f a b)) (fun (k i : I) => cross A t f a b @ (k /\ i)) (fun (k i : I) => pack (slotFan a a b @ k @ i) (panel A t f a a b @ k @ i)) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (m k i : I) => pack (leftSlots a b @ m @ k @ i) (pair (fun (s : leftSlots a b @ m @ k @ i) => f (unglue s)) (tagReceipt (first t) (second t)))
+def rightSlots : (a b : RoleFrame) -> PathP (fun (m : I) => PathP (fun (k : I) => Path Type 0 Position (stillLine b @ m @ k)) (slotSpan a b) (slotSpan a b)) (fun (_ : I) => slotSpan a b) (slotFan a b b) := fun (a b : RoleFrame) (m k i : I) => Glue Position (~i \/ i /\ ~k \/ i /\ k \/ i /\ ~m) (fun (_ : I) => [ ~i -> pack Position a, i /\ ~k -> pack Position b, i /\ k -> pack Position b, i /\ ~m -> pack Position b ])
+def rightPanel : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> PathP (fun (m : I) => PathP (fun (k : I) => Path (Total A t) (point A t f a) (identityBridge A t f b @ m @ k)) (cross A t f a b) (cross A t f a b)) (fun (_ : I) => cross A t f a b) (fun (k i : I) => pack (slotFan a b b @ k @ i) (panel A t f a b b @ k @ i)) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (m k i : I) => pack (rightSlots a b @ m @ k @ i) (pair (fun (s : rightSlots a b @ m @ k @ i) => f (unglue s)) (tagReceipt (first t) (second t)))

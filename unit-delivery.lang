@@ -1,0 +1,17 @@
+import "action-types.lang" (DeliveryTag)
+import "journey-frame.lang" (RoleFrame, Row, Passage, cross)
+import "journey-edge.lang" (Joined, stitch, Over, carried)
+import "pentagon-rotation.lang" (Square)
+import "pentagon-projection.lang" (fillSquare)
+import "unit-pivot.lang" (pivotJoined)
+import "pentagon-fields.lang" (DisplayedCube, attach)
+import "unit-frames.lang" (still)
+import "unit-comparison.lang" (leftJoined, rightJoined)
+import "unit-rotation.lang" (Annotated, issueTriangle)
+
+-- Display the row and its indexed receipt over the complete comparison.
+def fieldAt : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> Square (Joined A t f a b) -> Type 0 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) => DisplayedCube (Passage A t f a b) (cross A t f a b) (Over A t f a b) (carried A t f a b)
+def readField : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (d : Square (Joined A t f a b)) -> fieldAt A t f a b d := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (d : Square (Joined A t f a b)) => payload (attach (Passage A t f a b) (cross A t f a b) (Over A t f a b) (carried A t f a b) d)
+
+def UnitProof : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> Type 1 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) => Annotated (Joined A t f a b) (fieldAt A t f a b)
+def certifyPair : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Joined A t f a b -> Joined A t f b c -> UnitProof A t f a c := fun (A : Type 0) (t : DeliveryTag) (f : Row A) => issueTriangle RoleFrame (Joined A t f) (stitch A t f) (still A t f) (leftJoined A t f) (rightJoined A t f) (pivotJoined A t f) (fieldAt A t f) (fun (a b : RoleFrame) => fillSquare (Passage A t f a b) (cross A t f a b)) (readField A t f)

@@ -1,0 +1,32 @@
+import "unit-run.lang" (scenario, shared, varied, bundle, withFile)
+import "unit-audit.lang" (coherent, expected)
+import "pentagon-audit.lang" (action)
+import "pentagon-study.lang" (sizes, sample, identityAction, identityTrace)
+import "association-audit.lang" (items)
+import "association-study.lang" (encoded, count, aligned, hasText)
+import "checking.lang" (asObject, fieldAt, strField, objectOf, every)
+import "bridge-input.lang" (sameJSON)
+import "action-tests.lang" (cardinality, set)
+import "test-runner.lang" (Outcome, Transcript, cleanRun, stdoutText)
+import "output.lang" (writeResult, lineOutput, stopWith)
+import "bench-input.lang" (cancelledRun)
+
+-- The sizes are UTF-8 bytes of the individual sources and of the
+-- complete serialized bundle. Count each internal stop separately.
+def triangles : Json -> List Json := fun (row : Json) => items (fieldAt row "triangles")
+def total : List Json -> Int := fun (rows : List Json) => fold (fun (x : Json) (n : Int) => intAdd (natToInt (listLen (triangles x))) n) 0 rows
+def identityCells : Json := objectOf [pair "route" (jsonInt 0), pair "triangles" (jsonArray [expected (jsonText "B") (jsonInt 1) (jsonInt 0) (jsonInt 1), expected (jsonText "C") (jsonInt 2) (jsonInt 1) (jsonInt 2), expected (jsonText "D") (jsonInt 3) (jsonInt 2) (jsonInt 3)])]
+def countLaw : Path (List Int) [total [], total [identityCells], total [identityCells, identityCells]] [0, 3, 6] := refl
+
+def complete : Int -> Int -> Json -> Json -> Bool := fun (n m : Int) (b r : Json) => every [textEq (strField b "schema") "route-unit-bundle-v1", sameJSON (fieldAt b "checkedBy") (jsonArray [jsonText "errand", jsonText "rzk"]), coherent r, intEq m (total (items (fieldAt r "units"))), cardinality n (fieldAt r "units"), aligned (items (fieldAt r "units")) (items (fieldAt b "errand")), hasText b "rzk", hasText b "genericErrand", hasText b "actionErrand", hasText b "pilotErrand"]
+def identityReport : Json := objectOf [pair "schema" (jsonText "route-unit-result-v1"), pair "journey" (objectOf [pair "schema" (jsonText "route-journey-result-v1"), pair "action" identityAction, pair "journeys" (jsonArray [identityTrace])]), pair "units" (jsonArray [identityCells])]
+def valid : Json := set (set (set (set sample "schema" (jsonText "route-unit-bundle-v1")) "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"])) "errand" (asObject "[\{\"route\":0,\"source\":\"file\"}]")) "result" identityReport
+def present : Json -> Bool := fun (j : Json) => complete 1 3 j (fieldAt j "result")
+def positiveLaw : Path (List Bool) [present valid, complete 1 2 valid identityReport, complete 2 3 valid identityReport, present (set valid "errand" (jsonArray [])), present (set valid "genericErrand" (jsonText "")), present (set valid "checkedBy" (jsonArray [jsonText "errand"])), present (set valid "result" jsonNull), present (set valid "errand" (asObject "[\{\"route\":1,\"source\":\"file\"}]"))] [true, false, false, false, false, false, false, false] := refl
+
+def row : Text -> Json -> Json -> Json -> Json -> Json := fun (name : Text) (bytes b a r : Json) => objectOf [pair "graph" (jsonText name), pair "routes" (count (fieldAt a "paths")), pair "relays" (count (fieldAt a "relays")), pair "eligible" (count (fieldAt b "errand")), pair "triangles" (jsonInt (total (items (fieldAt r "units")))), pair "sources" (sizes b), pair "bundleBytes" bytes]
+def measured : Text -> Int -> Int -> Json -> Json -> Option Json := fun (name : Text) (n m : Int) (bytes b : Json) => boolIf (complete n m b (fieldAt b "result")) (some (row name bytes b (action (fieldAt b "result")) (fieldAt b "result"))) none
+def observe : Text -> Int -> Int -> Transcript -> Option Json := fun (name : Text) (n m : Int) (t : Transcript) => boolIf (cleanRun t) (measured name n m (encoded (stdoutText t)) (asObject (stdoutText t))) none
+def take : Text -> Int -> Int -> Script Outcome -> (Json -> Script ExitCode) -> Script ExitCode := fun (name : Text) (n m : Int) (task : Script Outcome) (k : Json -> Script ExitCode) => scriptBind Outcome ExitCode task (fun (out : Outcome) => option (stopWith "incomplete-study-{name}") k (bind out (observe name n m)))
+def report : Json -> Json -> Json -> Script ExitCode := fun (a b c : Json) => writeResult (lineOutput (objectOf [pair "schema" (jsonText "route-unit-study-v1"), pair "cases" (jsonArray [a, b, c])]))
+def study : Entry := entryOf 134217728 4 (take "varied" 3 6 (withFile varied bundle) (fun (a : Json) => take "shared" 3 9 (withFile shared bundle) (fun (b : Json) => take "sixteen" 16 48 (scenario b"sixteen" bundle) (report a b)))) cancelledRun

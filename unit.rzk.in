@@ -1,0 +1,100 @@
+-- The equality is on registrations. A common chart alone cannot
+-- justify a pause. The display still follows the ambient index-path.
+#define StayAt (x y : Registration) : U
+  := Indexed Stations (x =_{Registration} y) (x , y)
+#define stay-at (x : Registration) : StayAt x x
+  := at-key Stations (x =_{Registration} x) (x , x) refl
+#define pause (A : U) (b : Effect A) (v : Triple A)
+  (x y : Registration) (s : StayAt x y) : Leg A b b v
+  := leg A b b v
+
+-- Keep the side and both chart endpoints in the index. Even if the
+-- endpoint frames agree, a left unit cannot stand for a right unit.
+#data UnitSide := before-leg | after-leg
+#define UnitKey (A : U) : U := Σ (side : UnitSide) , Pair (Effect A)
+#define UnitAt (A : U) (side : UnitSide) (a b : Effect A) (v : Triple A)
+  (top bottom : Leg A a b v) : U
+  := Σ (key : Σ (e : UnitKey A) , e =_{UnitKey A} (side , (a , b))) ,
+       Line (Leg A a b v) top bottom
+
+-- A canonical leg with both frames equal has the same row on the
+-- two boundaries. Its receipt is indexed at every interior point.
+#define remove-before (A : U) (a b : Effect A) (v : Triple A)
+  : UnitAt A before-leg a b v
+      (paste-legs A a a b v (leg A a a v) (leg A a b v) (panel A a a b v))
+      (leg A a b v)
+  := (((before-leg , (a , b)) , refl) , joined A a a b v)
+#define remove-after (A : U) (a b : Effect A) (v : Triple A)
+  : UnitAt A after-leg a b v
+      (paste-legs A a b b v (leg A a b v) (leg A b b v) (panel A a b b v))
+      (leg A a b v)
+  := (((after-leg , (a , b)) , refl) , joined A a b b v)
+
+-- The long side is the top of a square with the specified turn at
+-- the bottom and the left unitor at the right. Compare the routes
+-- and carry their comparisons with the common direct lift D.
+#define Triangle (X : U) (L B R D : X)
+  (short : Line X L R) (rotate : Line X L B) (remove : Line X B R)
+  (u : Line X L D) (w : Line X R D) : U
+  := Σ (via : (j : II) -> Line X L (remove j) [ j === 0_I |-> rotate ]) ,
+     Σ (f : PathP (\ i -> Line X (short i) D) u w) ,
+     Σ (g : PathP (\ i -> Line X (via 1_I i) D) u w) ,
+     Σ (h : Line (Line X L R) short (via 1_I)) ,
+       PathP (\ m -> PathP (\ i -> Line X (h m i) D) u w) f g
+
+-- Keep both supplied legs. The panels in the two whiskerings must
+-- start on the corresponding faces of the very same three-leg cell
+-- and finish at the same two-leg panel.
+#define UnitCell (A : U) (a b c : Effect A) (v : Triple A)
+  (p : Leg A a b v) (k : Leg A b b v) (q : Leg A b c v) : U
+  := Σ (pk : Fill A a b b v p k) ,
+     Σ (kq : Fill A b b c v k q) ,
+     Σ (box : CellAt A a b b c v p k q pk kq) ,
+     Σ (pq : Fill A a b c v p q) ,
+     Σ (rho : UnitAt A after-leg a b v (paste-legs A a b b v p k pk) p) ,
+     Σ (lam : UnitAt A before-leg b c v (paste-legs A b b c v k q kq) q) ,
+     Σ (r : (i : II) -> Fill A a b c v (second rho i) q
+            [ i === 0_I |-> left-panel A a b b c v p k q pk kq (second box) ,
+              i === 1_I |-> pq ]) ,
+     Σ (l : (i : II) -> Fill A a b c v p (second lam i)
+            [ i === 0_I |-> right-panel A a b b c v p k q pk kq (second box) ,
+              i === 1_I |-> pq ]) ,
+     Σ (u : Line (Leg A a c v) (group-left A a b b c v p k q pk kq (second box)) (leg A a c v)) ,
+     Σ (w : Line (Leg A a c v) (paste-legs A a b c v p q pq) (leg A a c v)) ,
+       Triangle (Leg A a c v)
+         (group-left A a b b c v p k q pk kq (second box))
+         (group-right A a b b c v p k q pk kq (second box))
+         (paste-legs A a b c v p q pq) (leg A a c v)
+         (\ i -> paste-legs A a b c v (second rho i) q (r i))
+         (turn A a b b c v p k q pk kq (second box))
+         (\ i -> paste-legs A a b c v p (second lam i) (l i))
+         u w
+
+-- The canonical fillers restrict to a common corner. This is a
+-- construction for these fillers and makes no choice of a general
+-- directed composition operation.
+#define canonical-unit (A : U) (a b c : Effect A) (v : Triple A)
+  : UnitCell A a b c v (leg A a b v) (leg A b b v) (leg A b c v)
+  := (panel A a b b v ,
+     (panel A b b c v ,
+     (cell A a b b c v ,
+     (panel A a b c v ,
+     (remove-after A a b v ,
+     (remove-before A b c v ,
+     ((\ i -> panel A a b c v) ,
+     ((\ i -> panel A a b c v) ,
+     (joined A a b c v ,
+     (joined A a b c v ,
+     ((\ j i -> leg A a c v) ,
+     ((\ i t -> leg A a c v) ,
+     ((\ i t -> leg A a c v) ,
+     ((\ m i -> leg A a c v) ,
+       \ m i t -> leg A a c v))))))))))))))
+
+#define RegisteredUnit (A : U) (a b c : Effect A) (v : Triple A)
+  (x y z : Registration) (p : LegAt A a b v x y)
+  (s : StayAt y y) (q : LegAt A b c v y z) : U
+  := Σ (held : StayAt y y) ,
+     Σ (same : held =_{StayAt y y} s) ,
+       UnitCell A a b c v (take-leg A a b v x y p)
+         (pause A b v y y held) (take-leg A b c v y z q)

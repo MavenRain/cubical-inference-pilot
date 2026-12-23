@@ -1,0 +1,4 @@
+import "journey-frame.lang" (joinLegs, compareRoof)
+
+-- The right unit has a constant roof. The left unit uses the connection.
+def rightUnit : (X : Type 1) -> (a b : X) -> (p : Path X a b) -> Path (Path X a b) (joinLegs X a b b p refl) p := fun (X : Type 1) (a b : X) (p : Path X a b) => compareRoof X a b b p refl p (fun (_ : I) => p)

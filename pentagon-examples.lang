@@ -34,7 +34,8 @@ def wideLaw : Path (List (Option Shape)) [shape bca (wide cab), shape bca (wide 
 
 def Chart : Type 0 := Prod Mark Permutation
 def Charts : Type 0 := List Chart
-def sharedCharts : Permutation -> Charts := fun (t : Permutation) => cons (pair printed abc) [pair (stop "A") bac, pair (stop "B") cab, pair (stop "C") bca, pair (stop "D") cba, pair (stop "E") acb, pair (stop "F") t]
+def chartsVia : Permutation -> Permutation -> Charts := fun (d t : Permutation) => cons (pair printed abc) [pair (stop "A") bac, pair (stop "B") cab, pair (stop "C") bca, pair (stop "D") d, pair (stop "E") acb, pair (stop "F") t]
+def sharedCharts : Permutation -> Charts := chartsVia cba
 def mixedCharts : Charts := [pair printed abc, pair (stop "A") cab, pair (stop "B") cab, pair (stop "D") cba, pair (stop "E") acb, pair (stop "F") cab]
 def many : Permutation -> List Text -> Charts := fun (p : Permutation) => mapList Text Chart (fun (n : Text) => pair (at n) p)
 def allCharts : Charts := listAppend [pair printed abc, pair (at "1") bac, pair (at "2") cab, pair (at "3") bca, pair (at "4") cba, pair (at "5") bca, pair (at "6") cba] (listAppend (many cab ["7", "8", "9", "10", "11", "12", "13", "14"]) (many bca leaves))
@@ -52,3 +53,25 @@ def unequal : Entry := entryOf 134217728 4 (send cab mixed mixedCharts) cancelle
 def sixteen : Entry := entryOf 134217728 4 (send bca (wide cab) allCharts) cancelledRun
 def badLast : Entry := entryOf 134217728 4 (send bca (wide abc) allCharts) cancelledRun
 def target : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option (stopWith "usage") example (bind (listGet xs 0) (fun (b : Bytes) => bind (bytesToText b) readControl)))) cancelledRun
+
+-- S-A1 and S-D1 are distinct registrations with the same frame.
+def sameOrder : Permutation -> Charts := chartsVia bac
+def chartLaw : Path Charts (sameOrder cab) [pair printed abc, pair (stop "A") bac, pair (stop "B") cab, pair (stop "C") bca, pair (stop "D") bac, pair (stop "E") acb, pair (stop "F") cab] := refl
+def controlled : Permutation -> Example := branches bac
+def controlLaw : Path (Prod Permutation Example) (pair (order bac bac) (controlled cab)) (pair abc (branches bac cab)) := refl
+def familyLaw : Path (Option Shape) (shape cab (controlled cab)) triple := refl
+
+def stays : Entry := entryOf 134217728 4 (send cab (controlled cab) (sameOrder cab)) cancelledRun
+
+-- Shorter routes use exactly the same admission and chart checks.
+def lengths : Example := [both printed (stop "A") (stop "B") bac cab, both (stop "A") (stop "C") (stop "D") (order bac bca) abc, single (stop "B") (stop "E") (order cab acb), single (stop "C") (stop "E") (order bca acb), end (stop "D"), single (stop "E") (stop "F") (order acb bac), end (stop "F")]
+def directOnly : Example := [single printed (stop "B") cab, end (stop "B")]
+def lengthsLaw : Path (Prod (Option Shape) (Option Shape)) (pair (shape bac lengths) (shape cab directOnly)) (pair (some (pair 7 (pair 3 1))) (some (pair 1 (pair 1 0)))) := refl
+def varied : Entry := entryOf 134217728 4 (send bac lengths (sameOrder bac)) cancelledRun
+def conflict : Entry := entryOf 134217728 4 (send cab (branches bca cab) (sameOrder cab)) cancelledRun
+def alone : Entry := entryOf 134217728 4 (send cab directOnly [pair printed abc, pair (stop "B") cab]) cancelledRun
+
+def familyAt : Permutation -> Prod Example Charts := fun (t : Permutation) => pair (controlled t) (sameOrder t)
+def familyAtLaw : (t : Permutation) -> Path (Prod Example Charts) (familyAt t) (pair (branches bac t) (chartsVia bac t)) := fun (t : Permutation) => refl
+def runFamily : Permutation -> Script ExitCode := fun (t : Permutation) => send t (first (familyAt t)) (second (familyAt t))
+def staysTarget : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option (stopWith "usage") runFamily (bind (listGet xs 0) (fun (b : Bytes) => bind (bytesToText b) readControl)))) cancelledRun

@@ -1,0 +1,29 @@
+import "unit-run.lang" (withPacket, shared, pipe)
+import "unit-audit.lang" (coherent)
+import "unit-study.lang" (total)
+import "pentagon-run.lang" (generate)
+import "pentagon-audit.lang" (action)
+import "pentagon-targets.lang" (expected, evidence, reorder)
+import "association-audit.lang" (at, items)
+import "action-tests.lang" (record, cardinality)
+import "journey-tests.lang" (summary)
+import "permutation.lang" (Permutation, Position, p0, p1, p2, abc, acb, bac, bca, cab, cba)
+import "delivery-circuit.lang" (controlName)
+import "test-runner.lang" (Case, Outcome, satisfies)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson)
+import "checking.lang" (asObject, fieldAt, strField, every)
+import "bridge-input.lang" (sameJSON)
+
+-- S-A1 to S-D1 must survive both removals, before and after
+-- reversing the relay and chart declarations.
+def twoIDs : Json -> Json := fun (j : Json) => at (fieldAt (fieldAt j "sides") "direct") 1
+def idLaw : Path Json (twoIDs (asObject "\{\"sides\":\{\"direct\":[[[0,\{\"stay\":1}],3],[0,3]]}}")) (asObject "[0,3]") := refl
+def intact : Json -> Json -> Json -> Json -> Bool := fun (relay left right j : Json) => every [textEq (strField relay "code") "abc", textEq (strField (fieldAt relay "from") "source") "S-A1", textEq (strField (fieldAt relay "to") "source") "S-D1", sameJSON (twoIDs (at j 0)) left, sameJSON (twoIDs (at j 1)) right]
+def middle : Json -> Json := fun (j : Json) => fieldAt (at (fieldAt j "units") 1) "triangles"
+def valid : Permutation -> Json -> Json -> Bool := fun (p : Permutation) (after j : Json) => every [coherent j, summary 8 3 1 (controlName p) (fieldAt j "journey"), cardinality 3 (fieldAt j "units"), intEq 9 (total (items (fieldAt j "units"))), sameJSON (fieldAt (action j) "after") after, sameJSON (fieldAt (action j) "evidence") evidence]
+def standard : Permutation -> Json -> Json -> Bool := fun (p : Permutation) (after j : Json) => boolAnd (valid p after j) (intact (at (fieldAt (action j) "relays") 3) (asObject "[0,3]") (asObject "[3,6]") (middle j))
+def trial : Permutation -> Bytes -> Position -> Position -> Position -> Case := fun (p : Permutation) (name : Bytes) (a b c : Position) => pair "nine triangles with target {controlName p}" (scriptMap Outcome Bool (satisfies (record (standard p (expected a b c)))) (pipe (generate b"staysTarget" [name]) nil))
+def reversed : Json -> Bool := fun (j : Json) => boolAnd (valid cab (expected p1 p2 p0) j) (intact (at (fieldAt (action j) "relays") 4) (asObject "[7,4]") (asObject "[4,1]") (middle j))
+def cases : Json -> List Case := fun (j : Json) => cons (pair "reverse relay and chart declarations" (scriptMap Outcome Bool (satisfies (record reversed)) (withPacket nil (jsonPrint (reorder j))))) [trial abc b"abc" p0 p1 p2, trial acb b"acb" p0 p2 p1, trial bac b"bac" p1 p0 p2, trial bca b"bca" p2 p0 p1, trial cab b"cab" p1 p2 p0, trial cba b"cba" p2 p1 p0]
+def checks : Entry := entryOf 134217728 4 (readJson shared (fun (j : Json) => runAll (cases j))) interruptTests

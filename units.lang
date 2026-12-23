@@ -1,0 +1,105 @@
+import "journey-plan.lang" (Chart, Charts, LegRef)
+import "journey-io.lang" (GroupFormat, Files, Certificates, groupOutputFor, verifyUsing, pentagonCommand, fourArgs, keyed, named, NamesByStop, pieces, indexInPath, relayName, sourceName, targetName, slotPair, orderPair, relayE, stationE, stationD, edgeE, edgeD, renderCharts, renderBounds, boundsE, boundsD, subset, stopsE, atE, betweenE, each, adjacent, legD, actionD, Build, Finish, Prepare, runFourFiles, FourTask, readFour)
+import "action-io.lang" (refusal, include, Next)
+import "action-admit.lang" (Job, plan, ticket, target, sourceFields)
+import "action-plan.lang" (Rule, Rules)
+import "action-render.lang" (Named, Names, references, number, renderRules)
+import "action-errand.lang" (owner)
+import "action-rzk.lang" (relay, applied, receipt)
+import "route-graph.lang" (Route, Family, routes, station)
+import "route-admit.lang" (markJSON)
+import "cube-rzk.lang" (insertCubes)
+import "route-rzk.lang" (names, model, lift)
+import "field-rzk.lang" (indexedModel, rzkFields)
+import "rzk-proof.lang" (deliveryRzk)
+import "checking.lang" (Source, CheckedSource, asObject, objectOf, every, failed)
+import "delivery-proof.lang" (appears)
+import "delivery-circuit.lang" (controlName)
+import "output.lang" (writeResult, stopWith)
+import "hybrid-vectors.lang" (usage)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bench-search.lang" (mapList)
+
+def exampleP : LegRef := pair "0" (pair "8" (pair "0" "3"))
+def exampleQ : LegRef := pair "1" (pair "1" (pair "3" "5"))
+def exampleR : LegRef := pair "2" (pair "4" (pair "5" "6"))
+def fourthRef : LegRef := pair "3" (pair "9" (pair "6" "7"))
+
+-- Every internal stop gives one overlapping pair of real relays.
+def RelayPair : Type 0 := Prod LegRef LegRef
+def noNext : Prod (Option LegRef) (List RelayPair) := pair none nil
+def windows : List LegRef -> List RelayPair := fun (ps : List LegRef) => second (fold (fun (p : LegRef) (rest : Prod (Option LegRef) (List RelayPair)) => pair (some p) (option (second rest) (fun (q : LegRef) => cons (pair p q) (second rest)) (first rest))) noNext ps)
+def windowsLaw : Path (List (List RelayPair)) [windows [], windows [exampleP], windows [exampleP, exampleQ], windows [exampleP, exampleQ, exampleR], windows [exampleP, exampleQ, exampleR, fourthRef]] [[], [], [pair exampleP exampleQ], [pair exampleP exampleQ, pair exampleQ exampleR], [pair exampleP exampleQ, pair exampleQ exampleR, pair exampleR fourthRef]] := refl
+
+def Selected : Type 0 := Prod (Named Route) (Prod (List LegRef) (List RelayPair))
+def pick : Named Route -> List LegRef -> List Selected -> List Selected := fun (r : Named Route) (ps : List LegRef) (rest : List Selected) => option rest (fun (_ : RelayPair) => cons (pair r (pair ps (windows ps))) rest) (listGet (windows ps) 0)
+def select : NamesByStop -> Names -> Family -> List Selected := fun (cs : NamesByStop) (rs : Names) (ps : Family) => fold (fun (x : Named Route) => pick x (pieces cs rs (second x))) nil (number Route (routes ps))
+def shown : Selected -> Source := fun (x : Selected) => first (first x)
+def path : Selected -> Route := fun (x : Selected) => second (first x)
+def relays : Selected -> List LegRef := fun (x : Selected) => first (second x)
+def meetings : Selected -> List RelayPair := fun (x : Selected) => second (second x)
+
+-- The direct and reassociated presentations contain the same two
+-- original relay IDs. Only an object tagged stay can disappear.
+def routesAround : Json -> Json -> Json -> Json := fun (start turned finish : Json) => objectOf [pair "direct" (jsonArray [start, finish]), pair "reassociate" (jsonArray [start, turned, finish])]
+def withStay : Json -> Json -> Json -> Json := fun (p k q : Json) => routesAround (jsonArray [jsonArray [p, k], q]) (jsonArray [p, jsonArray [k, q]]) (jsonArray [p, q])
+def sides : Json -> Json -> Json -> Json := fun (p x q : Json) => withStay p (objectOf [pair "stay" x]) q
+def sidesLaw : Path Json (sides (jsonInt 8) (jsonInt 3) (jsonInt 1)) (asObject "\{\"direct\":[[[8,\{\"stay\":3}],1],[8,1]],\"reassociate\":[[[8,\{\"stay\":3}],1],[8,[\{\"stay\":3},1]],[8,1]]}") := refl
+
+def position : LegRef -> Nat := fun (p : LegRef) => boolIf (textEq (indexInPath p) "1") 1 (boolIf (textEq (indexInPath p) "2") 2 3)
+def positionLaw : Path (List Nat) (mapList LegRef Nat position [exampleQ, exampleR, fourthRef]) [1, 2, 3] := refl
+
+-- The stay refers to the interior stop on this route, independently
+-- of the order in which the request listed its charts.
+def windowData : Json -> LegRef -> LegRef -> Json := fun (at : Json) (p q : LegRef) => objectOf [pair "stop" (asObject (indexInPath q)), pair "registration" at, pair "sides" (sides (asObject (relayName p)) (asObject (indexInPath q)) (asObject (relayName q)))]
+def siteLaw : Path Json (windowData (jsonText "Y") exampleP exampleQ) (objectOf [pair "stop" (jsonInt 1), pair "registration" (jsonText "Y"), pair "sides" (sides (jsonInt 8) (jsonInt 1) (jsonInt 1))]) := refl
+def stepReport : Route -> LegRef -> LegRef -> Json := fun (r : Route) (p q : LegRef) => windowData (markJSON (station r (position q))) p q
+def summary : Selected -> Json := fun (x : Selected) => objectOf [pair "route" (asObject (shown x)), pair "triangles" (arrayOf RelayPair (fun (w : RelayPair) => stepReport (path x) (first w) (second w)) (meetings x))]
+def result : Json -> List Selected -> Json := fun (j : Json) (xs : List Selected) => objectOf [pair "schema" (jsonText "route-unit-result-v1"), pair "journey" j, pair "units" (arrayOf Selected summary xs)]
+
+def Scope : Type 0 := Prod (List Source) (List Source)
+def scope : List LegRef -> Scope := fun (ps : List LegRef) => pair (option nil (fun (p : LegRef) => cons (sourceName p) (mapList LegRef Source targetName ps)) (listGet ps 0)) (mapList LegRef Source relayName ps)
+def scopeLaw : Path (List Scope) [scope [exampleP, exampleQ], scope [exampleP, exampleQ, exampleR, fourthRef]] [pair ["0", "3", "5"] ["8", "1"], pair ["0", "3", "5", "6", "7"] ["8", "1", "4", "9"]] := refl
+
+def frameTriple : LegRef -> LegRef -> Source := fun (p q : LegRef) => "{slotPair (sourceName p) (targetName p)} (frame{targetName q} r)"
+def siteTriple : Source -> LegRef -> LegRef -> Source := fun (n : Source) (p q : LegRef) => "{betweenE n (indexInPath p)} {second (atE n (indexInPath q))}"
+def keyE : Source -> LegRef -> LegRef -> Source := fun (n : Source) (p q : LegRef) => "{frameTriple p q} {siteTriple n p q}"
+def keyLaw : Path (List Source) [keyE "3" exampleP exampleQ, keyE "3" exampleR fourthRef] ["(frame0 r) (frame3 r) (frame5 r) (first stops3) (second stops3 departure) (second stops3 firstStop)", "(frame5 r) (frame6 r) (frame7 r) (second stops3 firstStop) (second stops3 secondStop) (second stops3 arrival)"] := refl
+
+def compareE : Source -> LegRef -> LegRef -> Source := fun (n : Source) (p q : LegRef) => "\ndef stay{n}at{indexInPath q} : StayAt station{targetName p} station{sourceName q} := stayAt station{targetName p}\ndef join{n}at{indexInPath q} : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> RegisteredUnit A t f {keyE n p q} := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (f : Row A) => registered A t f {keyE n p q} (hop{relayName p} r A t f) refl stay{n}at{indexInPath q} (hop{relayName q} r A t f) refl\ndef certified{n}at{indexInPath q} : (r : SlotProofs) -> (A : Type 0) -> (v : Triple A) -> RegisteredUnit A deliveryTag (finalRow A v) {keyE n p q} := fun (r : SlotProofs) (A : Type 0) (v : Triple A) => join{n}at{indexInPath q} r A deliveryTag (finalRow A v)\n"
+def sampleE : Source := compareE "3" exampleP exampleQ
+def compareLaw : Path (List Bool) [appears "def stay3at1 : StayAt station3 station3 := stayAt station3" sampleE, appears "RegisteredUnit A deliveryTag (finalRow A v) (frame0 r) (frame3 r) (frame5 r)" sampleE, appears "(hop8 r A t f) refl stay3at1 (hop1 r A t f) refl" sampleE] [true, true, true] := refl
+
+def genericFiles : List Bytes := [b"journey-frame.lang", b"associator.lang", b"pentagon-projection.lang", b"comparison-cube.lang", b"unitors.lang", b"unit-triangle.lang"]
+def routeFiles : List Bytes := [b"journey-frame.lang", b"journey-edge.lang", b"associator.lang", b"pentagon-projection.lang", b"comparison-cube.lang", b"pentagon-rotation.lang", b"pentagon-fields.lang", b"unitors.lang", b"unit-triangle.lang", b"unit-frames.lang", b"unit-comparison.lang", b"unit-lift.lang", b"unit-rotation.lang", b"unit-pivot.lang", b"unit-delivery.lang", b"unit-registration.lang"]
+def headerE : Rules -> Charts -> Selected -> Source := fun (rs : Rules) (cs : Charts) (x : Selected) => "{subset Chart (stationE rs) cs (first (scope (relays x)))}{boundsE (shown x) (named (keyed cs) (station (path x) 0)) (named (keyed cs) (first (second (path x))))}\n{subset Rule relayE rs (second (scope (relays x)))}\n{subset Rule (edgeE (keyed cs)) rs (second (scope (relays x)))}"
+def cells : (Source -> LegRef -> LegRef -> Source) -> Selected -> Source := fun (emit : Source -> LegRef -> LegRef -> Source) (x : Selected) => textJoin "" (mapList RelayPair Source (fun (w : RelayPair) => emit (shown x) (first w) (second w)) (meetings x))
+def routeFile : Job -> Charts -> Source -> Selected -> Prod Source Source := fun (x : Job) (cs : Charts) (core : Source) (z : Selected) => pair (shown z) "{core}\ndef requested : Permutation := {controlName (target x)}\n{owner (ticket x)}def finalRow : (A : Type 0) -> Triple A -> Row A := fun (A : Type 0) => outputAt A (intent A requested)\n{stopsE (shown z) (path z)}{headerE (second (plan x)) cs z}{cells compareE z}"
+
+-- Format the individual proof files before verification. Keep the
+-- shared pilot adapter byte-identical to the earlier journey artifact.
+def formatter : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"langc", b"fmt", b"/dev/stdin"] (durationOf 15000000000) 262144 4096
+def formatterLaw : Path (Option CmdSpec) formatter (cmdSpec [b"/usr/bin/env", b"langc", b"fmt", b"/dev/stdin"] (durationOf 15000000000) 262144 4096) := refl
+def formatted : Nat -> Bytes -> Bytes -> CheckedSource := fun (n : Nat) (out err : Bytes) => option (failed "format-failed") (fun (s : Source) => boolIf (every [intEq (natToInt n) 0, bytesEq err b"", boolNot (textEq (textTrim s) "")]) (resOk Text Source s) (failed "format-failed")) (bytesToText out)
+def formatLaw : Path (List CheckedSource) [formatted 0 b"def f : Unit := unit\n" b"", formatted 1 b"partial" b"", formatted 0 b"" b"", formatted 0 b" \n" b"", formatted 0 b"partial" b"warning"] [resOk Text Source "def f : Unit := unit\n", failed "format-failed", failed "format-failed", failed "format-failed", failed "format-failed"] := refl
+def formatResult : ProcResult -> CheckedSource := fun (p : ProcResult) => fold formatted (fun (_ : Nat) (_ _ : Bytes) => failed "formatter-interrupted") (fun (_ : FsErr) => failed "formatter-unavailable") (fun (_ _ : Bytes) => failed "formatter-timeout") (failed "formatter-cap") p
+def formatFile : Prepare := fun (s : Source) (k : Next) => option (stopWith "formatter-setup") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp (textToBytes s)) (fun (r : ProcResult) => resultCase Text Source (Script ExitCode) stopWith k (formatResult r))) formatter
+def programs : Build -> List Selected -> Finish -> Script ExitCode := fun (b : Build) (xs : List Selected) => runFourFiles formatFile genericFiles routeFiles b (fun (core : Source) => mapList Selected (Prod Source Source) (routeFile (first b) (second b) core) xs)
+def Complete : Type 0 := GroupFormat -> Json -> Build -> List Selected -> Finish
+def make : Complete -> GroupFormat -> Json -> Build -> List Selected -> Script ExitCode := fun (finish : Complete) (fmt : GroupFormat) (j : Json) (b : Build) (xs : List Selected) => option (writeResult (refusal "no-adjacent-handoffs")) (fun (_ : Selected) => programs b xs (finish fmt (result j xs) b xs)) (listGet xs 0)
+def process : Complete -> FourTask := fun (finish : Complete) (fmt : GroupFormat) (j : Json) (b : Build) => make finish fmt j b (select (keyed (second b)) (references (second (plan (first b)))) (first (plan (first b))))
+
+-- The first pair of registrations is read from the incoming hop.
+-- The third is the endpoint of the real outgoing hop.
+def nextStopD : Source -> Source -> Source := fun (n i : Source) => boolIf (textEq i "1") "(first (second (second stops-{n})))" (boolIf (textEq i "2") "(first (second (second (second stops-{n}))))" (boolIf (textEq i "3") "(second (second (second (second stops-{n}))))" "Missing"))
+def endsLaw : Path (List Source) [nextStopD "3" "1", nextStopD "3" "2", nextStopD "3" "3", nextStopD "3" "4"] ["(first (second (second stops-3)))", "(first (second (second (second stops-3))))", "(second (second (second (second stops-3))))", "Missing"] := refl
+def chartTriple : LegRef -> LegRef -> Source := fun (p q : LegRef) => "{orderPair (sourceName p) (targetName p)} (order-{targetName q} A)"
+def compareD : Source -> LegRef -> LegRef -> Source := fun (n : Source) (p q : LegRef) => "\n#define stay-{n}-at-{indexInPath q} : StayAt station-{targetName p} station-{sourceName q}\n  := stay-at station-{targetName p}\n#define triangle-{n}-at-{indexInPath q} (A : U) (v : Triple A)\n  : RegisteredUnit A {chartTriple p q} v\n      {adjacent n (indexInPath p)} {nextStopD n (indexInPath q)}\n      (hop-{relayName p} A v) stay-{n}-at-{indexInPath q} (hop-{relayName q} A v)\n  := (stay-{n}-at-{indexInPath q} , (refl , canonical-unit A {chartTriple p q} v))\n"
+def sampleD : Source := compareD "3" exampleR fourthRef
+def triangleLaw : Path (List Bool) [appears "stay-3-at-3 : StayAt station-6 station-6" sampleD, appears "(hop-4 A v) stay-3-at-3 (hop-9 A v)" sampleD, appears "canonical-unit A (order-5 A) (order-6 A) (order-7 A) v" sampleD, appears "(second (second (second (second stops-3))))" sampleD] [true, true, true, true] := refl
+
+def actionsD : Job -> Charts -> Source -> Source := fun (x : Job) (cs : Charts) (templates : Source) => "{indexedModel}\n{rzkFields (receipt (ticket x))}\n{names (first (plan x))}{model}{lift}{templates}\n#define requested (A : U) : Effect A := {controlName (target x)} A\n{renderRules relay (second (plan x))}{each (actionD (keyed cs) (references (second (plan x)))) (first (plan x))}{applied (target x) (sourceFields x)}"
+def diagrams : Job -> Charts -> List Selected -> Source -> Source -> Option Source := fun (x : Job) (cs : Charts) (xs : List Selected) (base shapes : Source) => insertCubes "{actionsD x cs base}\n{shapes}\n{renderCharts stationD (second (plan x)) cs}{renderBounds boundsD (keyed cs) (first (plan x))}\n{renderRules (edgeD (keyed cs)) (second (plan x))}{textJoin "" (mapList Selected Source (cells compareD) xs)}" (deliveryRzk (pair (target x) (first (sourceFields x))))
+def publish : GroupFormat -> Json -> Certificates -> Files -> Source -> Script ExitCode := fun (fmt : GroupFormat) (j : Json) (es : Certificates) (files : Files) (d : Source) => verifyUsing pentagonCommand d (fun (checked : CheckedSource) => resultCase Text Source (Script ExitCode) stopWith (fun (proof : Source) => writeResult (groupOutputFor "route-unit-bundle-v1" "genericErrand" fmt j es files proof)) checked)
+def finish : Complete := fun (fmt : GroupFormat) (j : Json) (b : Build) (xs : List Selected) (es : Certificates) (files : Files) => fold include (fun (base : Source) => fold include (fun (shapes : Source) => option (stopWith "invalid-circuit") (publish fmt j es files) (diagrams (first b) (second b) xs base shapes)) [b"journey.rzk.in", b"association.rzk.in", b"unit.rzk.in"] "") [b"cube.rzk.in", b"action.rzk.in"] ""
+def prove : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage (readFour (process finish)) (fourArgs xs))) cancelledRun

@@ -1,0 +1,16 @@
+import "bridge-types.lang" (Registration)
+import "field-types.lang" (Indexed, atKey)
+import "action-types.lang" (Stations, DeliveryTag)
+import "journey-frame.lang" (RoleFrame, Row, Leg, leg)
+import "journey-edge.lang" (LegAt, takeLeg, received)
+import "unit-delivery.lang" (UnitProof, certifyPair)
+
+-- An order-preserving relay can have different registrations. A stay
+-- needs an equality of the complete registrations as well as its key.
+def StayAt : Registration -> Registration -> Type 0 := fun (x y : Registration) => Indexed Stations (Path Registration x y) (pair x y)
+def stayAt : (x : Registration) -> StayAt x x := fun (x : Registration) => atKey Stations (Path Registration x x) (pair x x) refl
+def stationary : (x y : Registration) -> StayAt x y -> Path Registration x y := fun (x y : Registration) (s : StayAt x y) => second (witness s)
+
+-- Retain both typed relays and the stationary mark in the certificate.
+def RegisteredUnit : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> (x y z : Registration) -> Type 1 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (x y z : Registration) => Sigma (window : Prod (LegAt A t f a b x y) (Prod (StayAt y y) (LegAt A t f b c y z))) (UnitProof A t f a c)
+def registered : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> (x y z : Registration) -> (p : LegAt A t f a b x y) -> Path (Leg A t f a b) (takeLeg A t f a b x y p) (leg A t f a b) -> StayAt y y -> (q : LegAt A t f b c y z) -> Path (Leg A t f b c) (takeLeg A t f b c y z q) (leg A t f b c) -> RegisteredUnit A t f a b c x y z := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (x y z : Registration) (p : LegAt A t f a b x y) (hp : Path (Leg A t f a b) (takeLeg A t f a b x y p) (leg A t f a b)) (s : StayAt y y) (q : LegAt A t f b c y z) (hq : Path (Leg A t f b c) (takeLeg A t f b c y z q) (leg A t f b c)) => pack (pair p (pair s q)) (certifyPair A t f a b c (received A t f a b x y p hp) (received A t f b c y z q hq))

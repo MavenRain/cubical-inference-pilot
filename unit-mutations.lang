@@ -1,0 +1,45 @@
+import "unit-run.lang" (withFile, shared, bundle)
+import "association-tests.lang" (source)
+import "journey-mutations.lang" (Rewrite, guest, guestField, directed, failed)
+import "pentagon-mutations.lang" (fixedField, fixedComparison, ignoreLast)
+import "test-runner.lang" (Case, Transcript, Outcome, cleanRun, stdoutText)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (Source, objectOf, asObject, strField)
+
+-- Keep the original endpoints in the generic triangle and try to
+-- change its interior. The branch cases below have equal role frames.
+def shortcut : Rewrite := textReplace "(turnAndRemove (To X z) a b c p q)" "(removeRight (To X z) a b c p q)"
+def noUnit : Rewrite := textReplace "compareRoof X a b b p refl p (fun (_ : I) => p)" "refl"
+def move : Rewrite := textReplace "pack refl (identityBridge A t f a)" "pack (cross A t f a a) (identityBridge A t f a)"
+def freeze : Rewrite := textReplace "payload (s @ i) @ k" "payload u @ k"
+def disable : Rewrite := textReplace "(triangle (Total A t) (point A t f a) (point A t f b) (point A t f c) (witness p) (witness q))" "refl"
+def lose : Rewrite := textReplace "(rot a b c p q) (fun (i : I) => m a b c p (l b c q @ i))" "refl (fun (i : I) => m a b c p (l b c q @ i))"
+def fake : Rewrite := textReplace "StayAt station1 station1 := stayAt station1" "StayAt station1 station4 := atKey Stations (Path Registration station1 station4) (pair station1 station4) refl"
+def borrow : Rewrite := textReplace "refl stay1at2 (hop6" "refl stay1at1 (hop6"
+def dropRelay : Rewrite := textReplace "(hop3 r A t f) refl stay1at2" "(hop0 r A t f) refl stay1at2"
+def receipt : Rewrite := textReplace "join1at1 r A deliveryTag" "join1at1 r A (pair (first deliveryTag) (pack (inr \"R-99\") refl))"
+def fakeD : Rewrite := textReplace "stay-1-at-1 : StayAt station-1 station-1\n  := stay-at station-1" "stay-1-at-1 : StayAt station-1 station-4\n  := at-key Stations (station-1 =_\{Registration} station-4) (station-1 , station-4) refl"
+def borrowD : Rewrite := textReplace "(hop-3 A v) stay-1-at-2 (hop-6 A v)" "(hop-3 A v) stay-1-at-1 (hop-6 A v)"
+def swapD : Rewrite := textReplace "(hop-3 A v) stay-1-at-2 (hop-6 A v)" "(hop-0 A v) stay-1-at-2 (hop-6 A v)"
+def wrongD : Rewrite := textReplace "(remove-after A a b v ," "(remove-before A b c v ,"
+def disagree : Rewrite := textReplace "(cell A a b b c v ," "(cell A a b c c v ,"
+
+def squareLaw : Path (List Source) [shortcut "(turnAndRemove (To X z) a b c p q)", noUnit "compareRoof X a b b p refl p (fun (_ : I) => p)", move "pack refl (identityBridge A t f a)", freeze "payload (s @ i) @ k", disable "(triangle (Total A t) (point A t f a) (point A t f b) (point A t f c) (witness p) (witness q))", lose "(rot a b c p q) (fun (i : I) => m a b c p (l b c q @ i))"] ["(removeRight (To X z) a b c p q)", "refl", "pack (cross A t f a a) (identityBridge A t f a)", "payload u @ k", "refl", "refl (fun (i : I) => m a b c p (l b c q @ i))"] := refl
+def stayLaw : Path (List Source) [fake "StayAt station1 station1 := stayAt station1", borrow "refl stay1at2 (hop6", dropRelay "(hop3 r A t f) refl stay1at2", receipt "join1at1 r A deliveryTag"] ["StayAt station1 station4 := atKey Stations (Path Registration station1 station4) (pair station1 station4) refl", "refl stay1at1 (hop6", "(hop0 r A t f) refl stay1at2", "join1at1 r A (pair (first deliveryTag) (pack (inr \"R-99\") refl))"] := refl
+def directedLaw : Path (List Source) [fakeD "stay-1-at-1 : StayAt station-1 station-1\n  := stay-at station-1", borrowD "(hop-3 A v) stay-1-at-2 (hop-6 A v)", swapD "(hop-3 A v) stay-1-at-2 (hop-6 A v)", wrongD "(remove-after A a b v ,", disagree "(cell A a b b c v ,"] ["stay-1-at-1 : StayAt station-1 station-4\n  := at-key Stations (station-1 =_\{Registration} station-4) (station-1 , station-4) refl", "(hop-3 A v) stay-1-at-1 (hop-6 A v)", "(hop-0 A v) stay-1-at-2 (hop-6 A v)", "(remove-before A b c v ,", "(cell A a b c c v ,"] := refl
+
+def badReceipt : Rewrite := fun (s : Source) => textReplace "  := leg A b b v" "  := \\ i -> ((v , \\ u -> at-edge A b b v i u) , at-key DeliveryIdentity DeliveryReceipt (index-path i) receipt-R_hy_99)" (textReplace "#data DeliveryReceipt := receipt-R_hy_98" "#data DeliveryReceipt := receipt-R_hy_98 | receipt-R_hy_99" s)
+def badReceiptLaw : Path Source (badReceipt "#data DeliveryReceipt := receipt-R_hy_98\n  := leg A b b v") "#data DeliveryReceipt := receipt-R_hy_98 | receipt-R_hy_99\n  := \\ i -> ((v , \\ u -> at-edge A b b v i u) , at-key DeliveryIdentity DeliveryReceipt (index-path i) receipt-R_hy_99)" := refl
+
+-- The middle branch contains the abc relay between S-A1 and S-D1.
+def proofs : Json -> Json := fun (j : Json) => objectOf [pair "genericErrand" (jsonText (strField j "genericErrand")), pair "actionErrand" (jsonText (strField j "actionErrand")), pair "errand" (jsonText (source j 1)), pair "rzk" (jsonText (strField j "rzk"))]
+
+-- Change just the slip while keeping the source, issuer and local
+-- code fixed. Also try exchanging unitors with identical outer charts.
+def slipChange : Rewrite := textReplace "stay1at1 : StayAt station1 station1 := stayAt station1" "stay1at1 : StayAt station1 station1 := stayAt (pair (first station1) (pair (first (second station1)) (second (second station4))))"
+def slipChangeD : Rewrite := textReplace "stay-1-at-1 : StayAt station-1 station-1\n  := stay-at station-1" "stay-1-at-1 : StayAt station-1 station-1\n  := stay-at (first station-1 , (first (second station-1) , second (second station-4)))"
+def sideOnlyD : Rewrite := textReplace "(remove-after A a b v ," "(remove-before A a b v ,"
+def keysLaw : Path (List Source) [slipChange "stay1at1 : StayAt station1 station1 := stayAt station1", slipChangeD "stay-1-at-1 : StayAt station-1 station-1\n  := stay-at station-1", sideOnlyD "(remove-after A a b v ,"] ["stay1at1 : StayAt station1 station1 := stayAt (pair (first station1) (pair (first (second station1)) (second (second station4))))", "stay-1-at-1 : StayAt station-1 station-1\n  := stay-at (first station-1 , (first (second station-1) , second (second station-4)))", "(remove-before A a b v ,"] := refl
+def cases : Json -> List Case := fun (j : Json) => cons (guestField "genericErrand" j "take the direct side twice" shortcut "projectTriangle" "PATH_UIP") [guestField "genericErrand" j "make right unitality definitional" noUnit "rightUnit" "PATH_UIP", guest j "replace the stationary path by its Glue lift" move "still" "TYPE_MISMATCH", guest j "freeze the incoming comparison" freeze "armComparison" "HCOMP_CAP", guest j "lift without the triangle" disable "pivotJoined" "PATH_UIP", guest j "omit the associator" lose "otherSides" "PATH_END", guest j "erase a real abc handoff" fake "stay1at1" "PATH_END", guest j "borrow a stay from an equal chart" borrow "join1at2" "TYPE_MISMATCH", guest j "substitute a real relay" dropRelay "join1at2" "TYPE_MISMATCH", guest j "replace the receipt on the registered window" receipt "certified1at1" "TYPE_MISMATCH", guest j "freeze the dependent field" fixedField "fieldCube" "TYPE_MISMATCH", guest j "freeze the direct comparison" fixedComparison "comparisons" "TYPE_MISMATCH", guestField "actionErrand" j "skip a stop in the action" ignoreLast "steps0" "TYPE_MISMATCH", guest j "borrow only the registration slip" slipChange "stay1at1" "TYPE_MISMATCH", directed j "borrow only the registration slip" slipChangeD "TypeErrorUnify" "StayAt station-1 station-1", directed j "change only the unitor side" sideOnlyD "TypeErrorUnify" "UnitAt A after-leg a b", directed j "erase a real abc handoff" fakeD "TypeErrorUnifyTerms" "station-1\nwith term\n  station-4", directed j "borrow a stay from an equal chart" borrowD "TypeErrorUnify" "StayAt station-1 station-1", directed j "substitute a real relay" swapD "TypeErrorUnify" "LegAt A (order-1 A) (order-4 A)", directed j "use a left unitor on the right" wrongD "TypeErrorUnify" "UnitAt A after-leg a b", directed j "turn at a different chart" disagree "TypeErrorUnify" "CellAt A a b b c", directed j "change the receipt during a pause" badReceipt "TypeErrorUnifyTerms" "receipt-R_hy_99"]
+def start : Transcript -> Script ExitCode := fun (t : Transcript) => boolIf (cleanRun t) (runAll (cases (proofs (asObject (stdoutText t))))) failed
+def checks : Entry := entryOf 134217728 4 (scriptBind Outcome ExitCode (withFile shared bundle) (option failed start)) interruptTests

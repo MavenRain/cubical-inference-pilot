@@ -537,6 +537,22 @@ Read `journey.journeys[0]` alongside those trees. At S-C1 the names are Paz, Nor
 
 Try `pentagons/compensated.json` in the first command. A change at S-D1 on another branch is undone before the destination, so a check of the final row alone would miss it. The command identifies the mismatch and withholds all proofs. The [walkthrough](pentagons/README.md) also shows how to change just one face of a generated proof.
 
+## Removing a certified identity handoff
+
+Run these commands with the same offline tools.
+
+```sh
+langc run units.lang prove units/shared.json
+langc run units.lang prove units/shared.json --source 1
+langc run units.lang prove units/shared.json --rzk
+```
+
+Open [the result](units/result.json) at `journey.journeys[1]`. The names at S-A1 and S-D1 are Theo, Nora and Paz in both cases. The indexed records differ. Relay 3 really connects the two stops, even though its permutation is `abc`.
+
+Now read `units[1].triangles[1]`. It inserts `{"stay":2}` at S-D1, the stop between relays 3 and 6. The direct route removes the pause from the end of relay 3. The other route moves the parentheses first and removes the pause from the beginning of relay 6. Both finish at `[3,6]`.
+
+In the [Errand source](units/route-1.lang), `stay1at2` has the same registration at both ends. `join1at2` receives the actual two legs, and `certified1at2` uses the delivery tag and row. The [Rzk file](units/shared.rzk) checks the corresponding `triangle-1-at-2`. See [the proof guide](units/README.md#what-the-checkers-establish) for the different assumptions of the two constructions.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

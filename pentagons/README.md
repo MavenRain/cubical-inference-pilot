@@ -122,4 +122,4 @@ These five suites run 65 checks. They include all six target permutations, rever
 
 ## Next experiment
 
-**Unit and triangle coherence.** Construct the left and right unit paths for a certified identity step at one registration. For two handoffs separated by that step, compare removing it directly with reassociating first and then removing it. Carry the row, receipt and direct comparison through the triangle. As a negative control, retain a real handoff between distinct registrations even when its permutation happens to be `abc`.
+[Unit and triangle coherence](../units/README.md) checks what happens when a certified identity step separates two real handoffs. In the example, relay 3 preserves role order while changing registration. Both ways around the triangle retain that relay and its receipt.

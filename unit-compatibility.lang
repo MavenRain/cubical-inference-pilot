@@ -1,0 +1,16 @@
+import "action-types.lang" (DeliveryTag)
+import "journey-frame.lang" (RoleFrame, Row, Passage, cross)
+import "journey-edge.lang" (Joined, stitch)
+import "pentagon-projection.lang" (fillSquare)
+import "pentagon-turn.lang" (rotateJoined)
+import "pentagon-rotation.lang" (Connect, Rotation, CompareParallel, Square, enclose)
+import "unit-frames.lang" (still)
+import "unit-rotation.lang" (Pivot, atIdentity, agreePivots)
+import "unit-pivot.lang" (pivotJoined)
+
+-- Store the unit turn and the full rotation together with their
+-- equality on the specified middle identity, including comparisons.
+def Compatible : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (k : (x : V) -> E x x) -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (k : (x : V) -> E x x) => Sigma (u : Pivot V E m k) Sigma (rot : Rotation V E m) (Path (Pivot V E m k) u (atIdentity V E m k rot))
+def proveCompatible : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (k : (x : V) -> E x x) -> CompareParallel V E -> Pivot V E m k -> Rotation V E m -> Compatible V E m k := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (k : (x : V) -> E x x) (fill : CompareParallel V E) (u : Pivot V E m k) (rot : Rotation V E m) => pack u (pack rot (agreePivots V E m k fill u (atIdentity V E m k rot)))
+def present : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (k : (x : V) -> E x x) -> CompareParallel V E -> Pivot V E m k -> Rotation V E m -> (a b c : V) -> E a b -> E b c -> Square (E a c) := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (k : (x : V) -> E x x) (fill : CompareParallel V E) (u : Pivot V E m k) (rot : Rotation V E m) (a b c : V) (p : E a b) (q : E b c) => enclose (E a c) (m a b c (m a b b p (k b)) q) (m a b c p (m b b c (k b) q)) (u a b c p q) (rot a b b c p (k b) q) (fun (h : I) => (payload (payload (proveCompatible V E m k fill u rot)) @ h) a b c p q)
+def samePivot : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Joined A t f a b -> Joined A t f b c -> Square (Joined A t f a c) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) => present RoleFrame (Joined A t f) (stitch A t f) (still A t f) (fun (a b : RoleFrame) => fillSquare (Passage A t f a b) (cross A t f a b)) (pivotJoined A t f) (rotateJoined A t f)

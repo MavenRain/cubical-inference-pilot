@@ -1,0 +1,49 @@
+import "unit-run.lang" (call, withFile, withPacket, scenario, pipe, shared, varied, bundle)
+import "pentagon-run.lang" (generate, unequal)
+import "pentagon-tests.lang" (repeated, changed, replaceEnd, conflict, terminal, withNext, fifth)
+import "unit-audit.lang" (coherent)
+import "unit-study.lang" (complete, total)
+import "association-tests.lang" (source, saved, outcome)
+import "association-audit.lang" (at, items)
+import "action-tests.lang" (record, set, cardinality)
+import "journey-tests.lang" (duplicate, conflictAt, summary)
+import "checking.lang" (strField, asObject, fieldAt, every)
+import "delivery-proof.lang" (appears)
+import "test-runner.lang" (Outcome, Transcript, cleanRun, stdoutText, stderrText, Case, denied)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-tests.lang" (snapshot, run, fails)
+import "hybrid-vectors.lang" (readJson)
+import "bridge-input.lang" (sameJSON)
+
+def counts : Json -> List Int := fun (j : Json) => fold (fun (x : Json) (ns : List Int) => cons (natToInt (listLen (items (fieldAt x "triangles")))) ns) nil (items (fieldAt j "units"))
+def countsLaw : Path (List Int) (counts (asObject "\{\"units\":[\{\"triangles\":[1,2,3]},\{\"triangles\":[1]},\{\"triangles\":[1,2]}]}")) [3, 1, 2] := refl
+def mixed : Json -> Bool := fun (j : Json) => every [coherent j, summary 5 2 0 "cab" (fieldAt j "journey"), cardinality 1 (fieldAt j "units"), sameJSON (fieldAt (at (fieldAt j "units") 0) "route") (jsonInt 1), intEq 3 (total (items (fieldAt j "units")))]
+def variedReport : Json -> Bool := fun (j : Json) => every [coherent j, summary 7 3 1 "bac" (fieldAt j "journey"), intEq 6 (total (items (fieldAt j "units"))), sameJSON (jsonArray (fold (fun (n : Int) (xs : List Json) => cons (jsonInt n) xs) nil (counts j))) (asObject "[3,1,2]")]
+def isolated : Transcript -> Bool := fun (t : Transcript) => every [cleanRun t, appears "def certified1at1 " (stdoutText t), boolNot (appears "def certified1at2 " (stdoutText t)), boolNot (appears "def certified2at1 " (stdoutText t))]
+def eight : Json -> Bool := fun (j : Json) => every [coherent j, cardinality 8 (fieldAt j "units"), intEq 16 (total (items (fieldAt j "units")))]
+def mismatch : Transcript -> Bool := fun (t : Transcript) => boolAnd (denied (exitCodeOf 2) "chart-disagreement" t) (conflictAt "S-D1" "bac" "bca" (asObject (stderrText t)))
+def noPair : Transcript -> Bool := denied (exitCodeOf 2) "no-adjacent-handoffs"
+def noFile : Transcript -> Bool := denied (exitCodeOf 2) "route-not-eligible"
+def selected : Transcript -> Bool := fun (t : Transcript) => every [cleanRun t, appears "def certified1at3 " (stdoutText t), boolNot (appears "def certified0at3 " (stdoutText t))]
+def last : Transcript -> Bool := fun (t : Transcript) => every [cleanRun t, appears "def certified15at3 " (stdoutText t), appears "(hop29 r A t f) refl" (stdoutText t), boolNot (appears "def certified14at3 " (stdoutText t))]
+def boundaries : List Case := [outcome "shorter route retained in the evidence" (withFile unequal nil) (record mixed), outcome "source number does not collapse" (withFile unequal [b"--errand", b"1"]) selected, outcome "single handoff has no interior stop" (withFile unequal [b"--source", b"0"]) noFile, outcome "missing route in a smaller graph" (withFile shared [b"--errand", b"15"]) noFile, outcome "select the sixteenth route and its last relay" (scenario b"sixteen" [b"--source", b"15"]) last, outcome "the thirtieth action still guards route zero" (scenario b"badLast" [b"--errand", b"0"]) (denied (exitCodeOf 2) "action-disagreement"), outcome "a different branch fails despite a compensating action" (withFile b"units/conflict.json" [b"--source", b"0"]) mismatch, outcome "detect a compensated interior disagreement before Rzk" (withFile b"units/conflict.json" [b"--rzk"]) mismatch, outcome "no handoffs" (pipe (run b"journey-stress.lang" b"zero" nil) nil) noPair, outcome "single handoff" (scenario b"alone" bundle) noPair, outcome "six triangles on the mixed graph" (withFile varied nil) (record variedReport), outcome "two handoffs have exactly one interior stop" (withFile varied [b"--source", b"1"]) isolated, outcome "one triangle per adjacent pair on eight paths" (pipe (run b"journey-stress.lang" b"allEight" nil) nil) (record eight)]
+def flags : List Case := [fails "missing input" (run b"units.lang" b"prove" nil) "usage", fails "missing selector" (call shared [b"--errand"]) "usage", fails "leading zero" (call shared [b"--source", b"01"]) "usage", fails "negative index" (call shared [b"--errand", b"-1"]) "usage", fails "outside the tree" (call shared [b"--errand", b"16"]) "usage", fails "unexpected index" (call shared [b"--rzk", b"1"]) "usage", fails "unknown output" (call shared [b"--other"]) "usage", fails "multiple outputs" (call shared [b"--bundle", b"--rzk"]) "usage"]
+def checks : Entry := entryOf 134217728 4 (runAll (listAppend boundaries flags)) interruptTests
+
+def reject : Text -> Json -> Text -> Case := fun (label : Text) (j : Json) (reason : Text) => outcome label (withPacket bundle (jsonPrint j)) (denied (exitCodeOf 3) reason)
+def abstain : Text -> Json -> Text -> Case := fun (label : Text) (j : Json) (reason : Text) => outcome label (withPacket [b"--errand", b"0"] (jsonPrint j)) (denied (exitCodeOf 2) reason)
+def incomplete : Text -> Json -> Text -> Case := fun (label : Text) (j : Json) (reason : Text) => outcome label (withPacket [b"--errand", b"0"] (jsonPrint j)) (denied (exitCodeOf 3) reason)
+def invalid : Json -> Json -> Json -> Json -> List Case := fun (j p g cs : Json) => cons (outcome "malformed JSON" (withPacket bundle "[") (denied (exitCodeOf 3) "invalid-json")) [reject "extra envelope field" (set j "extra" jsonNull) "invalid-journey-input", reject "missing charts" (set j "charts" jsonNull) "invalid-charts", reject "malformed registry" (set j "registry" cs) "invalid-route-graph", reject "malformed plan" (set j "plan" g) "invalid-action-request", reject "missing chart for a visited stop" (set j "charts" (set cs "charts" (jsonArray []))) "chart-coverage", reject "duplicate chart" (set j "charts" (duplicate cs)) "chart-coverage", incomplete "missing relay" (set j "plan" (set p "relays" (jsonArray []))) "action-coverage", incomplete "duplicate relay" (set j "plan" (repeated p "relays")) "action-coverage", abstain "receipt differs from the registry" (set j "plan" (changed p)) "receipt-unavailable", abstain "fourth stop contradicts a shortcut" (set j "registry" (replaceEnd g (conflict (terminal g)))) "parcel-conflict", abstain "cycle from the last registration" (set j "registry" (withNext g (fieldAt (at (fieldAt g "nodes") 0) "mark"))) "cycle", abstain "fifth handoff cannot hide behind a shortcut" (set j "registry" (withNext g fifth)) "hop-limit"]
+def inputs : Entry := entryOf 134217728 4 (readJson shared (fun (j : Json) => runAll (invalid j (fieldAt j "plan") (fieldAt j "registry") (fieldAt j "charts")))) interruptTests
+
+-- Byte-for-byte checks on every delivered artifact, including reuse
+-- of the existing checked adapter for the requested permutation.
+def savedRoutes : Json -> Script Bool := fun (b : Json) => saved b"units/route-0.lang" (source b 0) (saved b"units/route-1.lang" (source b 1) (saved b"units/route-2.lang" (source b 2) (scriptPure Bool true)))
+def retained : Json -> Script Bool := fun (b : Json) => saved b"units/result.json" "{jsonPrint (fieldAt b "result")}\n" (saved b"units/shared.rzk" (strField b "rzk") (saved b"units/generic.lang" (strField b "genericErrand") (saved b"units/actions.lang" (strField b "actionErrand") (saved b"journeys/registered.lang" (strField b "pilotErrand") (savedRoutes b)))))
+def verify : Json -> Script Bool := fun (b : Json) => boolIf (complete 3 9 b (fieldAt b "result")) (retained b) (scriptPure Bool false)
+def inspect : Transcript -> Script Bool := fun (t : Transcript) => boolIf (cleanRun t) (verify (asObject (stdoutText t))) (scriptPure Bool false)
+def allFiles : Case := pair "every bundle member matches the checked source" (scriptBind Outcome Bool (scenario b"stays" bundle) (option (scriptPure Bool false) inspect))
+
+def examples : List Case := [snapshot "reproduce the shared packet" (generate b"stays" nil) shared, snapshot "reproduce the mixed lengths" (generate b"varied" nil) varied, snapshot "reproduce the compensated edit" (generate b"conflict" nil) b"units/conflict.json"]
+def files : List Case := [snapshot "report and evidence" (call shared nil) b"units/result.json", snapshot "route zero" (call shared [b"--errand", b"0"]) b"units/route-0.lang", snapshot "route one by alias" (call shared [b"--source", b"1"]) b"units/route-1.lang", snapshot "route two" (call shared [b"--errand", b"2"]) b"units/route-2.lang", snapshot "all directed triangles" (call shared [b"--rzk"]) b"units/shared.rzk", allFiles, snapshot "reproduce all three measurements" (run b"unit-study.lang" b"study" nil) b"units/study.json"]
+def snapshots : Entry := entryOf 134217728 4 (runAll (listAppend examples files)) interruptTests

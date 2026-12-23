@@ -1,0 +1,49 @@
+import "association-audit.lang" (items, at, IndexedPath, handoff)
+import "pentagon-audit.lang" (action, replay, Table, hit, index, node, endIndex)
+import "checking.lang" (asObject, objectOf, fieldAt, strField, every)
+import "action-tests.lang" (set, cardinality)
+import "bridge-input.lang" (sameJSON)
+import "bench-search.lang" (zipExact)
+
+-- Recompute the expected pairs from the action report. Read only the
+-- two surviving IDs, then check both whole trees and both graph edges.
+def diagram : Json -> Json -> Json -> Json := fun (p k q : Json) => objectOf [pair "direct" (jsonArray [node (node p k) q, node p q]), pair "reassociate" (jsonArray [node (node p k) q, node p (node k q), node p q])]
+def expected : Json -> Json -> Json -> Json -> Json := fun (mark i p q : Json) => objectOf [pair "stop" i, pair "registration" mark, pair "sides" (diagram p (objectOf [pair "stay" i]) q)]
+def trace : Json := asObject "\{\"stop\":1,\"registration\":\"B\",\"sides\":\{\"direct\":[[[1,\{\"stay\":1}],0],[1,0]],\"reassociate\":[[[1,\{\"stay\":1}],0],[1,[\{\"stay\":1},0]],[1,0]]}}"
+def traceLaw : Path Json (expected (jsonText "B") (jsonInt 1) (jsonInt 1) (jsonInt 0)) trace := refl
+
+def checkEdges : Table -> Json -> Json -> Nat -> Nat -> Nat -> Json -> Json -> Bool := fun (rs : Table) (marks codes : Json) (i j k : Nat) (cell final : Json) => every [sameJSON cell (expected (at marks j) (jsonInt (natToInt j)) (at final 0) (at final 1)), hit rs (at final 0) (handoff (at marks i) (at marks j) (at codes i)), hit rs (at final 1) (handoff (at marks j) (at marks k) (at codes j))]
+def guards : Table -> Json -> Json -> Nat -> Nat -> Nat -> Json -> Bool := fun (rs : Table) (marks codes : Json) (i j k : Nat) (cell : Json) => checkEdges rs marks codes i j k cell (at (fieldAt (fieldAt cell "sides") "direct") 1)
+def table : Json := asObject "[\{\"from\":\"B\",\"to\":\"C\",\"code\":\"abc\"},\{\"from\":\"A\",\"to\":\"B\",\"code\":\"cab\"}]"
+def stops : Json := asObject "[\"A\",\"B\",\"C\"]"
+def steps : Json := asObject "[\"cab\",\"abc\"]"
+def accepts : Json -> Json -> Json -> Json -> Bool := fun (rs marks codes j : Json) => guards (index rs) marks codes 0 1 2 j
+def guardLaw : Path (List Bool) [accepts table stops steps trace, accepts table stops steps (set trace "registration" (jsonText "C")), accepts table stops steps (set trace "stop" (jsonInt 2)), accepts table stops steps (expected (jsonText "B") (jsonInt 1) (jsonInt 0) (jsonInt 1)), accepts table stops steps (set trace "sides" (set (fieldAt trace "sides") "reassociate" (fieldAt (fieldAt trace "sides") "direct"))), accepts (jsonArray [at table 0]) stops steps trace, accepts table stops (asObject "[\"cab\",\"cab\"]") trace, accepts table (asObject "[\"A\",\"B\",\"B\"]") steps trace] [true, false, false, false, false, false, false, false] := refl
+
+def sequence : Table -> Json -> Json -> Json -> Bool := fun (rs : Table) (ms cs ts : Json) => boolAnd (guards rs ms cs 0 1 2 (at ts 0)) (boolIf (cardinality 2 cs) (boolAnd (cardinality 3 ms) (cardinality 1 ts)) (boolAnd (guards rs ms cs 1 2 3 (at ts 1)) (boolIf (cardinality 3 cs) (boolAnd (cardinality 4 ms) (cardinality 2 ts)) (every [cardinality 4 cs, cardinality 5 ms, cardinality 3 ts, guards rs ms cs 2 3 4 (at ts 2)]))))
+def row : Table -> IndexedPath -> Json -> Bool := fun (rs : Table) (x : IndexedPath) (j : Json) => boolAnd (sameJSON (first x) (fieldAt j "route")) (sequence rs (fieldAt (fieldAt (second x) "route") "marks") (fieldAt (second x) "steps") (fieldAt j "triangles"))
+def include : Json -> Int -> List IndexedPath -> List IndexedPath := fun (p : Json) (n : Int) (rest : List IndexedPath) => boolIf (cardinality 1 (fieldAt p "steps")) rest (cons (pair (jsonInt n) p) rest)
+def eligible : List Json -> List IndexedPath := fun (ps : List Json) => fold (fun (p : Json) (next : Int -> List IndexedPath) (n : Int) => include p n (next (intAdd n 1))) endIndex ps 0
+def verifyRows : Table -> List Json -> List Json -> Bool := fun (table : Table) (ps cells : List Json) => boolAnd (intLt 0 (natToInt (listLen cells))) (option false (fun (zs : List (Prod IndexedPath Json)) => fold (fun (z : Prod IndexedPath Json) (ok : Bool) => boolAnd (row table (first z) (second z)) ok) true zs) (zipExact IndexedPath Json (eligible ps) cells))
+def covered : Json -> List Json -> List Json -> Bool := fun (rs : Json) => verifyRows (index rs)
+def skip : Json := asObject "\{\"steps\":[\"abc\"]}"
+def two : Json := objectOf [pair "steps" steps, pair "route" (objectOf [pair "marks" stops])]
+def sample : Json := objectOf [pair "route" (jsonInt 1), pair "triangles" (jsonArray [trace])]
+def coverageLaw : Path (List Bool) [covered table [skip, two] [sample], covered table [skip, two] [], covered table [skip, two] [sample, sample], covered table [skip, two] [set sample "route" (jsonInt 0)], covered table [skip, two] [set sample "triangles" (jsonArray [trace, trace])], covered table [skip] [], covered table [skip, two, two] [sample]] [true, false, false, false, false, false, false] := refl
+
+def inspect : Json -> Json -> List Json -> Bool := fun (j a : Json) (ps : List Json) => every [textEq (strField j "schema") "route-unit-result-v1", textEq (strField (fieldAt j "journey") "schema") "route-journey-result-v1", textEq (strField a "schema") "route-action-result-v1", replay a ps (items (fieldAt (fieldAt j "journey") "journeys")), covered (fieldAt a "relays") ps (items (fieldAt j "units"))]
+def coherent : Json -> Bool := fun (j : Json) => inspect j (action j) (items (fieldAt (action j) "paths"))
+
+-- The shorter check does not reach the last two windows. Exercise every
+-- longer boundary with distinct relays and mismatched list lengths.
+def chain : Table := index (jsonArray [at table 0, at table 1, handoff (jsonText "C") (jsonText "D") (jsonText "bac"), handoff (jsonText "D") (jsonText "E") (jsonText "acb")])
+def secondCell : Json := expected (jsonText "C") (jsonInt 2) (jsonInt 0) (jsonInt 2)
+def thirdCell : Json := expected (jsonText "D") (jsonInt 3) (jsonInt 2) (jsonInt 3)
+def checkChain : Json -> Json -> Json -> Bool := sequence chain
+def threeMarks : Json := asObject "[\"A\",\"B\",\"C\",\"D\"]"
+def fourMarks : Json := asObject "[\"A\",\"B\",\"C\",\"D\",\"E\"]"
+def threeCodes : Json := asObject "[\"cab\",\"abc\",\"bac\"]"
+def fourCodes : Json := asObject "[\"cab\",\"abc\",\"bac\",\"acb\"]"
+def twoCells : Json := jsonArray [trace, secondCell]
+def threeCells : Json := jsonArray [trace, secondCell, thirdCell]
+def longLaw : Path (List Bool) [checkChain threeMarks threeCodes twoCells, checkChain fourMarks fourCodes threeCells, checkChain threeMarks threeCodes (jsonArray [trace, trace]), checkChain fourMarks fourCodes (jsonArray [trace, secondCell, secondCell]), checkChain threeMarks threeCodes threeCells, checkChain fourMarks fourCodes twoCells, checkChain fourMarks threeCodes twoCells, checkChain threeMarks fourCodes threeCells, checkChain fourMarks fourCodes (jsonArray [trace, secondCell, thirdCell, thirdCell]), checkChain fourMarks (asObject "[\"cab\",\"abc\",\"bac\",\"acb\",\"abc\"]") threeCells] [true, true, false, false, false, false, false, false, false, false] := refl
