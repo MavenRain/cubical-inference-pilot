@@ -1,0 +1,32 @@
+import "checking.lang" (asObject, objectOf, fieldAt, every, strField)
+import "bridge-input.lang" (sameJSON)
+import "bench-search.lang" (zipExact)
+import "action-tests.lang" (cardinality)
+
+-- Audit the public report against the pre-existing action result.
+-- Use full registration objects and action codes as an independent
+-- check on the numeric relay references in the two trees.
+def items : Json -> List Json := fun (j : Json) => option nil (fun (xs : List Json) => xs) (jsonAsArray j)
+def at : Json -> Nat -> Json := fun (j : Json) (n : Nat) => option jsonNull (fun (x : Json) => x) (listGet (items j) n)
+def IndexedPath : Type 0 := Prod Json Json
+def finish : List Json -> List IndexedPath := fun (_ : List Json) => nil
+def eligible : List Json -> List IndexedPath := fun (xs : List Json) => fold (fun (x : Json) (next : List Json -> List IndexedPath) (seen : List Json) => boolIf (cardinality 3 (fieldAt x "steps")) (cons (pair (jsonInt (natToInt (listLen seen))) x) (next (cons x seen))) (next (cons x seen))) finish xs nil
+def short : Json := asObject "\{\"steps\":[\"p\",\"q\"]}"
+def long : Json := asObject "\{\"route\":\{\"marks\":[\"A\",\"B\",\"C\",\"D\"]},\"steps\":[\"p\",\"q\",\"r\"]}"
+def relayTable : Json := asObject "[\{\"from\":\"B\",\"to\":\"C\",\"code\":\"q\"},\{\"from\":\"A\",\"to\":\"B\",\"code\":\"p\"},\{\"from\":\"C\",\"to\":\"D\",\"code\":\"r\"}]"
+def namedPath : IndexedPath := pair (jsonInt 1) long
+def tableLaw : Path (List IndexedPath) (eligible [short, long, short, long]) [namedPath, pair (jsonInt 3) long] := refl
+
+def handoff : Json -> Json -> Json -> Json := fun (a b c : Json) => objectOf [pair "from" a, pair "to" b, pair "code" c]
+def matchesEdge : Json -> Json -> Json -> Bool := fun (table ref want : Json) => option false (sameJSON want) (bind (jsonAsInt ref) (fun (i : Int) => bind (intToNat i) (fun (n : Nat) => listGet (items table) n)))
+def shapes : Json -> Json -> Json -> Json -> Json := fun (i a b c : Json) => objectOf [pair "route" i, pair "left" (jsonArray [jsonArray [a, b], c]), pair "right" (jsonArray [a, jsonArray [b, c]])]
+def checkThree : Json -> Json -> Json -> Json -> Json -> Json -> Bool := fun (table stops codes a b c : Json) => every [cardinality 4 stops, cardinality 3 codes, matchesEdge table a (handoff (at stops 0) (at stops 1) (at codes 0)), matchesEdge table b (handoff (at stops 1) (at stops 2) (at codes 1)), matchesEdge table c (handoff (at stops 2) (at stops 3) (at codes 2))]
+def inspectTrees : Json -> IndexedPath -> Json -> Json -> Json -> Json -> Bool := fun (table : Json) (x : IndexedPath) (j a b c : Json) => boolAnd (sameJSON j (shapes (first x) a b c)) (checkThree table (fieldAt (fieldAt (second x) "route") "marks") (fieldAt (second x) "steps") a b c)
+def audit : Json -> IndexedPath -> Json -> Bool := fun (table : Json) (x : IndexedPath) (j : Json) => inspectTrees table x j (at (at (fieldAt j "left") 0) 0) (at (at (fieldAt j "left") 0) 1) (at (fieldAt j "left") 1)
+def ordered : Json := asObject "\{\"route\":1,\"left\":[[1,0],2],\"right\":[1,[0,2]]}"
+def auditLaw : Path (List Bool) [audit relayTable namedPath ordered, audit relayTable (pair (jsonInt 0) long) ordered, audit relayTable namedPath (asObject "\{\"route\":1,\"left\":[[1,0],2],\"right\":[0,[1,2]]}"), audit relayTable namedPath (asObject "\{\"route\":1,\"left\":[[0,1],2],\"right\":[0,[1,2]]}"), audit relayTable namedPath (asObject "\{\"route\":1,\"left\":[[1,8],2],\"right\":[1,[8,2]]}"), audit relayTable namedPath (asObject "\{\"route\":1,\"left\":[[1,0],2],\"right\":[1,[0,2,2]]}")] [true, false, false, false, false, false] := refl
+
+def covered : Json -> List Json -> List Json -> Bool := fun (table : Json) (ps xs : List Json) => boolAnd (intLt 0 (natToInt (listLen xs))) (option false (fun (zs : List (Prod IndexedPath Json)) => fold (fun (z : Prod IndexedPath Json) (tail : Bool) => boolAnd (audit table (first z) (second z)) tail) true zs) (zipExact IndexedPath Json (eligible ps) xs))
+def coverageLaw : Path (List Bool) [covered relayTable [short, long] [ordered], covered relayTable [short] [], covered relayTable [short, long, long] [ordered], covered relayTable [short, long] [ordered, ordered], covered relayTable [long, short] [ordered]] [true, false, false, false, false] := refl
+def linkLaw : Path (List Bool) [matchesEdge relayTable (jsonInt 0) (handoff (jsonText "B") (jsonText "C") (jsonText "q")), matchesEdge relayTable (jsonInt 0) (handoff (jsonText "B") (jsonText "A") (jsonText "q")), matchesEdge relayTable (jsonInt 0) (handoff (jsonText "B") (jsonText "C") (jsonText "p")), matchesEdge relayTable (jsonInt 2) (handoff (jsonText "C") (jsonText "D") (jsonText "r")), matchesEdge relayTable (jsonInt 3) jsonNull, matchesEdge relayTable (jsonText "0") (at relayTable 0)] [true, false, false, true, false, false] := refl
+def coherent : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "route-association-result-v1", covered (fieldAt (fieldAt (fieldAt j "journey") "action") "relays") (items (fieldAt (fieldAt (fieldAt j "journey") "action") "paths")) (items (fieldAt j "associations"))]

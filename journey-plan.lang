@@ -2,7 +2,8 @@ import "action-plan.lang" (Journey)
 import "route-graph.lang" (Step, Route)
 import "route-admit.lang" (markJSON)
 import "bridge-links.lang" (Mark)
-import "permutation.lang" (Permutation, Controls, firstThen, abc)
+import "permutation.lang" (Permutation, Controls, firstThen, abc, Triple, row3)
+import "checking.lang" (Source)
 import "delivery-circuit.lang" (controlName)
 import "bench-search.lang" (mapList, zipExact, collect)
 
@@ -34,3 +35,10 @@ def mismatch : Conflict -> Inspection -> Inspection := fun (c : Conflict) (rest 
 def exactCount : Charts -> Charts -> Bool := fun (cs xs : Charts) => boolAnd (intLt 0 (natToInt (listLen xs))) (intEq (natToInt (listLen cs)) (natToInt (mapSize (indexOf xs))))
 def verifyVisits : Charts -> Traces -> Charts -> Inspection := fun (cs : Charts) (ts : Traces) (xs : Charts) => boolIf (exactCount cs xs) (bind (collect Chart Conflict (compareAt (indexOf cs)) xs) (fun (pairs : List Conflict) => fold mismatch (consistent ts) pairs)) none
 def inspect : Charts -> List Journey -> Inspection := fun (cs : Charts) (js : List Journey) => bind (collect Journey Trace trace js) (fun (ts : Traces) => verifyVisits cs ts (visited ts))
+
+-- A reference retains the route position, relay and two station ordinals.
+def LinkRef : Type 0 := Prod Source (Prod Source Source)
+def LegRef : Type 0 := Prod Source LinkRef
+-- Require exactly three registered handoffs, preserving their order.
+def complete : Nat -> Bool := fun (n : Nat) => intEq 3 (natToInt n)
+def handoffs : List LegRef -> Option (Triple LegRef) := fun (xs : List LegRef) => boolIf (complete (listLen xs)) (bind (listGet xs 0) (fun (p : LegRef) => bind (listGet xs 1) (fun (q : LegRef) => bind (listGet xs 2) (fun (r : LegRef) => some (row3 LegRef p q r))))) none

@@ -1,0 +1,37 @@
+import "journey-frame.lang" (joinLegs, compareRoof)
+
+-- The bottom and right sides determine an open square. Its top is
+-- the same hcomp used to concatenate registered handoffs.
+def climb : (X : Type 1) -> (a b c : X) -> (p : Path X a b) -> (q : Path X b c) -> PathP (fun (j : I) => Path X a (q @ j)) p (joinLegs X a b c p q) := fun (X : Type 1) (a b c : X) (p : Path X a b) (q : Path X b c) (j i : I) => hcomp X (~i \/ i \/ ~j) (fun (n : I) => [ ~i -> a, i -> q @ (j /\ n), ~j -> p @ i ]) (p @ i)
+
+def leftUnit : (X : Type 1) -> (a b : X) -> (p : Path X a b) -> Path (Path X a b) (joinLegs X a a b refl p) p := fun (X : Type 1) (a b : X) (p : Path X a b) => compareRoof X a a b refl p p (fun (j i : I) => p @ (j /\ i))
+
+-- The associator takes only the three paths. No direct lift or
+-- comparison to one is an input to this construction.
+def associate : (X : Type 1) -> (a b c d : X) -> (p : Path X a b) -> (q : Path X b c) -> (r : Path X c d) -> Path (Path X a d) (joinLegs X a c d (joinLegs X a b c p q) r) (joinLegs X a b d p (joinLegs X b c d q r)) := fun (X : Type 1) (a b c d : X) (p : Path X a b) (q : Path X b c) (r : Path X c d) => compareRoof X a c d (joinLegs X a b c p q) r (joinLegs X a b d p (joinLegs X b c d q r)) (fun (l : I) => joinLegs X a b (r @ l) p (climb X b c d q r @ l))
+
+-- Slide the canonical filler to a supplied square, retaining its
+-- bottom and two sides. The remaining face is exactly compareRoof.
+def stretch : (X : Type 1) -> (a b c : X) -> (p : Path X a b) -> (q : Path X b c) -> (s : Path X a c) -> (box : PathP (fun (j : I) => Path X a (q @ j)) p s) -> PathP (fun (k : I) => PathP (fun (j : I) => Path X a (q @ j)) p (compareRoof X a b c p q s box @ k)) (climb X a b c p q) box := fun (X : Type 1) (a b c : X) (p : Path X a b) (q : Path X b c) (s : Path X a c) (box : PathP (fun (j : I) => Path X a (q @ j)) p s) (k j i : I) => hcomp X (~i \/ i \/ k \/ ~j) (fun (n : I) => [ ~i -> a, i -> q @ (j /\ (k \/ n)), k -> box @ j @ i, ~j -> p @ i ]) (box @ (j /\ k) @ i)
+
+-- In a square with sides s,t and bottom p, move the starting point
+-- along s while keeping the last corner fixed.
+def slide : (X : Type 1) -> (a b c d : X) -> (p : Path X a b) -> (q : Path X c d) -> (s : Path X a c) -> (t : Path X b d) -> PathP (fun (l : I) => Path X (s @ l) (t @ l)) p q -> PathP (fun (l : I) => Path X (s @ l) d) (joinLegs X a b d p t) q := fun (X : Type 1) (a b c d : X) (p : Path X a b) (q : Path X c d) (s : Path X a c) (t : Path X b d) (square : PathP (fun (l : I) => Path X (s @ l) (t @ l)) p q) (l k : I) => hcomp X (~k \/ k \/ l) (fun (n : I) => [ ~k -> s @ l, k -> t @ (l \/ n), l -> q @ k ]) (square @ l @ k)
+
+-- Join two squares along the diagonal m. On the right side, u
+-- followed by v is the original hcomp operation, down to its term.
+def alongDiagonal : (X : Type 1) -> (a b c d : X) -> (s : Path X a b) -> (u : Path X b c) -> (v : Path X c d) -> (m : Path X a c) -> (p : Path X a d) -> PathP (fun (k : I) => Path X a (u @ k)) s m -> PathP (fun (l : I) => Path X (m @ l) d) p v -> PathP (fun (l : I) => Path X (s @ l) d) p (joinLegs X b c d u v) := fun (X : Type 1) (a b c d : X) (s : Path X a b) (u : Path X b c) (v : Path X c d) (m : Path X a c) (p : Path X a d) (front : PathP (fun (k : I) => Path X a (u @ k)) s m) (back : PathP (fun (l : I) => Path X (m @ l) d) p v) (l k : I) => hcomp X (~k \/ k \/ ~l) (fun (n : I) => [ ~k -> s @ l, k -> back @ l @ n, ~l -> p @ (k /\ n) ]) (front @ k @ l)
+
+-- Prefix the varying second panel by p. This comparison interpolates
+-- between the two groupings through its chosen top t.
+def hinge : (X : Type 1) -> (a b c d : X) -> (p : Path X a b) -> (q : Path X b c) -> (r : Path X c d) -> (t : Path X b d) -> PathP (fun (l : I) => Path X b (r @ l)) q t -> Path (Path X a d) (joinLegs X a c d (joinLegs X a b c p q) r) (joinLegs X a b d p t) := fun (X : Type 1) (a b c d : X) (p : Path X a b) (q : Path X b c) (r : Path X c d) (t : Path X b d) (panel : PathP (fun (l : I) => Path X b (r @ l)) q t) => compareRoof X a c d (joinLegs X a b c p q) r (joinLegs X a b d p t) (fun (l : I) => joinLegs X a b (r @ l) p (panel @ l))
+
+def bend : (X : Type 1) -> (a b c d : X) -> (p : Path X a b) -> (q : Path X b c) -> (r : Path X c d) -> (t : Path X b d) -> (panel : PathP (fun (l : I) => Path X b (r @ l)) q t) -> PathP (fun (k : I) => Path (Path X a d) (joinLegs X a c d (joinLegs X a b c p q) r) (joinLegs X a b d p (compareRoof X b c d q r t panel @ k))) (associate X a b c d p q r) (hinge X a b c d p q r t panel) := fun (X : Type 1) (a b c d : X) (p : Path X a b) (q : Path X b c) (r : Path X c d) (t : Path X b d) (panel : PathP (fun (l : I) => Path X b (r @ l)) q t) (k : I) => hinge X a b c d p q r (compareRoof X b c d q r t panel @ k) (stretch X b c d q r t panel @ k)
+
+-- Vary both horizontal sides of a comparison. The supplied square of
+-- paths is essential here, even when every outer vertex agrees.
+def sweep : (X : Type 1) -> (a c d : X) -> (r : Path X c d) -> (x y : Path X a c) -> (u v : Path X a d) -> (s : PathP (fun (l : I) => Path X a (r @ l)) x u) -> (t : PathP (fun (l : I) => Path X a (r @ l)) y v) -> (base : Path (Path X a c) x y) -> (roof : Path (Path X a d) u v) -> PathP (fun (l : I) => Path (Path X a (r @ l)) (s @ l) (t @ l)) base roof -> PathP (fun (l : I) => Path (Path X a d) (compareRoof X a c d x r u s @ l) (compareRoof X a c d y r v t @ l)) (fun (k : I) => joinLegs X a c d (base @ k) r) roof := fun (X : Type 1) (a c d : X) (r : Path X c d) (x y : Path X a c) (u v : Path X a d) (s : PathP (fun (l : I) => Path X a (r @ l)) x u) (t : PathP (fun (l : I) => Path X a (r @ l)) y v) (base : Path (Path X a c) x y) (roof : Path (Path X a d) u v) (square : PathP (fun (l : I) => Path (Path X a (r @ l)) (s @ l) (t @ l)) base roof) (l k : I) => compareRoof X a c d (base @ k) r (roof @ k) (fun (m : I) => square @ m @ k) @ l
+
+-- Run the left edge from a to b while the right edge stays at a.
+-- Reading the top from b to a only uses positive path arguments.
+def returnAlong : (X : Type 1) -> (a b : X) -> Path X a b -> Path X b a := fun (X : Type 1) (a b : X) (p : Path X a b) (i : I) => hcomp X (~i \/ i) (fun (j : I) => [ ~i -> p @ j, i -> a ]) a

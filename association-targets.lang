@@ -1,0 +1,18 @@
+import "action-tests.lang" (three, registry, record)
+import "action-targets.lang" (expected)
+import "journey-tests.lang" (charts)
+import "journey-targets.lang" (DataSet, change, ends)
+import "association-run.lang" (withInput)
+import "association-audit.lang" (coherent)
+import "permutation.lang" (Permutation, Position, p0, p1, p2, abc, acb, bac, bca, cab, cba)
+import "delivery-circuit.lang" (controlName)
+import "test-runner.lang" (Case, Outcome, satisfies)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson)
+import "checking.lang" (fieldAt)
+
+-- Reverse declarations and chart order, and vary the two interior frames
+-- independently of the final target. Check every slot and both trees.
+def trial : DataSet -> Permutation -> Permutation -> Permutation -> Position -> Position -> Position -> Case := fun (j : DataSet) (p x y : Permutation) (a b c : Position) => pair "both groupings with target {controlName p}" (scriptMap Outcome Bool (satisfies (record (fun (r : Json) => boolAnd (coherent r) (ends p (expected a b c) (fieldAt r "journey"))))) (withInput nil (jsonPrint (change j p x y))))
+def cases : DataSet -> List Case := fun (j : DataSet) => cons (trial j abc cab cba p0 p1 p2) [trial j acb bac bca p0 p2 p1, trial j bac cba cab p1 p0 p2, trial j bca abc acb p2 p0 p1, trial j cab bca bac p1 p2 p0, trial j cba acb abc p2 p1 p0]
+def checks : Entry := entryOf 134217728 4 (readJson three (fun (p : Json) => readJson registry (fun (g : Json) => readJson charts (fun (cs : Json) => runAll (cases (pair p (pair g cs))))))) interruptTests

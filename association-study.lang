@@ -1,0 +1,35 @@
+import "association-run.lang" (scenario, mainFiles, fourFiles, withFiles)
+import "association-audit.lang" (items, coherent)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bench-search.lang" (zipExact)
+import "checking.lang" (asObject, fieldAt, strField, objectOf, every)
+import "bridge-input.lang" (sameJSON)
+import "action-tests.lang" (cardinality)
+import "test-runner.lang" (Outcome, Transcript, cleanRun, stdoutText)
+import "output.lang" (stopWith, lineOutput, writeResult)
+
+-- Each row is taken from a fresh, checked bundle. Count encoded bytes,
+-- including the trailing newline only for the complete CLI transcript.
+def encoded : Text -> Json := fun (s : Text) => jsonInt (natToInt (textByteLen s))
+def count : Json -> Json := fun (j : Json) => jsonInt (natToInt (listLen (items j)))
+def sizes : Json -> Json := fun (b : Json) => objectOf [pair "routeErrandBytes" (arrayOf Json (fun (x : Json) => encoded (strField x "source")) (items (fieldAt b "errand"))), pair "rzkBytes" (encoded (strField b "rzk"))]
+def sample : Json := asObject "\{\"errand\":[\{\"route\":1,\"source\":\"αβ\"},\{\"route\":3,\"source\":\"ab\\n\"}],\"rzk\":\"λ\"}"
+def sizesLaw : Path Json (sizes sample) (asObject "\{\"routeErrandBytes\":[4,3],\"rzkBytes\":2}") := refl
+
+def hasText : Json -> Text -> Bool := fun (j : Json) (key : Text) => boolNot (textEq (strField j key) "")
+def paired : Json -> Json -> Bool := fun (a b : Json) => boolAnd (sameJSON (fieldAt a "route") (fieldAt b "route")) (hasText b "source")
+def aligned : List Json -> List Json -> Bool := fun (xs ys : List Json) => boolAnd (intLt 0 (natToInt (listLen xs))) (option false (fun (zs : List (Prod Json Json)) => fold (fun (z : Prod Json Json) (ok : Bool) => boolAnd (paired (first z) (second z)) ok) true zs) (zipExact Json Json xs ys))
+def one : Json := asObject "\{\"route\":1}"
+def three : Json := asObject "\{\"route\":3}"
+def files : List Json := items (fieldAt sample "errand")
+def alignedLaw : Path (List Bool) [aligned [one, three] files, aligned [three, one] files, aligned [one] files, aligned [three] [three], aligned [] [], aligned [one] [asObject "\{\"route\":1,\"source\":\"p\"}"]] [true, false, false, false, false, true] := refl
+
+def ready : Int -> Json -> Json -> Bool := fun (n : Int) (b r : Json) => every [textEq (strField b "schema") "route-association-bundle-v1", sameJSON (fieldAt b "checkedBy") (jsonArray [jsonText "errand", jsonText "rzk"]), coherent r, cardinality n (fieldAt r "associations"), aligned (items (fieldAt r "associations")) (items (fieldAt b "errand")), hasText b "rzk", hasText b "journeyErrand", hasText b "actionErrand", hasText b "pilotErrand"]
+def row : Text -> Json -> Json -> Json -> Json := fun (name : Text) (bytes b a : Json) => objectOf [pair "graph" (jsonText name), pair "routes" (count (fieldAt a "paths")), pair "relays" (count (fieldAt a "relays")), pair "eligible" (count (fieldAt b "errand")), pair "sources" (sizes b), pair "bundleBytes" bytes]
+def measured : Text -> Int -> Json -> Json -> Option Json := fun (name : Text) (n : Int) (bytes b : Json) => boolIf (ready n b (fieldAt b "result")) (some (row name bytes b (fieldAt (fieldAt (fieldAt b "result") "journey") "action"))) none
+def incompleteLaw : Path (Option Json) (measured "absent" 2 (jsonInt 0) sample) none := refl
+def observe : Text -> Int -> Transcript -> Option Json := fun (name : Text) (n : Int) (t : Transcript) => boolIf (cleanRun t) (measured name n (encoded (stdoutText t)) (asObject (stdoutText t))) none
+def take : Text -> Int -> Script Outcome -> (Json -> Script ExitCode) -> Script ExitCode := fun (name : Text) (n : Int) (task : Script Outcome) (k : Json -> Script ExitCode) => scriptBind Outcome ExitCode task (fun (out : Outcome) => option (stopWith "incomplete-study-{name}") k (bind out (observe name n)))
+def report : Json -> Json -> Json -> Json -> Script ExitCode := fun (a b c d : Json) => writeResult (lineOutput (objectOf [pair "schema" (jsonText "route-association-study-v1"), pair "cases" (jsonArray [a, b, c, d])]))
+def flags : List Bytes := [b"--bundle"]
+def study : Entry := entryOf 134217728 4 (take "unequal" 1 (scenario b"unequal" flags) (fun (a : Json) => take "three" 3 (withFiles mainFiles flags) (fun (b : Json) => take "four" 4 (withFiles fourFiles flags) (fun (c : Json) => take "allEight" 8 (scenario b"allEight" flags) (report a b c))))) cancelledRun

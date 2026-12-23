@@ -1,0 +1,11 @@
+import "association-certificate.lang" (Certificate, certifyThree)
+import "association.lang" (bracketLeft, bracketRight, rebracket)
+import "journey-frame.lang" (RoleFrame, Row, Passage)
+import "journey-edge.lang" (Joined)
+import "action-types.lang" (DeliveryTag)
+
+-- A complete result records both comparisons, the path between
+-- their starting points and the dependent square for that exact path.
+def Compared : (A : Type 0) -> (t : DeliveryTag) -> Row A -> RoleFrame -> RoleFrame -> Type 1 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a d : RoleFrame) => Sigma (u v : Joined A t f a d) Sigma (s : Path (Passage A t f a d) (witness u) (witness v)) (Certificate A t f a d u v s)
+def saveResult : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a d : RoleFrame) -> (u v : Joined A t f a d) -> (s : Path (Passage A t f a d) (witness u) (witness v)) -> Certificate A t f a d u v s -> Compared A t f a d := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a d : RoleFrame) (u v : Joined A t f a d) (s : Path (Passage A t f a d) (witness u) (witness v)) (proof : Certificate A t f a d u v s) => pack u (pack v (pack s proof))
+def compareThree : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> Compared A t f a d := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) => saveResult A t f a d (bracketLeft A t f a b c d p q r) (bracketRight A t f a b c d p q r) (rebracket A t f a b c d p q r) (certifyThree A t f a b c d p q r)

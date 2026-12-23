@@ -1,0 +1,17 @@
+import "association.lang" (bracketLeft, bracketRight, rebracket, carryAcross, comparisonLaw)
+import "journey-edge.lang" (Joined, Over, carried)
+import "journey-frame.lang" (RoleFrame, Row, Passage, cross)
+import "action-types.lang" (DeliveryTag)
+
+-- Project the comparison cube too. At k = 1 the field is the single
+-- lift, independently of l. At k = 0 it follows carryAcross.
+def SquareProof : Type 1 := (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> PathP (fun (l : I) => Path (Passage A t f a d) (rebracket A t f a b c d p q r @ l) (cross A t f a d)) (payload (bracketLeft A t f a b c d p q r)) (payload (bracketRight A t f a b c d p q r))
+def FieldProof : SquareProof -> Type 1 := fun (square : SquareProof) => (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> PathP (fun (l : I) => PathP (fun (k : I) => Over A t f a d (square A t f a b c d p q r @ l @ k)) (carryAcross A t f a b c d p q r @ l) (carried A t f a d (cross A t f a d))) (fun (k : I) => carried A t f a d (payload (bracketLeft A t f a b c d p q r) @ k)) (fun (k : I) => carried A t f a d (payload (bracketRight A t f a b c d p q r) @ k))
+
+def projectAny : (square : SquareProof) -> FieldProof square := fun (square : SquareProof) (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (l k : I) => carried A t f a d (square A t f a b c d p q r @ l @ k)
+
+-- Pair a proof with its dependent observation. Taking the witness
+-- recovers that exact proof for every family and projection.
+def projectWith : (X : Type 1) -> (P : X -> Type 1) -> ((x : X) -> P x) -> X -> Sigma (x : X) (P x) := fun (X : Type 1) (P : X -> Type 1) (project : (x : X) -> P x) (x : X) => pack x (project x)
+def chosenSquare : (X : Type 1) -> (P : X -> Type 1) -> (project : (x : X) -> P x) -> (x : X) -> Path X (witness (projectWith X P project x)) x := fun (X : Type 1) (P : X -> Type 1) (project : (x : X) -> P x) (x : X) => refl
+def compareFields : Sigma (square : SquareProof) (FieldProof square) := projectWith SquareProof FieldProof projectAny comparisonLaw

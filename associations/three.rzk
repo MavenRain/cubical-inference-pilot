@@ -1,0 +1,680 @@
+#lang rzk-1
+
+-- A dependent line over the Dedekind interval.
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I)
+  : U
+  := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+-- The source field is available all along the line. Its display on each
+-- boundary is determined by the change of coordinates.
+#define display (A : U) (p : A -> A) (x : A) (i : II)
+  : (k : 1 | (i === 0_I) \/ (i === 1_I)) -> A
+  := \ k -> recOR (i === 0_I |-> x , i === 1_I |-> p x)
+
+#define Chart (A : U) (p : A -> A) (i : II)
+  : U
+  := Σ (source : A) ,
+       (k : 1 | (i === 0_I) \/ (i === 1_I)) -> A
+         [ TOP |-> display A p source i k ]
+
+#define carry (A : U) (p : A -> A) (x : A)
+  : PathP (Chart A p) (x , \ k -> x) (x , \ k -> p x)
+  := \ i -> (x , \ k -> display A p x i k)
+
+#define start (A : U) (p : A -> A) (x : A)
+  : second (carry A p x 0_I) *_1 = x
+  := refl
+
+#define finish (A : U) (p : A -> A) (x : A)
+  : second (carry A p x 1_I) *_1 = p x
+  := refl
+
+-- This type line runs between two presentations of an unchanged field.
+#define chart-line (A : U) (p : A -> A)
+  : (i : II) -> U
+    [ i === 0_I |-> Chart A p 0_I , i === 1_I |-> Chart A p 1_I ]
+  := \ i -> Chart A p i
+
+#define Pair (A : U) : U := Σ (a : A) , A
+#define Triple (A : U) : U := Σ (a : A) , Pair A
+
+-- Each code gives the destination of each input, in input order.
+#define direct (A : U) (v : Pair A) : Pair A := v
+#define reverse (A : U) (v : Pair A) : Pair A := (second v , first v)
+#define abc (A : U) (v : Triple A) : Triple A := v
+#define acb (A : U) (v : Triple A) : Triple A
+  := (first v , (second (second v) , first (second v)))
+#define bac (A : U) (v : Triple A) : Triple A
+  := (first (second v) , (first v , second (second v)))
+#define bca (A : U) (v : Triple A) : Triple A
+  := (second (second v) , (first v , first (second v)))
+#define cab (A : U) (v : Triple A) : Triple A
+  := (first (second v) , (second (second v) , first v))
+#define cba (A : U) (v : Triple A) : Triple A
+  := (second (second v) , (first (second v) , first v))
+
+#define undo-reverse (A : U) (v : Pair A)
+  : reverse A (reverse A v) = v := refl
+#define undo-acb (A : U) (v : Triple A) : acb A (acb A v) = v := refl
+#define undo-bac (A : U) (v : Triple A) : bac A (bac A v) = v := refl
+#define undo-bca (A : U) (v : Triple A) : cab A (bca A v) = v := refl
+#define undo-cab (A : U) (v : Triple A) : bca A (cab A v) = v := refl
+#define undo-cba (A : U) (v : Triple A) : cba A (cba A v) = v := refl
+
+#define order-matters (A : U) (v : Triple A)
+  : (acb A (bac A v) , bac A (acb A v)) =_{Pair (Triple A)} (cab A v , bca A v)
+  := refl
+
+#data PersonName := named-Edith | named-Wesley | named-Julian
+#define Field : U := Triple PersonName
+#define action : Field -> Field := cab PersonName
+#define mentions : Field := (named-Edith , (named-Wesley , named-Julian))
+#define roles : Field := (named-Wesley , (named-Julian , named-Edith))
+
+#define event
+  : PathP (chart-line Field action) (mentions , \ k -> mentions) (mentions , \ k -> roles)
+  := carry Field action mentions
+
+#define Indexed (K A : U) (k : K)
+  : U
+  := Σ (v : Σ (owner : K) , A) , first v =_{K} k
+
+#define at-key (K A : U) (k : K) (x : A)
+  : Indexed K A k
+  := ((k , x) , refl)
+
+#define along-key (K A : U) (p : (i : II) -> K) (v : A)
+  : PathP (\ i -> Indexed K A (p i)) (at-key K A (p 0_I) v) (at-key K A (p 1_I) v)
+  := \ i -> at-key K A (p i) v
+
+#data CarrierCode := carrier-PLOVER
+#data ParcelCode := parcel-A_hy_07
+#define ParcelIdentity : U := Σ (c : CarrierCode) , ParcelCode
+#data OccurrenceId := occurrence-E_hy_A11
+#data UtcSecond := utc-1880432000 | utc-1880435600
+#data EventStatus := completed | planned | cancelled
+#define TimeInterval : U := Pair UtcSecond
+#define Completed : U := Σ (s : EventStatus) , s =_{EventStatus} completed
+#define DeliveryIdentity : U := Σ (p : ParcelIdentity) , Σ (d : OccurrenceId) , Σ (t : TimeInterval) , Completed
+#define source-key : DeliveryIdentity := ((carrier-PLOVER , parcel-A_hy_07) , (occurrence-E_hy_A11 , ((utc-1880432000 , utc-1880435600) , (completed , refl))))
+#define target-key : DeliveryIdentity := ((carrier-PLOVER , parcel-A_hy_07) , (occurrence-E_hy_A11 , ((utc-1880432000 , utc-1880435600) , (completed , refl))))
+#define index-path : PathP (\ i -> DeliveryIdentity) source-key target-key := \ i -> source-key
+#data DeliveryReceipt := receipt-R_hy_A11
+#define source-value : DeliveryReceipt := receipt-R_hy_A11
+#define target-value : DeliveryReceipt := receipt-R_hy_A11
+#define ReceiptAt : DeliveryIdentity -> U := Indexed DeliveryIdentity DeliveryReceipt
+#define before : ReceiptAt source-key := at-key DeliveryIdentity DeliveryReceipt source-key source-value
+#define after : ReceiptAt target-key := at-key DeliveryIdentity DeliveryReceipt target-key target-value
+
+#define indexed-field
+  : PathP (\ i -> ReceiptAt (index-path i)) before after
+  := along-key DeliveryIdentity DeliveryReceipt index-path source-value
+
+#define transfer
+  : PathP (\ i -> Σ (view : Chart Field action i) , ReceiptAt (index-path i))
+      (event 0_I , before) (event 1_I , after)
+  := \ i -> (event i , indexed-field i)
+
+#data RecordCode := record-D_hy_A11 | record-Y_hy_A11 | record-S_hy_A11 | record-H_hy_A11 | record-X_hy_A11 | record-Z_hy_A11
+#data Issuer := issuer-DEPOT | issuer-WEST | issuer-DOCK | issuer-RELAY | issuer-EAST | issuer-END
+#data LocalCode := local-A_hy_11
+#data Slip := slip-D_hy_V_hy_A11 | slip-Y_hy_V_hy_A11 | slip-V_hy_A11 | slip-H_hy_V_hy_A11 | slip-X_hy_V_hy_A11 | slip-Z_hy_V_hy_A11
+#define Registration : U := Σ (s : RecordCode) , Σ (key : Σ (t : Issuer) , LocalCode) , Slip
+#define Assignment : U := Σ (m : Registration) , ParcelIdentity
+#define rebase (a b : Registration) (s t : ParcelIdentity)
+  (p : PathP (\ i -> Assignment) (b , s) (b , t))
+  : PathP (\ i -> Assignment) (a , s) (a , t)
+  := \ i -> (a , second (p i))
+
+#define lift-square (K A : U) (s t : K)
+  (p q : PathP (\ i -> K) s t)
+  (square : PathP (\ j -> PathP (\ i -> K) s t) p q) (v : A)
+  : PathP (\ j -> PathP (\ i -> Indexed K A (square j i)) (at-key K A s v) (at-key K A t v))
+      (along-key K A p v) (along-key K A q v)
+  := \ j -> along-key K A (square j) v
+
+-- Directed comparison along the Dedekind interval.
+#define Line (X : U) (a b : X) : U := PathP (\ i -> X) a b
+#define Itinerary : U := Σ (a : Registration) , Σ (b : Registration) , Σ (c : Registration) , Registration
+#define Ends : U := Σ (a : Itinerary) , Itinerary
+#define Marked (X : U) : U := Σ (t : Itinerary) , X
+#define Face (X : U) (x y : Marked X)
+  : U
+  := Indexed Ends (Line X (second x) (second y)) (first x , first y)
+#define mark-face (X : U) (x y : Marked X) (p : Line X (second x) (second y))
+  : Face X x y
+  := at-key Ends (Line X (second x) (second y)) (first x , first y) p
+#define view-face (X : U) (x y : Marked X) (p : Face X x y)
+  : Line X (second x) (second y)
+  := second (first p)
+
+-- The caller supplies the two-dimensional filler. Its bottom and right
+-- edges are the two given comparisons. Its top defines their composite.
+#define Paste (X : U) (x y z : Marked X) (p : Face X x y) (q : Face X y z)
+  : U
+  := (k : II) -> Line X (second x) (view-face X y z q k)
+     [ k === 0_I |-> view-face X x y p ]
+#define through (X : U) (x y z : Marked X) (p : Face X x y) (q : Face X y z)
+  (fill : Paste X x y z p q)
+  : Line X (second x) (second z)
+  := fill 1_I
+
+#define FieldFace (K A : U) (s t : K) (p q : Line K s t) (v : A)
+  (d : Line (Line K s t) p q)
+  : U
+  := PathP (\ j -> PathP (\ i -> Indexed K A (d j i)) (at-key K A s v) (at-key K A t v))
+       (along-key K A p v) (along-key K A q v)
+#define lift-cube (K A : U) (s t : K) (p q : Line K s t)
+  (d e : Line (Line K s t) p q)
+  (box : Line (Line (Line K s t) p q) d e) (v : A)
+  : PathP (\ k -> FieldFace K A s t p q v (box k))
+      (lift-square K A s t p q d v) (lift-square K A s t p q e v)
+  := \ k -> lift-square K A s t p q (box k) v
+
+-- The source and destination of a handoff are part of its type.
+#define Effect (A : U) : U := Triple A -> Triple A
+#define Stations : U := Σ (a : Registration) , Registration
+#define HandoffAt (A : U) (a b : Registration)
+  : U := Indexed Stations (Effect A) (a , b)
+#define crossing (A : U) (a b : Registration) (f : Effect A)
+  : HandoffAt A a b := at-key Stations (Effect A) (a , b) f
+#define control-at (A : U) (a b : Registration) (e : HandoffAt A a b)
+  : Effect A := second (first e)
+
+-- A changing display over the Dedekind interval and a fixed receipt.
+#define JourneyLine (A : U) (f : Effect A) (v : Triple A)
+  : U
+  := PathP (\ i -> Σ (view : Chart (Triple A) f i) , ReceiptAt (index-path i))
+       ((v , \ k -> v) , before)
+       ((v , \ k -> f v) , after)
+#define movement (A : U) (f : Effect A) (v : Triple A)
+  : JourneyLine A f v
+  := \ i -> (carry (Triple A) f v i , indexed-field i)
+#define ActionSquare (A : U) (v : Triple A) (f g : Effect A)
+  (d : Line (Effect A) f g)
+  : U
+  := PathP (\ j -> JourneyLine A (d j) v) (movement A f v) (movement A g v)
+#define lift-comparison (A : U) (v : Triple A) (f g : Effect A)
+  (d : Line (Effect A) f g)
+  : ActionSquare A v f g d
+  := \ j -> movement A (d j) v
+#define lift-action-cube (A : U) (v : Triple A) (f g : Effect A)
+  (d e : Line (Effect A) f g) (box : Line (Line (Effect A) f g) d e)
+  : PathP (\ k -> ActionSquare A v f g (box k))
+      (lift-comparison A v f g d) (lift-comparison A v f g e)
+  := \ k -> lift-comparison A v f g (box k)
+
+#define requested (A : U) : Effect A := cab A
+#define from-0 : Registration := (record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11))
+#define until-0 : Registration := (record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11))
+#define relay-0 (A : U) : HandoffAt A from-0 until-0
+  := crossing A from-0 until-0 (bac A)
+#define from-1 : Registration := (record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11))
+#define until-1 : Registration := (record-H_hy_A11 , ((issuer-RELAY , local-A_hy_11) , slip-H_hy_V_hy_A11))
+#define relay-1 (A : U) : HandoffAt A from-1 until-1
+  := crossing A from-1 until-1 (cab A)
+#define from-2 : Registration := (record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11))
+#define until-2 : Registration := (record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11))
+#define relay-2 (A : U) : HandoffAt A from-2 until-2
+  := crossing A from-2 until-2 (cba A)
+#define from-3 : Registration := (record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11))
+#define until-3 : Registration := (record-Y_hy_A11 , ((issuer-WEST , local-A_hy_11) , slip-Y_hy_V_hy_A11))
+#define relay-3 (A : U) : HandoffAt A from-3 until-3
+  := crossing A from-3 until-3 (bca A)
+#define from-4 : Registration := (record-H_hy_A11 , ((issuer-RELAY , local-A_hy_11) , slip-H_hy_V_hy_A11))
+#define until-4 : Registration := (record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11))
+#define relay-4 (A : U) : HandoffAt A from-4 until-4
+  := crossing A from-4 until-4 (cab A)
+#define from-5 : Registration := (record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11))
+#define until-5 : Registration := (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11))
+#define relay-5 (A : U) : HandoffAt A from-5 until-5
+  := crossing A from-5 until-5 (bca A)
+#define from-6 : Registration := (record-Y_hy_A11 , ((issuer-WEST , local-A_hy_11) , slip-Y_hy_V_hy_A11))
+#define until-6 : Registration := (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11))
+#define relay-6 (A : U) : HandoffAt A from-6 until-6
+  := crossing A from-6 until-6 (bac A)
+
+#define stops-0 : Itinerary := ((record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11)) , ((record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11)) , ((record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11)) , (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11)))))
+#define effect-0 (A : U) (v : Triple A) : Triple A
+  := (control-at A (first (second (second stops-0))) (second (second (second stops-0))) (relay-5 A) (control-at A (first (second stops-0)) (first (second (second stops-0))) (relay-2 A) (control-at A (first stops-0) (first (second stops-0)) (relay-0 A) v)))
+#define agrees-0 (A : U) : Line (Effect A) (effect-0 A) (requested A)
+  := \ j -> effect-0 A
+#define marked-0 (A : U) : Marked (Effect A) := (stops-0 , effect-0 A)
+
+#define stops-1 : Itinerary := ((record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11)) , ((record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11)) , ((record-Y_hy_A11 , ((issuer-WEST , local-A_hy_11) , slip-Y_hy_V_hy_A11)) , (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11)))))
+#define effect-1 (A : U) (v : Triple A) : Triple A
+  := (control-at A (first (second (second stops-1))) (second (second (second stops-1))) (relay-6 A) (control-at A (first (second stops-1)) (first (second (second stops-1))) (relay-3 A) (control-at A (first stops-1) (first (second stops-1)) (relay-0 A) v)))
+#define agrees-1 (A : U) : Line (Effect A) (effect-1 A) (requested A)
+  := \ j -> effect-1 A
+#define marked-1 (A : U) : Marked (Effect A) := (stops-1 , effect-1 A)
+#define to-root-1 (A : U) : Face (Effect A) (marked-1 A) (marked-0 A)
+  := mark-face (Effect A) (marked-1 A) (marked-0 A) (\ j -> effect-1 A)
+
+#define stops-2 : Itinerary := ((record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11)) , ((record-H_hy_A11 , ((issuer-RELAY , local-A_hy_11) , slip-H_hy_V_hy_A11)) , ((record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11)) , (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11)))))
+#define effect-2 (A : U) (v : Triple A) : Triple A
+  := (control-at A (first (second (second stops-2))) (second (second (second stops-2))) (relay-5 A) (control-at A (first (second stops-2)) (first (second (second stops-2))) (relay-4 A) (control-at A (first stops-2) (first (second stops-2)) (relay-1 A) v)))
+#define agrees-2 (A : U) : Line (Effect A) (effect-2 A) (requested A)
+  := \ j -> effect-2 A
+#define marked-2 (A : U) : Marked (Effect A) := (stops-2 , effect-2 A)
+#define to-root-2 (A : U) : Face (Effect A) (marked-2 A) (marked-0 A)
+  := mark-face (Effect A) (marked-2 A) (marked-0 A) (\ j -> effect-2 A)
+
+#define leg-1 (A : U) : Face (Effect A) (marked-1 A) (marked-2 A)
+  := mark-face (Effect A) (marked-1 A) (marked-2 A) (\ j -> effect-1 A)
+#define direct-1 (A : U) : Line (Effect A) (effect-1 A) (effect-0 A)
+  := view-face (Effect A) (marked-1 A) (marked-0 A) (to-root-1 A)
+#define fill-1 (A : U) : Paste (Effect A) (marked-1 A) (marked-2 A) (marked-0 A) (leg-1 A) (to-root-2 A)
+  := \ k j -> effect-1 A
+#define via-1 (A : U) : Line (Effect A) (effect-1 A) (effect-0 A)
+  := through (Effect A) (marked-1 A) (marked-2 A) (marked-0 A) (leg-1 A) (to-root-2 A) (fill-1 A)
+#define action-box-1 (A : U)
+  : Line (Line (Effect A) (effect-1 A) (effect-0 A)) (direct-1 A) (via-1 A)
+  := \ k -> fill-1 A k
+#define field-cube-1 (A : U) (v : Triple A)
+  : PathP (\ k -> ActionSquare A v (effect-1 A) (effect-0 A) (action-box-1 A k))
+      (lift-comparison A v (effect-1 A) (effect-0 A) (direct-1 A))
+      (lift-comparison A v (effect-1 A) (effect-0 A) (via-1 A))
+  := lift-action-cube A v (effect-1 A) (effect-0 A) (direct-1 A) (via-1 A) (action-box-1 A)
+
+#data Disclosure := omit | initials | full
+#define settings : Triple Disclosure := (full , (initials , omit))
+#define expected : Triple Disclosure := (initials , (omit , full))
+#define Result : U := Σ (n : Field) , Σ (d : Triple Disclosure) , ReceiptAt target-key
+#define result : Result
+  := (second (first (movement PersonName (effect-0 PersonName) mentions 1_I)) *_1 ,
+      (second (first (movement Disclosure (effect-0 Disclosure) settings 1_I)) *_1 ,
+       second (movement Disclosure (effect-0 Disclosure) settings 1_I)))
+#define applied
+  : result =_{Result} (roles , (expected , at-key DeliveryIdentity DeliveryReceipt target-key target-value))
+  := refl
+
+-- Every frame is expressed relative to the same source triple.
+#define at-edge (A : U) (a b : Effect A) (v : Triple A) (i : II)
+  : (u : 1 | (i === 0_I) \/ (i === 1_I)) -> Triple A
+  := \ u -> recOR (i === 0_I |-> a v , i === 1_I |-> b v)
+#define EdgeChart (A : U) (a b : Effect A) (i : II) : U
+  := Σ (v : Triple A) ,
+       (u : 1 | (i === 0_I) \/ (i === 1_I)) -> Triple A
+         [ TOP |-> at-edge A a b v i u ]
+#define Leg (A : U) (a b : Effect A) (v : Triple A) : U
+  := PathP (\ i -> Σ (view : EdgeChart A a b i) , ReceiptAt (index-path i))
+       ((v , \ u -> a v) , before)
+       ((v , \ u -> b v) , after)
+#define leg (A : U) (a b : Effect A) (v : Triple A) : Leg A a b v
+  := \ i -> ((v , \ u -> at-edge A a b v i u) , indexed-field i)
+#define single-lift (A : U) (b : Effect A) (v : Triple A)
+  : Line (JourneyLine A b v) (leg A (abc A) b v) (movement A b v)
+  := \ k -> leg A (abc A) b v
+
+-- The left edge is constant at a. The bottom and right are supplied
+-- legs. Read their dependent composite along the top.
+#define at-panel (A : U) (a b c : Effect A) (v : Triple A) (k i : II)
+  : (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (k === 0_I)) \/ ((i === 1_I) /\ (k === 1_I))) -> Triple A
+  := \ u -> recOR (i === 0_I |-> a v ,
+      (i === 1_I) /\ (k === 0_I) |-> b v ,
+      (i === 1_I) /\ (k === 1_I) |-> c v)
+#define PanelChart (A : U) (a b c : Effect A) (k i : II) : U
+  := Σ (v : Triple A) ,
+       (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (k === 0_I)) \/ ((i === 1_I) /\ (k === 1_I))) -> Triple A
+         [ TOP |-> at-panel A a b c v k i u ]
+#define Readout (A : U) : U := Σ (row : Triple A) , ReceiptAt target-key
+#define views (A : U) (a b : Effect A) (v : Triple A) (p : Leg A a b v)
+  : Pair (Readout A)
+  := ((second (first (p 0_I)) *_1 , second (p 0_I)) ,
+      (second (first (p 1_I)) *_1 , second (p 1_I)))
+#define view-law (A : U) (a b : Effect A) (v : Triple A) (p : Leg A a b v)
+  : views A a b v p =_{Pair (Readout A)} ((a v , before) , (b v , after))
+  := refl
+
+-- A filler includes a checked readout of the two supplied edges.
+#define Corners (A : U) (a b c : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) : U
+  := (views A a b v p , views A b c v q) =_{Pair (Pair (Readout A))}
+       (((a v , before) , (b v , after)) , ((b v , before) , (c v , after)))
+#define Fill (A : U) (a b c : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) : U
+  := Σ (corners : Corners A a b c v p q) ,
+     (k : II) -> PathP (\ i -> Σ (view : PanelChart A a b c k i) , ReceiptAt (index-path i))
+       ((v , \ u -> a v) , before) (q k)
+       [ k === 0_I |-> p ]
+#define panel (A : U) (a b c : Effect A) (v : Triple A)
+  : Fill A a b c v (leg A a b v) (leg A b c v)
+  := (refl , \ k i -> ((v , \ u -> at-panel A a b c v k i u) , indexed-field i))
+#define paste-legs (A : U) (a b c : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (box : Fill A a b c v p q)
+  : Leg A a c v := second box 1_I
+#define joined (A : U) (a b c : Effect A) (v : Triple A)
+  : Line (Leg A a c v)
+      (paste-legs A a b c v (leg A a b v) (leg A b c v) (panel A a b c v))
+      (leg A a c v)
+  := \ k -> leg A a c v
+
+-- An edge with matching displayed values still needs the right two
+-- registrations. The display law reads the supplied dependent path.
+#define OrderAt (A : U) (m : Registration) : U := Indexed Registration (Effect A) m
+#define order-at (A : U) (m : Registration) (c : OrderAt A m) : Effect A
+  := second (first c)
+-- Check both registrations before comparing dependent leg types.
+#define LegAt (A : U) (a b : Effect A) (v : Triple A) (x y : Registration) : U
+  := Σ (key : Σ (s : Stations) , s =_{Stations} (x , y)) , Leg A a b v
+#define record-leg (A : U) (a b : Effect A) (v : Triple A) (x y : Registration)
+  (p : Leg A a b v) : LegAt A a b v x y
+  := (((x , y) , refl) , p)
+#define take-leg (A : U) (a b : Effect A) (v : Triple A) (x y : Registration)
+  (p : LegAt A a b v x y) : Leg A a b v
+  := second p
+
+
+#define station-0 : Registration := (record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11))
+#define chart-0 (A : U) : Indexed Registration (Effect A) station-0
+  := at-key Registration (Effect A) station-0 (abc A)
+#define order-0 (A : U) : Effect A := order-at A station-0 (chart-0 A)
+#define station-1 : Registration := (record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11))
+#define chart-1 (A : U) : Indexed Registration (Effect A) station-1
+  := at-key Registration (Effect A) station-1 (bac A)
+#define order-1 (A : U) : Effect A := order-at A station-1 (chart-1 A)
+#define station-2 : Registration := (record-H_hy_A11 , ((issuer-RELAY , local-A_hy_11) , slip-H_hy_V_hy_A11))
+#define chart-2 (A : U) : Indexed Registration (Effect A) station-2
+  := at-key Registration (Effect A) station-2 (cab A)
+#define order-2 (A : U) : Effect A := order-at A station-2 (chart-2 A)
+#define station-3 : Registration := (record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11))
+#define chart-3 (A : U) : Indexed Registration (Effect A) station-3
+  := at-key Registration (Effect A) station-3 (bca A)
+#define order-3 (A : U) : Effect A := order-at A station-3 (chart-3 A)
+#define station-4 : Registration := (record-Y_hy_A11 , ((issuer-WEST , local-A_hy_11) , slip-Y_hy_V_hy_A11))
+#define chart-4 (A : U) : Indexed Registration (Effect A) station-4
+  := at-key Registration (Effect A) station-4 (cba A)
+#define order-4 (A : U) : Effect A := order-at A station-4 (chart-4 A)
+#define station-5 : Registration := (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11))
+#define chart-5 (A : U) : Indexed Registration (Effect A) station-5
+  := at-key Registration (Effect A) station-5 (cab A)
+#define order-5 (A : U) : Effect A := order-at A station-5 (chart-5 A)
+#define bounds-0 (A : U)
+  : Line (Pair (Effect A)) (order-0 A , order-5 A) (abc A , requested A)
+  := \ i -> (order-0 A , order-5 A)
+#define bounds-1 (A : U)
+  : Line (Pair (Effect A)) (order-0 A , order-5 A) (abc A , requested A)
+  := \ i -> (order-0 A , order-5 A)
+#define bounds-2 (A : U)
+  : Line (Pair (Effect A)) (order-0 A , order-5 A) (abc A , requested A)
+  := \ i -> (order-0 A , order-5 A)
+
+#define advance-0 (A : U) (v : Triple A) : Triple A
+  := control-at A station-0 station-1 (relay-0 A) (order-0 A v)
+#define step-law-0 (A : U) : Line (Effect A) (advance-0 A) (order-1 A)
+  := \ i -> advance-0 A
+#define hop-0 (A : U) (v : Triple A)
+  : LegAt A (order-0 A) (order-1 A) v station-0 station-1
+  := record-leg A (order-0 A) (step-law-0 A 1_I) v station-0 station-1
+       (leg A (order-0 A) (step-law-0 A 1_I) v)
+#define advance-1 (A : U) (v : Triple A) : Triple A
+  := control-at A station-0 station-2 (relay-1 A) (order-0 A v)
+#define step-law-1 (A : U) : Line (Effect A) (advance-1 A) (order-2 A)
+  := \ i -> advance-1 A
+#define hop-1 (A : U) (v : Triple A)
+  : LegAt A (order-0 A) (order-2 A) v station-0 station-2
+  := record-leg A (order-0 A) (step-law-1 A 1_I) v station-0 station-2
+       (leg A (order-0 A) (step-law-1 A 1_I) v)
+#define advance-2 (A : U) (v : Triple A) : Triple A
+  := control-at A station-1 station-3 (relay-2 A) (order-1 A v)
+#define step-law-2 (A : U) : Line (Effect A) (advance-2 A) (order-3 A)
+  := \ i -> advance-2 A
+#define hop-2 (A : U) (v : Triple A)
+  : LegAt A (order-1 A) (order-3 A) v station-1 station-3
+  := record-leg A (order-1 A) (step-law-2 A 1_I) v station-1 station-3
+       (leg A (order-1 A) (step-law-2 A 1_I) v)
+#define advance-3 (A : U) (v : Triple A) : Triple A
+  := control-at A station-1 station-4 (relay-3 A) (order-1 A v)
+#define step-law-3 (A : U) : Line (Effect A) (advance-3 A) (order-4 A)
+  := \ i -> advance-3 A
+#define hop-3 (A : U) (v : Triple A)
+  : LegAt A (order-1 A) (order-4 A) v station-1 station-4
+  := record-leg A (order-1 A) (step-law-3 A 1_I) v station-1 station-4
+       (leg A (order-1 A) (step-law-3 A 1_I) v)
+#define advance-4 (A : U) (v : Triple A) : Triple A
+  := control-at A station-2 station-3 (relay-4 A) (order-2 A v)
+#define step-law-4 (A : U) : Line (Effect A) (advance-4 A) (order-3 A)
+  := \ i -> advance-4 A
+#define hop-4 (A : U) (v : Triple A)
+  : LegAt A (order-2 A) (order-3 A) v station-2 station-3
+  := record-leg A (order-2 A) (step-law-4 A 1_I) v station-2 station-3
+       (leg A (order-2 A) (step-law-4 A 1_I) v)
+#define advance-5 (A : U) (v : Triple A) : Triple A
+  := control-at A station-3 station-5 (relay-5 A) (order-3 A v)
+#define step-law-5 (A : U) : Line (Effect A) (advance-5 A) (order-5 A)
+  := \ i -> advance-5 A
+#define hop-5 (A : U) (v : Triple A)
+  : LegAt A (order-3 A) (order-5 A) v station-3 station-5
+  := record-leg A (order-3 A) (step-law-5 A 1_I) v station-3 station-5
+       (leg A (order-3 A) (step-law-5 A 1_I) v)
+#define advance-6 (A : U) (v : Triple A) : Triple A
+  := control-at A station-4 station-5 (relay-6 A) (order-4 A v)
+#define step-law-6 (A : U) : Line (Effect A) (advance-6 A) (order-5 A)
+  := \ i -> advance-6 A
+#define hop-6 (A : U) (v : Triple A)
+  : LegAt A (order-4 A) (order-5 A) v station-4 station-5
+  := record-leg A (order-4 A) (step-law-6 A 1_I) v station-4 station-5
+       (leg A (order-4 A) (step-law-6 A 1_I) v)
+
+#define assembled-0 (A : U) (v : Triple A) : JourneyLine A (requested A) v
+  := (paste-legs A (abc A) (order-3 A) (order-5 A) v
+       (paste-legs A (abc A) (order-1 A) (order-3 A) v
+       (take-leg A (order-0 A) (order-1 A) v (first stops-0) (first (second stops-0)) (hop-0 A v))
+       (take-leg A (order-1 A) (order-3 A) v (first (second stops-0)) (first (second (second stops-0))) (hop-2 A v))
+       (panel A (abc A) (order-1 A) (order-3 A) v))
+       (take-leg A (order-3 A) (order-5 A) v (first (second (second stops-0))) (second (second (second stops-0))) (hop-5 A v))
+       (panel A (abc A) (order-3 A) (order-5 A) v))
+#define compare-0 (A : U) (v : Triple A)
+  : Line (JourneyLine A (requested A) v) (assembled-0 A v) (movement A (requested A) v)
+  := single-lift A (requested A) v
+
+#define assembled-1 (A : U) (v : Triple A) : JourneyLine A (requested A) v
+  := (paste-legs A (abc A) (order-4 A) (order-5 A) v
+       (paste-legs A (abc A) (order-1 A) (order-4 A) v
+       (take-leg A (order-0 A) (order-1 A) v (first stops-1) (first (second stops-1)) (hop-0 A v))
+       (take-leg A (order-1 A) (order-4 A) v (first (second stops-1)) (first (second (second stops-1))) (hop-3 A v))
+       (panel A (abc A) (order-1 A) (order-4 A) v))
+       (take-leg A (order-4 A) (order-5 A) v (first (second (second stops-1))) (second (second (second stops-1))) (hop-6 A v))
+       (panel A (abc A) (order-4 A) (order-5 A) v))
+#define compare-1 (A : U) (v : Triple A)
+  : Line (JourneyLine A (requested A) v) (assembled-1 A v) (movement A (requested A) v)
+  := single-lift A (requested A) v
+
+#define assembled-2 (A : U) (v : Triple A) : JourneyLine A (requested A) v
+  := (paste-legs A (abc A) (order-3 A) (order-5 A) v
+       (paste-legs A (abc A) (order-2 A) (order-3 A) v
+       (take-leg A (order-0 A) (order-2 A) v (first stops-2) (first (second stops-2)) (hop-1 A v))
+       (take-leg A (order-2 A) (order-3 A) v (first (second stops-2)) (first (second (second stops-2))) (hop-4 A v))
+       (panel A (abc A) (order-2 A) (order-3 A) v))
+       (take-leg A (order-3 A) (order-5 A) v (first (second (second stops-2))) (second (second (second stops-2))) (hop-5 A v))
+       (panel A (abc A) (order-3 A) (order-5 A) v))
+#define compare-2 (A : U) (v : Triple A)
+  : Line (JourneyLine A (requested A) v) (assembled-2 A v) (movement A (requested A) v)
+  := single-lift A (requested A) v
+
+-- Four boundary charts share one triple. The extra coordinate lets
+-- the two panels involving b meet the panel involving c.
+#define on-cell (A : U) (a b c d : Effect A) (v : Triple A) (l j i : II)
+  : (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (j === 0_I)) \/
+      ((i === 1_I) /\ (j === 1_I) /\ (l === 0_I)) \/
+      ((i === 1_I) /\ (j === 1_I) /\ (l === 1_I))) -> Triple A
+  := \ u -> recOR (i === 0_I |-> a v ,
+      (i === 1_I) /\ (j === 0_I) |-> b v ,
+      (i === 1_I) /\ (j === 1_I) /\ (l === 0_I) |-> c v ,
+      (i === 1_I) /\ (j === 1_I) /\ (l === 1_I) |-> d v)
+#define CellChart (A : U) (a b c d : Effect A) (l j i : II) : U
+  := Σ (v : Triple A) ,
+       (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (j === 0_I)) \/
+          ((i === 1_I) /\ (j === 1_I) /\ (l === 0_I)) \/
+          ((i === 1_I) /\ (j === 1_I) /\ (l === 1_I))) -> Triple A
+         [ TOP |-> on-cell A a b c d v l j i u ]
+
+-- Fix the two inner panels. The other two panels will be read
+-- from the cell, so equality of the outer composites is not a premise.
+#define Cell (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r) : U
+  := (l : II) -> (j : II) ->
+       PathP (\ i -> Σ (view : CellChart A a b c d l j i) , ReceiptAt (index-path i))
+         ((v , \ u -> a v) , before) (second qr l j)
+       [ l === 0_I |-> second pq j , j === 0_I |-> p ]
+-- Compare the two inner charts before converting the dependent
+-- filler. This also distinguishes faces with equal outer displays.
+#define CellAt (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r) : U
+  := Σ (key : Σ (bc : Pair (Effect A)) , bc =_{Pair (Effect A)} (b , c)) ,
+       Cell A a b c d v p q r pq qr
+#define cell (A : U) (a b c d : Effect A) (v : Triple A)
+  : CellAt A a b c d v (leg A a b v) (leg A b c v) (leg A c d v)
+      (panel A a b c v) (panel A b c d v)
+  := (((b , c) , refl) ,
+      \ l j i -> ((v , \ u -> on-cell A a b c d v l j i u) , indexed-field i))
+
+#define left-panel (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Fill A a c d v (paste-legs A a b c v p q pq) r
+  := (refl , \ l -> box l 1_I)
+#define right-panel (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Fill A a b d v p (paste-legs A b c d v q r qr)
+  := (refl , box 1_I)
+#define group-left (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Leg A a d v
+  := paste-legs A a c d v (paste-legs A a b c v p q pq) r
+       (left-panel A a b c d v p q r pq qr box)
+#define group-right (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Leg A a d v
+  := paste-legs A a b d v p (paste-legs A b c d v q r qr)
+       (right-panel A a b c d v p q r pq qr box)
+
+-- The two iterated pastings restrict to the very same corner of
+-- the supplied cell. Project the whole leg including its receipt.
+#define turn (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Line (Leg A a d v)
+      (group-left A a b c d v p q r pq qr box)
+      (group-right A a b c d v p q r pq qr box)
+  := \ m -> box 1_I 1_I
+
+-- Vary the cell with the two inner panels fixed. Its last corner
+-- gives the common target. A concrete route must identify this corner
+-- with its requested movement and the first side with compare-n.
+#define compare-turn (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (initial-box final-box : Cell A a b c d v p q r pq qr)
+  (w : Line (Cell A a b c d v p q r pq qr) initial-box final-box)
+  : PathP (\ m -> Line (Leg A a d v)
+       (turn A a b c d v p q r pq qr initial-box m) (final-box 1_I 1_I))
+      (\ k -> group-left A a b c d v p q r pq qr (w k))
+      (\ k -> group-right A a b c d v p q r pq qr (w k))
+  := \ m k -> turn A a b c d v p q r pq qr (w k) m
+
+-- Read the direct lift at the target of the checked action line.
+-- The comparison can only use a destination justified by this line.
+#define target-lift (A : U) (f g : Effect A)
+  (agrees : Line (Effect A) f g) (v : Triple A)
+  : JourneyLine A g v
+  := movement A (agrees 1_I) v
+
+-- Keep both comparison sides and their common target z in the type.
+#define Commuting (X : U) (x y z : X) (u : Line X x z) (w : Line X y z) : U
+  := Σ (s : Line X x y) , PathP (\ m -> Line X (s m) z) u w
+#define evaluate-cell (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (checked-box : CellAt A a b c d v p q r pq qr)
+  : Commuting (Leg A a d v)
+      (group-left A a b c d v p q r pq qr (second checked-box))
+      (group-right A a b c d v p q r pq qr (second checked-box)) ((second checked-box) 1_I 1_I)
+      (\ k -> group-left A a b c d v p q r pq qr (second checked-box))
+      (\ k -> group-right A a b c d v p q r pq qr (second checked-box))
+  := (turn A a b c d v p q r pq qr (second checked-box) ,
+      compare-turn A a b c d v p q r pq qr (second checked-box) (second checked-box) (\ k -> (second checked-box)))
+
+
+#define right-0 (A : U) (v : Triple A) : JourneyLine A (requested A) v
+  := paste-legs A (abc A) (order-1 A) (requested A) v
+       (take-leg A (order-0 A) (order-1 A) v (first stops-0) (first (second stops-0)) (hop-0 A v))
+       (paste-legs A (order-1 A) (order-3 A) (requested A) v
+         (take-leg A (order-1 A) (order-3 A) v (first (second stops-0)) (first (second (second stops-0))) (hop-2 A v))
+         (take-leg A (order-3 A) (order-5 A) v (first (second (second stops-0))) (second (second (second stops-0))) (hop-5 A v))
+         (panel A (order-1 A) (order-3 A) (requested A) v))
+       (panel A (abc A) (order-1 A) (requested A) v)
+#define right-compare-0 (A : U) (v : Triple A)
+  : Line (JourneyLine A (requested A) v) (right-0 A v) (movement A (requested A) v)
+  := single-lift A (requested A) v
+#define coherence-0 (A : U) (v : Triple A)
+  : Commuting (JourneyLine A (requested A) v)
+      (assembled-0 A v) (right-0 A v) (target-lift A (effect-0 A) (requested A) (agrees-0 A) v)
+      (compare-0 A v) (right-compare-0 A v)
+  := evaluate-cell A (abc A) (order-1 A) (order-3 A) (requested A) v
+       (take-leg A (order-0 A) (order-1 A) v (first stops-0) (first (second stops-0)) (hop-0 A v))
+       (take-leg A (order-1 A) (order-3 A) v (first (second stops-0)) (first (second (second stops-0))) (hop-2 A v))
+       (take-leg A (order-3 A) (order-5 A) v (first (second (second stops-0))) (second (second (second stops-0))) (hop-5 A v))
+       (panel A (abc A) (order-1 A) (order-3 A) v)
+       (panel A (order-1 A) (order-3 A) (requested A) v)
+       (cell A (abc A) (order-1 A) (order-3 A) (requested A) v)
+
+#define right-1 (A : U) (v : Triple A) : JourneyLine A (requested A) v
+  := paste-legs A (abc A) (order-1 A) (requested A) v
+       (take-leg A (order-0 A) (order-1 A) v (first stops-1) (first (second stops-1)) (hop-0 A v))
+       (paste-legs A (order-1 A) (order-4 A) (requested A) v
+         (take-leg A (order-1 A) (order-4 A) v (first (second stops-1)) (first (second (second stops-1))) (hop-3 A v))
+         (take-leg A (order-4 A) (order-5 A) v (first (second (second stops-1))) (second (second (second stops-1))) (hop-6 A v))
+         (panel A (order-1 A) (order-4 A) (requested A) v))
+       (panel A (abc A) (order-1 A) (requested A) v)
+#define right-compare-1 (A : U) (v : Triple A)
+  : Line (JourneyLine A (requested A) v) (right-1 A v) (movement A (requested A) v)
+  := single-lift A (requested A) v
+#define coherence-1 (A : U) (v : Triple A)
+  : Commuting (JourneyLine A (requested A) v)
+      (assembled-1 A v) (right-1 A v) (target-lift A (effect-1 A) (requested A) (agrees-1 A) v)
+      (compare-1 A v) (right-compare-1 A v)
+  := evaluate-cell A (abc A) (order-1 A) (order-4 A) (requested A) v
+       (take-leg A (order-0 A) (order-1 A) v (first stops-1) (first (second stops-1)) (hop-0 A v))
+       (take-leg A (order-1 A) (order-4 A) v (first (second stops-1)) (first (second (second stops-1))) (hop-3 A v))
+       (take-leg A (order-4 A) (order-5 A) v (first (second (second stops-1))) (second (second (second stops-1))) (hop-6 A v))
+       (panel A (abc A) (order-1 A) (order-4 A) v)
+       (panel A (order-1 A) (order-4 A) (requested A) v)
+       (cell A (abc A) (order-1 A) (order-4 A) (requested A) v)
+
+#define right-2 (A : U) (v : Triple A) : JourneyLine A (requested A) v
+  := paste-legs A (abc A) (order-2 A) (requested A) v
+       (take-leg A (order-0 A) (order-2 A) v (first stops-2) (first (second stops-2)) (hop-1 A v))
+       (paste-legs A (order-2 A) (order-3 A) (requested A) v
+         (take-leg A (order-2 A) (order-3 A) v (first (second stops-2)) (first (second (second stops-2))) (hop-4 A v))
+         (take-leg A (order-3 A) (order-5 A) v (first (second (second stops-2))) (second (second (second stops-2))) (hop-5 A v))
+         (panel A (order-2 A) (order-3 A) (requested A) v))
+       (panel A (abc A) (order-2 A) (requested A) v)
+#define right-compare-2 (A : U) (v : Triple A)
+  : Line (JourneyLine A (requested A) v) (right-2 A v) (movement A (requested A) v)
+  := single-lift A (requested A) v
+#define coherence-2 (A : U) (v : Triple A)
+  : Commuting (JourneyLine A (requested A) v)
+      (assembled-2 A v) (right-2 A v) (target-lift A (effect-2 A) (requested A) (agrees-2 A) v)
+      (compare-2 A v) (right-compare-2 A v)
+  := evaluate-cell A (abc A) (order-2 A) (order-3 A) (requested A) v
+       (take-leg A (order-0 A) (order-2 A) v (first stops-2) (first (second stops-2)) (hop-1 A v))
+       (take-leg A (order-2 A) (order-3 A) v (first (second stops-2)) (first (second (second stops-2))) (hop-4 A v))
+       (take-leg A (order-3 A) (order-5 A) v (first (second (second stops-2))) (second (second (second stops-2))) (hop-5 A v))
+       (panel A (abc A) (order-2 A) (order-3 A) v)
+       (panel A (order-2 A) (order-3 A) (requested A) v)
+       (cell A (abc A) (order-2 A) (order-3 A) (requested A) v)
+
+#define agreement
+  : (second (event 0_I) *_1 , second (event 1_I) *_1) =_{Pair Field} (mentions , roles)
+  := refl

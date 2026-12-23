@@ -1,6 +1,7 @@
 import "journey-plan.lang" (Chart, Charts, Trace, Traces, Conflict)
-import "action-io.lang" (Arguments, flag)
-import "output.lang" (Output, Format, summaryOnly, lineOutput, problem)
+import "action-io.lang" (Arguments, flag, refusal)
+import "output.lang" (Output, Format, summaryOnly, lineOutput, problem, memberOf, moduleText, stopWith)
+import "rzk-proof.lang" (hasEvent, rzkResult)
 import "action-admit.lang" (Job, Fields, sourceFields)
 import "action-report.lang" (result, arrange, display)
 import "route-admit.lang" (markJSON, readMark)
@@ -10,7 +11,7 @@ import "delivery-circuit.lang" (controlName, readControl)
 import "permutation.lang" (Permutation)
 import "bench-input.lang" (arrayOf)
 import "bench-search.lang" (collect)
-import "checking.lang" (fieldAt, strField, objectOf, Source, CheckedSource)
+import "checking.lang" (fieldAt, strField, objectOf, Source, CheckedSource, asObject)
 
 def chartJSON : Chart -> Json := fun (c : Chart) => objectOf [pair "at" (markJSON (first c)), pair "code" (jsonText (controlName (second c)))]
 def chartsJSON : Charts -> Json := fun (cs : Charts) => objectOf [pair "schema" (jsonText "role-charts-v1"), pair "charts" (arrayOf Chart chartJSON cs)]
@@ -40,3 +41,33 @@ def publish : Format -> Json -> Certificates -> CheckedSource -> Output := fun (
 def Inputs : Type 0 := Prod Json (Prod Json Json)
 def envelope : Json -> Json -> Json -> Json -> Option Inputs := fun (j p g c : Json) => boolIf (sameJSON j (objectOf [pair "plan" p, pair "registry" g, pair "charts" c])) (some (pair p (pair g c))) none
 def inputs : Json -> Option Inputs := fun (j : Json) => envelope j (fieldAt j "plan") (fieldAt j "registry") (fieldAt j "charts")
+
+-- A graph has one directed program and one independent Errand
+-- program per eligible route. A source selector names the original route.
+def GroupFormat : Type 0 := Sum (Sum Unit Source) (Sum Unit Unit)
+def GroupCall : Type 0 := Prod (Prod (Prod Bytes Bytes) Bytes) GroupFormat
+def groupSummary : GroupFormat := inl (inl unit)
+def forRoute : Source -> GroupFormat := fun (n : Source) => inl (inr n)
+def forCell : GroupFormat := inr (inl unit)
+def forBundle : GroupFormat := inr (inr unit)
+def pickFile : Source -> Option GroupFormat := fun (n : Source) => boolIf (memberOf n ["0", "1", "2", "3", "4", "5", "6", "7"]) (some (forRoute n)) none
+def knownFormat : Format -> Option Bytes -> Option GroupFormat := fun (fmt : Format) (id : Option Bytes) => either (either (fun (_ : Unit) => some groupSummary) (fun (_ : Unit) => bind id (fun (b : Bytes) => bind (bytesToText b) pickFile))) (fun (u : Sum Unit Unit) => option (some (inr u)) (fun (_ : Bytes) => none) id) fmt
+def readFormat : Option Bytes -> Option Bytes -> Option GroupFormat := fun (key index : Option Bytes) => option (some groupSummary) (fun (b : Bytes) => bind (bytesToText b) (fun (s : Source) => bind (flag s) (fun (fmt : Format) => knownFormat fmt index))) key
+def groupFlag : List Bytes -> Option GroupFormat := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 5) (readFormat (listGet xs 3) (listGet xs 4)) none
+def pipeFlag : List Bytes -> Option GroupFormat := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 2) (readFormat (listGet xs 0) (listGet xs 1)) none
+def groupArgs : List Bytes -> Option GroupCall := fun (xs : List Bytes) => bind (listGet xs 0) (fun (p : Bytes) => bind (listGet xs 1) (fun (g : Bytes) => bind (listGet xs 2) (fun (c : Bytes) => bind (groupFlag xs) (fun (fmt : GroupFormat) => some (pair (pair (pair p g) c) fmt)))))
+
+-- Original route ordinals are canonical decimal text from number.
+def Files : Type 0 := List (Prod Source Source)
+def groupInfo : Source -> Source -> Source -> Source -> Json := fun (n p q r : Source) => objectOf [pair "route" (asObject n), pair "left" (jsonArray [jsonArray [asObject p, asObject q], asObject r]), pair "right" (jsonArray [asObject p, jsonArray [asObject q, asObject r]])]
+def studyResult : Json -> List Json -> Json := fun (j : Json) (xs : List Json) => objectOf [pair "schema" (jsonText "route-association-result-v1"), pair "journey" j, pair "associations" (jsonArray xs)]
+def sourceAt : Files -> Source -> Output := fun (xs : Files) (n : Source) => fold (fun (x : Prod Source Source) (next : Output) => boolIf (textEq n (first x)) (pair (second x) (exitCodeOf 0)) next) (refusal "route-not-eligible") xs
+def groupBundle : Json -> Certificates -> Files -> Source -> Json := fun (j : Json) (es : Certificates) (xs : Files) (d : Source) => objectOf [pair "schema" (jsonText "route-association-bundle-v1"), pair "result" j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "journeyErrand" (jsonText (first es)), pair "actionErrand" (jsonText (first (second es))), pair "pilotErrand" (jsonText (second (second es))), pair "rzk" (jsonText d), pair "errand" (arrayOf (Prod Source Source) (fun (x : Prod Source Source) => objectOf [pair "route" (asObject (first x)), pair "source" (jsonText (second x))]) xs)]
+def groupOutput : GroupFormat -> Json -> Certificates -> Files -> Source -> Output := fun (fmt : GroupFormat) (j : Json) (es : Certificates) (xs : Files) (d : Source) => either (either (fun (_ : Unit) => lineOutput j) (sourceAt xs)) (either (fun (_ : Unit) => pair d (exitCodeOf 0)) (fun (_ : Unit) => lineOutput (groupBundle j es xs d))) fmt
+
+-- The directed program still ends in agreement. Rzk prints a progress
+-- line for every declaration, including the additional route cells.
+def cellCommand : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 32768 32768
+
+def checkCell : Source -> (CheckedSource -> Script ExitCode) -> Script ExitCode := fun (s : Source) (k : CheckedSource -> Script ExitCode) => option (stopWith "checker-rzk-setup") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp (textToBytes s)) (fun (r : ProcResult) => k (rzkResult s r))) cellCommand
+def verifyCell : Source -> (CheckedSource -> Script ExitCode) -> Script ExitCode := fun (extra : Source) (k : CheckedSource -> Script ExitCode) => boolIf (hasEvent extra) (moduleText b"presentation.rzk" (fun (prefix : Source) => checkCell "{prefix}\n{extra}" k)) (stopWith "invalid-circuit")

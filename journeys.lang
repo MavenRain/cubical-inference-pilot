@@ -1,6 +1,6 @@
-import "journey-plan.lang" (Chart, Charts, Traces, Conflict, chartKey, inspect)
-import "journey-io.lang" (Inputs, inputs, Certificates, Invocation, arguments, parseCharts, report, disagree, publish)
-import "action-io.lang" (load, errandSource, guestModules, include, Next, readRequest, process)
+import "journey-plan.lang" (Chart, Charts, Traces, Conflict, chartKey, inspect, LegRef, LinkRef, handoffs)
+import "journey-io.lang" (Inputs, inputs, Certificates, Invocation, arguments, parseCharts, report, disagree, publish, GroupFormat, GroupCall, groupArgs, pipeFlag, Files, groupInfo, studyResult, groupOutput, verifyCell)
+import "action-io.lang" (load, errandSource, guestModules, include, Next, readRequest, process, refusal)
 import "action-input.lang" (Request, parseRequest)
 import "action-admit.lang" (Job, plan, journeys, target, ticket)
 import "action-plan.lang" (Rule, Rules, edge)
@@ -8,13 +8,14 @@ import "action-render.lang" (Named, Names, references, number, nameOf, renderRul
 import "action-errand.lang" (stopPair, owner, relay, route)
 import "action-rzk.lang" (adjacent, theory)
 import "cube-rzk.lang" (insertCubes)
-import "route-graph.lang" (Route, Step, Family, routes, station)
+import "route-graph.lang" (Route, Step, Family, routes, station, trail)
+import "cube-errand.lang" (marks)
 import "bridge-links.lang" (Mark, printed, other, issued)
 import "bridge-proof.lang" (markLiteral, rzkMark)
 import "delivery-circuit.lang" (controlName)
-import "permutation.lang" (Permutation, abc, cab)
+import "permutation.lang" (Permutation, abc, cab, Triple, row3)
 import "checking.lang" (Source, CheckedSource, checkSource, every)
-import "output.lang" (Format, summaryOnly, writeResult, moduleText, verifyRzk, stopWith)
+import "output.lang" (Format, summaryOnly, writeResult, moduleText, verifyRzk, stopWith, memberOf)
 import "hybrid-vectors.lang" (readJson, usage)
 import "bench-input.lang" (cancelledRun)
 import "bench-search.lang" (mapList)
@@ -48,9 +49,7 @@ def linkExample : Rule := pair (pair printed other) cab
 def edgeLaw : Path (List Bool) [appears "controlAt station0 station1 relay4" (edgeE (keyed chartsExample) "4" linkExample), appears "expectedLeg A t v order0 order1 stepCode4" (edgeE (keyed chartsExample) "4" linkExample), appears "control-at A station-0 station-1 (relay-4 A)" (edgeD (keyed chartsExample) "4" linkExample), appears "advance-4 A" (edgeD (keyed chartsExample) "4" linkExample), appears "leg A (order-0 A) (step-law-4 A 1_I)" (edgeD (keyed chartsExample) "4" linkExample)] [true, true, true, true, true] := refl
 
 -- A named directed edge and the code for its source and target charts.
-def LinkRef : Type 0 := Prod Source (Prod Source Source)
 def locate : NamesByStop -> Names -> Step -> LinkRef := fun (d : NamesByStop) (rs : Names) (s : Step) => pair (nameOf rs s) (pair (named d (first (edge s))) (named d (second (edge s))))
-def LegRef : Type 0 := Named LinkRef
 def pieces : NamesByStop -> Names -> Route -> List LegRef := fun (d : NamesByStop) (rs : Names) (p : Route) => number LinkRef (mapList Step LinkRef (locate d rs) (first p))
 def indexInPath : LegRef -> Source := fun (p : LegRef) => first p
 def relayName : LegRef -> Source := fun (p : LegRef) => first (second p)
@@ -123,8 +122,10 @@ def proofs : Build -> Source -> Source -> Source -> Source -> Source -> Certific
 def usingCore : Build -> Finish -> Next := fun (b : Build) (k : Finish) (core : Source) => moduleText b"journey-frame.lang" (fun (frame : Source) => moduleText b"journey-edge.lang" (fun (edges : Source) => moduleText b"delivery.lang" (fun (kernel : Source) => errandSource (first b) (fun (action : Source) => withTemplates b k (proofs b core frame edges kernel action)))))
 def programs : Build -> Finish -> Script ExitCode := fun (b : Build) (k : Finish) => fold include (usingCore b k) genericModules ""
 def requireProof : Source -> Next -> Script ExitCode := fun (s : Source) (k : Next) => scriptBind CheckedSource ExitCode (checkSource s) (resultCase Text Source (Script ExitCode) stopWith k)
-def checkAll : Format -> Json -> Finish := fun (fmt : Format) (j : Json) (p : ProofPair) => requireProof (first (first p)) (fun (e : Source) => requireProof (first (second (first p))) (fun (a : Source) => requireProof (second (second (first p))) (fun (u : Source) => verifyRzk (second p) (fun (d : CheckedSource) => writeResult (publish fmt j (pair e (pair a u)) d)))))
-def verify : Format -> Job -> Charts -> Script ExitCode := fun (fmt : Format) (x : Job) (cs : Charts) => option (stopWith "chart-coverage") (resultCase Conflict Traces (Script ExitCode) (fun (c : Conflict) => writeResult (disagree c)) (fun (ts : Traces) => programs (pair x cs) (checkAll fmt (report x ts)))) (inspect cs (journeys x))
+def checkShared : Finish -> Finish := fun (k : Finish) (p : ProofPair) => requireProof (first (first p)) (fun (e : Source) => requireProof (first (second (first p))) (fun (a : Source) => requireProof (second (second (first p))) (fun (u : Source) => k (pair (pair e (pair a u)) (second p)))))
+def checkAll : Format -> Json -> Finish := fun (fmt : Format) (j : Json) => checkShared (fun (p : ProofPair) => verifyRzk (second p) (fun (d : CheckedSource) => writeResult (publish fmt j (first p) d)))
+def withTraces : Job -> Charts -> (Traces -> Script ExitCode) -> Script ExitCode := fun (x : Job) (cs : Charts) (k : Traces -> Script ExitCode) => option (stopWith "chart-coverage") (resultCase Conflict Traces (Script ExitCode) (fun (c : Conflict) => writeResult (disagree c)) k) (inspect cs (journeys x))
+def verify : Format -> Job -> Charts -> Script ExitCode := fun (fmt : Format) (x : Job) (cs : Charts) => withTraces x cs (fun (ts : Traces) => programs (pair x cs) (checkAll fmt (report x ts)))
 def validate : Format -> Job -> Json -> Script ExitCode := fun (fmt : Format) (x : Job) (j : Json) => option (stopWith "invalid-charts") (verify fmt x) (parseCharts j)
 def withCharts : Bytes -> Format -> Job -> Script ExitCode := fun (p : Bytes) (fmt : Format) (x : Job) => readJson p (validate fmt x)
 def start : Invocation -> Script ExitCode := fun (a : Invocation) => load (withCharts (second a)) (first a)
@@ -133,3 +134,68 @@ def compose : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode arg
 def replayInputs : Inputs -> Script ExitCode := fun (xs : Inputs) => option (stopWith "invalid-action-request") (fun (r : Request) => process (fun (fmt : Format) (x : Job) => validate fmt x (second (second xs))) summaryOnly r (first (second xs))) (parseRequest (first xs))
 def readInputs : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-journey-input") replayInputs (inputs j)
 def replay : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option (readRequest b"-" readInputs) (fun (_ : Bytes) => usage) (listGet xs 0))) cancelledRun
+
+-- Preserve the original route ordinal, even in a mixed family.
+def Three : Type 0 := Triple LegRef
+def Selected : Type 0 := Named (Prod Route Three)
+def pickRoute : Named Route -> List LegRef -> List Selected -> List Selected := fun (x : Named Route) (xs : List LegRef) (tail : List Selected) => option tail (fun (three : Three) => cons (pair (first x) (pair (second x) three)) tail) (handoffs xs)
+def selected : NamesByStop -> Names -> Family -> List Selected := fun (cs : NamesByStop) (rs : Names) (ps : Family) => fold (fun (x : Named Route) => pickRoute x (pieces cs rs (second x))) nil (number Route (routes ps))
+def lastRef : LegRef := pair "2" (pair "5" (pair "6" "2"))
+def threeRefs : Three := row3 LegRef firstLegRef nextLegRef lastRef
+def selectedLaw : Path (List Selected) (pickRoute (pair "0" only) [firstLegRef] (pickRoute (pair "1" only) [firstLegRef, nextLegRef, lastRef] (pickRoute (pair "2" only) [] []))) [pair "1" (pair only threeRefs)] := refl
+
+-- Only emit the needed declarations. Renumbering would break the
+-- links to the handoffs in the original graph certificate.
+def subset : (A : Type 0) -> (Source -> A -> Source) -> List A -> List Source -> Source := fun (A : Type 0) (emit : Source -> A -> Source) (xs : List A) (keep : List Source) => textJoin "" (fold (fun (x : Named A) (tail : List Source) => boolIf (memberOf (first x) keep) (cons (emit (first x) (second x)) tail) tail) nil (number A xs))
+def subsetLaw : Path (Prod Source Source) (pair (subset Chart (mention fromExample) chartsExample ["1"]) (subset Chart (mention fromExample) chartsExample ["1", "0", "1"])) (pair "1=cab " "0=abc 1=cab ") := refl
+
+def ordinals : Three -> Prod (List Source) (List Source) := fun (xs : Three) => pair [sourceName (first xs), targetName (first xs), targetName (first (second xs)), targetName (second (second xs))] [relayName (first xs), relayName (first (second xs)), relayName (second (second xs))]
+def ordinalLaw : Path (Prod (List Source) (List Source)) (ordinals threeRefs) (pair ["3", "7", "6", "2"] ["4", "0", "5"]) := refl
+
+-- Keep shared proof definitions identical for every case. Each
+-- standalone program specializes just one path to stay within 1 GiB.
+def groupModules : List Bytes := listAppend genericModules [b"journey-frame.lang", b"journey-edge.lang", b"associator.lang", b"association-faces.lang", b"association.lang", b"association-certificate.lang", b"association-instance.lang"]
+def groupModulesLaw : Path (List Bytes) groupModules (listAppend genericModules [b"journey-frame.lang", b"journey-edge.lang", b"associator.lang", b"association-faces.lang", b"association.lang", b"association-certificate.lang", b"association-instance.lang"]) := refl
+
+def compareE : Source -> LegRef -> LegRef -> LegRef -> Source := fun (n : Source) (p q r : LegRef) => "\ndef regroup{n} : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> Compared A t f (slots r requested) (unitMap Position) := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (f : Row A) => compareThree A t f (slots r requested) {slotPair (targetName p) (targetName q)} (unitMap Position) {legE n p} {legE n q} {legE n r}\ndef certified{n} : (r : SlotProofs) -> (A : Type 0) -> (v : Triple A) -> Compared A deliveryTag (finalRow A v) (slots r requested) (unitMap Position) := fun (r : SlotProofs) (A : Type 0) (v : Triple A) => regroup{n} r A deliveryTag (finalRow A v)\n"
+def rightD : Source -> LegRef -> LegRef -> LegRef -> Source := fun (n : Source) (p q r : LegRef) => "\n#define right-{n} (A : U) (v : Triple A) : JourneyLine A (requested A) v\n  := paste-legs A (abc A) (order-{targetName p} A) (requested A) v\n       {legD n p}\n       (paste-legs A {orderPair (targetName p) (targetName q)} (requested A) v\n         {legD n q}\n         {legD n r}\n         (panel A {orderPair (targetName p) (targetName q)} (requested A) v))\n       (panel A (abc A) (order-{targetName p} A) (requested A) v)\n#define right-compare-{n} (A : U) (v : Triple A)\n  : Line (JourneyLine A (requested A) v) (right-{n} A v) (movement A (requested A) v)\n  := single-lift A (requested A) v\n"
+def targetD : Source -> Source := fun (n : Source) => "(target-lift A (effect-{n} A) (requested A) (agrees-{n} A) v)"
+def targetDLaw : Path Source (targetD "3") "(target-lift A (effect-3 A) (requested A) (agrees-3 A) v)" := refl
+def compareD : Source -> LegRef -> LegRef -> LegRef -> Source := fun (n : Source) (p q r : LegRef) => "{rightD n p q r}#define coherence-{n} (A : U) (v : Triple A)\n  : Commuting (JourneyLine A (requested A) v)\n      (assembled-{n} A v) (right-{n} A v) {targetD n}\n      (compare-{n} A v) (right-compare-{n} A v)\n  := evaluate-cell A (abc A) {orderPair (targetName p) (targetName q)} (requested A) v\n       {legD n p}\n       {legD n q}\n       {legD n r}\n       (panel A (abc A) {orderPair (targetName p) (targetName q)} v)\n       (panel A {orderPair (targetName p) (targetName q)} (requested A) v)\n       (cell A (abc A) {orderPair (targetName p) (targetName q)} (requested A) v)\n"
+def exampleE : Source := compareE "1" firstLegRef nextLegRef lastRef
+def exampleD : Source := compareD "1" firstLegRef nextLegRef lastRef
+def groupingLaw : Path (List Bool) [appears "compareThree A t f (slots r requested) (frame7 r) (frame6 r) (unitMap Position)" exampleE, appears (legE "1" firstLegRef) exampleE, appears (legE "1" nextLegRef) exampleE, appears (legE "1" lastRef) exampleE, appears "deliveryTag (finalRow A v)" exampleE, appears "paste-legs A (order-7 A) (order-6 A) (requested A)" (rightD "1" firstLegRef nextLegRef lastRef), appears "assembled-1 A v" exampleD, appears "compare-1 A v" exampleD, appears "right-1 A v" exampleD, appears "movement A (requested A) v" exampleD, appears "panel A (order-7 A) (order-6 A) (requested A)" exampleD, appears (legD "1" nextLegRef) exampleD, appears "cell A (abc A) (order-7 A) (order-6 A) (requested A)" exampleD] [true, true, true, true, true, true, true, true, true, true, true, true, true] := refl
+
+-- Each route uses its own four declared charts and three relays,
+-- with both sets still indexed in the entire graph.
+def caseHeader : Rules -> Charts -> Source -> Route -> Three -> Source := fun (rs : Rules) (cs : Charts) (n : Source) (r : Route) (xs : Three) => "\ndef stops{n} : Itinerary := {marks (trail r)}\n{subset Chart (stationE rs) cs (first (ordinals xs))}{boundsE n (sourceName (first xs)) (targetName (second (second xs)))}\n{subset Rule relay rs (second (ordinals xs))}\n{subset Rule (edgeE (keyed cs)) rs (second (ordinals xs))}"
+def onTriple : (B : Type 0) -> (Source -> LegRef -> LegRef -> LegRef -> B) -> Source -> Three -> B := fun (B : Type 0) (emit : Source -> LegRef -> LegRef -> LegRef -> B) (n : Source) (xs : Three) => emit n (first xs) (first (second xs)) (second (second xs))
+def withLegs : (Source -> LegRef -> LegRef -> LegRef -> Source) -> Selected -> Source := fun (emit : Source -> LegRef -> LegRef -> LegRef -> Source) (x : Selected) => onTriple Source emit (first x) (second (second x))
+def selectedExample : Selected := pair "1" (pair only threeRefs)
+def tinyRef : LegRef := pair "0" (pair "0" (pair "0" "1"))
+def sampleHeader : Source := caseHeader fromExample chartsExample "1" only (row3 LegRef tinyRef tinyRef tinyRef)
+def headerLaw : Path (List Bool) [appears "def stops1 : Itinerary" sampleHeader, appears "def station0 : Registration" sampleHeader, appears "def station1 : Registration" sampleHeader, appears "def hop0 " sampleHeader, appears "def stepLaw0 " sampleHeader, appears "def bounds1 " sampleHeader, appears "def hop1 " sampleHeader, textEq (withLegs compareD selectedExample) exampleD, textEq (withLegs compareE selectedExample) exampleE] [true, true, true, true, true, true, false, true, true] := refl
+
+def routeFile : Job -> Charts -> Source -> Selected -> Prod Source Source := fun (x : Job) (cs : Charts) (core : Source) (z : Selected) => pair (first z) "{core}\ndef requested : Permutation := {controlName (target x)}\n{owner (ticket x)}def finalRow : (A : Type 0) -> Triple A -> Row A := fun (A : Type 0) => outputAt A (intent A requested)\n{caseHeader (second (plan x)) cs (first z) (first (second z)) (second (second z))}{withLegs compareE z}"
+def groupingInfo : Selected -> Json := fun (x : Selected) => onTriple Json (fun (n : Source) (p q r : LegRef) => groupInfo n (relayName p) (relayName q) (relayName r)) (first x) (second (second x))
+def associationD : List Selected -> Source -> Source -> Option Source := fun (xs : List Selected) (cells : Source) => insertCubes "{cells}\n{textJoin "" (mapList Selected Source (withLegs compareD) xs)}"
+def groupResult : Json -> List Selected -> Json := fun (j : Json) (xs : List Selected) => studyResult j (mapList Selected Json groupingInfo xs)
+def directedLaw : Path (Prod Json (Prod (Option Source) (Option Source))) (pair (groupingInfo selectedExample) (pair (associationD [selectedExample] "T" "missing") (associationD [selectedExample] "T" "#define agreement\nend"))) (pair (groupInfo "1" "4" "0" "5") (pair none (some "T\n{exampleD}\n#define agreement\nend"))) := refl
+
+-- Nothing is published until all shared certificates, every selected
+-- Errand file and the extended directed program have passed.
+def requireFile : Prod Source Source -> Script ExitCode -> Script ExitCode := fun (file : Prod Source Source) (next : Script ExitCode) => requireProof (second file) (fun (_ : Source) => next)
+def verifyGroups : GroupFormat -> Json -> Certificates -> Files -> Source -> Script ExitCode := fun (fmt : GroupFormat) (j : Json) (es : Certificates) (xs : Files) (d : Source) => fold requireFile (verifyCell d (fun (checked : CheckedSource) => resultCase Text Source (Script ExitCode) stopWith (fun (proof : Source) => writeResult (groupOutput fmt j es xs proof)) checked)) xs
+def withGroups : GroupFormat -> Json -> Build -> List Selected -> ProofPair -> Source -> Next := fun (fmt : GroupFormat) (j : Json) (b : Build) (xs : List Selected) (p : ProofPair) (cells core : Source) => option (stopWith "invalid-circuit") (verifyGroups fmt (groupResult j xs) (first p) (mapList Selected (Prod Source Source) (routeFile (first b) (second b) core) xs)) (associationD xs cells (second p))
+def sharedGroups : GroupFormat -> Json -> Build -> List Selected -> ProofPair -> Next := fun (fmt : GroupFormat) (j : Json) (b : Build) (xs : List Selected) (p : ProofPair) (cells : Source) => fold include (withGroups fmt j b xs p cells) groupModules ""
+def checkGroups : GroupFormat -> Json -> Build -> List Selected -> Finish := fun (fmt : GroupFormat) (j : Json) (b : Build) (xs : List Selected) => checkShared (fun (p : ProofPair) => moduleText b"association.rzk.in" (sharedGroups fmt j b xs p))
+def makeGroups : GroupFormat -> Json -> Build -> List Selected -> Script ExitCode := fun (fmt : GroupFormat) (j : Json) (b : Build) (xs : List Selected) => option (writeResult (refusal "no-three-handoff-route")) (fun (_ : Selected) => programs b (checkGroups fmt j b xs)) (listGet xs 0)
+def planGroups : GroupFormat -> Job -> Charts -> Traces -> Script ExitCode := fun (fmt : GroupFormat) (x : Job) (cs : Charts) (ts : Traces) => makeGroups fmt (report x ts) (pair x cs) (selected (keyed cs) (references (second (plan x))) (first (plan x)))
+def admitGroups : GroupFormat -> Job -> Charts -> Script ExitCode := fun (fmt : GroupFormat) (x : Job) (cs : Charts) => withTraces x cs (planGroups fmt x cs)
+def checkCharts : GroupFormat -> Job -> Json -> Script ExitCode := fun (fmt : GroupFormat) (x : Job) (j : Json) => option (stopWith "invalid-charts") (admitGroups fmt x) (parseCharts j)
+def openGroup : GroupCall -> Script ExitCode := fun (args : GroupCall) => load (fun (_ : Format) (x : Job) => readJson (second (first args)) (checkCharts (second args) x)) (pair (first (first args)) summaryOnly)
+def associate : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage openGroup (groupArgs xs))) cancelledRun
+
+def fromGroup : GroupFormat -> Inputs -> Script ExitCode := fun (fmt : GroupFormat) (xs : Inputs) => option (stopWith "invalid-action-request") (fun (r : Request) => process (fun (_ : Format) (x : Job) => checkCharts fmt x (second (second xs))) summaryOnly r (first (second xs))) (parseRequest (first xs))
+def groupPipe : GroupFormat -> Script ExitCode := fun (fmt : GroupFormat) => readRequest b"-" (fun (j : Json) => option (stopWith "invalid-journey-input") (fromGroup fmt) (inputs j))
+def reassociate : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage groupPipe (pipeFlag xs))) cancelledRun

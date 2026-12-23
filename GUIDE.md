@@ -509,6 +509,19 @@ The first command succeeds. At X the two histories already agree again. The seco
 
 For the accepted journey, follow `stepLaw1`, `assembled2`, `compare2` and `sectionLaw` in [Errand](journeys/three.lang). In [Rzk](journeys/three.rzk), follow `step-law-1`, `hop-1`, `assembled-2` and `compare-2`. The [proof guide](journeys/README.md#how-the-dependent-paths-compose) explains the slot types, receipt and square used at each join.
 
+## Associativity of three handoffs
+
+Look at the first route S → D → X → Z. The [result](associations/result.json) lists the same three relay numbers twice. On the left, paste S → D and D → X before continuing to Z. On the right, paste D → X and X → Z first. Each grouping knows how to reach the direct lift from S to Z. Do the two comparisons agree as we change the grouping?
+
+```sh
+langc run journeys.lang associate actions/three.json actions/registry.json journeys/charts.json
+langc run journeys.lang associate actions/three.json actions/registry.json journeys/charts.json --rzk
+```
+
+In [the first Errand proof](associations/route-0.lang), `regroup0` passes the same three registered legs to `compareThree`. The path `rebracket` changes their grouping. The dependent square `comparisonLaw` keeps the direct lift fixed as the starting path changes. Its projection carries the field and receipt throughout the square. In [Rzk](associations/three.rzk), `coherence-0` checks the two comparisons against the destination supplied by `agrees-0`.
+
+Try replacing the first command's plan with `journeys/compensated.json`. The command still stops at H, even though the first route goes through D. All routes must pass the chart checks before any proof is exported. The [walkthrough](associations/README.md) explains how the two checkers establish the result and what happens on shorter routes.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

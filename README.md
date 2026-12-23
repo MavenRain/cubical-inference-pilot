@@ -224,6 +224,17 @@ langc run journeys.lang compose journeys/compensated.json actions/registry.json 
 
 The second command exits 2 at `H-A11`, where the chart expects `cab` and the relays produce `cba`. It emits no bundle. In each [synthetic graph](journeys/README.md#what-the-endpoint-misses), all 1,296 assignments reached the requested destination, 16 preserved the repeated display names at every stop, and one matched all the charts. Follow [the worked example](GUIDE.md#handoff-by-handoff-dependent-paths) to see what moved.
 
+### Associativity of three handoffs
+
+Does it matter which two handoffs we paste first? The [associativity experiment](associations/README.md) constructs both groupings of the same three registered paths. It carries the field and indexed receipt between them and checks that both comparisons to the direct lift agree.
+
+```sh
+langc run journeys.lang associate actions/three.json actions/registry.json journeys/charts.json
+langc run journeys.lang associate actions/three.json actions/registry.json journeys/charts.json --errand 0
+```
+
+[Route 0](associations/result.json) uses relays 0, 2 and 5. The proof changes `[[0,2],5]` to `[0,[2,5]]` while retaining the intermediate registrations. The [offline study](associations/README.md#proof-sizes) covers up to eight eligible routes. The largest bundle takes 966,658 bytes.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -299,7 +310,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [compare the two ways of composing three handoffs](journeys/README.md#next-experiment). Both parenthesizations should carry the same field under the same receipt. Check that their comparisons to the single lift also agree.
+Next, [check the pentagon for four handoffs](associations/README.md#next-experiment). There are five ways to group them. The two sequences of reassociations between the extreme groupings should agree on the carried fields and their comparisons to the direct lift.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

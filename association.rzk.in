@@ -1,0 +1,112 @@
+-- Four boundary charts share one triple. The extra coordinate lets
+-- the two panels involving b meet the panel involving c.
+#define on-cell (A : U) (a b c d : Effect A) (v : Triple A) (l j i : II)
+  : (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (j === 0_I)) \/
+      ((i === 1_I) /\ (j === 1_I) /\ (l === 0_I)) \/
+      ((i === 1_I) /\ (j === 1_I) /\ (l === 1_I))) -> Triple A
+  := \ u -> recOR (i === 0_I |-> a v ,
+      (i === 1_I) /\ (j === 0_I) |-> b v ,
+      (i === 1_I) /\ (j === 1_I) /\ (l === 0_I) |-> c v ,
+      (i === 1_I) /\ (j === 1_I) /\ (l === 1_I) |-> d v)
+#define CellChart (A : U) (a b c d : Effect A) (l j i : II) : U
+  := Σ (v : Triple A) ,
+       (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (j === 0_I)) \/
+          ((i === 1_I) /\ (j === 1_I) /\ (l === 0_I)) \/
+          ((i === 1_I) /\ (j === 1_I) /\ (l === 1_I))) -> Triple A
+         [ TOP |-> on-cell A a b c d v l j i u ]
+
+-- Fix the two inner panels. The other two panels will be read
+-- from the cell, so equality of the outer composites is not a premise.
+#define Cell (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r) : U
+  := (l : II) -> (j : II) ->
+       PathP (\ i -> Σ (view : CellChart A a b c d l j i) , ReceiptAt (index-path i))
+         ((v , \ u -> a v) , before) (second qr l j)
+       [ l === 0_I |-> second pq j , j === 0_I |-> p ]
+-- Compare the two inner charts before converting the dependent
+-- filler. This also distinguishes faces with equal outer displays.
+#define CellAt (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r) : U
+  := Σ (key : Σ (bc : Pair (Effect A)) , bc =_{Pair (Effect A)} (b , c)) ,
+       Cell A a b c d v p q r pq qr
+#define cell (A : U) (a b c d : Effect A) (v : Triple A)
+  : CellAt A a b c d v (leg A a b v) (leg A b c v) (leg A c d v)
+      (panel A a b c v) (panel A b c d v)
+  := (((b , c) , refl) ,
+      \ l j i -> ((v , \ u -> on-cell A a b c d v l j i u) , indexed-field i))
+
+#define left-panel (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Fill A a c d v (paste-legs A a b c v p q pq) r
+  := (refl , \ l -> box l 1_I)
+#define right-panel (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Fill A a b d v p (paste-legs A b c d v q r qr)
+  := (refl , box 1_I)
+#define group-left (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Leg A a d v
+  := paste-legs A a c d v (paste-legs A a b c v p q pq) r
+       (left-panel A a b c d v p q r pq qr box)
+#define group-right (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Leg A a d v
+  := paste-legs A a b d v p (paste-legs A b c d v q r qr)
+       (right-panel A a b c d v p q r pq qr box)
+
+-- The two iterated pastings restrict to the very same corner of
+-- the supplied cell. Project the whole leg including its receipt.
+#define turn (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (box : Cell A a b c d v p q r pq qr)
+  : Line (Leg A a d v)
+      (group-left A a b c d v p q r pq qr box)
+      (group-right A a b c d v p q r pq qr box)
+  := \ m -> box 1_I 1_I
+
+-- Vary the cell with the two inner panels fixed. Its last corner
+-- gives the common target. A concrete route must identify this corner
+-- with its requested movement and the first side with compare-n.
+#define compare-turn (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (initial-box final-box : Cell A a b c d v p q r pq qr)
+  (w : Line (Cell A a b c d v p q r pq qr) initial-box final-box)
+  : PathP (\ m -> Line (Leg A a d v)
+       (turn A a b c d v p q r pq qr initial-box m) (final-box 1_I 1_I))
+      (\ k -> group-left A a b c d v p q r pq qr (w k))
+      (\ k -> group-right A a b c d v p q r pq qr (w k))
+  := \ m k -> turn A a b c d v p q r pq qr (w k) m
+
+-- Read the direct lift at the target of the checked action line.
+-- The comparison can only use a destination justified by this line.
+#define target-lift (A : U) (f g : Effect A)
+  (agrees : Line (Effect A) f g) (v : Triple A)
+  : JourneyLine A g v
+  := movement A (agrees 1_I) v
+
+-- Keep both comparison sides and their common target z in the type.
+#define Commuting (X : U) (x y z : X) (u : Line X x z) (w : Line X y z) : U
+  := Σ (s : Line X x y) , PathP (\ m -> Line X (s m) z) u w
+#define evaluate-cell (A : U) (a b c d : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (r : Leg A c d v)
+  (pq : Fill A a b c v p q) (qr : Fill A b c d v q r)
+  (checked-box : CellAt A a b c d v p q r pq qr)
+  : Commuting (Leg A a d v)
+      (group-left A a b c d v p q r pq qr (second checked-box))
+      (group-right A a b c d v p q r pq qr (second checked-box)) ((second checked-box) 1_I 1_I)
+      (\ k -> group-left A a b c d v p q r pq qr (second checked-box))
+      (\ k -> group-right A a b c d v p q r pq qr (second checked-box))
+  := (turn A a b c d v p q r pq qr (second checked-box) ,
+      compare-turn A a b c d v p q r pq qr (second checked-box) (second checked-box) (\ k -> (second checked-box)))

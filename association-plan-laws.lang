@@ -1,0 +1,9 @@
+import "journey-plan.lang" (LegRef, complete, handoffs)
+import "permutation.lang" (Triple, row3)
+
+def firstLegRef : LegRef := pair "0" (pair "4" (pair "3" "7"))
+def nextLegRef : LegRef := pair "1" (pair "0" (pair "7" "6"))
+def lastLegRef : LegRef := pair "2" (pair "5" (pair "6" "2"))
+def exampleTriple : Triple LegRef := row3 LegRef firstLegRef nextLegRef lastLegRef
+def arityLaw : Path (List Bool) [complete 0, complete 1, complete 2, complete 3, complete 4] [false, false, false, true, false] := refl
+def orderLaw : Path (List (Option (Triple LegRef))) [handoffs [], handoffs [firstLegRef], handoffs [firstLegRef, nextLegRef], handoffs [firstLegRef, nextLegRef, lastLegRef], handoffs [firstLegRef, nextLegRef, lastLegRef, firstLegRef]] [none, none, none, some exampleTriple, none] := refl

@@ -1,0 +1,6 @@
+import "association.lang" (bracketLeft, bracketRight)
+import "journey-edge.lang" (Joined, stitch)
+import "journey-frame.lang" (RoleFrame, Row)
+import "action-types.lang" (DeliveryTag)
+
+def bracketsLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> Path (Prod (Joined A t f a d) (Joined A t f a d)) (pair (bracketLeft A t f a b c d p q r) (bracketRight A t f a b c d p q r)) (pair (stitch A t f a c d (stitch A t f a b c p q) r) (stitch A t f a b d p (stitch A t f b c d q r))) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) => refl

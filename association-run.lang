@@ -1,0 +1,24 @@
+import "hybrid-tests.lang" (run)
+import "dual-tests.lang" (checkOne)
+import "test-runner.lang" (Outcome, Transcript, cleanRun, stdoutText, execTool)
+import "checking.lang" (fieldAt, asObject, strField)
+import "action-tests.lang" (three, registry)
+import "journey-tests.lang" (charts)
+
+-- Eight standalone files plus the three original sources and Rzk
+-- occupy about one MiB. Bound the subprocess and both streams.
+def captureSpec : List Bytes -> Option CmdSpec := fun (args : List Bytes) => cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 180000000000) 2097152 8192
+def captureLaw : (args : List Bytes) -> Path (Option CmdSpec) (captureSpec args) (cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 180000000000) 2097152 8192) := fun (args : List Bytes) => refl
+def associate : List Bytes -> List Bytes := run b"journeys.lang" b"associate"
+def reassociate : List Bytes -> List Bytes := run b"journeys.lang" b"reassociate"
+def mainFiles : List Bytes := [three, registry, charts]
+def fourFiles : List Bytes := [b"actions/four.json", b"branches/registry.json", charts]
+def withFlags : List Bytes -> List Bytes -> List Bytes := fun (xs flags : List Bytes) => associate (listAppend xs flags)
+def callsLaw : Path (List (List Bytes)) [withFlags mainFiles [b"--errand", b"2"], withFlags fourFiles [b"--bundle"], reassociate [b"--rzk"]] [[b"run", b"journeys.lang", b"associate", b"actions/three.json", b"actions/registry.json", b"journeys/charts.json", b"--errand", b"2"], [b"run", b"journeys.lang", b"associate", b"actions/four.json", b"branches/registry.json", b"journeys/charts.json", b"--bundle"], [b"run", b"journeys.lang", b"reassociate", b"--rzk"]] := refl
+
+def withInput : List Bytes -> Text -> Script Outcome := fun (flags : List Bytes) => checkOne (captureSpec (reassociate flags))
+def withFiles : List Bytes -> List Bytes -> Script Outcome := fun (xs flags : List Bytes) => checkOne (captureSpec (withFlags xs flags)) ""
+def feedPacket : List Bytes -> Transcript -> Script Outcome := fun (flags : List Bytes) (t : Transcript) => boolIf (cleanRun t) (withInput flags (stdoutText t)) (scriptPure Outcome none)
+def scenario : Bytes -> List Bytes -> Script Outcome := fun (name : Bytes) (flags : List Bytes) => scriptBind Outcome Outcome (execTool (run b"journey-stress.lang" name nil) b"") (option (scriptPure Outcome none) (feedPacket flags))
+def firstRoute : Json -> Text := fun (j : Json) => option "" (fun (x : Json) => strField x "source") (bind (jsonAsArray (fieldAt j "errand")) (fun (xs : List Json) => listGet xs 0))
+def pickLaw : Path (List Text) [firstRoute jsonNull, firstRoute (asObject "\{\"errand\": [\{\"source\":\"first\"}, \{\"source\":\"next\"}]}")] ["", "first"] := refl

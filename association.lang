@@ -1,0 +1,38 @@
+import "journey-frame.lang" (RoleFrame, Row, Total, point, Passage, cross, pasteLegs, joinTwo)
+import "journey-edge.lang" (Joined, directJourney, stitch, carried, Over)
+import "action-types.lang" (DeliveryTag)
+import "associator.lang" (associate, leftUnit, returnAlong)
+import "association-faces.lang" (cellAgreement)
+
+-- Both groupings consume the very same three certified passages.
+def Grouping : Type 1 := (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> Joined A t f a b -> Joined A t f b c -> Joined A t f c d -> Joined A t f a d
+
+def bracketLeft : Grouping := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) => stitch A t f a c d (stitch A t f a b c p q) r
+def bracketRight : Grouping := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) => stitch A t f a b d p (stitch A t f b c d q r)
+
+def rebracket : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> Path (Passage A t f a d) (witness (bracketLeft A t f a b c d p q r)) (witness (bracketRight A t f a b c d p q r)) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) => associate (Total A t) (point A t f a) (point A t f b) (point A t f c) (point A t f d) (witness p) (witness q) (witness r)
+
+-- Rewind a supplied comparison only along its own path.
+def approach : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (p : Joined A t f a b) -> Path (Joined A t f a b) p (directJourney A t f a b) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (p : Joined A t f a b) (m : I) => pack (payload p @ m) (fun (n : I) => payload p @ (m \/ n))
+
+-- Stitch inserts a leading reflexivity when both inputs are direct.
+-- Its unit law keeps the underlying concatenation fixed.
+def unpad : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Path (Joined A t f a c) (stitch A t f a b c (directJourney A t f a b) (directJourney A t f b c)) (pack (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (joinTwo A t f a b c)) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (m : I) => pack (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (leftUnit (Passage A t f a c) (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (cross A t f a c) (joinTwo A t f a b c) @ m)
+
+-- Recover the supplied evidence as an entire joined passage.
+def restore : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (p : Joined A t f a b) -> Path (Joined A t f a b) (directJourney A t f a b) p := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (p : Joined A t f a b) => returnAlong (Joined A t f a b) p (directJourney A t f a b) (approach A t f a b p)
+
+-- Restore the leading unit only in the comparison fiber. This holds
+-- its underlying total path fixed throughout the change.
+def padComparison : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Path (Joined A t f a c) (pack (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (joinTwo A t f a b c)) (stitch A t f a b c (directJourney A t f a b) (directJourney A t f b c)) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (l : I) => pack (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (returnAlong (Path (Passage A t f a c) (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (cross A t f a c)) (payload (stitch A t f a b c (directJourney A t f a b) (directJourney A t f b c))) (joinTwo A t f a b c) (fun (k : I) => payload (unpad A t f a b c @ k)) @ l)
+
+-- The side comparisons here are the exact payloads of stitch,
+-- including the padding on the inner two-leg journey.
+def directCase : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> PathP (fun (l : I) => Path (Passage A t f a d) (rebracket A t f a b c d (directJourney A t f a b) (directJourney A t f b c) (directJourney A t f c d) @ l) (cross A t f a d)) (payload (bracketLeft A t f a b c d (directJourney A t f a b) (directJourney A t f b c) (directJourney A t f c d))) (payload (bracketRight A t f a b c d (directJourney A t f a b) (directJourney A t f b c) (directJourney A t f c d))) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (l k : I) => hcomp (Passage A t f a d) (~l \/ l \/ ~k \/ k) (fun (n : I) => [ ~l -> payload (stitch A t f a c d (padComparison A t f a b c @ n) (directJourney A t f c d)) @ k, l -> payload (stitch A t f a b d (directJourney A t f a b) (padComparison A t f b c d @ n)) @ k, ~k -> rebracket A t f a b c d (directJourney A t f a b) (directJourney A t f b c) (directJourney A t f c d) @ l, k -> cross A t f a d ]) (cellAgreement A t f a b c d @ l @ k)
+
+-- Pull all four faces back along the supplied evidence. No uniqueness
+-- principle is needed for either the paths or their comparisons.
+def comparisonLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> PathP (fun (l : I) => Path (Passage A t f a d) (rebracket A t f a b c d p q r @ l) (cross A t f a d)) (payload (bracketLeft A t f a b c d p q r)) (payload (bracketRight A t f a b c d p q r)) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (l k : I) => hcomp (Passage A t f a d) (~l \/ l \/ ~k \/ k) (fun (n : I) => [ ~l -> payload (bracketLeft A t f a b c d (restore A t f a b p @ n) (restore A t f b c q @ n) (restore A t f c d r @ n)) @ k, l -> payload (bracketRight A t f a b c d (restore A t f a b p @ n) (restore A t f b c q @ n) (restore A t f c d r @ n)) @ k, ~k -> rebracket A t f a b c d (restore A t f a b p @ n) (restore A t f b c q @ n) (restore A t f c d r @ n) @ l, k -> cross A t f a d ]) (directCase A t f a b c d @ l @ k)
+
+-- Read the dependent field and receipt all along reassociation.
+def carryAcross : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (p : Joined A t f a b) -> (q : Joined A t f b c) -> (r : Joined A t f c d) -> PathP (fun (l : I) => Over A t f a d (rebracket A t f a b c d p q r @ l)) (carried A t f a d (witness (bracketLeft A t f a b c d p q r))) (carried A t f a d (witness (bracketRight A t f a b c d p q r))) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (p : Joined A t f a b) (q : Joined A t f b c) (r : Joined A t f c d) (l : I) => carried A t f a d (rebracket A t f a b c d p q r @ l)

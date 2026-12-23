@@ -125,4 +125,4 @@ The tests cover all six requested permutations, reversed declarations, zero thro
 
 ## Next experiment
 
-**Compare the two ways to parenthesize three handoffs.** Construct both `(p · q) · r` and `p · (q · r)` from the same registered legs. Transport the field and indexed receipt along their associativity witness. Then check that their two comparisons to the direct lift agree along this witness. A useful negative control would supply a different inner face while keeping both endpoint displays fixed.
+[Associativity for three handoffs](../associations/README.md) builds both `(p · q) · r` and `p · (q · r)` from the same registered legs. It checks how the two comparisons to the direct lift fit together. A negative test replaces an inner panel while keeping the outer displays fixed.

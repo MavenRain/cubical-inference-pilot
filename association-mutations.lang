@@ -1,0 +1,33 @@
+import "association-run.lang" (withFiles, mainFiles, firstRoute)
+import "journey-mutations.lang" (Rewrite, guest, directed, failed)
+import "test-runner.lang" (Case, Transcript, Outcome, cleanRun, stdoutText)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (Source, objectOf, asObject, strField)
+
+-- Change the two inner frames only, preserving both outer displays.
+def swapFrames : Rewrite := textReplace "(totalCell A t f a b c d @ l)" "(totalCell A t f a c b d @ l)"
+def swapCell : Rewrite := textReplace "(cell A (abc A) (order-1 A) (order-3 A) (requested A) v)" "(cell A (abc A) (order-3 A) (order-1 A) (requested A) v)"
+def otherInner : Rewrite := textReplace "(panel A (order-1 A) (order-3 A) (requested A) v)" "(panel A (order-1 A) (order-4 A) (requested A) v)"
+def faceLaw : Path (List Source) [swapFrames "(totalCell A t f a b c d @ l)", swapCell "(cell A (abc A) (order-1 A) (order-3 A) (requested A) v)", otherInner "(panel A (order-1 A) (order-3 A) (requested A) v)"] ["(totalCell A t f a c b d @ l)", "(cell A (abc A) (order-3 A) (order-1 A) (requested A) v)", "(panel A (order-1 A) (order-4 A) (requested A) v)"] := refl
+
+-- Supply a different, valid receipt at the cell, leaving the ordinary
+-- leg and its two endpoint receipts untouched.
+def wrongCellReceipt : Rewrite := fun (s : Source) => textReplace "on-cell A a b c d v l j i u) , indexed-field i" "on-cell A a b c d v l j i u) , at-key DeliveryIdentity DeliveryReceipt (index-path i) receipt-R_hy_A12" (textReplace "#data DeliveryReceipt := receipt-R_hy_A11" "#data DeliveryReceipt := receipt-R_hy_A11 | receipt-R_hy_A12" s)
+def receiptLaw : Path Source (wrongCellReceipt "#data DeliveryReceipt := receipt-R_hy_A11\non-cell A a b c d v l j i u) , indexed-field i") "#data DeliveryReceipt := receipt-R_hy_A11 | receipt-R_hy_A12\non-cell A a b c d v l j i u) , at-key DeliveryIdentity DeliveryReceipt (index-path i) receipt-R_hy_A12" := refl
+
+def wrongTag : Rewrite := textReplace "regroup0 r A deliveryTag" "regroup0 r A (pair (first deliveryTag) (pack (inr \"R-A12\") refl))"
+def copyLeft : Rewrite := textReplace "(bracketRight A t f a b c d p q r) (rebracket A t f a b c d p q r) (certifyThree" "(bracketLeft A t f a b c d p q r) (rebracket A t f a b c d p q r) (certifyThree"
+def across : Rewrite := textReplace "(rebracket A t f a b c d p q r) (certifyThree" "refl (certifyThree"
+def wrongStop : Rewrite := textReplace "(stops0 firstStop) (stops0 secondStop) (hop2" "(stops0 departure) (stops0 secondStop) (hop2"
+def wrongStopD : Rewrite := textReplace "(first (second stops-0)) (first (second (second stops-0))) (hop-2" "(first stops-0) (first (second (second stops-0))) (hop-2"
+
+def absentFace : Rewrite := textReplace "(backFace A t f a b c d)" "refl"
+def duplicateSide : Rewrite := textReplace "l -> payload (bracketRight A t f a b c d (restore" "l -> payload (bracketLeft A t f a b c d (restore"
+def wrongTarget : Rewrite := textReplace "target-lift A (effect-0 A) (requested A) (agrees-0 A) v" "target-lift A (effect-0 A) (abc A) (agrees-0 A) v"
+def comparisonEditsLaw : Path (List Source) [absentFace "(backFace A t f a b c d)", duplicateSide "l -> payload (bracketRight A t f a b c d (restore", wrongTarget "target-lift A (effect-0 A) (requested A) (agrees-0 A) v"] ["refl", "l -> payload (bracketLeft A t f a b c d (restore", "target-lift A (effect-0 A) (abc A) (agrees-0 A) v"] := refl
+
+def cases : Json -> List Case := fun (j : Json) => cons (guest j "swap only the two interior frames" swapFrames "innerSquare" "TYPE_MISMATCH") [directed j "swap only the two interior frames" swapCell "TypeErrorUnify" "CellAt A (abc A) (order-1 A) (order-3 A)", directed j "borrow a different branch's inner panel" otherInner "TypeErrorUnify" "Fill A (order-1 A) (order-3 A) (requested A)", guest j "claim the right result was the left one" copyLeft "compareThree" "TYPE_MISMATCH", guest j "use reflexivity as the associator" across "compareThree" "PATH_UIP", guest j "omit the dependent section" (textReplace "(projectSquare A t f a d u v s h)" "refl") "presentSquare" "TYPE_MISMATCH", guest j "use a different middle registration" wrongStop "regroup0" "TYPE_MISMATCH", directed j "use a different middle registration" wrongStopD "TypeErrorUnify" "LegAt A (order-1 A) (order-3 A)", guest j "substitute another receipt" wrongTag "certified0" "TYPE_MISMATCH", directed j "substitute a receipt only on the cell" wrongCellReceipt "TypeErrorUnifyTerms" "receipt-R_hy_A12", guest j "omit the back comparison face" absentFace "cellAgreement" "TYPE_MISMATCH", guest j "copy the left comparison onto the right" duplicateSide "comparisonLaw" "SYSTEM_OVERLAP", directed j "alter only the common destination" wrongTarget "TypeErrorUnifyTerms" "target-lift A (effect-0 A) (abc A) (agrees-0 A) v"]
+
+def both : Json -> Json := fun (j : Json) => objectOf [pair "errand" (jsonText (firstRoute j)), pair "rzk" (jsonText (strField j "rzk"))]
+def start : Transcript -> Script ExitCode := fun (t : Transcript) => boolIf (cleanRun t) (runAll (cases (both (asObject (stdoutText t))))) failed
+def checks : Entry := entryOf 134217728 4 (scriptBind Outcome ExitCode (withFiles mainFiles [b"--bundle"]) (option failed start)) interruptTests

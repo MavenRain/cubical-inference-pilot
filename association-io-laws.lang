@@ -1,0 +1,22 @@
+import "journey-io.lang" (GroupCall, GroupFormat, groupArgs, pipeFlag, groupSummary, forRoute, forCell, forBundle, Files, groupInfo, studyResult, groupOutput, cellCommand)
+import "output.lang" (Output, lineOutput)
+import "action-io.lang" (refusal)
+import "checking.lang" (objectOf, asObject, fieldAt, strField)
+
+def files : List Bytes := [b"p", b"r", b"c"]
+def expectMode : GroupFormat -> Option GroupCall := fun (mode : GroupFormat) => some (pair (pair (pair b"p" b"r") b"c") mode)
+def mode : List Bytes -> Option GroupCall := fun (flags : List Bytes) => groupArgs (listAppend files flags)
+def callLaw : Path (List (Option GroupCall)) [groupArgs [], groupArgs [b"p", b"r"], mode [], mode [b"--rzk"], mode [b"--bundle"], mode [b"--source", b"0"], mode [b"--errand", b"7"], mode [b"--errand"], mode [b"--errand", b"8"], mode [b"--errand", b"01"], mode [b"--errand", b"0", b"x"], mode [b"--rzk", b"0"], mode [b"--bundle", b"x"], mode [b"--typo"]] [none, none, expectMode groupSummary, expectMode forCell, expectMode forBundle, expectMode (forRoute "0"), expectMode (forRoute "7"), none, none, none, none, none, none, none] := refl
+def pipeLaw : Path (List (Option GroupFormat)) [pipeFlag [], pipeFlag [b"--bundle"], pipeFlag [b"--rzk"], pipeFlag [b"--source", b"2"], pipeFlag [b"--errand", b"7"], pipeFlag [b"--bundle", b"0"], pipeFlag [b"--source"], pipeFlag [b"--errand", b"0", b"x"], pipeFlag [b"--errand", b"8"]] [some groupSummary, some forBundle, some forCell, some (forRoute "2"), some (forRoute "7"), none, none, none, none] := refl
+
+def programs : Files := [pair "1" "ONE", pair "3" "THREE"]
+def emit : GroupFormat -> Output := fun (fmt : GroupFormat) => groupOutput fmt (jsonText "ready") (pair "J" (pair "A" "P")) programs "R"
+def outputLaw : Path (List Output) [emit groupSummary, emit (forRoute "0"), emit (forRoute "1"), emit (forRoute "3"), emit forCell] [lineOutput (jsonText "ready"), refusal "route-not-eligible", pair "ONE" (exitCodeOf 0), pair "THREE" (exitCodeOf 0), pair "R" (exitCodeOf 0)] := refl
+
+def plan : Json := groupInfo "1" "4" "0" "5"
+def result : Json := studyResult (jsonText "checked") [plan]
+def filesDoc : Json := asObject (first (emit forBundle))
+def summaryLaw : Path (List Text) [strField result "schema", strField result "journey", jsonPrint (fieldAt result "associations")] ["route-association-result-v1", "checked", "[\{\"left\":[[4,0],5],\"right\":[4,[0,5]],\"route\":1}]"] := refl
+def bundleLaw : Path (List Text) [strField filesDoc "schema", strField filesDoc "result", strField filesDoc "journeyErrand", strField filesDoc "actionErrand", strField filesDoc "pilotErrand", strField filesDoc "rzk", jsonPrint (fieldAt filesDoc "errand")] ["route-association-bundle-v1", "ready", "J", "A", "P", "R", "[\{\"route\":1,\"source\":\"ONE\"},\{\"route\":3,\"source\":\"THREE\"}]"] := refl
+
+def progressLaw : Path (Option CmdSpec) cellCommand (cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 32768 32768) := refl

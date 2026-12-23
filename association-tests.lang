@@ -1,0 +1,34 @@
+import "association-run.lang" (associate, reassociate, mainFiles, withFlags, withFiles, withInput, scenario)
+import "association-audit.lang" (at, coherent)
+import "association-study.lang" (ready)
+import "action-tests.lang" (three, registry, record, cardinality, set)
+import "journey-tests.lang" (charts, edited, packet, duplicate, refused, summary)
+import "test-runner.lang" (Case, Outcome, Transcript, satisfies, cleanRun, denied, stdoutText)
+import "hybrid-tests.lang" (run, test, snapshot, fails)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson)
+import "checking.lang" (fieldAt, strField, every, asObject)
+import "bridge-input.lang" (sameJSON)
+
+-- Match the contents of the bundle independently of the file selectors.
+def source : Json -> Nat -> Text := fun (b : Json) (n : Nat) => strField (at (fieldAt b "errand") n) "source"
+def choiceLaw : Path (List Text) [source (asObject "\{\"errand\":[\{\"source\":\"p\"},\{\"source\":\"q\"}]}") 1, source jsonNull 2] ["q", ""] := refl
+def saved : Bytes -> Text -> Script Bool -> Script Bool := fun (f : Bytes) (s : Text) (tail : Script Bool) => option (scriptPure Bool false) (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) Bool (fsRead p 262144) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => boolIf (bytesEq b (textToBytes s)) tail (scriptPure Bool false)) (scriptPure Bool false) (fun (_ : FsErr) => scriptPure Bool false) r)) (fsPath f)
+def original : Json -> Script Bool := fun (b : Json) => saved b"journeys/three.lang" (strField b "journeyErrand") (saved b"actions/three.lang" (strField b "actionErrand") (saved b"journeys/registered.lang" (strField b "pilotErrand") (scriptPure Bool true)))
+def retained : Json -> Script Bool := fun (b : Json) => saved b"associations/result.json" "{jsonPrint (fieldAt b "result")}\n" (saved b"associations/three.rzk" (strField b "rzk") (saved b"associations/route-0.lang" (source b 0) (saved b"associations/route-1.lang" (source b 1) (saved b"associations/route-2.lang" (source b 2) (original b)))))
+def verify : Json -> Script Bool := fun (b : Json) => boolIf (ready 3 b (fieldAt b "result")) (retained b) (scriptPure Bool false)
+def inspect : Transcript -> Script Bool := fun (t : Transcript) => boolIf (cleanRun t) (verify (asObject (stdoutText t))) (scriptPure Bool false)
+def complete : Case := pair "every bundle member matches its checked file" (scriptBind Outcome Bool (withFiles mainFiles [b"--bundle"]) (option (scriptPure Bool false) inspect))
+def files : List Case := [snapshot "both trees and original evidence" (associate mainFiles) b"associations/result.json", snapshot "first proof" (withFlags mainFiles [b"--errand", b"0"]) b"associations/route-0.lang", snapshot "second proof by alias" (withFlags mainFiles [b"--source", b"1"]) b"associations/route-1.lang", snapshot "third proof" (withFlags mainFiles [b"--errand", b"2"]) b"associations/route-2.lang", snapshot "all directed cells" (withFlags mainFiles [b"--rzk"]) b"associations/three.rzk", complete, snapshot "reproduce all four measurements" (run b"association-study.lang" b"study" nil) b"associations/study.json"]
+def snapshots : Entry := entryOf 134217728 4 (runAll files) interruptTests
+
+def outcome : Text -> Script Outcome -> (Transcript -> Bool) -> Case := fun (title : Text) (task : Script Outcome) (f : Transcript -> Bool) => pair title (scriptMap Outcome Bool (satisfies f) task)
+def skipped : Transcript -> Bool := denied (exitCodeOf 2) "no-three-handoff-route"
+def mixed : Json -> Bool := fun (j : Json) => every [coherent j, summary 5 3 1 "cab" (fieldAt j "journey"), cardinality 1 (fieldAt j "associations"), sameJSON (at (fieldAt j "associations") 0) (asObject "\{\"route\":0,\"left\":[[1,3],4],\"right\":[1,[3,4]]}")]
+def boundaries : List Case := [outcome "no handoffs" (scenario b"zero" nil) skipped, outcome "no triple" (scenario b"pairOfPaths" [b"--bundle"]) skipped, outcome "keep shorter routes in the evidence" (scenario b"unequal" nil) (record mixed), outcome "shorter route has no source" (scenario b"unequal" [b"--errand", b"1"]) (denied (exitCodeOf 2) "route-not-eligible"), outcome "last of eight routes disagrees" (scenario b"badLast" [b"--errand", b"0"]) (denied (exitCodeOf 2) "action-disagreement"), test "interior mismatch even when endpoints agree" (associate [edited, registry, charts, b"--bundle"]) refused, test "route absent" (withFlags mainFiles [b"--source", b"7"]) (denied (exitCodeOf 2) "route-not-eligible")]
+def flags : List Case := [fails "missing charts argument" (associate [three, registry]) "usage", fails "missing route" (withFlags mainFiles [b"--errand"]) "usage", fails "leading zero" (withFlags mainFiles [b"--source", b"01"]) "usage", fails "negative index" (withFlags mainFiles [b"--errand", b"-1"]) "usage", fails "index outside graph bound" (withFlags mainFiles [b"--errand", b"8"]) "usage", fails "index on directed program" (withFlags mainFiles [b"--rzk", b"1"]) "usage", fails "unknown flag" (reassociate [b"--other"]) "usage", fails "multiple outputs" (reassociate [b"--bundle", b"--rzk"]) "usage", fails "chart schema" (associate [three, registry, three]) "invalid-charts"]
+def checks : Entry := entryOf 134217728 4 (runAll (listAppend boundaries flags)) interruptTests
+
+def rejects : Text -> Text -> Text -> Case := fun (name input why : Text) => outcome name (withInput [b"--bundle"] input) (denied (exitCodeOf 3) why)
+def inputsFor : Json -> Json -> Json -> Json -> Script ExitCode := fun (p g c r : Json) => runAll [outcome "identical result from one document" (withInput nil (jsonPrint (packet p g c))) (record (sameJSON r)), rejects "malformed JSON" "[" "invalid-json", rejects "extra key" (jsonPrint (set (packet p g c) "extra" jsonNull)) "invalid-journey-input", rejects "duplicate chart" (jsonPrint (packet p g (duplicate c))) "chart-coverage", rejects "missing charts" (jsonPrint (packet p g (set c "charts" (jsonArray [])))) "chart-coverage"]
+def inputs : Entry := entryOf 134217728 4 (readJson three (fun (p : Json) => readJson registry (fun (g : Json) => readJson charts (fun (c : Json) => readJson b"associations/result.json" (inputsFor p g c))))) interruptTests
