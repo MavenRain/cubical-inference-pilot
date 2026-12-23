@@ -1,0 +1,71 @@
+import "group-catalog.lang" (Editions, archive, build, filterDepth, buildDecks, originName)
+import "group-classes.lang" (Identity, Classes, sourceOf, native, three, four, unchanged, viaGate)
+import "group-frozen.lang" (Trial, Trials, Snapshot, load)
+import "group-input.lang" (suite)
+import "group-measure.lang" (Reading, originalRun, readPolicy, sameHit)
+import "group-rank.lang" (Rows, Decks, Ranked, Ranking, SourcePlan, SourceHits, Owner, plan, attach, selectSources, sourceView, flatView, allHistories, reference, interrupted)
+import "group-rank-laws.lang" (rank)
+import "group-evidence.lang" (Screen, Report, Evidence, failure)
+import "bench-data.lang" (SampleId, sid)
+import "bench-search.lang" (SourceRow, collect, mapList, zipExact)
+import "bench-input.lang" (cancelledRun)
+import "bridge-input.lang" (sameJSON)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "checking.lang" (every, objectOf)
+import "output.lang" (stopWith)
+
+-- Compare the full keys, labels and scores, including siblings past slot four.
+def sameEntry : Prod Ranked Ranked -> Bool := fun (p : Prod Ranked Ranked) => boolAnd (sameHit (first p) (second p)) (textEq (originName (second (first p))) (originName (second (second p))))
+def sameList : Ranking -> Ranking -> Bool := fun (a b : Ranking) => option false (fun (xs : List (Prod Ranked Ranked)) => every (mapList (Prod Ranked Ranked) Bool sameEntry xs)) (zipExact Ranked Ranked a b)
+def relabeled : Identity := pair (first viaGate) (second unchanged)
+def rekeyed : Identity := pair (first unchanged) (second viaGate)
+def extend : Ranked -> Ranking := fun (x : Ranked) => listAppend reference [x]
+def more : Ranking := extend (pair 4 unchanged)
+def orderLaw : Path (List Bool) [sameList reference reference, sameList more more, sameList more reference, sameList reference more, sameList more (extend (pair 4 relabeled)), sameList more (extend (pair 4 rekeyed)), sameList more (extend (pair 3 unchanged)), sameList interrupted reference, sameList more (cons (pair 4 unchanged) reference)] [true, true, false, false, false, false, false, false, false] := refl
+
+def sameReport : Report -> Report -> Bool := fun (a b : Report) => every [sameJSON (first a) (first b), sameJSON (first (second a)) (first (second b)), sameJSON (second (second a)) (second (second b))]
+def sameEvidence : Evidence -> Evidence -> Bool := fun (a b : Evidence) => boolAnd (sameReport (first a) (first b)) (sameReport (second a) (second b))
+def both : Evidence := pair failure failure
+def badRole : Report := pair jsonNull (second failure)
+def badTracking : Report := pair (first failure) (pair jsonNull (second (second failure)))
+def badReceipt : Report := pair (first failure) (pair (first (second failure)) jsonNull)
+def evidenceLaw : Path (List Bool) [sameEvidence both both, sameEvidence both (pair badRole failure), sameEvidence both (pair badTracking failure), sameEvidence both (pair badReceipt failure), sameEvidence both (pair failure badRole), sameEvidence both (pair failure badTracking), sameEvidence both (pair failure badReceipt)] [true, false, false, false, false, false, false] := refl
+
+-- This oracle indexes the unexpanded declarations. It never deduplicates copies.
+def Originals : Type 0 := Map Text Classes
+def Declared : Type 0 := Prod SampleId Classes
+def indexRows : List Declared -> Originals := fun (xs : List Declared) => fold (fun (p : Declared) (m : Originals) => mapInsert m (first p) (second p)) mapEmpty xs
+def scoreAll : Originals -> Ranked -> Option Ranking := fun (m : Originals) (h : Ranked) => bind (mapLookup m (sourceOf (second h))) (fun (xs : Classes) => bind (listGet xs 0) (fun (_ : Identity) => some (mapList Identity Ranked (fun (x : Identity) => pair (first h) x) xs)))
+def expand : Originals -> Ranking -> Option Ranking := fun (m : Originals) (xs : Ranking) => bind (collect Ranked Ranking (scoreAll m) xs) (fun (ys : List Ranking) => some (fold (fun (a b : Ranking) => listAppend a b) nil ys))
+def originals : Originals := indexRows [pair "A" [unchanged, viaGate], pair "B" [native "B"], pair "C" [], pair "D" [native "D"]]
+def frozen : Ranking := [pair 9 (native "A"), pair 9 (native "B"), pair 4 (native "D")]
+def expandLaw : Path (List (Option Ranking)) [expand originals frozen, expand originals (cons (pair 1 (native "C")) frozen), expand originals (extend (pair 0 (native "Z"))), expand originals (listAppend frozen [pair 3 (native "A")])] [some reference, none, none, some (listAppend reference [pair 3 unchanged, pair 3 viaGate])] := refl
+
+def agrees : Option Ranking -> Option Ranking -> Reading -> Option Reading -> SourceHits -> Bool := fun (flat expanded : Option Ranking) (old : Reading) (fresh : Option Reading) (hs : SourceHits) => every [option false (sameList (flatView hs)) flat, option false (sameList (allHistories hs)) expanded, sameList (sourceView hs) (first old), option false (fun (r : Reading) => boolAnd (sameList (first r) (first old)) (sameEvidence (second r) (second old))) fresh]
+def selected : SourceHits := [pair (pair 9 "A") (pair unchanged [viaGate]), pair (pair 9 "B") (pair (native "B") []), pair (pair 4 "D") (pair (native "D") [])]
+def original : Reading := pair frozen both
+def accept : Option Ranking -> Option Ranking -> Reading -> Option Reading -> Bool := fun (flat expanded : Option Ranking) (old : Reading) (fresh : Option Reading) => agrees flat expanded old fresh selected
+def yes : Option Ranking := some reference
+def ok : Option Reading := some original
+def agreeLaw : Path (List Bool) [accept yes yes original ok, accept none yes original ok, accept yes none original ok, accept yes yes original none, accept (some interrupted) yes original ok, accept yes (some more) original ok, accept yes yes (pair reference both) ok, accept yes yes original (some (pair reference both)), accept yes yes original (some (pair frozen (pair badReceipt failure)))] [true, false, false, false, false, false, false, false, false] := refl
+
+-- Attach the entire catalogue in roster order, even sources that never win.
+def owner : SampleId -> Owner := fun (id : SampleId) => pair 0 id
+def plain : SampleId -> Ranked := fun (id : SampleId) => pair 0 (native id)
+def covers : List SampleId -> Originals -> SourcePlan -> Bool := fun (ns : List SampleId) (m : Originals) (p : SourcePlan) => option false (fun (hs : SourceHits) => option false (sameList (allHistories hs)) (expand m (mapList SampleId Ranked plain ns))) (attach (second p) (mapList SampleId Owner owner ns))
+def catalogued : Rows -> Bool := fun (rs : Rows) => option false (covers ["A", "B", "D"] originals) (plan ["A", "B", "D"] rs)
+def coverageLaw : Path (List Bool) [catalogued [[unchanged, unchanged, viaGate], [native "B"], [native "D"]], catalogued [[unchanged], [native "B"], [native "D"]], catalogued [[viaGate, unchanged], [native "B"], [native "D"]], covers ["A", "B", "D"] originals (pair ["A", "B", "D"] mapEmpty), covers ["A", "C"] originals (pair ["A", "C"] (mapInsert (mapInsert mapEmpty "A" (pair unchanged [viaGate])) "C" (pair (native "C") [])))] [true, false, false, false, false] := refl
+
+def confirmed : Int -> List Bool -> Bool := fun (n : Int) (xs : List Bool) => boolAnd (intEq n (natToInt (listLen xs))) (every xs)
+def sizeLaw : Path (List Bool) [confirmed 2 [true, true], confirmed 2 [true], confirmed 2 [true, true, true], confirmed 2 [false, true], confirmed 2 [true, false], confirmed 2 []] [true, false, false, false, false, false] := refl
+
+-- Recompute both role bindings' reads per trial and bank without policy reuse.
+-- The old exhaustive ranker folds every original history, with no source cutoff.
+def compareTrial : Screen -> Rows -> Originals -> SourcePlan -> Trial -> Bool := fun (s : Screen) (rs : Rows) (m : Originals) (p : SourcePlan) (x : Trial) => option false (fun (hs : SourceHits) => (fun (old : Reading) => agrees (rank rs (first (second x))) (expand m (first old)) old (readPolicy s (first (second (second x))) (sourceView hs)) hs) (originalRun x)) (selectSources p (first (second x)))
+def compareBank : Screen -> Trials -> List SampleId -> Decks -> Bool := fun (s : Screen) (xs : Trials) (ns : List SampleId) (ds : Decks) => option false (fun (ps : List Declared) => option false (fun (p : SourcePlan) => (fun (m : Originals) => every [intEq 48 (natToInt (listLen ns)), covers ns m p, confirmed 96 (mapList Trial Bool (compareTrial s (first ds) m p) xs)]) (indexRows ps)) (plan ns (first (second ds)))) (zipExact SampleId Classes ns (first ds))
+def compare : Snapshot -> Editions -> Bool := fun (s : Snapshot) (es : Editions) => compareBank (first (second (second s))) (second (second (second s))) (mapList SourceRow SampleId (fun (r : SourceRow) => sid (first r)) (first (second s))) (buildDecks es (first (second s)))
+def report : Snapshot -> Editions -> Script ExitCode := fun (s : Snapshot) (es : Editions) => (fun (n : Json) => boolIf (every [compare s (filterDepth three es), compare s (filterDepth four es), compare s es]) (emitJSON (objectOf [pair "sourcesPerBank" (jsonInt (natToInt (listLen (first (second s))))), pair "three" n, pair "four" n, pair "paired" n])) (stopWith "source-scan-mismatch")) (jsonInt (natToInt (listLen (second (second (second s))))))
+def replay : Snapshot -> Script ExitCode := fun (s : Snapshot) => build (archive (first s)) suite (report s)
+def noArgs : List Bytes -> Bool := fun (xs : List Bytes) => intEq 0 (natToInt (listLen xs))
+def noArgsLaw : Path (List Bool) [noArgs [], noArgs [b"extra"], noArgs [b"", b"extra"]] [true, false, false] := refl
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (noArgs args) (load replay) usage)) cancelledRun

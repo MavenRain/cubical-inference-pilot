@@ -1,0 +1,62 @@
+import "group-controls.lang" (Edit, modify, onPair, onFirstTree, changeFirst, digestEdit, changed, loadTest, reversed)
+import "bench-search.lang" (mapList)
+import "group-input.lang" (one, queryJSON)
+import "group-tests.lang" (check, fresh)
+import "hybrid-tests.lang" (run, asSaved, fails)
+import "hybrid-vectors.lang" (readJson)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Transcript, Case, cleanRun, denied, stdoutText)
+import "action-tests.lang" (set)
+import "association-audit.lang" (items, at)
+import "checking.lang" (objectOf, fieldAt, asObject, strField, every)
+import "bridge-input.lang" (sameJSON)
+import "bench-sim.lang" (readAsset)
+
+def search : Bytes -> List Bytes := fun (p : Bytes) => run b"sources.lang" b"search" [p]
+def audit : Bytes -> List Bytes := fun (p : Bytes) => run b"source-oracle.lang" b"check" [p]
+def bench : List Bytes -> List Bytes := run b"sources.lang" b"benchmark"
+def cutoff : List Bytes := run b"source-cutoff.lang" b"check" []
+def callsLaw : Path (List (List Bytes)) [search b"-", search b"sources/fourth.json", audit b"-", bench [], bench [b"--queries"], cutoff] [[b"run", b"sources.lang", b"search", b"-"], [b"run", b"sources.lang", b"search", b"sources/fourth.json"], [b"run", b"source-oracle.lang", b"check", b"-"], [b"run", b"sources.lang", b"benchmark"], [b"run", b"sources.lang", b"benchmark", b"--queries"], [b"run", b"source-cutoff.lang", b"check"]] := refl
+def passed : Json -> Bool := fun (j : Json) => sameJSON j (objectOf [pair "confirmed" (jsonInt 288), pair "scenarios" (jsonInt 3)])
+def reply : Int -> Int -> Json := fun (n k : Int) => objectOf [pair "confirmed" (jsonInt n), pair "scenarios" (jsonInt k)]
+def passLaw : Path (List Bool) [passed (reply 288 3), passed (reply 287 3), passed (reply 289 3), passed (reply 288 2), passed jsonNull] [true, false, false, false, false] := refl
+
+def invalid : Text -> Text -> Text -> Case := fun (name input reason : Text) => check name (search b"-") input (denied (exitCodeOf 3) reason)
+def bad : Text -> Json -> Case := fun (n : Text) (j : Json) => invalid n (jsonPrint j) "invalid-group-query"
+def flags : List Case := [fails "no search input" (run b"sources.lang" b"search" []) "usage", fails "unsupported benchmark flag" (bench [b"--other"]) "usage", fails "repeated benchmark flag" (bench [b"--queries", b"--queries"]) "usage", fails "no oracle input" (run b"source-oracle.lang" b"check" []) "usage", fails "cutoff rejects arguments" (run b"source-cutoff.lang" b"check" [b"extra"]) "usage", fails "scan rejects arguments" (run b"source-scan.lang" b"check" [b"extra"]) "usage"]
+def malformed : Json -> List Case := fun (q : Json) => ([invalid "malformed JSON" "[" "invalid-json", bad "caller cannot set scores" (set q "scores" (jsonArray [jsonInt 4])), bad "caller cannot set proof keys" (set q "proofs" jsonNull), bad "repeated family" (queryJSON "Q-A11" [one, one]), bad "empty catalog intervention" (queryJSON "Q-A11" []), invalid "unknown question" (jsonPrint (set q "query" (jsonText "Q-Z99"))) "unknown-query"])
+def checks : Entry := entryOf 134217728 4 (runAll (listAppend flags (malformed (queryJSON "Q-A11" [one])))) interruptTests
+
+def examples : Entry := entryOf 134217728 4 (runAll [fresh "one history" (search b"grouping/example.json") b"sources/result.json", fresh "both histories" (search b"grouping/paired.json") b"sources/paired-result.json", fresh "last source keeps both histories" (search b"sources/fourth.json") b"sources/fourth-result.json", fails "real handoff cannot be a pause" (search b"grouping/forged.json") "uncertified-presentation", fresh "six controlled cutoffs" cutoff b"sources/cutoff.json"]) interruptTests
+def benchmark : Entry := entryOf 134217728 4 (runAll [fresh "compact source study" (bench []) b"sources/study.json", fresh "every query" (bench [b"--queries"]) b"sources/audit.json", fresh "full catalogue and independent field reads" (run b"source-scan.lang" b"check" []) b"sources/scan.json"]) interruptTests
+
+def editRows : Text -> Edit -> Edit := fun (id : Text) (edit : Edit) (j : Json) => jsonArray (mapList Json Json (fun (q : Json) => boolIf (textEq (strField q "query") id) (edit q) q) (items j))
+def record : Text -> Edit -> Edit := fun (id : Text) (edit : Edit) => onPair (modify "queries" (editRows id (modify "sourceRanked" edit)))
+def fourth : Edit -> Edit := fun (e : Edit) (j : Json) => jsonArray [at j 0, at j 1, at j 2, e (at j 3)]
+def onLast : Edit -> Edit := fun (e : Edit) => record "Q-A10" (modify "ranking" (fourth (modify "histories" e)))
+def single : Edit := fun (j : Json) => jsonArray [at j 0]
+def copies : Edit := fun (j : Json) => jsonArray [at j 0, at j 0]
+def marker : Text -> Json := fun (s : Text) => objectOf [pair "query" (jsonText s)]
+def editLaw : Path (Prod Json Json) (pair (editRows "B" changed (jsonArray [marker "A", marker "B", marker "C"])) (fourth single (jsonArray [jsonInt 1, jsonInt 2, jsonInt 3, jsonArray [jsonInt 4, jsonInt 5]]))) (pair (jsonArray [marker "A", jsonInt 9, marker "C"]) (jsonArray [jsonInt 1, jsonInt 2, jsonInt 3, jsonArray [jsonInt 4]])) := refl
+def deny : Json -> Text -> Edit -> Case := fun (j : Json) (name : Text) (edit : Edit) => check name (audit b"-") (jsonPrint (edit j)) (denied (exitCodeOf 3) "source-audit-mismatch")
+def reportsFor : Json -> List Case := fun (j : Json) => ([check "full audit on stdin" (audit b"-") (jsonPrint j) (fun (t : Transcript) => boolAnd (cleanRun t) (passed (asObject (stdoutText t)))), fails "compact report has no rows" (audit b"sources/study.json") "source-audit-mismatch", deny j "changed context digest" digestEdit, deny j "last history missing" (onLast single), deny j "duplicate replaces sibling" (onLast copies), deny j "wrong history order" (onLast reversed), deny j "changed score" (record "Q-A11" (modify "ranking" (changeFirst (modify "cosineE9" changed)))), deny j "missing Qwen evidence" (record "Q-A11" (modify "qwenReplay" (modify "tracking" (modify "sources" (fun (_ : Json) => jsonArray []))))), deny j "wrong history count" (onPair (modify "summary" (modify "histories" (modify "expected" (modify "certified" changed))))), deny j "changed legacy list" (onPair (modify "queries" (changeFirst (modify "historyRanked" (modify "ranking" single)))))])
+def reports : Entry := entryOf 134217728 4 (readJson b"sources/audit.json" (fun (j : Json) => runAll (reportsFor j))) interruptTests
+
+def tested : Json -> Bool := fun (j : Json) => (fun (xs : List Json) => boolAnd (intEq 8 (natToInt (listLen xs))) (every (mapList Json Bool (fun (x : Json) => sameJSON (fieldAt x "presentations") (jsonInt 32)) xs))) (items j)
+def recordCount : Int -> Json := fun (n : Int) => objectOf [pair "presentations" (jsonInt n)]
+def fourFamilies : List Json := [recordCount 32, recordCount 32, recordCount 32, recordCount 32]
+def allEight : List Json := listAppend fourFamilies fourFamilies
+def seven : List Json := listAppend fourFamilies [recordCount 32, recordCount 32, recordCount 32]
+def covered : List Json -> Bool := fun (xs : List Json) => tested (jsonArray xs)
+def maxLaw : Path (List Bool) [covered allEight, covered fourFamilies, covered (cons (recordCount 32) allEight), covered (cons (recordCount 31) seven), covered (cons (recordCount 33) seven), tested jsonNull] [true, false, false, false, false, false] := refl
+
+def maximum : Json -> Transcript -> Bool := fun (r : Json) (t : Transcript) => (fun (j : Json) => every [cleanRun t, textEq (strField r "schema") "source-retrieval-v1", textEq (strField j "schema") "source-retrieval-v1", textEq (strField (fieldAt r "result") "query") "Q-A11", tested (fieldAt (fieldAt j "proofs") "families"), sameJSON (fieldAt j "result") (fieldAt r "result")]) (asObject (stdoutText t))
+def sampleReply : List Json -> Json -> Json := fun (xs : List Json) (r : Json) => objectOf [pair "schema" (jsonText "source-retrieval-v1"), pair "proofs" (objectOf [pair "families" (jsonArray xs)]), pair "result" r]
+def transcript : Nat -> Text -> Json -> Transcript := fun (n : Nat) (err : Text) (j : Json) => pair (exitCodeClamp n) (pair (jsonPrint j) err)
+def saved : Json := sampleReply allEight (marker "Q-A11")
+def trial : Json -> Bool := fun (j : Json) => maximum saved (transcript 0 "" j)
+def absent : Json := objectOf [pair "schema" (jsonText "source-retrieval-v1"), pair "proofs" (fieldAt saved "proofs")]
+def maximumLaw : Path (List Bool) [trial saved, trial (sampleReply seven (marker "Q-A11")), trial (sampleReply allEight (marker "Q-B11")), trial absent, maximum absent (transcript 0 "" absent), trial (set saved "schema" (jsonText "other")), maximum saved (transcript 1 "" saved), maximum saved (transcript 0 "warning" saved), maximum (set saved "schema" jsonNull) (transcript 0 "" saved), maximum (sampleReply allEight jsonNull) (transcript 0 "" (sampleReply allEight jsonNull))] [true, false, false, false, false, false, false, false, false, false] := refl
+def tooMany : Edit := fun (j : Json) => jsonArray (cons (at j 0) (items j))
+def stressCases : Json -> Bytes -> List Case := fun (q : Json) (r : Bytes) => (fun (large : Json) => ([check "canonical family order" (search b"-") (jsonPrint (modify "families" reversed q)) (asSaved r), invalid "unrecognized tree" (jsonPrint (onFirstTree changed q)) "uncertified-presentation", bad "33 presentations for one history" (modify "families" (changeFirst (modify "presentations" tooMany)) large), check "eight histories with 32 presentations each" (search b"-") (jsonPrint large) (maximum (asObject (option "" (fun (s : Text) => s) (bytesToText r))))])) (loadTest (fieldAt q "families"))
+def inputs : Entry := entryOf 134217728 4 (readJson b"grouping/paired.json" (fun (q : Json) => readAsset b"sources/paired-result.json" (fun (r : Bytes) => runAll (stressCases q r)))) interruptTests

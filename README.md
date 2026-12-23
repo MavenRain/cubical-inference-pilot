@@ -269,6 +269,18 @@ langc run grouping.lang benchmark
 
 In each of three synthetic banks, grouping restored the reference top four from 60 of 96 queries to **96 of 96**. The [paired case](grouping/paired.json) keeps two real histories of one source, even though they end at the same registration. Grouping by source ID alone would have merged 264 pairs incorrectly. The [measured results](grouping/study.json) show changes in supporting evidence and no changes to answer status or value.
 
+### Rank sources and keep every checked history
+
+Two genuine histories can also crowd out a source. The [source retriever](sources/README.md) ranks each source once and attaches all its distinct checked histories, including both histories of the source in fourth place.
+
+```sh
+langc run sources.lang search grouping/paired.json
+langc run sources.lang search sources/fourth.json
+langc run sources.lang benchmark
+```
+
+On the paired synthetic bank, the exact frozen top four rose from **60 to 96 of 96 queries**. The four winning sources had 423 history occurrences, including 78 certified ones. The new result kept all 423. Field decisions were unchanged on these queries. [Six controlled cases](sources/README.md#what-can-change-a-decision) show when the cutoff can change an answer and when a conflict outside the top four still blocks it.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -344,7 +356,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [test whether retrieval is stable under certified changes of grouping](units/README.md#next-experiment). A pause or a different parenthesization should leave a result's rank unchanged. A real handoff with the same role order must keep its evidence.
+Next, [reconcile field evidence across histories of the same source](sources/README.md#next-experiment). Test whether two checked routes support the same value, what to do when one withholds it and how to preserve both explanations when they disagree.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

@@ -1,0 +1,39 @@
+import "group-rank.lang" (Rows, Family, Owner, makeFamily, SourcePlan, roster, SourceOrder, sourceOrder, SourceHit, SourceHits, attach, HistoryIndex, plan, Ranked, Ranking, sourceView, flatView, allHistories, selectSources)
+import "bench-search.lang" (mapList)
+import "group-classes.lang" (Identity, Classes, native, unchanged, viaGate, changedSlip, parallel)
+import "bench-data.lang" (SampleId)
+import "bench-sim.lang" (Similarities)
+
+def variants : Classes := [unchanged, viaGate, unchanged, changedSlip, viaGate]
+def aFamily : Family := pair unchanged [viaGate, changedSlip]
+def bFamily : Family := pair parallel nil
+def wrongOwner : Identity := pair (first parallel) (second unchanged)
+def membershipLaw : Path (List (Option Family)) [makeFamily "A" variants, makeFamily "A" [], makeFamily "B" [parallel], makeFamily "A" [parallel], makeFamily "A" [unchanged, wrongOwner], makeFamily "A" [wrongOwner, unchanged], makeFamily "A" [native "A", native "A"]] [some aFamily, none, some bFamily, none, none, none, some (pair (native "A") [])] := refl
+
+def ids : List SampleId := ["A", "B", "C", "D", "E"]
+def rows : Rows := [variants, [parallel], [native "C"], [native "D"], [native "E"]]
+def prepared : Option SourcePlan := plan ids rows
+def peek : List SampleId -> Rows -> Option (List SampleId) := fun (ns : List SampleId) (xs : Rows) => bind (plan ns xs) (fun (d : SourcePlan) => some (roster d))
+def admissionLaw : Path (List (Option (List SampleId))) [peek ids rows, peek [] [], peek ["A"] [variants], peek ["A", "A"] [variants, variants], peek ["A", "B"] [variants], peek ["A"] [variants, [parallel]], peek ["B", "A"] [variants, [parallel]], peek ["A", "B"] [variants, []]] [some ids, none, some ["A"], none, none, none, none, none] := refl
+
+def scores : Similarities := [3, 6, 5, 4, 3]
+def selection : SourceOrder := [pair 6 "B", pair 5 "C", pair 4 "D", pair 3 "A"]
+def rank : Similarities -> Option SourceOrder := fun (xs : Similarities) => bind prepared (fun (d : SourcePlan) => sourceOrder d xs)
+def orderLaw : Path (List (Option SourceOrder)) [rank scores, rank [3, 6, 5, 4, 4], rank [1, 1, 1, 1, 1], rank [3, 6, 5, 4], rank [3, 6, 5, 4, 3, 2], rank [3, 6, 5, 4, intSub 0 1000000001], rank [1000000001, 6, 5, 4, 3], rank [1000000000, 6, 5, 4, intSub 0 1000000000]] [some selection, some [pair 6 "B", pair 5 "C", pair 4 "D", pair 4 "E"], some [pair 1 "A", pair 1 "B", pair 1 "C", pair 1 "D"], none, none, none, none, some [pair 1000000000 "A", pair 6 "B", pair 5 "C", pair 4 "D"]] := refl
+def noninterference : (ns : List SampleId) -> (a b : HistoryIndex) -> (xs : Similarities) -> Path (Option SourceOrder) (sourceOrder (pair ns a) xs) (sourceOrder (pair ns b) xs) := fun (ns : List SampleId) (a b : HistoryIndex) (xs : Similarities) => refl
+
+def output : SourceHits := [pair (pair 6 "B") bFamily, pair (pair 5 "C") (pair (native "C") []), pair (pair 4 "D") (pair (native "D") []), pair (pair 3 "A") aFamily]
+def show : SourceOrder -> Option SourceHits := fun (xs : SourceOrder) => bind prepared (fun (d : SourcePlan) => attach (second d) xs)
+def attachmentLaw : Path (List (Option SourceHits)) [show selection, show [pair 3 "A"], show [pair 3 "F"], show [pair 3 "A", pair 3 "F"], attach (mapInsert mapEmpty "A" bFamily) [pair 3 "A"], attach (mapInsert mapEmpty "A" (pair unchanged [parallel])) [pair 3 "A"]] [some output, some [pair (pair 3 "A") aFamily], none, none, none, none] := refl
+
+-- Check the score guard independently of roster construction.
+def boundsLaw : Path (List (Option SourceOrder)) [sourceOrder (pair [] mapEmpty) [], sourceOrder (pair ["A"] mapEmpty) [0], sourceOrder (pair ["A"] mapEmpty) [], sourceOrder (pair [] mapEmpty) [0]] [none, some [pair 0 "A"], none, none] := refl
+
+def visible : Ranking := [pair 6 (native "B"), pair 5 (native "C"), pair 4 (native "D"), pair 3 (native "A")]
+def before : Ranking := [pair 6 parallel, pair 5 (native "C"), pair 4 (native "D"), pair 3 unchanged]
+def after : Ranking := listAppend before [pair 3 viaGate, pair 3 changedSlip]
+def allViews : SourceHits -> Prod Ranking (Prod Ranking Ranking) := fun (xs : SourceHits) => pair (sourceView xs) (pair (flatView xs) (allHistories xs))
+def viewLaw : Path (Prod Ranking (Prod Ranking Ranking)) (allViews output) (pair visible (pair before after)) := refl
+def chosen : Similarities -> Option SourceHits := fun (xs : Similarities) => bind prepared (fun (d : SourcePlan) => selectSources d xs)
+def selectLaw : Path (List (Option SourceHits)) [chosen scores, chosen [1, 1, 1, 1, 1], chosen [], chosen [3, 6, 5, 4, 1000000001], selectSources (pair ids mapEmpty) scores] [some output, some [pair (pair 1 "A") aFamily, pair (pair 1 "B") bFamily, pair (pair 1 "C") (pair (native "C") []), pair (pair 1 "D") (pair (native "D") [])], none, none, none] := refl
+def nestedLaw : (n : Owner) -> (p : Identity) -> (ps : Classes) -> (hs : SourceHits) -> Path (Prod Ranking Ranking) (pair (sourceView (cons (pair n (pair p ps)) hs)) (allHistories (cons (pair n (pair p ps)) hs))) (pair (cons (pair (first n) (native (second n))) (sourceView hs)) (cons (pair (first n) p) (listAppend (mapList Identity Ranked (fun (x : Identity) => pair (first n) x) ps) (allHistories hs)))) := fun (n : Owner) (p : Identity) (ps : Classes) (hs : SourceHits) => refl

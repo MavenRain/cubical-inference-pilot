@@ -1,0 +1,11 @@
+import "source-path.lang" (Occurrence)
+import "group-rank.lang" (Ranked, allHistories)
+import "source-rank-laws.lang" (output)
+import "group-classes.lang" (Depth, unchanged, viaGate, changedSlip, three, four)
+
+-- The fourth source ties with the fifth. Its three retained histories
+-- occupy positions 3, 4 and 5 of the untruncated list, starting at zero.
+def RecordAt : Type 0 := Prod (Option Ranked) (Option Depth)
+def atPosition : Nat -> RecordAt := fun (i : Nat) => (fun (x : Option Ranked) => pair x (bind x (fun (r : Ranked) => second (first (second r))))) (listGet (allHistories output) i)
+def siblings : Path (Prod RecordAt (Prod RecordAt RecordAt)) (pair (atPosition 3) (pair (atPosition 4) (atPosition 5))) (pair (pair (some (pair 3 unchanged)) (some three)) (pair (pair (some (pair 3 viaGate)) (some four)) (pair (some (pair 3 changedSlip)) (some three)))) := refl
+def nextAtCutoff : Occurrence output := pack 4 (pack (pair 3 viaGate) (pack four refl))

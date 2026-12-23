@@ -1,0 +1,70 @@
+import "group-classes.lang" (Depth, three, four)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (mapList, collect, zipExact)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (fieldAt, strField, every, objectOf)
+import "hybrid-vectors.lang" (oneArgument, readJson, parseInputJSON, emitJSON)
+import "output.lang" (stopWith)
+
+-- Independent replay from the previous benchmark. It uses the old frozen
+-- prefix and field reports without calling the new ranker or evidence cache.
+def Bank : Type 0 := Option Depth
+def banks : List Bank := [some three, some four, none]
+def branch : Depth -> Text := either (fun (_ : Unit) => "three") (fun (_ : Unit) => "four")
+def name : Bank -> Text := option "paired" branch
+def targeted : SampleId -> Bool := fun (s : SampleId) => boolOr (boolOr (textEq s "S-A11") (textEq s "S-B11")) (boolOr (textEq s "S-C11") (textEq s "S-D11"))
+def labels : Bank -> SampleId -> List Text := fun (k : Bank) (id : SampleId) => boolIf (targeted id) (option ["{id}/three", "{id}/four"] (fun (d : Depth) => cons "{id}/{branch d}" nil) k) [id]
+def targetedLaw : Path (List Bool) (mapList SampleId Bool targeted ["S-A11", "S-B11", "S-C11", "S-D11", "S-A10", "S-A111", "S-E11", "Q-A11"]) [true, true, true, true, false, false, false, false] := refl
+def formsLaw : Path (List (List Text)) [labels (some three) "S-A11", labels (some four) "S-B11", labels none "S-D11", labels none "S-A01"] [["S-A11/three"], ["S-B11/four"], ["S-D11/three", "S-D11/four"], ["S-A01"]] := refl
+
+def Hit : Type 0 := Prod Json Bool
+def Hits : Type 0 := List Hit
+def candidate : Json -> SampleId := fun (j : Json) => strField j "candidate"
+def candidateRow : Text -> Json -> Json := fun (id : Text) (s : Json) => objectOf [pair "candidate" (jsonText id), pair "cosineE9" s]
+def expand : Bank -> List Json -> Hits := fun (k : Bank) (xs : List Json) => fold (fun (x : Json) (tail : Hits) => (fun (id : SampleId) => fold (fun (tag : Text) (ys : Hits) => cons (pair (candidateRow tag (fieldAt x "cosineE9")) (targeted id)) ys) tail (labels k id)) (candidate x)) nil xs
+def firstFour : Hits -> Option Hits := fun (xs : Hits) => collect Nat Hit (listGet xs) [0, 1, 2, 3]
+def countProofs : Hits -> Int := fun (xs : Hits) => fold (fun (x : Hit) (n : Int) => intAdd n (boolIf (second x) 1 0)) 0 xs
+def row : Text -> Json := fun (id : Text) => candidateRow id (jsonInt 9)
+def prefix : List Json := [row "S-C11", row "B", row "S-A11", row "D"]
+def full : Hits := [pair (row "S-C11/three") true, pair (row "S-C11/four") true, pair (row "B") false, pair (row "S-A11/three") true, pair (row "S-A11/four") true, pair (row "D") false]
+def cut : Hits := [pair (row "S-C11/three") true, pair (row "S-C11/four") true, pair (row "B") false, pair (row "S-A11/three") true]
+def expandLaw : Path Hits (expand none prefix) full := refl
+def cutLaw : Path (List (Option Hits)) [firstFour full, firstFour cut, firstFour [], firstFour [pair (row "B") false, pair (row "D") false, pair (row "C") false]] [some cut, some cut, none, none] := refl
+def countLaw : Path (List Int) [countProofs [], countProofs full, countProofs cut, countProofs [pair (row "B") false]] [0, 4, 3, 0] := refl
+
+-- Accumulate expected and truncated histories directly from the old
+-- frozen lists. Only labels and integer scores are needed in this check.
+def Totals : Type 0 := Prod (Prod Int Int) (Prod (Prod Int Int) Int)
+def initial : Totals := pair (pair 0 0) (pair (pair 0 0) 0)
+def size : Hits -> Int := fun (xs : Hits) => natToInt (listLen xs)
+def change : Hits -> Hits -> Totals -> Totals := fun (a b : Hits) (v : Totals) => (fun (lost : Int) => pair (pair (intAdd (first (first v)) (size a)) (intAdd (second (first v)) (countProofs a))) (pair (pair (intAdd (first (first (second v))) lost) (intAdd (second (first (second v))) (intSub (countProofs a) (countProofs b)))) (intAdd (second (second v)) (boolIf (intEq lost 0) 1 0)))) (intSub (size a) (size b))
+def clean : Hits := [pair (row "B") false, pair (row "C") false, pair (row "D") false, pair (row "E") false]
+def changeLaw : Path (List Totals) [change full cut initial, change clean clean (change full cut initial), change cut full initial] [pair (pair 6 4) (pair (pair 2 1) 0), pair (pair 10 4) (pair (pair 2 1) 1), pair (pair 4 3) (pair (pair (intSub 0 2) (intSub 0 1)) 0)] := refl
+def attach : Bank -> Json -> Json := fun (k : Bank) (x : Json) => objectOf [pair "source" (fieldAt x "candidate"), pair "cosineE9" (fieldAt x "cosineE9"), pair "histories" (arrayOf Text jsonText (labels k (candidate x)))]
+def displayLaw : Path Json (attach none (row "S-A11")) (objectOf [pair "source" (jsonText "S-A11"), pair "cosineE9" (jsonInt 9), pair "histories" (jsonArray [jsonText "S-A11/three", jsonText "S-A11/four"])]) := refl
+
+def Checkpoint : Type 0 := Prod (List Json) Totals
+def predicted : Bank -> List Json -> Json -> Json := fun (k : Bank) (xs : List Json) (q : Json) => (fun (r : Json) => objectOf [pair "query" (fieldAt q "query"), pair "frozen" r, pair "historyRanked" (fieldAt q "grouped"), pair "sourceRanked" (objectOf [pair "ranking" (arrayOf Json (attach k) xs), pair "supplied" (fieldAt r "supplied"), pair "qwenReplay" (fieldAt r "qwenReplay")])]) (fieldAt q "frozen")
+def checkRow : Bank -> Json -> List Json -> Hits -> Hits -> Checkpoint -> Option Checkpoint := fun (k : Bank) (q : Json) (xs : List Json) (all kept : Hits) (tail : Checkpoint) => boolIf (every [intEq 4 (natToInt (listLen xs)), sameJSON (fieldAt q "reference") (fieldAt q "grouped"), sameJSON (arrayOf Hit first kept) (fieldAt (fieldAt q "grouped") "ranking")]) (some (pair (cons (predicted k xs q) (first tail)) (change all kept (second tail)))) none
+def extend : Bank -> Json -> Option Checkpoint -> Option Checkpoint := fun (k : Bank) (q : Json) (r : Option Checkpoint) => bind r (fun (t : Checkpoint) => bind (jsonAsArray (fieldAt (fieldAt q "frozen") "ranking")) (fun (xs : List Json) => (fun (all : Hits) => bind (firstFour all) (fun (kept : Hits) => checkRow k q xs all kept t)) (expand k xs)))
+
+def volume : Prod Int Int -> Json := fun (ns : Prod Int Int) => objectOf [pair "total" (jsonInt (first ns)), pair "certified" (jsonInt (second ns))]
+def retained : Prod Int Int -> Int -> Json := fun (lost : Prod Int Int) (matches : Int) => objectOf [pair "missing" (volume lost), pair "extra" (volume (pair 0 0)), pair "orderedMatches" (jsonInt matches)]
+def coverage : Totals -> Json := fun (v : Totals) => objectOf [pair "expected" (volume (first v)), pair "historyRanked" (retained (first (second v)) (second (second v))), pair "sourceRanked" (retained (pair 0 0) 96)]
+def sameField : Json := objectOf [pair "decisionChanges" (jsonInt 0), pair "evidenceChanges" (jsonInt 0)]
+def sameRoles : Json := objectOf [pair "tracking" sameField, pair "receipt" sameField]
+def exact : Json := objectOf [pair "prefixMatches" (jsonArray [jsonInt 96, jsonInt 96, jsonInt 96, jsonInt 96]), pair "listsWithRepeatedSources" (jsonInt 0), pair "repeatedSourceSlots" (jsonInt 0), pair "supplied" sameRoles, pair "qwenReplay" sameRoles]
+def summary : Bank -> Json -> Totals -> Json := fun (k : Bank) (s : Json) (v : Totals) => objectOf [pair "scenario" (jsonText (name k)), pair "queries" (jsonInt 96), pair "historyRankedVsFrozen" (fieldAt s "referenceVsFrozen"), pair "sourceRankedVsFrozen" exact, pair "histories" (coverage v)]
+def beginCheck : Checkpoint := pair nil initial
+def readBank : Bank -> Json -> Option Json := fun (k : Bank) (j : Json) => bind (jsonAsArray (fieldAt j "queries")) (fun (xs : List Json) => (fun (s : Json) => boolIf (every [textEq (name k) (strField s "scenario"), intEq 96 (natToInt (listLen xs)), sameJSON (fieldAt s "queries") (jsonInt 96)]) (bind (fold (extend k) (some beginCheck) xs) (fun (t : Checkpoint) => some (objectOf [pair "summary" (summary k s (second t)), pair "queries" (jsonArray (first t))]))) none) (fieldAt j "summary"))
+def CheckedBank : Type 0 := Prod Bank Json
+def expected : Json -> Option Json := fun (j : Json) => boolIf (textEq "group-study-v1" (strField j "schema")) (bind (jsonAsArray (fieldAt j "scenarios")) (fun (xs : List Json) => bind (zipExact Bank Json banks xs) (fun (ps : List CheckedBank) => bind (collect CheckedBank Json (fun (p : CheckedBank) => readBank (first p) (second p)) ps) (fun (ys : List Json) => some (objectOf [pair "schema" (jsonText "source-study-v1"), pair "proofs" (fieldAt j "proofs"), pair "scenarios" (jsonArray ys)]))))) none
+def accept : Json -> Json -> Bool := sameJSON
+def acceptLaw : Path (List Bool) [accept (row "A") (row "A"), accept (row "A") (row "B"), accept (row "A") jsonNull, accept (row "A") (candidateRow "A" (jsonInt 8))] [true, false, false, false] := refl
+
+def report : Json -> Json -> Script ExitCode := fun (actual target : Json) => boolIf (accept actual target) (emitJSON (objectOf [pair "scenarios" (jsonInt 3), pair "confirmed" (jsonInt 288)])) (stopWith "source-audit-mismatch")
+def checkAgainst : Json -> Script ExitCode := fun (j : Json) => readJson b"grouping/audit.json" (fun (old : Json) => option (stopWith "invalid-history-reference") (report j) (expected old))
+def stdin : Capped StdioErr Bytes -> Script ExitCode := fun (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b checkAgainst) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def fromFile : Bytes -> Script ExitCode := fun (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) stdin) (readJson p checkAgainst)
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument fromFile)) cancelledRun

@@ -1,7 +1,8 @@
-import "group-classes.lang" (Identity, Classes, native, unchanged, viaGate, distinct)
+import "group-classes.lang" (Identity, Classes, sourceOf, native, unchanged, viaGate, distinct)
 import "hybrid-rank.lang" (Scored, insertScored, validScores)
 import "bench-sim.lang" (Cosine, Similarities)
-import "bench-search.lang" (mapList, zipExact)
+import "bench-search.lang" (mapList, zipExact, collect)
+import "bench-data.lang" (SampleId)
 import "checking.lang" (every)
 
 def Rows : Type 0 := List Classes
@@ -39,3 +40,36 @@ def compare : Rows -> Rows -> Similarities -> Option Ranks := fun (a b : Rows) =
 
 def reference : Ranking := [pair 9 unchanged, pair 9 viaGate, pair 9 (native "B"), pair 4 (native "D")]
 def interrupted : Ranking := [pair 9 unchanged, pair 9 viaGate, pair 9 unchanged, pair 9 unchanged]
+
+-- A source has a nonempty collection of distinct histories. Indexing
+-- by source only locates the collection. Each full proof key survives.
+def Family : Type 0 := Prod Identity Classes
+def members : Family -> Classes := fun (v : Family) => cons (first v) (second v)
+def HistoryIndex : Type 0 := Map Text Family
+def SourcePlan : Type 0 := Prod (List SampleId) HistoryIndex
+def roster : SourcePlan -> List SampleId := first
+def Owner : Type 0 := Scored SampleId
+def SourceOrder : Type 0 := List Owner
+def SourceHit : Type 0 := Prod Owner Family
+def SourceHits : Type 0 := List SourceHit
+
+def belongs : SampleId -> Classes -> Bool := fun (id : SampleId) (xs : Classes) => every (mapList Identity Bool (fun (x : Identity) => textEq id (sourceOf x)) xs)
+def prependMember : Identity -> Option Family -> Option Family := fun (x : Identity) (v : Option Family) => some (pair x (option nil members v))
+def makeFamily : SampleId -> Classes -> Option Family := fun (id : SampleId) (xs : Classes) => boolIf (belongs id xs) (fold prependMember none (distinct Identity second xs)) none
+def SourceRowKeys : Type 0 := Prod SampleId Classes
+def assemble : SourceRowKeys -> Option HistoryIndex -> Option HistoryIndex := fun (x : SourceRowKeys) (tail : Option HistoryIndex) => bind tail (fun (m : HistoryIndex) => option (bind (makeFamily (first x) (second x)) (fun (v : Family) => some (mapInsert m (first x) v))) (fun (_ : Family) => none) (mapLookup m (first x)))
+def plan : List SampleId -> Rows -> Option SourcePlan := fun (ns : List SampleId) (rs : Rows) => boolIf (intLt 0 (natToInt (listLen ns))) (bind (zipExact SampleId Classes ns rs) (fun (xs : List SourceRowKeys) => bind (fold assemble (some mapEmpty) xs) (fun (m : HistoryIndex) => some (pair ns m)))) none
+-- The ordering function sees the frozen roster and scores alone.
+-- All ties use catalog order, including the tie for the final slot.
+def sourceOrder : SourcePlan -> Similarities -> Option SourceOrder := fun (d : SourcePlan) (scores : Similarities) => boolIf (boolAnd (intLt 0 (natToInt (listLen scores))) (validScores scores)) (bind (zipExact Cosine SampleId scores (roster d)) (fun (xs : SourceOrder) => some (fold (insertScored SampleId) nil xs))) none
+def attachOne : HistoryIndex -> Owner -> Option SourceHit := fun (m : HistoryIndex) (x : Owner) => bind (mapLookup m (second x)) (fun (v : Family) => boolIf (belongs (second x) (members v)) (some (pair x v)) none)
+def attach : HistoryIndex -> SourceOrder -> Option SourceHits := fun (m : HistoryIndex) => collect Owner SourceHit (attachOne m)
+
+-- Evidence consumes exactly one row per winning source.
+def sourceView : SourceHits -> Ranking := mapList SourceHit Ranked (fun (h : SourceHit) => pair (first (first h)) (native (second (first h))))
+-- Each source supplies at least one history at its exact score. Expanding
+-- the top four in catalog tie order suffices to recover the old four slots.
+def asRow : SourceHit -> Prod Cosine Classes := fun (h : SourceHit) => pair (first (first h)) (members (second h))
+def flatView : SourceHits -> Ranking := fun (xs : SourceHits) => fold (fun (h : SourceHit) => addRow (asRow h)) nil xs
+def allHistories : SourceHits -> Ranking := fun (xs : SourceHits) => fold (fun (h : SourceHit) (tail : Ranking) => (fun (s : Cosine) (v : Family) => cons (pair s (first v)) (listAppend (mapList Identity Ranked (fun (x : Identity) => pair s x) (second v)) tail)) (first (first h)) (second h)) nil xs
+def selectSources : SourcePlan -> Similarities -> Option SourceHits := fun (d : SourcePlan) (ss : Similarities) => bind (sourceOrder d ss) (attach (second d))

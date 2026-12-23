@@ -1,0 +1,69 @@
+import "group-rank.lang" (Family, Owner, SourcePlan, SourceHit, SourceHits, Ranked, Ranking, plan, selectSources, sourceView, allHistories, flatView)
+import "group-classes.lang" (Identity, Classes, native, registered, three, four)
+import "group-catalog.lang" (originName)
+import "bench-data.lang" (SampleId)
+import "bench-sim.lang" (Cosine, Similarities)
+import "bench-search.lang" (mapList, collect, zipExact)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "checking.lang" (every, objectOf)
+import "output.lang" (stopWith)
+
+-- A finite test of the ranking kernel, independent of the proof authority.
+-- A through D can carry two distinct synthetic keys. E always has one.
+def Card : Type 0 := Prod SampleId Family
+def Layout : Type 0 := List Card
+def single : SampleId -> Card := fun (n : SampleId) => pair n (pair (native n) nil)
+def dual : SampleId -> Card := fun (n : SampleId) => pair n (pair (registered n three (jsonInt 3)) [registered n four (jsonInt 4)])
+def extend : (A : Type 0) -> List A -> List (List A) -> List (List A) := fun (A : Type 0) (xs : List A) (ys : List (List A)) => fold (fun (x : A) (zs : List (List A)) => listAppend (mapList (List A) (List A) (fun (y : List A) => cons x y) ys) zs) nil xs
+def low : Cosine := intSub 0 1
+def levels : Similarities := [1, 0, low]
+def flexible : List SampleId := ["A", "B", "C", "D"]
+def layouts : List Layout := fold (fun (n : SampleId) => extend Card [single n, dual n]) [[single "E"]] flexible
+def scores : List Similarities := fold (fun (_ : SampleId) => extend Cosine levels) [nil] (cons "E" flexible)
+def productLaw : Path (Prod (List Similarities) (List Layout)) (pair (extend Cosine levels [[0], [1]]) (extend Card [single "A", dual "A"] [[single "C"]])) (pair [[1, 0], [1, 1], [0, 0], [0, 1], [low, 0], [low, 1]] [[single "A", single "C"], [dual "A", single "C"]]) := refl
+def dimensions : Path (Prod Nat Nat) (pair (listLen layouts) (listLen scores)) (pair 16 243) := refl
+
+-- Stable buckets form the reference. No insertion or top-k routine is shared.
+def scored : Cosine -> Card -> SourceHit := fun (s : Cosine) (x : Card) => pair (pair s (first x)) (second x)
+def bucket : SourceHits -> Cosine -> SourceHits := fun (xs : SourceHits) (s : Cosine) => fold (fun (h : SourceHit) (tail : SourceHits) => boolIf (intEq s (first (first h))) (cons h tail) tail) nil xs
+def ordered : SourceHits -> SourceHits := fun (xs : SourceHits) => fold (fun (s : Cosine) (tail : SourceHits) => listAppend (bucket xs s) tail) nil levels
+def fourOf : (A : Type 0) -> List A -> Option (List A) := fun (A : Type 0) (xs : List A) => collect Nat A (listGet xs) [0, 1, 2, 3]
+def a : SourceHit := scored 1 (single "A")
+def b : SourceHit := scored low (dual "B")
+def c : SourceHit := scored 1 (dual "C")
+def d : SourceHit := scored 0 (single "D")
+def e : SourceHit := scored low (single "E")
+def example : SourceHits := [a, b, c, d, e]
+def bucketLaw : Path (Prod SourceHits (List (Option SourceHits))) (pair (ordered example) [fourOf SourceHit (ordered example), fourOf SourceHit [a, b, c]]) (pair [a, c, d, b, e] [some [a, c, d, b], none]) := refl
+
+def nameRow : SourceHit -> Ranked := fun (h : SourceHit) => pair (first (first h)) (native (second (first h)))
+def histories : SourceHits -> Ranking := fun (xs : SourceHits) => fold (fun (h : SourceHit) (tail : Ranking) => (fun (v : Family) => listAppend (mapList Identity Ranked (fun (x : Identity) => pair (first (first h)) x) (cons (first v) (second v))) tail) (second h)) nil xs
+def short : Ranking := [nameRow a, pair 1 (first (second c)), pair 1 (registered "C" four (jsonInt 4)), nameRow d]
+def inclusive : Ranking := listAppend short [pair low (first (second b)), pair low (registered "B" four (jsonInt 4))]
+def flattenLaw : Path (Prod Ranking (Option Ranking)) (pair (histories [a, c, d, b]) (fourOf Ranked (histories (ordered example)))) (pair inclusive (some short)) := refl
+
+def equal : Prod Ranked Ranked -> Bool := fun (p : Prod Ranked Ranked) => (fun (x y : Ranked) => every [intEq (first x) (first y), textEq (originName (second x)) (originName (second y)), textEq (second (second x)) (second (second y))]) (first p) (second p)
+def same : Ranking -> Ranking -> Bool := fun (xs ys : Ranking) => option false (fun (ps : List (Prod Ranked Ranked)) => every (mapList (Prod Ranked Ranked) Bool equal ps)) (zipExact Ranked Ranked xs ys)
+def Target : Type 0 := Prod SourceHits Ranking
+def target : SourceHits -> Option Target := fun (xs : SourceHits) => bind (fourOf SourceHit xs) (fun (ws : SourceHits) => bind (fourOf Ranked (histories xs)) (fun (flat : Ranking) => some (pair ws flat)))
+def targetLaw : Path (List (Option Target)) [target (ordered example), target [a, c, d, b], target [a, c, d]] [some (pair [a, c, d, b] short), some (pair [a, c, d, b] short), none] := refl
+def compare : SourceHits -> SourceHits -> Bool := fun (expected actual : SourceHits) => option false (fun (t : Target) => every [same (mapList SourceHit Ranked nameRow (first t)) (sourceView actual), same (histories (first t)) (allHistories actual), same (second t) (flatView actual)]) (target expected)
+def changed : SourceHit := pair (first b) (pair (first (second b)) [registered "B" four (jsonInt 3)])
+def lost : SourceHit := pair (first b) (pair (first (second b)) [])
+def checkLaw : Path (List Bool) [compare (ordered example) [a, c, d, b], compare (ordered example) [a, c, d, e], compare (ordered example) [c, a, d, b], compare (ordered example) [a, c, d, lost], compare (ordered example) [a, c, d, changed], compare (ordered example) [a, c, d, scored 0 (dual "B")], compare (ordered example) [a, c, d, b, e], compare [a, c, d] [a, c, d]] [true, false, false, false, false, false, false, false] := refl
+
+-- Repeat the first key to exercise grouping before selecting the winners.
+def copies : Card -> Classes := fun (x : Card) => (fun (v : Family) => cons (first v) (listAppend (second v) [first v])) (second x)
+def prepare : Layout -> Option SourcePlan := fun (xs : Layout) => plan (mapList Card SampleId first xs) (mapList Card Classes copies xs)
+def asHit : Prod Cosine Card -> SourceHit := fun (p : Prod Cosine Card) => scored (first p) (second p)
+def agrees : Layout -> SourcePlan -> Similarities -> Bool := fun (xs : Layout) (p : SourcePlan) (ss : Similarities) => option false (fun (ps : List (Prod Cosine Card)) => option false (compare (ordered (mapList (Prod Cosine Card) SourceHit asHit ps))) (selectSources p ss)) (zipExact Cosine Card ss xs)
+def fixture : Layout := [single "A", dual "B", dual "C", single "D", single "E"]
+def exercise : Layout -> Layout -> Similarities -> Bool := fun (xs ys : Layout) (ss : Similarities) => option false (fun (p : SourcePlan) => agrees xs p ss) (prepare ys)
+def tied : Similarities := [1, low, 1, 0, low]
+def gridLaw : Path (List Bool) [exercise fixture fixture tied, exercise fixture fixture [0, 0, 0, 0, 0], exercise fixture fixture [low, low, low, low, low], exercise fixture fixture [0, 1], exercise fixture [single "A", single "B", dual "C", single "D", single "E"] tied, exercise fixture [single "E", dual "B", dual "C", single "D", single "A"] tied] [true, true, true, false, false, false] := refl
+
+def confirm : List Similarities -> Layout -> Bool := fun (ss : List Similarities) (xs : Layout) => option false (fun (p : SourcePlan) => boolAnd (intLt 0 (natToInt (listLen ss))) (every (mapList Similarities Bool (agrees xs p) ss))) (prepare xs)
+def batchLaw : Path (List Bool) [confirm [tied, levels] fixture, confirm [tied] fixture, confirm [] fixture, confirm [tied] [], confirm [tied, tied] fixture] [false, true, false, false, true] := refl
+def report : List Layout -> List Similarities -> Script ExitCode := fun (xs : List Layout) (ss : List Similarities) => boolIf (every (mapList Layout Bool (confirm ss) xs)) (emitJSON (objectOf [pair "layouts" (jsonInt (natToInt (listLen xs))), pair "scoresPerLayout" (jsonInt (natToInt (listLen ss))), pair "confirmed" (jsonInt (intMul (natToInt (listLen xs)) (natToInt (listLen ss))))])) (stopWith "source-tie-mismatch")
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq 0 (natToInt (listLen args))) (fun (_ : Unit) => report layouts scores) (fun (_ : Unit) => usage) unit)) cancelledRun

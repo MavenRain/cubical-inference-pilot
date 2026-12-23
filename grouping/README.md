@@ -107,4 +107,4 @@ The seven suites contain 40 runtime checks. They cover exact regeneration, malfo
 
 ## Next experiment
 
-**Rank distinct sources and return their checked histories together.** In the paired bank, preserving both histories still changes the top four sources for 36 queries. Give each source one ranking slot and attach every distinct checked history to it. Measure how often the original four sources return, how many histories survive and whether conflicting evidence or a hit at the cutoff changes a field decision.
+[Rank distinct sources and return their checked histories together](../sources/README.md). The follow-up recovers all four original sources on the 36 affected queries. It also checks three cases where the right sources were visible but the second history of the last source was missing.

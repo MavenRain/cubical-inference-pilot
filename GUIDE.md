@@ -571,6 +571,23 @@ Now open [the paired result](grouping/paired-result.json). Both S-A11 histories 
 
 See [the study and reproduction steps](grouping/README.md) for all 96 queries, including the difference between recovering the original sources and recovering the distinct histories.
 
+## When a source has several checked histories
+
+Run both searches to move the same source from first to fourth.
+
+```sh
+langc run sources.lang search grouping/paired.json
+langc run sources.lang search sources/fourth.json
+```
+
+In the [first search](sources/paired-result.json), open `result.sourceRanked.ranking[0]`. S-A11 has score 945770496 and two histories. Compare their first branches in `histories[0].journey.journeys[0]` and `histories[1].journey.journeys[0]`. Only the second route visits G-A11. The next three slots belong to S-A10, S-A07 and S-A09. In `result.historyRanked`, S-A11 took two slots and S-A09 was missing. Compare `supplied.receipt.sources` in the two views. The new view cites S-A11 once and keeps both journeys available for inspection.
+
+The [second request](sources/fourth.json) changes only the query to Q-A10. In the [result](sources/fourth-result.json), compare `result.historyRanked.ranking[3]` with `result.sourceRanked.ranking[3]`. Both give S-A11 the same score of 827829409. The old list ends with S-A11/three. The new fourth slot also contains S-A11/four. Checking only the four source IDs would miss this difference.
+
+Run `langc run source-cutoff.lang check` to see a match move across the cutoff. Compare `earlier-match` with `later-match` in [the output](sources/cutoff.json). The two tied scores stay fixed. Moving C01 behind C06 in the catalog puts C01 outside the winners. In `receipt-veto`, C01 wins but a contradictory record outside the shortlist still blocks the receipt.
+
+The [source study](sources/README.md) explains the counting rules, the dependent path over a retained history and the limits of the experiment.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

@@ -1,0 +1,54 @@
+import "group-rank.lang" (SourceHits, Ranked, Ranking, allHistories, sourceView)
+import "group-classes.lang" (Depth)
+import "unit-delivery.lang" (UnitProof)
+import "action-types.lang" (DeliveryTag)
+import "journey-frame.lang" (Row, RoleFrame)
+import "journey-edge.lang" (Joined, Over, carried)
+
+-- A field belongs to an actual scored occurrence in a nested shortlist.
+-- A native entry has no handoff depth. Two histories of the same source
+-- need distinct positions even when they have the same score.
+def Located : SourceHits -> Nat -> Ranked -> Depth -> Type 0 := fun (xs : SourceHits) (i : Nat) (r : Ranked) (d : Depth) => Path (Prod (Option Ranked) (Option Depth)) (pair (listGet (allHistories xs) i) (second (first (second r)))) (pair (some r) (some d))
+def Occurrence : SourceHits -> Type 0 := fun (xs : SourceHits) => Sigma (i : Nat) Sigma (r : Ranked) Sigma (d : Depth) (Located xs i r d)
+def Specification : Type 0 -> Type 0 := fun (A : Type 0) => Prod DeliveryTag (Prod (Row A) (Prod RoleFrame RoleFrame))
+def Assignment : Type 0 -> SourceHits -> Type 0 := fun (A : Type 0) (xs : SourceHits) => Occurrence xs -> Specification A
+def Crossing : (A : Type 0) -> Specification A -> Type 1 := fun (A : Type 0) (s : Specification A) => Joined A (first s) (first (second s)) (first (second (second s))) (second (second (second s)))
+def Field : (A : Type 0) -> (s : Specification A) -> Crossing A s -> Type 0 := fun (A : Type 0) (s : Specification A) (p : Crossing A s) => Over A (first s) (first (second s)) (first (second (second s))) (second (second (second s))) (witness p)
+def display : (A : Type 0) -> (s : Specification A) -> (p : Crossing A s) -> Field A s p := fun (A : Type 0) (s : Specification A) (p : Crossing A s) => carried A (first s) (first (second s)) (first (second (second s))) (second (second (second s))) (witness p)
+def Routes : (A : Type 0) -> (xs : SourceHits) -> Assignment A xs -> Type 1 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) => (k : Occurrence xs) -> Crossing A (s k)
+def Views : Type 0 := Prod Ranking Ranking
+def views : SourceHits -> Views := fun (xs : SourceHits) => pair (sourceView xs) (allHistories xs)
+def viewsLaw : (xs : SourceHits) -> Path Views (views xs) (pair (sourceView xs) (allHistories xs)) := fun (xs : SourceHits) => refl
+
+-- A route assignment can vary separately at every occurrence. Its
+-- displayed field is a dependent path over that particular passage.
+def ResultAt : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> Routes A xs s -> Type 0 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u : Routes A xs s) => Prod Views ((k : Occurrence xs) -> Field A (s k) (u k))
+def readAll : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u : Routes A xs s) -> ResultAt A xs s u := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u : Routes A xs s) => pair (views xs) (fun (k : Occurrence xs) => display A (s k) (u k))
+def Variation : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> Routes A xs s -> Routes A xs s -> Type 1 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) => (k : Occurrence xs) -> Path (Crossing A (s k)) (u k) (v k)
+def pointwise : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u v : Routes A xs s) -> Variation A xs s u v -> Path (Routes A xs s) u v := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) (p : Variation A xs s u v) (i : I) (k : Occurrence xs) => p k @ i
+def Lift : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u v : Routes A xs s) -> Variation A xs s u v -> Type 0 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) (p : Variation A xs s u v) => PathP (fun (i : I) => ResultAt A xs s (pointwise A xs s u v p @ i)) (readAll A xs s u) (readAll A xs s v)
+def lift : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u v : Routes A xs s) -> (p : Variation A xs s u v) -> Lift A xs s u v p := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) (p : Variation A xs s u v) (i : I) => readAll A xs s (pointwise A xs s u v p @ i)
+def liftLaw : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u v : Routes A xs s) -> (p : Variation A xs s u v) -> Path (Lift A xs s u v p) (lift A xs s u v p) (fun (i : I) => pair (pair (sourceView xs) (allHistories xs)) (fun (k : Occurrence xs) => display A (s k) (p k @ i))) := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) (p : Variation A xs s u v) => refl
+
+-- One comparison square per occurrence induces a square of displayed
+-- results. The two axes keep the original order of the square.
+def Coherence : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u v : Routes A xs s) -> (p q : Variation A xs s u v) -> Type 1 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) (p q : Variation A xs s u v) => (z : Occurrence xs) -> Path (Path (Crossing A (s z)) (u z) (v z)) (p z) (q z)
+def Displayed : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u v : Routes A xs s) -> (p q : Variation A xs s u v) -> Coherence A xs s u v p q -> Type 0 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) (p q : Variation A xs s u v) (h : Coherence A xs s u v p q) => PathP (fun (j : I) => Lift A xs s u v (fun (z : Occurrence xs) => h z @ j)) (lift A xs s u v p) (lift A xs s u v q)
+def carry : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u v : Routes A xs s) -> (p q : Variation A xs s u v) -> (h : Coherence A xs s u v p q) -> Displayed A xs s u v p q h := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) (p q : Variation A xs s u v) (h : Coherence A xs s u v p q) (j : I) => lift A xs s u v (fun (z : Occurrence xs) => h z @ j)
+def carryLaw : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (u v : Routes A xs s) -> (p q : Variation A xs s u v) -> (h : Coherence A xs s u v p q) -> Path (Displayed A xs s u v p q h) (carry A xs s u v p q h) (fun (j i : I) => pair (views xs) (fun (z : Occurrence xs) => display A (s z) (h z @ j @ i))) := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (u v : Routes A xs s) (p q : Variation A xs s u v) (h : Coherence A xs s u v p q) => refl
+
+-- Specialize the lift to the actual comparison in each delivery
+-- certificate. The unit and reassociation sides are kept in order.
+def TriangleAt : (A : Type 0) -> Specification A -> Type 1 := fun (A : Type 0) (r : Specification A) => UnitProof A (first r) (first (second r)) (first (second (second r))) (second (second (second r)))
+def Triangles : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> Type 1 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) => (z : Occurrence xs) -> TriangleAt A (s z)
+def leftEnd : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Routes A xs s := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) (z : Occurrence xs) => witness (witness (ts z))
+def rightEnd : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Routes A xs s := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) (z : Occurrence xs) => witness (payload (witness (ts z)))
+def direct : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Variation A xs s (leftEnd A xs s ts) (rightEnd A xs s ts) := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) (z : Occurrence xs) => witness (payload (payload (witness (ts z))))
+def around : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Variation A xs s (leftEnd A xs s ts) (rightEnd A xs s ts) := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) (z : Occurrence xs) => witness (payload (payload (payload (witness (ts z)))))
+def BothSides : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Type 1 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) => Sigma (p : Variation A xs s (leftEnd A xs s ts) (rightEnd A xs s ts)) (Variation A xs s (leftEnd A xs s ts) (rightEnd A xs s ts))
+def sidesLaw : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Path (BothSides A xs s ts) (pack (direct A xs s ts) (around A xs s ts)) (pack (fun (z : Occurrence xs) => witness (payload (payload (witness (ts z))))) (fun (z : Occurrence xs) => witness (payload (payload (payload (witness (ts z))))))) := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) => refl
+
+def fillers : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Coherence A xs s (leftEnd A xs s ts) (rightEnd A xs s ts) (direct A xs s ts) (around A xs s ts) := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) (z : Occurrence xs) => payload (payload (payload (payload (witness (ts z)))))
+def DeliverySquare : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Type 0 := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) => Displayed A xs s (leftEnd A xs s ts) (rightEnd A xs s ts) (direct A xs s ts) (around A xs s ts) (fillers A xs s ts)
+def liftTriangles : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> DeliverySquare A xs s ts := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) => carry A xs s (leftEnd A xs s ts) (rightEnd A xs s ts) (direct A xs s ts) (around A xs s ts) (fillers A xs s ts)
+def interiorLaw : (A : Type 0) -> (xs : SourceHits) -> (s : Assignment A xs) -> (ts : Triangles A xs s) -> Path (DeliverySquare A xs s ts) (liftTriangles A xs s ts) (fun (j i : I) => pair (views xs) (fun (z : Occurrence xs) => display A (s z) (payload (payload (payload (payload (witness (ts z))))) @ j @ i))) := fun (A : Type 0) (xs : SourceHits) (s : Assignment A xs) (ts : Triangles A xs s) => refl

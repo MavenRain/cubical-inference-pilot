@@ -1,0 +1,69 @@
+import "group-rank.lang" (SourceHits, SourceHit, SourcePlan, plan, selectSources, sourceView, flatView, allHistories, Ranking)
+import "group-input.lang" (one, two)
+import "group-catalog.lang" (Editions, archive, build, buildDecks)
+import "group-frozen.lang" (Snapshot, load)
+import "group-evidence.lang" (Screen, screen, inspect, Report, Evidence)
+import "group-report.lang" (decision, top, manifest)
+import "hybrid-roles.lang" (verified)
+import "hybrid-rank.lang" (Catalog)
+import "bench-corpus.lang" (firstStored, rowC02, rowC04, rowC05, rowC06)
+import "hybrid-index.lang" (otherTracking)
+import "bench-search.lang" (SourceRow, rowOf, correctTarget, contradiction, mapList, collect, zipExact)
+import "bench-sim.lang" (Similarities)
+import "bench-data.lang" (SampleId, Example, sid)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "checking.lang" (fieldAt, strField, objectOf)
+import "bridge-input.lang" (sameJSON)
+import "output.lang" (stopWith)
+
+-- These fixed integer scores are interventions on a five-source bank.
+-- Keep the checked relay and score changes separate from the Nomic study.
+def Case : Type 0 := Prod Text (Prod (List Example) Similarities)
+def fifth : Text -> Example -> Case := fun (name : Text) (x : Example) => pair name (pair [rowC02, rowC04, firstStored, x] [90, 80, 70, 60, 50])
+def tieIn : Case := pair "earlier-match" (pair [rowC02, rowC04, firstStored, rowC06] [90, 80, 70, 60, 60])
+def tieOut : Case := pair "later-match" (pair [rowC02, rowC04, rowC06, firstStored] [90, 80, 70, 60, 60])
+def lastPair : Case := pair "paired-at-four" (pair [rowC02, rowC04, rowC06, firstStored] [60, 90, 80, 70, 60])
+def cases : List Case := [fifth "fourth-match" rowC06, tieIn, tieOut, lastPair, fifth "receipt-veto" contradiction, fifth "tracking-veto" otherTracking]
+def ids : Catalog -> List SampleId := mapList SourceRow SampleId (fun (r : SourceRow) => sid (first r))
+def experiment : Editions -> Catalog -> Similarities -> Option SourceHits := fun (es : Editions) (ds : Catalog) (ss : Similarities) => bind (plan (ids ds) (first (second (buildDecks es ds)))) (fun (d : SourcePlan) => selectSources d ss)
+def selectCase : Catalog -> Case -> Option (List SampleId) := fun (front : Catalog) (c : Case) => bind (collect Example SourceRow rowOf (first (second c))) (fun (ds : Catalog) => bind (experiment [] (listAppend front ds) (second (second c))) (fun (xs : SourceHits) => some (mapList SourceHit SampleId (fun (h : SourceHit) => second (first h)) xs)))
+def testCase : Case -> Option (List SampleId) := fun (c : Case) => bind (rowOf rowC05) (fun (r : SourceRow) => selectCase [r] c)
+def visible : Option (List SampleId) := some ["C05", "C02", "C04", "C01"]
+def selectionLaw : Path (List (Option (List SampleId))) (mapList Case (Option (List SampleId)) testCase cases) [visible, visible, some ["C05", "C02", "C04", "C06"], some ["C02", "C04", "C06", "C05"], visible, visible] := refl
+
+-- Index every source before inspecting the four winners. In particular,
+-- the fifth source can veto one field while leaving the other available.
+def policy : Screen -> SourceRow -> Ranking -> Option Report := fun (m : Screen) (q : SourceRow) (rs : Ranking) => bind (inspect m (pair (verified q) (verified q)) rs) (fun (e : Evidence) => some (first e))
+def Choice : Type 0 := Prod Text Json
+def PairOfChoices : Type 0 := Prod Choice Choice
+def field : Json -> Choice := fun (j : Json) => pair (strField j "status") (fieldAt j "value")
+def choices : Report -> PairOfChoices := fun (r : Report) => pair (field (first (second r))) (field (second (second r)))
+def decide : SourceRow -> Case -> Option PairOfChoices := fun (q : SourceRow) (c : Case) => bind (collect Example SourceRow rowOf (cons rowC05 (first (second c)))) (fun (ds : Catalog) => bind (experiment [] ds (second (second c))) (fun (xs : SourceHits) => bind (policy (screen ds) q (sourceView xs)) (fun (r : Report) => some (choices r))))
+def probe : Case -> Option PairOfChoices := fun (c : Case) => bind (rowOf correctTarget) (fun (q : SourceRow) => decide q c)
+def tracking : Choice := pair "transferred" (jsonText "T-301")
+def receipt : Choice := pair "transferred" (jsonText "R-901")
+def neither : Choice := pair "no-match" jsonNull
+def veto : Choice := pair "conflict" jsonNull
+def present : Option PairOfChoices := some (pair tracking receipt)
+def missed : Option PairOfChoices := some (pair neither neither)
+def policyLaw : Path (List (Option PairOfChoices)) (mapList Case (Option PairOfChoices) probe cases) [present, present, missed, missed, some (pair tracking veto), some (pair veto receipt)] := refl
+
+def TestResult : Type 0 := Prod Catalog (Prod SourceHits (Prod Report Report))
+def runCase : Editions -> SourceRow -> SourceRow -> Case -> Option TestResult := fun (es : Editions) (front q : SourceRow) (c : Case) => bind (collect Example SourceRow rowOf (first (second c))) (fun (rows : Catalog) => (fun (ds : Catalog) => bind (experiment es ds (second (second c))) (fun (xs : SourceHits) => (fun (read : Ranking -> Option Report) => bind (read (flatView xs)) (fun (a : Report) => bind (read (sourceView xs)) (fun (b : Report) => some (pair ds (pair xs (pair a b)))))) (policy (screen ds) q))) (cons front rows))
+def DecisionPair : Type 0 := Prod PairOfChoices PairOfChoices
+def observed : TestResult -> DecisionPair := fun (x : TestResult) => pair (choices (first (second (second x)))) (choices (second (second (second x))))
+def expected : List DecisionPair := [pair (pair neither neither) (pair tracking receipt), pair (pair neither neither) (pair tracking receipt), pair (pair neither neither) (pair neither neither), pair (pair neither neither) (pair neither neither), pair (pair neither veto) (pair tracking veto), pair (pair veto neither) (pair veto receipt)]
+def sameChoice : Choice -> Choice -> Bool := fun (x y : Choice) => boolAnd (textEq (first x) (first y)) (sameJSON (second x) (second y))
+def samePair : PairOfChoices -> PairOfChoices -> Bool := fun (x y : PairOfChoices) => boolAnd (sameChoice (first x) (first y)) (sameChoice (second x) (second y))
+def confirm : DecisionPair -> DecisionPair -> Bool := fun (x y : DecisionPair) => boolAnd (samePair (first x) (first y)) (samePair (second x) (second y))
+def compareOne : DecisionPair -> Bool := confirm (pair (pair neither veto) (pair tracking receipt))
+def confirmLaw : Path (List Bool) [compareOne (pair (pair neither veto) (pair tracking receipt)), compareOne (pair (pair veto veto) (pair tracking receipt)), compareOne (pair (pair neither neither) (pair tracking receipt)), compareOne (pair (pair neither veto) (pair receipt receipt)), compareOne (pair (pair neither veto) (pair tracking tracking)), compareOne (pair (pair neither veto) (pair tracking (pair "transferred" jsonNull)))] [true, false, false, false, false, false] := refl
+
+def caseJSON : Case -> TestResult -> Json := fun (c : Case) (x : TestResult) => (fun (xs : SourceHits) (a b : Report) => objectOf [pair "case" (jsonText (first c)), pair "catalog" (arrayOf SampleId jsonText (ids (first x))), pair "scores" (arrayOf Int jsonInt (second (second c))), pair "historyRanked" (objectOf [pair "ranking" (top (flatView xs)), pair "decision" (decision a)]), pair "sourceRanked" (objectOf [pair "ranking" (top (sourceView xs)), pair "histories" (top (allHistories xs)), pair "decision" (decision b)])]) (first (second x)) (first (second (second x))) (second (second (second x)))
+def Fixture : Type 0 := Prod Case DecisionPair
+def checked : Editions -> SourceRow -> SourceRow -> Fixture -> Option Json := fun (es : Editions) (front q : SourceRow) (f : Fixture) => bind (runCase es front q (first f)) (fun (x : TestResult) => boolIf (confirm (second f) (observed x)) (some (caseJSON (first f) x)) none)
+def results : SourceRow -> Editions -> Option (List Json) := fun (front : SourceRow) (es : Editions) => bind (rowOf correctTarget) (fun (q : SourceRow) => bind (zipExact Case DecisionPair cases expected) (collect Fixture Json (checked es front q)))
+def send : SourceRow -> Editions -> Script ExitCode := fun (front : SourceRow) (es : Editions) => option (stopWith "cutoff-policy-mismatch") (fun (xs : List Json) => emitJSON (objectOf [pair "schema" (jsonText "source-cutoff-v1"), pair "scores" (jsonText "controlled"), pair "roles" (jsonText "supplied"), pair "query" (jsonText (sid correctTarget)), pair "proofs" (manifest es), pair "cases" (jsonArray xs)])) (results front es)
+def ready : Snapshot -> Script ExitCode := fun (s : Snapshot) => option (stopWith "cutoff-source-missing") (fun (front : SourceRow) => build (archive (first s)) [pair (first one) none, pair (first two) none] (send front)) (mapLookup (first (first (second (second s)))) "S-A11")
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq 0 (natToInt (listLen args))) (load ready) usage)) cancelledRun

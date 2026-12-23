@@ -1,0 +1,148 @@
+import "group-input.lang" (Query, readQuery, suite)
+import "group-classes.lang" (Identity, Depth, three, four, sourceOf, native, unchanged, viaGate)
+import "group-rank.lang" (Ranking, Ranked, SourcePlan, SourceHit, SourceHits, HistoryIndex, SourceOrder, Owner, members, plan, sourceOrder, attach, selectSources, sourceView, allHistories, flatView)
+import "group-catalog.lang" (Edition, Editions, declarations, originName, buildDecks, archive, filterDepth, build)
+import "group-evidence.lang" (Screen, Evidence)
+import "group-frozen.lang" (Snapshot, Trial, Trials, load)
+import "group-measure.lang" (Reading, originalRun, readPolicy, reuse, sameHit, measure, forget, bit, Counts, add, initial, totals)
+import "group-report.lang" (manifest, decision, reading, sourceImpact, count, history)
+import "bench-sim.lang" (Similarities)
+import "bench-data.lang" (SampleId, sid)
+import "bench-search.lang" (mapList, collect, SourceRow, zipExact)
+import "hybrid-rank.lang" (Catalog)
+import "hybrid-vectors.lang" (usage, emitJSON, oneArgument, parseInputJSON, readJson)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "checking.lang" (every, objectOf)
+import "output.lang" (stopWith)
+
+-- The reference enumerates one history per checked declaration for
+-- each original top source. It never reads the new ranking or its index.
+def claimed : Editions -> Ranked -> Ranking := fun (es : Editions) (x : Ranked) => mapList Identity Ranked (fun (c : Identity) => pair (first x) c) (first (declarations es (sourceOf (second x))))
+def reference : Editions -> Ranking -> Ranking := fun (es : Editions) (xs : Ranking) => fold (fun (x : Ranked) (tail : Ranking) => listAppend (claimed es x) tail) nil xs
+def Volume : Type 0 := Prod Int Int
+-- The first count includes native rows. The second counts only
+-- histories for which the association and unit bundles were checked.
+def amount : Ranking -> Volume := fun (xs : Ranking) => pair (natToInt (listLen xs)) (fold (fun (x : Ranked) (n : Int) => intAdd n (option 0 (fun (_ : Depth) => 1) (second (first (second x))))) 0 xs)
+def Retention : Type 0 := Prod Volume (Prod Volume Int)
+-- Cancel at most one matching occurrence. A repeated hit remains
+-- visible even if its score, origin and proof key match a good one.
+def exact : Ranked -> Ranked -> Bool := fun (x y : Ranked) => boolAnd (sameHit x y) (textEq (originName (second x)) (originName (second y)))
+def Remainder : Type 0 := Prod Bool Ranking
+def removeOne : Ranked -> Ranked -> Remainder -> Remainder := fun (x y : Ranked) (s : Remainder) => boolIf (boolAnd (boolNot (first s)) (exact x y)) (pair true (second s)) (pair (first s) (cons y (second s)))
+def Difference : Type 0 := Prod Ranking Ranking
+def cancel : Ranked -> Difference -> Difference := fun (x : Ranked) (d : Difference) => (fun (s : Remainder) => pair (boolIf (first s) (first d) (cons x (first d))) (second s)) (fold (removeOne x) (pair false []) (second d))
+def ordered : Ranking -> Ranking -> Bool := fun (a b : Ranking) => option false (fun (xs : List (Prod Ranked Ranked)) => every (mapList (Prod Ranked Ranked) Bool (fun (p : Prod Ranked Ranked) => exact (first p) (second p)) xs)) (zipExact Ranked Ranked a b)
+def retention : Ranking -> Ranking -> Retention := fun (a b : Ranking) => (fun (d : Difference) => pair (amount (first d)) (pair (amount (second d)) (bit (ordered a b)))) (fold cancel (pair [] b) a)
+
+def both : Editions := [pair unchanged (pair [unchanged, unchanged] jsonNull), pair viaGate (pair [viaGate, viaGate] jsonNull)]
+def topTwo : Ranking := [pair 9 (native "B"), pair 3 (native "A")]
+def firstThree : Ranking := [pair 9 (native "B"), pair 3 unchanged, pair 3 viaGate]
+def expectedLaw : Path (List Ranking) [reference both topTwo, reference [] topTwo, reference both [], reference both [pair 3 (native "A")]] [firstThree, topTwo, [], [pair 3 unchanged, pair 3 viaGate]] := refl
+def volumeLaw : Path (List Volume) [amount firstThree, amount [], amount topTwo, amount [pair 3 unchanged, pair 3 viaGate]] [pair 3 2, pair 0 0, pair 2 0, pair 2 2] := refl
+def wrongLabel : Identity := pair (first viaGate) (second unchanged)
+def oneMissing : Retention := pair (pair 1 1) (pair (pair 0 0) 0)
+def oneChanged : Retention := pair (pair 1 1) (pair (pair 1 1) 0)
+def perfect : Retention := pair (pair 0 0) (pair (pair 0 0) 1)
+def absent : Retention := pair (pair 0 0) (pair (pair 0 0) 0)
+def checkThree : Ranking -> Retention := retention firstThree
+def retentionLaw : Path (List Retention) [checkThree firstThree, checkThree [pair 9 (native "B"), pair 3 unchanged], checkThree [pair 9 (native "B"), pair 2 unchanged, pair 3 viaGate], checkThree [pair 9 (native "B"), pair 3 wrongLabel, pair 3 viaGate], checkThree [pair 9 (native "B"), pair 3 viaGate, pair 3 unchanged], checkThree (cons (pair 3 unchanged) firstThree), checkThree [], retention [] []] [perfect, oneMissing, oneChanged, oneChanged, absent, pair (pair 0 0) (pair (pair 1 1) 0), pair (pair 3 2) (pair (pair 0 0) 0), perfect] := refl
+
+-- The two evidence evaluations use the complete dispute index. The flat
+-- view keeps every occurrence. The source view has one row per winner.
+def Comparison : Type 0 := Prod SampleId (Prod Reading (Prod Reading (Prod Reading SourceHits)))
+def Comparisons : Type 0 := List Comparison
+def idOf : Comparison -> SampleId := first
+def frozen : Comparison -> Reading := fun (c : Comparison) => first (second c)
+def previous : Comparison -> Reading := fun (c : Comparison) => first (second (second c))
+def nested : Comparison -> Reading := fun (c : Comparison) => first (second (second (second c)))
+def slots : Comparison -> SourceHits := fun (c : Comparison) => second (second (second (second c)))
+def readViews : (Ranking -> Option Reading) -> SampleId -> Reading -> SourceHits -> Option Comparison := fun (read : Ranking -> Option Reading) (id : SampleId) (old : Reading) (xs : SourceHits) => bind (read (flatView xs)) (fun (a : Reading) => bind (read (sourceView xs)) (fun (b : Reading) => some (pair id (pair old (pair a (pair b xs))))))
+def single : SourceHits := [pair (pair 3 "A") (pair unchanged [viaGate])]
+def fake : Evidence := pair (pair jsonNull (pair jsonNull jsonNull)) (pair jsonNull (pair jsonNull jsonNull))
+def flag : Ranking -> Reading := fun (xs : Ranking) => pair xs fake
+def observed : Ranking -> Option Reading := fun (xs : Ranking) => some (flag xs)
+def reject : Bool -> Ranking -> Option Reading := fun (onFlat : Bool) (xs : Ranking) => boolIf (boolEq onFlat (intEq 2 (natToInt (listLen xs)))) none (observed xs)
+def compareTest : (Ranking -> Option Reading) -> Option Comparison := fun (read : Ranking -> Option Reading) => readViews read "Q" (flag []) single
+def readLaw : Path (List (Option Comparison)) [compareTest observed, compareTest (reject true), compareTest (reject false)] [some (pair "Q" (pair (flag []) (pair (flag [pair 3 unchanged, pair 3 viaGate]) (pair (flag [pair 3 (native "A")]) single)))), none, none] := refl
+def addRetention : Retention -> Retention -> Retention := fun (a b : Retention) => pair (totals (first a) (first b)) (pair (totals (first (second a)) (first (second b))) (intAdd (second (second a)) (second (second b))))
+def sumLaw : Path Retention (addRetention (pair (pair 3 2) (pair (pair 1 1) 4)) (pair (pair 2 1) (pair (pair 3 2) 1))) (pair (pair 5 3) (pair (pair 4 3) 5)) := refl
+
+def Coverage : Type 0 := Prod Volume (Prod Retention Retention)
+def noQueries : Coverage := pair (pair 0 0) (pair absent absent)
+def track : Ranking -> Ranking -> Ranking -> Coverage -> Coverage := fun (goal a b : Ranking) (tail : Coverage) => pair (totals (amount goal) (first tail)) (pair (addRetention (retention goal a) (first (second tail))) (addRetention (retention goal b) (second (second tail))))
+def tally : Editions -> Comparison -> Coverage -> Coverage := fun (es : Editions) (c : Comparison) => track (reference es (first (frozen c))) (first (previous c)) (allHistories (slots c))
+def nestedProof : Comparison := pair "Q" (pair (flag [pair 3 (native "A")]) (pair (flag [pair 3 unchanged]) (pair (flag [pair 3 (native "A")]) single)))
+def tallyLaw : Path (Prod Coverage Coverage) (pair (tally both nestedProof noQueries) (tally both nestedProof (tally both nestedProof noQueries))) (pair (pair (pair 2 2) (pair oneMissing perfect)) (pair (pair 4 4) (pair (pair (pair 2 2) (pair (pair 0 0) 0)) (pair (pair 0 0) (pair (pair 0 0) 2))))) := refl
+
+def volumeJSON : Volume -> Json := fun (v : Volume) => objectOf [pair "total" (jsonInt (first v)), pair "certified" (jsonInt (second v))]
+def retained : Retention -> Json := fun (r : Retention) => objectOf [pair "missing" (volumeJSON (first r)), pair "extra" (volumeJSON (first (second r))), pair "orderedMatches" (jsonInt (second (second r)))]
+def reportLaw : Path Json (retained (pair (pair 3 1) (pair (pair 2 2) 5))) (objectOf [pair "missing" (objectOf [pair "total" (jsonInt 3), pair "certified" (jsonInt 1)]), pair "extra" (objectOf [pair "total" (jsonInt 2), pair "certified" (jsonInt 2)]), pair "orderedMatches" (jsonInt 5)]) := refl
+
+def findTrial : Text -> Trials -> Option Trial := fun (id : Text) (xs : Trials) => fold (fun (t : Trial) (tail : Option Trial) => boolIf (textEq id (first t)) (some t) tail) none xs
+def lookupLaw : (x : Trial) -> Path (List (Option Trial)) [findTrial "A" [], findTrial "A" [pair "A" (second x), pair "B" (second x)], findTrial "B" [pair "A" (second x), pair "B" (second x)], findTrial "X" [pair "A" (second x), pair "B" (second x)]] [none, some (pair "A" (second x)), some (pair "B" (second x)), none] := fun (x : Trial) => refl
+def verbose : List Bytes -> Option Bool := fun (args : List Bytes) => boolIf (intLe (natToInt (listLen args)) 1) (option (some false) (fun (f : Bytes) => boolIf (bytesEq f b"--queries") (some true) none) (listGet args 0)) none
+def flagsLaw : Path (List (Option Bool)) [verbose [], verbose [b"--queries"], verbose [b"-"], verbose [b"--queries", b"other"]] [some false, some true, none, none] := refl
+
+-- Summaries compare IDs and integer scores after projecting the old
+-- history-ranked list to its sources. Evidence keeps its multiplicity.
+def project : Reading -> Reading := fun (r : Reading) => pair (forget (first r)) (second r)
+def scorecard : (Comparison -> Reading) -> Comparisons -> Counts := fun (view : Comparison -> Reading) (xs : Comparisons) => fold (fun (c : Comparison) => add (measure (frozen c) (view c))) initial xs
+def coverage : Coverage -> Json := fun (v : Coverage) => objectOf [pair "expected" (volumeJSON (first v)), pair "historyRanked" (retained (first (second v))), pair "sourceRanked" (retained (second (second v)))]
+def stats : Text -> Editions -> Comparisons -> Json := fun (name : Text) (es : Editions) (xs : Comparisons) => objectOf [pair "scenario" (jsonText name), pair "queries" (count Comparison xs), pair "historyRankedVsFrozen" (sourceImpact (scorecard (fun (c : Comparison) => project (previous c)) xs)), pair "sourceRankedVsFrozen" (sourceImpact (scorecard nested xs)), pair "histories" (coverage (fold (tally es) noQueries xs))]
+
+def library : Editions -> Catalog -> Option SourcePlan := fun (es : Editions) (ds : Catalog) => plan (mapList SourceRow SampleId (fun (r : SourceRow) => sid (first r)) ds) (first (second (buildDecks es ds)))
+def compareQuery : SourcePlan -> Screen -> Trial -> Option Comparison := fun (d : SourcePlan) (m : Screen) (t : Trial) => bind (selectSources d (first (second t))) (readViews (readPolicy m (first (second (second t)))) (first t) (originalRun t))
+def Selected : Type 0 := Prod Trial (Prod SourceOrder Reading)
+def Orders : Type 0 := List Selected
+def owners : SourceOrder -> Ranking := mapList Owner Ranked (fun (x : Owner) => pair (first x) (native (second x)))
+def sourceLaw : Path (List Ranking) [owners [], owners [pair 3 "A"], owners [pair 5 "B", pair 3 "A"]] [[], [pair 3 (native "A")], [pair 5 (native "B"), pair 3 (native "A")]] := refl
+-- Cache only this query's freshly computed source evidence. A different
+-- ordered sequence, score or multiplicity must run the field policy again.
+def cached : (Ranking -> Option Reading) -> Reading -> Ranking -> Option Reading := reuse
+def denied : Ranking -> Option Reading := fun (_ : Ranking) => none
+def screened : Ranking -> Option Reading := cached denied (flag topTwo)
+def cacheLaw : Path (List (Option Reading)) [screened topTwo, screened [pair 9 (native "B"), pair 3 viaGate], screened [pair 9 (native "B"), pair 3 viaGate, pair 3 unchanged], screened [pair 9 (native "B"), pair 4 viaGate], screened [pair 3 viaGate, pair 9 (native "B")], screened []] [some (flag topTwo), some (flag [pair 9 (native "B"), pair 3 viaGate]), none, none, none, none] := refl
+-- Compute this once per frozen query. Coverage and evidence are
+-- measured separately after attaching each bank's checked histories.
+def sharedOrder : List SampleId -> Similarities -> Option SourceOrder := fun (ns : List SampleId) => sourceOrder (pair ns mapEmpty)
+def sharingLaw : (ns : List SampleId) -> (ss : Similarities) -> (m : HistoryIndex) -> Path (Option SourceHits) (bind (sharedOrder ns ss) (attach m)) (selectSources (pair ns m) ss) := fun (ns : List SampleId) (ss : Similarities) (m : HistoryIndex) => refl
+def preselect : List SampleId -> Screen -> Trial -> Option Selected := fun (ns : List SampleId) (m : Screen) (t : Trial) => bind (sharedOrder ns (first (second t))) (fun (xs : SourceOrder) => bind (readPolicy m (first (second (second t))) (owners xs)) (fun (r : Reading) => some (pair t (pair xs r))))
+def complete : HistoryIndex -> Screen -> Selected -> Option Comparison := fun (m : HistoryIndex) (screen : Screen) (x : Selected) => (fun (t : Trial) => bind (attach m (first (second x))) (readViews (cached (readPolicy screen (first (second (second t)))) (second (second x))) (first t) (originalRun t))) (first x)
+def study : Editions -> Snapshot -> Orders -> Option Comparisons := fun (es : Editions) (s : Snapshot) (xs : Orders) => bind (library es (first (second s))) (fun (d : SourcePlan) => collect Selected Comparison (complete (second d) (first (second (second s)))) xs)
+
+-- Query audits use compact labels. Interactive search resolves the
+-- complete history from the exact checked key. Missing proof data fails.
+def Details : Type 0 := Map Text Json
+def proofIndex : Editions -> Details := fun (es : Editions) => fold (fun (e : Edition) (m : Details) => mapInsert m (second (first e)) (history e)) mapEmpty es
+def label : Identity -> Json := fun (c : Identity) => jsonText (originName c)
+def resolve : Details -> Identity -> Option Json := fun (m : Details) (x : Identity) => option (some (objectOf [pair "candidate" (label x), pair "journey" jsonNull])) (fun (_ : Depth) => mapLookup m (second x)) (second (first x))
+def examples : Details := mapInsert (mapInsert mapEmpty (second unchanged) (jsonInt 7)) (second viaGate) (jsonInt 8)
+def resolveLaw : Path (List (Option Json)) [resolve examples unchanged, resolve examples viaGate, resolve mapEmpty viaGate, resolve examples (native "A"), resolve (mapInsert examples (second (native "A")) (jsonInt 9)) (native "A")] [some (jsonInt 7), some (jsonInt 8), none, some (objectOf [pair "candidate" (jsonText "A"), pair "journey" jsonNull]), some (objectOf [pair "candidate" (jsonText "A"), pair "journey" jsonNull])] := refl
+def slotJSON : SourceHit -> Json -> Json := fun (x : SourceHit) (js : Json) => objectOf [pair "source" (jsonText (second (first x))), pair "cosineE9" (jsonInt (first (first x))), pair "histories" js]
+def sample : SourceHit := pair (pair 3 "A") (pair unchanged [viaGate])
+def rowLaw : Path Json (slotJSON sample (arrayOf Identity label (members (second sample)))) (objectOf [pair "source" (jsonText "A"), pair "cosineE9" (jsonInt 3), pair "histories" (jsonArray [jsonText "A/three", jsonText "A/four"])]) := refl
+
+def compact : SourceHit -> Json := fun (x : SourceHit) => slotJSON x (arrayOf Identity label (members (second x)))
+def withJourneys : Details -> SourceHit -> Option Json := fun (m : Details) (x : SourceHit) => bind (collect Identity Json (resolve m) (members (second x))) (fun (xs : List Json) => some (slotJSON x (jsonArray xs)))
+def outcomes : Evidence -> Json -> Json := fun (e : Evidence) (rows : Json) => objectOf [pair "ranking" rows, pair "supplied" (decision (first e)), pair "qwenReplay" (decision (second e))]
+def result : Comparison -> Json -> Json := fun (c : Comparison) (rows : Json) => objectOf [pair "query" (jsonText (idOf c)), pair "frozen" (reading (frozen c)), pair "historyRanked" (reading (previous c)), pair "sourceRanked" (outcomes (second (nested c)) rows)]
+def detail : Comparison -> Json := fun (c : Comparison) => result c (arrayOf SourceHit compact (slots c))
+def answer : Editions -> Comparison -> Option Json := fun (es : Editions) (c : Comparison) => bind (collect SourceHit Json (withJourneys (proofIndex es)) (slots c)) (fun (rs : List Json) => some (objectOf [pair "schema" (jsonText "source-retrieval-v1"), pair "proofs" (manifest es), pair "result" (result c (jsonArray rs))]))
+
+def reportRows : Bool -> Comparisons -> Json := fun (full : Bool) (xs : Comparisons) => boolIf full (fun (_ : Unit) => arrayOf Comparison detail xs) (fun (_ : Unit) => jsonNull) unit
+def rowsLaw : (xs : Comparisons) -> Path (Prod Json Json) (pair (reportRows true xs) (reportRows false xs)) (pair (arrayOf Comparison detail xs) jsonNull) := fun (xs : Comparisons) => refl
+def attachmentLaw : Path (List (Option Json)) [withJourneys examples sample, withJourneys (mapInsert mapEmpty (second unchanged) (jsonInt 7)) sample, withJourneys mapEmpty sample] [some (slotJSON sample (jsonArray [jsonInt 7, jsonInt 8])), none, none] := refl
+
+def scenario : Bool -> Text -> Snapshot -> Orders -> Editions -> Option Json := fun (full : Bool) (name : Text) (s : Snapshot) (orders : Orders) (es : Editions) => bind (study es s orders) (fun (xs : Comparisons) => some (objectOf [pair "summary" (stats name es xs), pair "queries" (reportRows full xs)]))
+def compareAll : Bool -> Snapshot -> Editions -> Orders -> Option Json := fun (full : Bool) (s : Snapshot) (es : Editions) (orders : Orders) => bind (scenario full "three" s orders (filterDepth three es)) (fun (a : Json) => bind (scenario full "four" s orders (filterDepth four es)) (fun (b : Json) => bind (scenario full "paired" s orders es) (fun (c : Json) => some (objectOf [pair "schema" (jsonText "source-study-v1"), pair "proofs" (manifest es), pair "scenarios" (jsonArray [a, b, c])]))))
+def variants : Bool -> Snapshot -> Editions -> Option Json := fun (full : Bool) (s : Snapshot) (es : Editions) => (fun (ids : List SampleId) => bind (collect Trial Selected (preselect ids (first (second (second s)))) (second (second (second s)))) (compareAll full s es)) (mapList SourceRow SampleId (fun (r : SourceRow) => sid (first r)) (first (second s)))
+def publish : Option Json -> Script ExitCode := option (stopWith "invalid-source-ranking") emitJSON
+def batch : Bool -> Snapshot -> Script ExitCode := fun (full : Bool) (s : Snapshot) => build (archive (first s)) suite (fun (es : Editions) => publish (variants full s es))
+def benchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (full : Bool) => load (batch full)) (verbose args))) cancelledRun
+
+def select : Trial -> Snapshot -> Editions -> Script ExitCode := fun (t : Trial) (s : Snapshot) (es : Editions) => publish (bind (library es (first (second s))) (fun (d : SourcePlan) => bind (compareQuery d (first (second (second s))) t) (answer es)))
+def evaluate : Query -> Snapshot -> Script ExitCode := fun (q : Query) (s : Snapshot) => option (stopWith "unknown-query") (fun (t : Trial) => build (archive (first s)) (second q) (select t s)) (findTrial (first q) (second (second (second s))))
+def parse : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-group-query") (fun (q : Query) => load (evaluate q)) (readQuery j)
+def stdin : Capped StdioErr Bytes -> Script ExitCode := fun (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b parse) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def request : Bytes -> Script ExitCode := fun (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) stdin) (readJson p parse)
+def search : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument request)) cancelledRun
