@@ -1,0 +1,42 @@
+import "journey-plan.lang" (Chart, Charts, Trace, Traces, Conflict)
+import "action-io.lang" (Arguments, flag)
+import "output.lang" (Output, Format, summaryOnly, lineOutput, problem)
+import "action-admit.lang" (Job, Fields, sourceFields)
+import "action-report.lang" (result, arrange, display)
+import "route-admit.lang" (markJSON, readMark)
+import "bridge-input.lang" (sameJSON)
+import "bridge-links.lang" (Mark)
+import "delivery-circuit.lang" (controlName, readControl)
+import "permutation.lang" (Permutation)
+import "bench-input.lang" (arrayOf)
+import "bench-search.lang" (collect)
+import "checking.lang" (fieldAt, strField, objectOf, Source, CheckedSource)
+
+def chartJSON : Chart -> Json := fun (c : Chart) => objectOf [pair "at" (markJSON (first c)), pair "code" (jsonText (controlName (second c)))]
+def chartsJSON : Charts -> Json := fun (cs : Charts) => objectOf [pair "schema" (jsonText "role-charts-v1"), pair "charts" (arrayOf Chart chartJSON cs)]
+-- A root and at most 2 + 4 + 8 further registrations.
+def within : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 15
+def readChart : Json -> Option Chart := fun (j : Json) => bind (readMark (fieldAt j "at")) (fun (m : Mark) => bind (readControl (strField j "code")) (fun (p : Permutation) => some (pair m p)))
+def checked : Json -> Charts -> Option Charts := fun (j : Json) (cs : Charts) => boolIf (sameJSON j (chartsJSON cs)) (some cs) none
+def parseCharts : Json -> Option Charts := fun (j : Json) => bind (jsonAsArray (fieldAt j "charts")) (fun (xs : List Json) => boolIf (within (listLen xs)) (bind (collect Json Chart readChart xs) (checked j)) none)
+
+def Invocation : Type 0 := Prod Arguments Bytes
+def formatAt : List Bytes -> Option Format := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 4) (option (some summaryOnly) (fun (s : Bytes) => bind (bytesToText s) flag) (listGet xs 3)) none
+def arguments : List Bytes -> Option Invocation := fun (xs : List Bytes) => bind (listGet xs 0) (fun (p : Bytes) => bind (listGet xs 1) (fun (g : Bytes) => bind (listGet xs 2) (fun (c : Bytes) => bind (formatAt xs) (fun (f : Format) => some (pair (pair (pair p g) f) c)))))
+
+def visit : Fields -> Chart -> Json := fun (v : Fields) (c : Chart) => objectOf [pair "at" (markJSON (first c)), pair "code" (jsonText (controlName (second c))), pair "fields" (display (second c) (arrange (second c) v))]
+def summary : Json -> Fields -> Traces -> Json := fun (j : Json) (v : Fields) (ts : Traces) => objectOf [pair "schema" (jsonText "route-journey-result-v1"), pair "action" j, pair "journeys" (arrayOf Trace (arrayOf Chart (visit v)) ts)]
+def report : Job -> Traces -> Json := fun (x : Job) => summary (result x) (sourceFields x)
+def disagree : Conflict -> Output := fun (c : Conflict) => pair (first (lineOutput (objectOf [pair "status" (jsonText "abstained"), pair "reason" (jsonText "chart-disagreement"), pair "at" (markJSON (first c)), pair "expected" (jsonText (controlName (first (second c)))), pair "actual" (jsonText (controlName (second (second c))))]))) (exitCodeOf 2)
+
+-- Each checker receives complete, self-contained source.
+def Certificates : Type 0 := Prod Source (Prod Source Source)
+def bundle : Json -> Certificates -> Source -> Json := fun (j : Json) (e : Certificates) (d : Source) => objectOf [pair "schema" (jsonText "route-journey-bundle-v1"), pair "result" j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText (first e)), pair "actionErrand" (jsonText (first (second e))), pair "pilotErrand" (jsonText (second (second e))), pair "rzk" (jsonText d)]
+def choose : Format -> Json -> Certificates -> Source -> Output := fun (fmt : Format) (j : Json) (e : Certificates) (d : Source) => either (either (fun (_ : Unit) => lineOutput j) (fun (_ : Unit) => pair (first e) (exitCodeOf 0))) (either (fun (_ : Unit) => pair d (exitCodeOf 0)) (fun (_ : Unit) => lineOutput (bundle j e d))) fmt
+def publish : Format -> Json -> Certificates -> CheckedSource -> Output := fun (fmt : Format) (j : Json) (e : Certificates) => resultCase Text Source Output problem (choose fmt j e)
+
+-- A single stdin document carries the three original wire objects. The
+-- regular request, registry and chart decoders still validate each one.
+def Inputs : Type 0 := Prod Json (Prod Json Json)
+def envelope : Json -> Json -> Json -> Json -> Option Inputs := fun (j p g c : Json) => boolIf (sameJSON j (objectOf [pair "plan" p, pair "registry" g, pair "charts" c])) (some (pair p (pair g c))) none
+def inputs : Json -> Option Inputs := fun (j : Json) => envelope j (fieldAt j "plan") (fieldAt j "registry") (fieldAt j "charts")

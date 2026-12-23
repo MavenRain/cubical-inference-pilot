@@ -1,0 +1,33 @@
+import "action-tests.lang" (three, registry, record, set)
+import "action-targets.lang" (retarget, expected, matches)
+import "journey-tests.lang" (charts, replay, summary)
+import "permutation.lang" (Permutation, Position, p0, p1, p2, abc, acb, bac, bca, cab, cba)
+import "delivery-circuit.lang" (controlName)
+import "test-runner.lang" (Case, Outcome, execTool, satisfies)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson)
+import "checking.lang" (objectOf, fieldAt, strField, every)
+import "bridge-input.lang" (sameJSON)
+
+-- Reverse both lists of declarations. Retarget the independent terminal
+-- chart and use the hand-specified final relay codes from the action tests.
+def updateChart : Permutation -> Json -> Json := fun (p : Permutation) (j : Json) => boolIf (textEq (strField (fieldAt j "at") "source") "Z-A11") (set j "code" (jsonText (controlName p))) j
+def reverseCharts : Permutation -> Json -> Json := fun (p : Permutation) (j : Json) => option jsonNull (fun (xs : List Json) => set j "charts" (jsonArray (fold (fun (c : Json) (tail : List Json) => listAppend tail [updateChart p c]) nil xs))) (jsonAsArray (fieldAt j "charts"))
+def row : Text -> Text -> Json := fun (m code : Text) => objectOf [pair "at" (objectOf [pair "source" (jsonText m)]), pair "code" (jsonText code)]
+def table : Json -> Json -> Json := fun (a b : Json) => objectOf [pair "charts" (jsonArray [a, b])]
+def input : Json := table (row "S-A11" "abc") (row "Z-A11" "cab")
+def chartLaw : Path Json (reverseCharts cba input) (table (row "Z-A11" "cba") (row "S-A11" "abc")) := refl
+
+def terminal : Permutation -> Json -> Json -> Bool := fun (p : Permutation) (values j : Json) => option false (fun (v : Json) => boolAnd (sameJSON (fieldAt v "fields") values) (textEq (strField v "code") (controlName p))) (bind (jsonAsArray j) (fun (xs : List Json) => listGet xs 3))
+def stop : Text -> Json -> Json := fun (s : Text) (v : Json) => objectOf [pair "code" (jsonText s), pair "fields" v]
+def frame : Json := expected p1 p2 p0
+def path : Json -> Json := fun (z : Json) => jsonArray [jsonNull, jsonNull, jsonNull, z]
+def testAt : Json -> Bool := terminal cab frame
+def terminalLaw : Path (List Bool) [testAt (path (stop "cab" frame)), testAt (path (stop "bca" frame)), testAt (path (stop "cab" jsonNull)), testAt (jsonArray [])] [true, false, false, false] := refl
+
+def ends : Permutation -> Json -> Json -> Bool := fun (p : Permutation) (v j : Json) => every [summary 7 3 1 (controlName p) j, matches p v (fieldAt j "action"), option false (fun (xs : List Json) => fold (fun (x : Json) (ok : Bool) => boolAnd (terminal p v x) ok) true xs) (jsonAsArray (fieldAt j "journeys"))]
+def DataSet : Type 0 := Prod Json (Prod Json Json)
+def change : DataSet -> Permutation -> Permutation -> Permutation -> Json := fun (j : DataSet) (p x y : Permutation) => objectOf [pair "plan" (retarget (first j) p x y), pair "registry" (first (second j)), pair "charts" (reverseCharts p (second (second j)))]
+def trial : DataSet -> Permutation -> Permutation -> Permutation -> Position -> Position -> Position -> Case := fun (j : DataSet) (p x y : Permutation) (a b c : Position) => pair "all three paths end in {controlName p}" (scriptMap Outcome Bool (satisfies (record (ends p (expected a b c)))) (execTool replay (textToBytes (jsonPrint (change j p x y)))))
+def cases : DataSet -> List Case := fun (j : DataSet) => cons (trial j abc cab cba p0 p1 p2) [trial j acb bac bca p0 p2 p1, trial j bac cba cab p1 p0 p2, trial j bca abc acb p2 p0 p1, trial j cab bca bac p1 p2 p0, trial j cba acb abc p2 p1 p0]
+def checks : Entry := entryOf 134217728 4 (readJson three (fun (p : Json) => readJson registry (fun (g : Json) => readJson charts (fun (cs : Json) => runAll (cases (pair p (pair g cs))))))) interruptTests

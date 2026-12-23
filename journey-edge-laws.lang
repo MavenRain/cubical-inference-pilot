@@ -1,0 +1,15 @@
+import "journey-edge.lang"
+import "journey-frame.lang" (RoleFrame, Row, Leg, leg, liftLeg, Passage, pasteLegs, SlotProofs, slots)
+import "permutation.lang" (Permutation, Position, Triple, row3, abc, acb, bac, cab, cba, bca)
+import "bridge-types.lang" (Registration)
+import "action-types.lang" (DeliveryTag)
+
+def chartLaw : (m : Registration) -> (p : Permutation) -> Path Permutation (orderAt m (declareAt m p)) p := fun (m : Registration) (p : Permutation) => refl
+def coordinatesLaw : (r : SlotProofs) -> Path (Triple RoleFrame) (row3 RoleFrame (asFrame r abc cab) (asFrame r bac cab) (asFrame r bca cab)) (row3 RoleFrame (slots r cab) (slots r acb) (slots r bca)) := fun (r : SlotProofs) => refl
+def retrieveLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (x y : Registration) -> (p : Leg A t f a b) -> Path (Leg A t f a b) (takeLeg A t f a b x y (recordLeg A t f a b x y p)) p := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (x y : Registration) (p : Leg A t f a b) => refl
+def expectedLaw : (A : Type 0) -> (t : DeliveryTag) -> (a b c : A) -> Path (LegView A t) (expectedLeg A t (row3 A a b c) bac bca cba) (pair bca (pair (stamp A t (row3 A b a c)) (stamp A t (row3 A c a b)))) := fun (A : Type 0) (t : DeliveryTag) (a b c : A) => refl
+
+def receivedLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (x y : Registration) -> (p : LegAt A t f a b x y) -> (h : Path (Leg A t f a b) (takeLeg A t f a b x y p) (leg A t f a b)) -> Path (Passage A t f a b) (witness (received A t f a b x y p h)) (liftLeg A t f a b (takeLeg A t f a b x y p)) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (x y : Registration) (p : LegAt A t f a b x y) (h : Path (Leg A t f a b) (takeLeg A t f a b x y p) (leg A t f a b)) => refl
+def stitchLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> (u : Joined A t f a b) -> (v : Joined A t f b c) -> Path (Passage A t f a c) (witness (stitch A t f a b c u v)) (pasteLegs A t f a b c (witness u) (witness v)) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (u : Joined A t f a b) (v : Joined A t f b c) => refl
+
+def unpackLegLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (q : Leg A t f a b) -> Path (Leg A t f a b) (carried A t f a b (liftLeg A t f a b q)) q := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (q : Leg A t f a b) => refl

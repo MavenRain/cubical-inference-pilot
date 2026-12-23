@@ -1,0 +1,36 @@
+import "journey-io.lang" (Inputs, inputs, chartJSON, chartsJSON, within, parseCharts, Invocation, arguments, visit, summary, disagree, publish, bundle)
+import "journey-plan.lang" (Charts)
+import "journey-plan-laws.lang" (firstChart, middle, spec)
+import "bridge-links.lang" (printed)
+import "route-admit.lang" (markJSON)
+import "checking.lang" (objectOf, Source, failed)
+import "action-plan-laws.lang" (hub)
+import "action-admit.lang" (Fields)
+import "disclosure.lang" (showName, showInitials, hideName)
+import "permutation.lang" (bac, abc)
+import "output.lang" (Format, Output, lineOutput, problem, summaryOnly, showErrand, showRzk, showBundle)
+
+def set : Json -> Text -> Json -> Json := fun (j : Json) (k : Text) (v : Json) => option jsonNull (fun (m : Map Text Json) => jsonObject (mapInsert m k v)) (jsonAsObject j)
+def singleton : Json := objectOf [pair "at" (markJSON printed), pair "code" (jsonText "abc")]
+def fixture : Json := objectOf [pair "schema" (jsonText "role-charts-v1"), pair "charts" (jsonArray [singleton])]
+def shapeLaw : Path Json (chartsJSON [firstChart]) fixture := refl
+def sizeLaw : Path (List Bool) [within 0, within 1, within 14, within 15, within 16] [true, true, true, true, false] := refl
+def readLaw : Path (List (Option Charts)) [parseCharts fixture, parseCharts (chartsJSON spec), parseCharts (set fixture "schema" (jsonText "bad")), parseCharts (set fixture "extra" jsonNull), parseCharts (set fixture "charts" jsonNull), parseCharts (set fixture "charts" (jsonArray [set singleton "code" (jsonText "aba")])), parseCharts (set fixture "charts" (jsonArray [set singleton "other" jsonNull]))] [some [firstChart], some spec, none, none, none, none, none] := refl
+
+def optionFor : Format -> Option Invocation := fun (f : Format) => some (pair (pair (pair b"plan" b"graph") f) b"charts")
+def parseLaw : Path (List (Option Invocation)) [arguments [], arguments [b"plan", b"graph"], arguments [b"plan", b"graph", b"charts"], arguments [b"plan", b"graph", b"charts", b"--source"], arguments [b"plan", b"graph", b"charts", b"--errand"], arguments [b"plan", b"graph", b"charts", b"--rzk"], arguments [b"plan", b"graph", b"charts", b"--bundle"], arguments [b"plan", b"graph", b"charts", b"--bad"], arguments [b"plan", b"graph", b"charts", b"--rzk", b"extra"]] [none, none, optionFor summaryOnly, optionFor showErrand, optionFor showErrand, optionFor showRzk, optionFor showBundle, none, none] := refl
+
+def sample : Fields := pair (pair "Edith" (pair "Wesley" "Julian")) (pair showName (pair showInitials hideName))
+def labels : Text -> Text -> Text -> Json := fun (x y z : Text) => jsonArray [jsonText x, jsonText y, jsonText z]
+def swapped : Json := objectOf [pair "slots" (labels "courier" "sender" "recipient"), pair "names" (labels "Wesley" "Edith" "Julian"), pair "disclosure" (labels "initials" "full" "omit")]
+def visitLaw : Path Json (visit sample middle) (objectOf [pair "at" (markJSON hub), pair "code" (jsonText "bac"), pair "fields" swapped]) := refl
+def summaryLaw : Path Json (summary fixture sample [[firstChart, middle], [firstChart]]) (objectOf [pair "schema" (jsonText "route-journey-result-v1"), pair "action" fixture, pair "journeys" (jsonArray [jsonArray [visit sample firstChart, visit sample middle], jsonArray [visit sample firstChart]])]) := refl
+def refusal : Json := objectOf [pair "status" (jsonText "abstained"), pair "reason" (jsonText "chart-disagreement"), pair "at" (markJSON hub), pair "expected" (jsonText "bac"), pair "actual" (jsonText "abc")]
+def conflictLaw : Path Output (disagree (pair hub (pair bac abc))) (pair (first (lineOutput refusal)) (exitCodeOf 2)) := refl
+def envelope : Json := objectOf [pair "schema" (jsonText "route-journey-bundle-v1"), pair "result" fixture, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText "E"), pair "actionErrand" (jsonText "A"), pair "pilotErrand" (jsonText "P"), pair "rzk" (jsonText "D")]
+def bundleLaw : Path Json (bundle fixture (pair "E" (pair "A" "P")) "D") envelope := refl
+def choose : Format -> Output := fun (fmt : Format) => publish fmt fixture (pair "E" (pair "A" "P")) (resOk Text Source "D")
+def outputLaw : Path (List Output) [choose summaryOnly, choose showErrand, choose showRzk, choose showBundle, publish showErrand fixture (pair "E" (pair "A" "P")) (failed "checker-rzk-rejected")] [lineOutput fixture, pair "E" (exitCodeOf 0), pair "D" (exitCodeOf 0), lineOutput envelope, problem "checker-rzk-rejected"] := refl
+
+def packed : Json := objectOf [pair "plan" (jsonText "p"), pair "registry" (jsonArray []), pair "charts" fixture]
+def inputsLaw : Path (List (Option Inputs)) [inputs packed, inputs (set packed "extra" jsonNull), inputs fixture, inputs (objectOf [pair "plan" (jsonText "p"), pair "registry" (jsonArray [])])] [some (pair (jsonText "p") (pair (jsonArray []) fixture)), none, none, none] := refl

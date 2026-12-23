@@ -1,0 +1,52 @@
+import "journey-plan.lang" (Chart, Charts, Table, chartKey, indexOf, inspect, Traces, Conflict)
+import "action-plan.lang" (Handoff, Rule, Rules, Journey, link, words)
+import "action-core.lang" (unanimousAction)
+import "action-trials.lang" (aliases, distinct, settings, Score, Totals, totals, includeScore)
+import "action-report.lang" (strings)
+import "route-graph.lang" (Family)
+import "bridge-links.lang" (Mark)
+import "permutation.lang" (Permutation, place, group, firstThen, inverse3)
+import "disclosure.lang" (DisclosureLevel)
+import "embedding.lang" (PersonName)
+import "delivery-circuit.lang" (controlName)
+import "bench-search.lang" (mapList, collect)
+import "bridge-input.lang" (sameJSON)
+
+-- Vary exactly the stations with both an incoming and an outgoing edge.
+def atEnd : (Handoff -> Mark) -> Rules -> Mark -> Bool := fun (side : Handoff -> Mark) (rs : Rules) (m : Mark) => fold (fun (r : Rule) (found : Bool) => boolOr (textEq (chartKey m) (chartKey (side (first r)))) found) false rs
+def internal : Rules -> Mark -> Bool := fun (rs : Rules) (m : Mark) => boolAnd (atEnd (fun (e : Handoff) => first e) rs m) (atEnd (fun (e : Handoff) => second e) rs m)
+def interior : Rules -> Charts -> List Mark := fun (rs : Rules) (cs : Charts) => fold (fun (c : Chart) (xs : List Mark) => boolIf (internal rs (first c)) (cons (first c) xs) xs) nil cs
+def bounded : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 4
+def vary : Mark -> Charts -> Permutation -> Charts := fun (m : Mark) (cs : Charts) (p : Permutation) => mapList Chart Chart (fun (c : Chart) => boolIf (textEq (chartKey m) (chartKey (first c))) (pair m p) c) cs
+def choices : Mark -> List Charts -> List Charts := fun (m : Mark) (xs : List Charts) => fold (fun (cs : Charts) (tail : List Charts) => listAppend (mapList Permutation Charts (vary m cs) group) tail) nil xs
+def grid : List Mark -> Charts -> List Charts := fun (ms : List Mark) (cs : Charts) => fold choices [cs] ms
+def relativeCode : Permutation -> Permutation -> Permutation := fun (p q : Permutation) => firstThen (inverse3 p) q
+def replaceRule : Table -> Rule -> Option Rule := fun (d : Table) (r : Rule) => bind (mapLookup d (chartKey (first (first r)))) (fun (p : Permutation) => bind (mapLookup d (chartKey (second (first r)))) (fun (q : Permutation) => some (pair (first r) (relativeCode p q))))
+def relabel : Charts -> Rules -> Option Rules := fun (cs : Charts) => collect Rule Rule (replaceRule (indexOf cs))
+
+-- Compare displayed names and independently moving disclosure settings
+-- to the original expectations at every registration.
+def Reading : Type 0 := Prod Int (Prod Bool Bool)
+def Trial : Type 0 := Prod Int Score
+def Series : Type 0 := Prod Totals Totals
+def namesAt : Permutation -> Json := fun (p : Permutation) => strings (place PersonName p aliases)
+def settingsAt : Permutation -> Json := fun (p : Permutation) => settings (place DisclosureLevel p distinct)
+def measureAt : Permutation -> Permutation -> Reading -> Reading := fun (p q : Permutation) (r : Reading) => pair (boolIf (textEq (controlName p) (controlName q)) (first r) (intAdd 1 (first r))) (pair (boolAnd (sameJSON (namesAt p) (namesAt q)) (first (second r))) (boolAnd (sameJSON (settingsAt p) (settingsAt q)) (second (second r))))
+def consider : Table -> Chart -> Option Reading -> Option Reading := fun (d : Table) (c : Chart) (old : Option Reading) => bind old (fun (r : Reading) => bind (mapLookup d (chartKey (first c))) (fun (p : Permutation) => some (measureAt p (second c) r)))
+def reading : Table -> Charts -> Option Reading := fun (d : Table) (cs : Charts) => fold (consider d) (some (pair 0 (pair true true))) cs
+-- Check the regenerated relays against their own charts first. A malformed
+-- trial aborts the study. Only the original table determines acceptance.
+def accepted : Charts -> List Journey -> Option Bool := fun (cs : Charts) (xs : List Journey) => bind (inspect cs xs) (fun (r : Result Conflict Traces) => resultCase Conflict Traces (Option Bool) (fun (_ : Conflict) => some false) (fun (_ : Traces) => some true) r)
+def score : Permutation -> Charts -> Charts -> List Journey -> Option Trial := fun (target : Permutation) (fixed cs : Charts) (xs : List Journey) => bind (accepted cs xs) (fun (valid : Bool) => boolIf valid (bind (accepted fixed xs) (fun (ok : Bool) => bind (reading (indexOf fixed) cs) (fun (r : Reading) => some (pair (first r) (pair (unanimousAction target (words xs)) (pair (first (second r)) (pair (second (second r)) ok))))))) none)
+def trial : Permutation -> Family -> Rules -> Charts -> Charts -> Option Trial := fun (target : Permutation) (ps : Family) (rs : Rules) (fixed cs : Charts) => bind (relabel cs rs) (fun (updated : Rules) => bind (link updated ps) (score target fixed cs))
+def noTrials : Totals := totals 0 0 0 0 0
+def accumulate : Trial -> Option Series -> Option Series := fun (v : Trial) (old : Option Series) => bind old (fun (s : Series) => bind (includeScore (second v) (some (first s))) (fun (all : Totals) => bind (boolIf (intEq (first v) 1) (includeScore (second v) (some (second s))) (some (second s))) (fun (one : Totals) => some (pair all one))))
+def tally : Permutation -> Family -> Rules -> Charts -> List Charts -> Option Series := fun (target : Permutation) (ps : Family) (rs : Rules) (fixed : Charts) (cs : List Charts) => boolIf (intLt 0 (natToInt (listLen cs))) (fold (fun (row : Charts) (s : Option Series) => bind (trial target ps rs fixed row) (fun (v : Trial) => accumulate v s)) (some (pair noTrials noTrials)) cs) none
+
+-- One partition fixes only the first intermediate chart. The other
+-- intermediate charts still range independently over all six codes.
+def noMarks : List Mark := nil
+def remaining : List Mark -> List Mark := fun (ms : List Mark) => second (fold (fun (m : Mark) (p : Prod (List Mark) (List Mark)) => pair (cons m (first p)) (first p)) (pair noMarks noMarks) ms)
+def partition : List Mark -> Charts -> Permutation -> Option (List Charts) := fun (ms : List Mark) (cs : Charts) (p : Permutation) => boolIf (bounded (listLen ms)) (bind (listGet ms 0) (fun (m : Mark) => some (grid (remaining ms) (vary m cs p)))) none
+def addTotals : Totals -> Totals -> Totals := fun (s t : Totals) => totals (intAdd (first s) (first t)) (intAdd (first (second s)) (first (second t))) (intAdd (first (second (second s))) (first (second (second t)))) (intAdd (first (second (second (second s)))) (first (second (second (second t))))) (intAdd (second (second (second (second s)))) (second (second (second (second t)))))
+def sumSeries : Series -> Series -> Series := fun (s t : Series) => pair (addTotals (first s) (first t)) (addTotals (second s) (second t))

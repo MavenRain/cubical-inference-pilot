@@ -481,6 +481,34 @@ The command exits 2 with `action-disagreement`. Path 2 now puts Julian first and
 
 For the proof, open [the Rzk example](actions/three.rzk) and find `agrees-2`. It compares functions for an arbitrary type `A`, so it does not rely on particular names. Then follow `field-cube-1` for the comparison through path 2 and `applied` for the concrete payload. The [experiment notes](actions/README.md) explain the proof boundary and how to reproduce the two graphs.
 
+## Handoff-by-handoff dependent paths
+
+A route can arrive with the right names, disclosure settings and receipt after assigning the wrong role in transit. To see this, use path 2 of the three-route example, S → H → X → Z.
+
+```sh
+langc run journeys.lang compose actions/three.json actions/registry.json journeys/charts.json
+```
+
+Open the third trace in the [checked result](journeys/result.json). Each row records the cumulative permutation from S, the roles now occupying slots A, B and C, and the corresponding names and settings. The receipt `R-A11` belongs to the shared action evidence.
+
+| Registration | Chart | A | B | C |
+|---|---|---|---|---|
+| S | `abc` | Edith, full | Wesley, initials | Julian, omit |
+| H | `cab` | Wesley, initials | Julian, omit | Edith, full |
+| X | `bca` | Julian, omit | Edith, full | Wesley, initials |
+| Z | `cab` | Wesley, initials | Julian, omit | Edith, full |
+
+Now swap A and B on arrival at H, and undo the swap before continuing to X. The [altered plan](journeys/compensated.json) changes S → H from `cab` to `cba` and H → X from `cab` to `acb`. Try both commands against that same plan.
+
+```sh
+langc run actions.lang transfer journeys/compensated.json actions/registry.json
+langc run journeys.lang compose journeys/compensated.json actions/registry.json journeys/charts.json --bundle
+```
+
+The first command succeeds. At X the two histories already agree again. The second exits 2 with `chart-disagreement` on standard error and empty standard output. At H, Julian with `omit` would briefly occupy A and Wesley with `initials` would occupy B. The [independent chart](journeys/charts.json) requires the reverse.
+
+For the accepted journey, follow `stepLaw1`, `assembled2`, `compare2` and `sectionLaw` in [Errand](journeys/three.lang). In [Rzk](journeys/three.rzk), follow `step-law-1`, `hop-1`, `assembled-2` and `compare-2`. The [proof guide](journeys/README.md#how-the-dependent-paths-compose) explains the slot types, receipt and square used at each join.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

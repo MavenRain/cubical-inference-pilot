@@ -1,0 +1,36 @@
+import "action-plan.lang" (Journey)
+import "route-graph.lang" (Step, Route)
+import "route-admit.lang" (markJSON)
+import "bridge-links.lang" (Mark)
+import "permutation.lang" (Permutation, Controls, firstThen, abc)
+import "delivery-circuit.lang" (controlName)
+import "bench-search.lang" (mapList, zipExact, collect)
+
+def Chart : Type 0 := Prod Mark Permutation
+def Charts : Type 0 := List Chart
+def Trace : Type 0 := List Chart
+def Traces : Type 0 := List Trace
+def Conflict : Type 0 := Prod Mark (Prod Permutation Permutation)
+def Inspection : Type 0 := Option (Result Conflict Traces)
+def consistent : Traces -> Inspection := fun (xs : Traces) => some (resOk Conflict Traces xs)
+def conflict : Mark -> Permutation -> Permutation -> Inspection := fun (m : Mark) (expected actual : Permutation) => some (resErr Conflict Traces (pair m (pair expected actual)))
+
+-- Keep a station before the first handoff and one after every real
+-- handoff. The padded itinerary used by the older cubes is not a trace.
+def startAt : Permutation -> Controls := fun (p : Permutation) => cons p nil
+def prefixes : Controls -> Controls := fun (xs : Controls) => fold (fun (p : Permutation) (rest : Permutation -> Controls) (current : Permutation) => cons current (rest (firstThen current p))) startAt xs abc
+def registrations : Route -> List Mark := fun (r : Route) => listAppend (mapList Step Mark (fun (s : Step) => first s) (first r)) [first (second r)]
+def trace : Journey -> Option Trace := fun (x : Journey) => zipExact Mark Permutation (registrations (first x)) (prefixes (second x))
+-- The key includes the record, issuer, local code and slip. A shared
+-- registration has a single declaration, even when several paths visit it.
+def chartKey : Mark -> Text := fun (m : Mark) => jsonPrint (markJSON m)
+def Table : Type 0 := Map Text Permutation
+def indexOf : Charts -> Table := fun (cs : Charts) => fold (fun (c : Chart) (d : Table) => mapInsert d (chartKey (first c)) (second c)) mapEmpty cs
+def visited : Traces -> Charts := fun (ts : Traces) => fold listAppend nil ts
+def compareAt : Table -> Chart -> Option Conflict := fun (d : Table) (c : Chart) => bind (mapLookup d (chartKey (first c))) (fun (p : Permutation) => some (pair (first c) (pair p (second c))))
+def mismatch : Conflict -> Inspection -> Inspection := fun (c : Conflict) (rest : Inspection) => boolIf (textEq (controlName (first (second c))) (controlName (second (second c)))) rest (conflict (first c) (first (second c)) (second (second c)))
+-- All visits must resolve. Equal cardinalities then exclude duplicate
+-- or unused declarations. Resolve every visit before naming a conflict.
+def exactCount : Charts -> Charts -> Bool := fun (cs xs : Charts) => boolAnd (intLt 0 (natToInt (listLen xs))) (intEq (natToInt (listLen cs)) (natToInt (mapSize (indexOf xs))))
+def verifyVisits : Charts -> Traces -> Charts -> Inspection := fun (cs : Charts) (ts : Traces) (xs : Charts) => boolIf (exactCount cs xs) (bind (collect Chart Conflict (compareAt (indexOf cs)) xs) (fun (pairs : List Conflict) => fold mismatch (consistent ts) pairs)) none
+def inspect : Charts -> List Journey -> Inspection := fun (cs : Charts) (js : List Journey) => bind (collect Journey Trace trace js) (fun (ts : Traces) => verifyVisits cs ts (visited ts))

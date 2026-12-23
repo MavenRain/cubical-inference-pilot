@@ -213,6 +213,17 @@ langc run action-study.lang study
 
 Checking only the displayed names would have missed 15 of 75 single-relay errors in two synthetic graphs. The action check caught all 75. The [measurements](actions/README.md#what-can-hide-an-error) also show how all routes can agree on the wrong action.
 
+### Handoff-by-handoff dependent paths
+
+Two consecutive relays can swap the wrong roles and then undo the swap. The delivery ends with the correct fields and receipt. The [handoff experiment](journeys/README.md) checks an independent role chart at each registration and compares the pasted dependent paths with the single lift above.
+
+```sh
+langc run journeys.lang compose actions/three.json actions/registry.json journeys/charts.json
+langc run journeys.lang compose journeys/compensated.json actions/registry.json journeys/charts.json --bundle
+```
+
+The second command exits 2 at `H-A11`, where the chart expects `cab` and the relays produce `cba`. It emits no bundle. In each [synthetic graph](journeys/README.md#what-the-endpoint-misses), all 1,296 assignments reached the requested destination, 16 preserved the repeated display names at every stop, and one matched all the charts. Follow [the worked example](GUIDE.md#handoff-by-handoff-dependent-paths) to see what moved.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -288,7 +299,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [compose the dependent paths one handoff at a time](actions/README.md#next-experiment). Compare that journey with the lift of the composite action. A swap followed by its inverse will test whether an incorrect intermediate role assignment can escape an endpoint check.
+Next, [compare the two ways of composing three handoffs](journeys/README.md#next-experiment). Both parenthesizations should carry the same field under the same receipt. Check that their comparisons to the single lift also agree.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

@@ -1,0 +1,75 @@
+-- Every frame is expressed relative to the same source triple.
+#define at-edge (A : U) (a b : Effect A) (v : Triple A) (i : II)
+  : (u : 1 | (i === 0_I) \/ (i === 1_I)) -> Triple A
+  := \ u -> recOR (i === 0_I |-> a v , i === 1_I |-> b v)
+#define EdgeChart (A : U) (a b : Effect A) (i : II) : U
+  := Σ (v : Triple A) ,
+       (u : 1 | (i === 0_I) \/ (i === 1_I)) -> Triple A
+         [ TOP |-> at-edge A a b v i u ]
+#define Leg (A : U) (a b : Effect A) (v : Triple A) : U
+  := PathP (\ i -> Σ (view : EdgeChart A a b i) , ReceiptAt (index-path i))
+       ((v , \ u -> a v) , before)
+       ((v , \ u -> b v) , after)
+#define leg (A : U) (a b : Effect A) (v : Triple A) : Leg A a b v
+  := \ i -> ((v , \ u -> at-edge A a b v i u) , indexed-field i)
+#define single-lift (A : U) (b : Effect A) (v : Triple A)
+  : Line (JourneyLine A b v) (leg A (abc A) b v) (movement A b v)
+  := \ k -> leg A (abc A) b v
+
+-- The left edge is constant at a. The bottom and right are supplied
+-- legs. Read their dependent composite along the top.
+#define at-panel (A : U) (a b c : Effect A) (v : Triple A) (k i : II)
+  : (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (k === 0_I)) \/ ((i === 1_I) /\ (k === 1_I))) -> Triple A
+  := \ u -> recOR (i === 0_I |-> a v ,
+      (i === 1_I) /\ (k === 0_I) |-> b v ,
+      (i === 1_I) /\ (k === 1_I) |-> c v)
+#define PanelChart (A : U) (a b c : Effect A) (k i : II) : U
+  := Σ (v : Triple A) ,
+       (u : 1 | (i === 0_I) \/ ((i === 1_I) /\ (k === 0_I)) \/ ((i === 1_I) /\ (k === 1_I))) -> Triple A
+         [ TOP |-> at-panel A a b c v k i u ]
+#define Readout (A : U) : U := Σ (row : Triple A) , ReceiptAt target-key
+#define views (A : U) (a b : Effect A) (v : Triple A) (p : Leg A a b v)
+  : Pair (Readout A)
+  := ((second (first (p 0_I)) *_1 , second (p 0_I)) ,
+      (second (first (p 1_I)) *_1 , second (p 1_I)))
+#define view-law (A : U) (a b : Effect A) (v : Triple A) (p : Leg A a b v)
+  : views A a b v p =_{Pair (Readout A)} ((a v , before) , (b v , after))
+  := refl
+
+-- A filler includes a checked readout of the two supplied edges.
+#define Corners (A : U) (a b c : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) : U
+  := (views A a b v p , views A b c v q) =_{Pair (Pair (Readout A))}
+       (((a v , before) , (b v , after)) , ((b v , before) , (c v , after)))
+#define Fill (A : U) (a b c : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) : U
+  := Σ (corners : Corners A a b c v p q) ,
+     (k : II) -> PathP (\ i -> Σ (view : PanelChart A a b c k i) , ReceiptAt (index-path i))
+       ((v , \ u -> a v) , before) (q k)
+       [ k === 0_I |-> p ]
+#define panel (A : U) (a b c : Effect A) (v : Triple A)
+  : Fill A a b c v (leg A a b v) (leg A b c v)
+  := (refl , \ k i -> ((v , \ u -> at-panel A a b c v k i u) , indexed-field i))
+#define paste-legs (A : U) (a b c : Effect A) (v : Triple A)
+  (p : Leg A a b v) (q : Leg A b c v) (box : Fill A a b c v p q)
+  : Leg A a c v := second box 1_I
+#define joined (A : U) (a b c : Effect A) (v : Triple A)
+  : Line (Leg A a c v)
+      (paste-legs A a b c v (leg A a b v) (leg A b c v) (panel A a b c v))
+      (leg A a c v)
+  := \ k -> leg A a c v
+
+-- An edge with matching displayed values still needs the right two
+-- registrations. The display law reads the supplied dependent path.
+#define OrderAt (A : U) (m : Registration) : U := Indexed Registration (Effect A) m
+#define order-at (A : U) (m : Registration) (c : OrderAt A m) : Effect A
+  := second (first c)
+-- Check both registrations before comparing dependent leg types.
+#define LegAt (A : U) (a b : Effect A) (v : Triple A) (x y : Registration) : U
+  := Σ (key : Σ (s : Stations) , s =_{Stations} (x , y)) , Leg A a b v
+#define record-leg (A : U) (a b : Effect A) (v : Triple A) (x y : Registration)
+  (p : Leg A a b v) : LegAt A a b v x y
+  := (((x , y) , refl) , p)
+#define take-leg (A : U) (a b : Effect A) (v : Triple A) (x y : Registration)
+  (p : LegAt A a b v x y) : Leg A a b v
+  := second p

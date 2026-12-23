@@ -1,0 +1,53 @@
+import "permutation.lang" (Position, Permutation, Triple, destination)
+import "positive.lang" (unitMap, glueLine, fieldAlong)
+import "action-types.lang" (AtStop, DeliveryTag, atStop, displayAt, Display, SlotLine, Transport, Effect, movement, outputAt)
+import "field-types.lang" (tagReceipt)
+
+-- A frame identifies this stop's slots with the final slots. Both
+-- ends of each leg therefore use the same underlying field and receipt.
+def RoleFrame : Type 0 := Equiv Position Position
+def Row : Type 0 -> Type 0 := fun (A : Type 0) => Position -> A
+def vertex : (A : Type 0) -> (t : DeliveryTag) -> Row A -> RoleFrame -> AtStop Position A t := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a : RoleFrame) => atStop A t (fun (s : Position) => f (witness a s))
+def slotSpan : RoleFrame -> RoleFrame -> Path Type 0 Position Position := fun (a b : RoleFrame) (i : I) => Glue Position (~i \/ i) (fun (_ : I) => [ ~i -> pack Position a, i -> pack Position b ])
+def Leg : (A : Type 0) -> DeliveryTag -> Row A -> RoleFrame -> RoleFrame -> Type 0 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) => PathP (fun (i : I) => AtStop (slotSpan a b @ i) A t) (vertex A t f a) (vertex A t f b)
+def leg : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> PathP (fun (i : I) => AtStop (slotSpan a b @ i) A t) (vertex A t f a) (vertex A t f b) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (i : I) => pair (fun (s : slotSpan a b @ i) => f (unglue s)) (tagReceipt (first t) (second t))
+
+-- At k = 0 the bottom runs a to b. The right edge runs b to c.
+-- The left side stays at a and the top is the single lift from a to c.
+def slotFan : (a b c : RoleFrame) -> PathP (fun (k : I) => Path Type 0 Position (slotSpan b c @ k)) (slotSpan a b) (slotSpan a c) := fun (a b c : RoleFrame) (k i : I) => Glue Position (~i \/ i /\ ~k \/ i /\ k) (fun (_ : I) => [ ~i -> pack Position a, i /\ ~k -> pack Position b, i /\ k -> pack Position c ])
+def Panel : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Leg A t f a b -> Leg A t f b c -> Leg A t f a c -> Type 0 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (p : Leg A t f a b) (q : Leg A t f b c) (r : Leg A t f a c) => PathP (fun (k : I) => PathP (fun (i : I) => AtStop (slotFan a b c @ k @ i) A t) (vertex A t f a) (q @ k)) p r
+def panel : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Panel A t f a b c (leg A t f a b) (leg A t f b c) (leg A t f a c) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (k i : I) => pair (fun (s : slotFan a b c @ k @ i) => f (unglue s)) (tagReceipt (first t) (second t))
+
+-- Package the varying slot type with its dependent field. Path
+-- composition in this total space retains the whole field section.
+def Total : Type 0 -> DeliveryTag -> Type 1 := fun (A : Type 0) (t : DeliveryTag) => Sigma (X : Type 0) (AtStop X A t)
+def point : (A : Type 0) -> (t : DeliveryTag) -> Row A -> RoleFrame -> Total A t := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a : RoleFrame) => pack Position (vertex A t f a)
+def Passage : (A : Type 0) -> DeliveryTag -> Row A -> RoleFrame -> RoleFrame -> Type 1 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) => Path (Total A t) (point A t f a) (point A t f b)
+def liftLeg : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> Leg A t f a b -> Passage A t f a b := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (p : Leg A t f a b) (i : I) => pack (slotSpan a b @ i) (p @ i)
+
+-- The canonical concatenation in the larger universe and the path
+-- from that concatenation to the roof of a supplied square.
+def joinLegs : (X : Type 1) -> (a b c : X) -> Path X a b -> Path X b c -> Path X a c := fun (X : Type 1) (a b c : X) (p : Path X a b) (q : Path X b c) (i : I) => hcomp X (~i \/ i) (fun (r : I) => [ ~i -> a, i -> q @ r ]) (p @ i)
+def compareRoof : (X : Type 1) -> (a b c : X) -> (p : Path X a b) -> (q : Path X b c) -> (s : Path X a c) -> PathP (fun (k : I) => Path X a (q @ k)) p s -> Path (Path X a c) (joinLegs X a b c p q) s := fun (X : Type 1) (a b c : X) (p : Path X a b) (q : Path X b c) (s : Path X a c) (box : PathP (fun (k : I) => Path X a (q @ k)) p s) (k i : I) => hcomp X (~i \/ i \/ k) (fun (r : I) => [ ~i -> a, i -> q @ (k \/ r), k -> s @ i ]) (box @ k @ i)
+
+def pasteLegs : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Passage A t f a b -> Passage A t f b c -> Passage A t f a c := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) => joinLegs (Total A t) (point A t f a) (point A t f b) (point A t f c)
+def cross : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> Passage A t f a b := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) => liftLeg A t f a b (leg A t f a b)
+def joinTwo : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Path (Passage A t f a c) (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (cross A t f a c) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) => compareRoof (Total A t) (point A t f a) (point A t f b) (point A t f c) (cross A t f a b) (cross A t f b c) (cross A t f a c) (fun (k i : I) => pack (slotFan a b c @ k @ i) (panel A t f a b c @ k @ i))
+-- Extend the comparison of a prefix by one supplied handoff.
+def extendJourney : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> (p : Passage A t f a b) -> Path (Passage A t f a b) p (cross A t f a b) -> Path (Passage A t f a c) (pasteLegs A t f a b c p (cross A t f b c)) (cross A t f a c) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (p : Passage A t f a b) (h : Path (Passage A t f a b) p (cross A t f a b)) => joinLegs (Passage A t f a c) (pasteLegs A t f a b c p (cross A t f b c)) (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (cross A t f a c) (fun (k : I) => pasteLegs A t f a b c (h @ k) (cross A t f b c)) (joinTwo A t f a b c)
+def joinThree : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> Path (Passage A t f a d) (pasteLegs A t f a c d (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (cross A t f c d)) (cross A t f a d) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) => extendJourney A t f a c d (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (joinTwo A t f a b c)
+
+-- The two outer frames recover exactly the existing single action lift.
+def directSpan : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a : RoleFrame) -> Passage A t f a (unitMap Position) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a : RoleFrame) (i : I) => pack (glueLine Position a @ i) (pair (fieldAlong Position a A f @ i) (tagReceipt (first t) (second t)))
+def directLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a : RoleFrame) -> Path (Passage A t f a (unitMap Position)) (cross A t f a (unitMap Position)) (directSpan A t f a) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a : RoleFrame) => refl
+-- Abstracting only the equivalence evidence keeps conversion from
+-- expanding the finite inverse proof at every corner of every square.
+def SlotProofs : Type 0 := (p : Permutation) -> isEquiv Position Position (destination p)
+def slots : SlotProofs -> Permutation -> RoleFrame := fun (r : SlotProofs) (p : Permutation) => pack (destination p) (r p)
+def pathBy : SlotProofs -> SlotLine := fun (r : SlotProofs) (p : Permutation) => glueLine Position (slots r p)
+def payloadBy : (r : SlotProofs) -> Transport (pathBy r) := fun (r : SlotProofs) (p : Permutation) => fieldAlong Position (slots r p)
+def whole : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (e : Effect A) -> (v : Triple A) -> Passage A t (outputAt A e v) (slots r (first e)) (unitMap Position) := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (e : Effect A) (v : Triple A) => cross A t (outputAt A e v) (slots r (first e)) (unitMap Position)
+def oneLift : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (e : Effect A) -> (v : Triple A) -> Path (Passage A t (outputAt A e v) (slots r (first e)) (unitMap Position)) (whole r A t e v) (fun (i : I) => pack (pathBy r (first e) @ i) (movement (pathBy r) (payloadBy r) A t e v @ i)) := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (e : Effect A) (v : Triple A) => refl
+
+def views : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> Leg A t f a b -> Prod (Display A t) (Display A t) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (p : Leg A t f a b) => pair (displayAt A t (p @ i0)) (displayAt A t (p @ i1))
+def viewLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (p : Leg A t f a b) -> Path (Prod (Display A t) (Display A t)) (views A t f a b p) (pair (displayAt A t (vertex A t f a)) (displayAt A t (vertex A t f b))) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (p : Leg A t f a b) => refl

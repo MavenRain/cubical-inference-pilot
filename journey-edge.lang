@@ -1,0 +1,36 @@
+import "journey-frame.lang" (Row, RoleFrame, SlotProofs, pathBy, payloadBy, slots, vertex, Leg, leg, liftLeg, Passage, cross, pasteLegs, joinLegs, joinTwo)
+import "permutation.lang" (Position, Permutation, Triple, firstThen, inverse3, place)
+import "delivery-circuit.lang" (route3)
+import "bridge-types.lang" (Registration)
+import "action-types.lang" (Stations, AtStop, DeliveryTag, Display, Effect, movement, outputAt)
+import "positive.lang" (unitMap)
+import "field-types.lang" (Indexed, atKey, tagReceipt)
+
+def ChartAt : Registration -> Type 0 := Indexed Registration Permutation
+def declareAt : (m : Registration) -> Permutation -> ChartAt m := fun (m : Registration) => atKey Registration Permutation m
+def orderAt : (m : Registration) -> ChartAt m -> Permutation := fun (m : Registration) (c : ChartAt m) => second (witness c)
+def asFrame : SlotProofs -> Permutation -> Permutation -> RoleFrame := fun (r : SlotProofs) (p target : Permutation) => slots r (firstThen (inverse3 p) target)
+
+def LegAt : (A : Type 0) -> DeliveryTag -> Row A -> RoleFrame -> RoleFrame -> Registration -> Registration -> Type 0 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (x y : Registration) => Indexed Stations (Leg A t f a b) (pair x y)
+def recordLeg : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (x y : Registration) -> Leg A t f a b -> LegAt A t f a b x y := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (x y : Registration) => atKey Stations (Leg A t f a b) (pair x y)
+def takeLeg : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (x y : Registration) -> LegAt A t f a b x y -> Leg A t f a b := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (x y : Registration) (p : LegAt A t f a b x y) => second (witness p)
+
+def LegView : (A : Type 0) -> DeliveryTag -> Type 0 := fun (A : Type 0) (t : DeliveryTag) => Prod Permutation (Prod (Display A t) (Display A t))
+def stamp : (A : Type 0) -> (t : DeliveryTag) -> Triple A -> Display A t := fun (A : Type 0) (t : DeliveryTag) (v : Triple A) => pair v (tagReceipt (first t) (second t))
+def expectedLeg : (A : Type 0) -> (t : DeliveryTag) -> Triple A -> Permutation -> Permutation -> Permutation -> LegView A t := fun (A : Type 0) (t : DeliveryTag) (v : Triple A) (p q action : Permutation) => pair q (pair (stamp A t (place A p v)) (stamp A t (route3 A action (place A p v))))
+
+-- Keep the accumulated section together with its comparison. Each
+-- extension consumes both actual legs and both supplied comparisons.
+def Joined : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> RoleFrame -> RoleFrame -> Type 1 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) => Sigma (p : Passage A t f a b) (Path (Passage A t f a b) p (cross A t f a b))
+def directJourney : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> Joined A t f a b := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) => pack (cross A t f a b) refl
+def received : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (x y : Registration) -> (p : LegAt A t f a b x y) -> Path (Leg A t f a b) (takeLeg A t f a b x y p) (leg A t f a b) -> Joined A t f a b := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (x y : Registration) (p : LegAt A t f a b x y) (h : Path (Leg A t f a b) (takeLeg A t f a b x y p) (leg A t f a b)) => pack (liftLeg A t f a b (takeLeg A t f a b x y p)) (fun (k : I) => liftLeg A t f a b (h @ k))
+def stitch : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c : RoleFrame) -> Joined A t f a b -> Joined A t f b c -> Joined A t f a c := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c : RoleFrame) (u : Joined A t f a b) (v : Joined A t f b c) => pack (pasteLegs A t f a b c (witness u) (witness v)) (joinLegs (Passage A t f a c) (pasteLegs A t f a b c (witness u) (witness v)) (pasteLegs A t f a b c (cross A t f a b) (cross A t f b c)) (cross A t f a c) (fun (k : I) => pasteLegs A t f a b c (payload u @ k) (payload v @ k)) (joinTwo A t f a b c))
+
+-- Recover an actual dependent section from any total path, even when
+-- its interval of slot types was computed by composing several legs.
+def Over : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> Passage A t f a b -> Type 0 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (p : Passage A t f a b) => PathP (fun (i : I) => AtStop (witness (p @ i)) A t) (vertex A t f a) (vertex A t f b)
+def carried : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b : RoleFrame) -> (p : Passage A t f a b) -> Over A t f a b p := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b : RoleFrame) (p : Passage A t f a b) (i : I) => payload (p @ i)
+
+-- Project the comparison itself. The base changes along the comparison,
+-- so this is a PathP of PathPs, ending at the single action's movement.
+def sectionLaw : (r : SlotProofs) -> (A : Type 0) -> (t : DeliveryTag) -> (e : Effect A) -> (v : Triple A) -> (p : Joined A t (outputAt A e v) (slots r (first e)) (unitMap Position)) -> PathP (fun (k : I) => Over A t (outputAt A e v) (slots r (first e)) (unitMap Position) (payload p @ k)) (carried A t (outputAt A e v) (slots r (first e)) (unitMap Position) (witness p)) (movement (pathBy r) (payloadBy r) A t e v) := fun (r : SlotProofs) (A : Type 0) (t : DeliveryTag) (e : Effect A) (v : Triple A) (p : Joined A t (outputAt A e v) (slots r (first e)) (unitMap Position)) (k : I) => carried A t (outputAt A e v) (slots r (first e)) (unitMap Position) (payload p @ k)

@@ -108,4 +108,4 @@ The [cases](../action-tests.lang) include standard input, malformed plans, a mis
 
 ## Next experiment
 
-**Compose dependent paths at the handoffs.** Record a role chart at every registration. Construct the dependent transfer across each edge and compare the pasted journey with this experiment's single lift of the composite under the same receipt. Insert a swap and its inverse at successive handoffs. The final field will be right, so the test should require an independently declared intermediate chart to catch the wrong assignment along the way.
+The [handoff experiment](../journeys/README.md) now composes a dependent path at each relay. It checks the result against this experiment's single lift and uses an independent role chart at each registration. The [worked example](../GUIDE.md#handoff-by-handoff-dependent-paths) shows why a swap followed by its inverse can pass this endpoint check.

@@ -1,0 +1,53 @@
+import "action-tests.lang" (job, one, record, cardinality, registry, three, transfer, set, altered)
+import "test-runner.lang" (Case, Transcript, cleanRun, stdoutText, denied, stderrText, Outcome, execTool, satisfies)
+import "hybrid-tests.lang" (test, run, fails, snapshot, execute)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (objectOf, asObject, fieldAt, strField, every)
+import "delivery-proof.lang" (appears)
+import "hybrid-vectors.lang" (readJson)
+import "output.lang" (writeResult, stopWith)
+import "bridge-input.lang" (sameJSON)
+
+def charts : Bytes := b"journeys/charts.json"
+def edited : Bytes := b"journeys/compensated.json"
+def compose : List Bytes -> List Bytes := run b"journeys.lang" b"compose"
+def summary : Int -> Int -> Int -> Text -> Json -> Bool := fun (h n c : Int) (p : Text) (j : Json) => every [textEq (strField j "schema") "route-journey-result-v1", job h n c p (fieldAt j "action"), cardinality n (fieldAt j "journeys")]
+def sample : Json := objectOf [pair "schema" (jsonText "route-journey-result-v1"), pair "action" one, pair "journeys" (jsonArray [jsonArray []])]
+def outerLaw : Path (List Bool) [summary 1 1 0 "cab" sample, summary 1 1 0 "cab" (set sample "schema" jsonNull), summary 1 1 0 "cab" (set sample "action" jsonNull), summary 1 1 0 "cab" (set sample "journeys" (jsonArray []))] [true, false, false, false] := refl
+
+def conflictAt : Text -> Text -> Text -> Json -> Bool := fun (m e a : Text) (j : Json) => every [textEq (strField (fieldAt j "at") "source") m, textEq (strField j "expected") e, textEq (strField j "actual") a]
+def alert : Json := objectOf [pair "at" (objectOf [pair "source" (jsonText "H-A11")]), pair "expected" (jsonText "cab"), pair "actual" (jsonText "cba")]
+def alertLaw : Path (List Bool) [conflictAt "H-A11" "cab" "cba" alert, conflictAt "H-A11" "cba" "cab" alert, conflictAt "X-A11" "cab" "cba" alert, conflictAt "H-A11" "cab" "cab" alert, conflictAt "H-A11" "cba" "cba" alert] [true, false, false, false, false] := refl
+
+def refused : Transcript -> Bool := fun (t : Transcript) => boolAnd (denied (exitCodeOf 2) "chart-disagreement" t) (conflictAt "H-A11" "cab" "cba" (asObject (stderrText t)))
+def bundle : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "route-journey-bundle-v1", sameJSON (fieldAt j "checkedBy") (jsonArray [jsonText "errand", jsonText "rzk"]), summary 8 4 2 "cab" (fieldAt j "result"), appears "def fieldCube2" (strField j "actionErrand"), appears "oneLift registered" (strField j "pilotErrand"), appears "def compare3" (strField j "errand"), appears "#define compare-3" (strField j "rzk"), appears "def stepLaw7" (strField j "errand"), appears "#define step-law-7" (strField j "rzk")]
+def checksList : List Case := [test "old command accepts compensating changes" (transfer [edited, registry]) (record (job 7 3 1 "cab")), test "new command stops at H without a bundle" (compose [edited, registry, charts, b"--bundle"]) refused, test "three journeys" (compose [three, registry, charts]) (record (summary 7 3 1 "cab")), test "four journeys and four checked programs" (compose [b"actions/four.json", b"branches/registry.json", charts, b"--bundle"]) (record bundle), test "failed endpoint takes priority" (compose [b"actions/swapped.json", registry, charts]) (denied (exitCodeOf 2) "action-disagreement"), fails "missing charts argument" (compose [three, registry]) "usage", fails "unknown format" (compose [three, registry, charts, b"--other"]) "usage", fails "wrong chart schema" (compose [three, registry, three]) "invalid-charts"]
+def checks : Entry := entryOf 134217728 4 (runAll checksList) interruptTests
+
+def replay : List Bytes := run b"journeys.lang" b"replay" nil
+def submit : (Transcript -> Bool) -> Transcript -> Script Bool := fun (ok : Transcript -> Bool) (t : Transcript) => boolIf (cleanRun t) (scriptMap Outcome Bool (satisfies ok) (execTool replay (textToBytes (stdoutText t)))) (scriptPure Bool false)
+def challenge : Text -> Bytes -> (Transcript -> Bool) -> Case := fun (label : Text) (name : Bytes) (ok : Transcript -> Bool) => pair label (scriptBind Outcome Bool (execTool (run b"journey-stress.lang" name nil) b"") (option (scriptPure Bool false) (submit ok)))
+def pressures : List Case := [challenge "no handoffs" b"zero" (record (summary 0 1 0 "abc")), challenge "single and paired handoff" b"pairOfPaths" (record (summary 3 2 0 "cab")), challenge "one, two and three handoffs" b"unequal" (record (summary 5 3 1 "cab")), challenge "eight paths and fifteen stations" b"allEight" (record (summary 14 8 6 "cab")), challenge "wrong last relay" b"badLast" (denied (exitCodeOf 2) "action-disagreement")]
+def stress : Entry := entryOf 134217728 4 (runAll pressures) interruptTests
+
+def duplicate : Json -> Json := fun (j : Json) => option jsonNull (fun (xs : List Json) => option jsonNull (fun (x : Json) => set j "charts" (jsonArray (cons x xs))) (listGet xs 0)) (jsonAsArray (fieldAt j "charts"))
+def sampleTable : Json := objectOf [pair "charts" (jsonArray [alert, jsonNull])]
+def duplicateLaw : Path Json (duplicate sampleTable) (objectOf [pair "charts" (jsonArray [alert, alert, jsonNull])]) := refl
+
+def component : Text -> Transcript -> Option Text := fun (key : Text) (t : Transcript) => boolIf (cleanRun t) (jsonAsText (fieldAt (asObject (stdoutText t)) key)) none
+def testBundle : Text := jsonPrint (objectOf [pair "pilotErrand" (jsonText "checked")])
+def componentLaw : Path (List (Option Text)) [component "pilotErrand" (pair (exitCodeOf 0) (pair testBundle "")), component "actionErrand" (pair (exitCodeOf 0) (pair testBundle "")), component "pilotErrand" (pair (exitCodeOf 1) (pair testBundle "")), component "pilotErrand" (pair (exitCodeOf 0) (pair testBundle "output"))] [some "checked", none, none, none] := refl
+
+def readComponent : Text -> Script ExitCode := fun (name : Text) => scriptBind Outcome ExitCode (execute (compose [three, registry, charts, b"--bundle"])) (fun (o : Outcome) => option (stopWith "missing-proof") (fun (s : Text) => writeResult (pair s (exitCodeOf 0))) (bind o (component name)))
+def pilot : Entry := entryOf 134217728 4 (readComponent "pilotErrand") interruptTests
+def original : Entry := entryOf 134217728 4 (readComponent "actionErrand") interruptTests
+
+def files : List Case := [snapshot "checked summary" (compose [three, registry, charts]) b"journeys/result.json", snapshot "composed Errand program" (compose [three, registry, charts, b"--source"]) b"journeys/three.lang", snapshot "concrete Errand specialization" (run b"journey-tests.lang" b"pilot" nil) b"journeys/registered.lang", snapshot "existing action proof is unchanged" (run b"journey-tests.lang" b"original" nil) b"actions/three.lang", snapshot "directed program" (compose [three, registry, charts, b"--rzk"]) b"journeys/three.rzk", snapshot "all middle chart assignments" (run b"journey-study.lang" b"study" nil) b"journeys/study.json"]
+def snapshots : Entry := entryOf 134217728 4 (runAll files) interruptTests
+
+def send : Text -> List Bytes -> Json -> (Transcript -> Bool) -> Case := fun (title : Text) (args : List Bytes) (j : Json) (ok : Transcript -> Bool) => pair title (scriptMap Outcome Bool (satisfies ok) (execTool args (textToBytes (jsonPrint j))))
+def packet : Json -> Json -> Json -> Json := fun (p g c : Json) => objectOf [pair "plan" p, pair "registry" g, pair "charts" c]
+def wrong : Json -> Json -> Text -> Json -> Text -> Case := fun (p g : Json) (title : Text) (c : Json) (reason : Text) => send title replay (packet p g c) (denied (exitCodeOf 3) reason)
+def invalid : Json -> Json -> Json -> List Case := fun (p g c : Json) => cons (wrong p g "duplicate registration" (duplicate c) "chart-coverage") [wrong p g "empty table" (set c "charts" (jsonArray [])) "chart-coverage", wrong p g "different slip" (altered c "H-V-A11" "H-V-A12") "chart-coverage", wrong p g "extra field" (set c "extra" jsonNull) "invalid-charts", wrong p g "invalid role order" (altered c "\"bca\"" "\"bba\"") "invalid-charts", send "extra input field" replay (set (packet p g c) "extra" jsonNull) (denied (exitCodeOf 3) "invalid-journey-input"), send "different receipt" replay (packet (altered p "R-A11" "R-A12") g c) (denied (exitCodeOf 2) "receipt-unavailable")]
+def inputsFor : Json -> Json -> Json -> Json -> Script ExitCode := fun (p g c expected : Json) => runAll (cons (send "stdin plan" (compose [b"-", registry, charts]) p (record (sameJSON expected))) (cons (send "three inputs in one stdin document" replay (packet p g c) (record (sameJSON expected))) (invalid p g c)))
+def inputs : Entry := entryOf 134217728 4 (readJson three (fun (p : Json) => readJson registry (fun (g : Json) => readJson charts (fun (c : Json) => readJson b"journeys/result.json" (inputsFor p g c))))) interruptTests

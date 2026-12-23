@@ -1,0 +1,71 @@
+{
+  "schema": "role-charts-v1",
+  "charts": [
+    {
+      "at": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "DOCK",
+          "slip": "V-A11"
+        },
+        "source": "S-A11"
+      },
+      "code": "abc"
+    },
+    {
+      "at": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "DEPOT",
+          "slip": "D-V-A11"
+        },
+        "source": "D-A11"
+      },
+      "code": "bac"
+    },
+    {
+      "at": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "RELAY",
+          "slip": "H-V-A11"
+        },
+        "source": "H-A11"
+      },
+      "code": "cab"
+    },
+    {
+      "at": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "EAST",
+          "slip": "X-V-A11"
+        },
+        "source": "X-A11"
+      },
+      "code": "bca"
+    },
+    {
+      "at": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "WEST",
+          "slip": "Y-V-A11"
+        },
+        "source": "Y-A11"
+      },
+      "code": "cba"
+    },
+    {
+      "at": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "END",
+          "slip": "Z-V-A11"
+        },
+        "source": "Z-A11"
+      },
+      "code": "cab"
+    }
+  ]
+}

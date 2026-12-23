@@ -1,0 +1,39 @@
+import "checking.lang" (Source, asObject, strField, fieldAt)
+import "tests.lang" (proofCheck, runAll, interruptTests)
+import "test-runner.lang" (Transcript, Case, Outcome, stdoutText, cleanRun, okExit, satisfies)
+import "hybrid-tests.lang" (run, execute)
+import "route-mutations.lang" (matches)
+import "dual-tests.lang" (checkOne)
+import "field-tests.lang" (expectedError)
+
+-- Both edits are essential. Each individual change would already be
+-- rejected by the original endpoint check.
+def Rewrite : Type 0 := Source -> Source
+def compensate : Rewrite := fun (s : Source) => textReplace "crossing from4 until4 cab" "crossing from4 until4 acb" (textReplace "crossing from1 until1 cab" "crossing from1 until1 cba" s)
+def compensateD : Rewrite := fun (s : Source) => textReplace "crossing A from-4 until-4 (cab A)" "crossing A from-4 until-4 (acb A)" (textReplace "crossing A from-1 until-1 (cab A)" "crossing A from-1 until-1 (cba A)" s)
+def pairLaw : Path (Prod Source Source) (pair (compensate "crossing from1 until1 cab\ncrossing from4 until4 cab") (compensateD "crossing A from-1 until-1 (cab A)\ncrossing A from-4 until-4 (cab A)")) (pair "crossing from1 until1 cba\ncrossing from4 until4 acb" "crossing A from-1 until-1 (cba A)\ncrossing A from-4 until-4 (acb A)") := refl
+
+def panelReceipt : Rewrite := fun (s : Source) => textReplace "at-panel A a b c v k i u) , indexed-field i" "at-panel A a b c v k i u) , at-key DeliveryIdentity DeliveryReceipt (index-path i) receipt-R_hy_A12" (textReplace "#data DeliveryReceipt := receipt-R_hy_A11" "#data DeliveryReceipt := receipt-R_hy_A11 | receipt-R_hy_A12" s)
+def panelLaw : Path Source (panelReceipt "#data DeliveryReceipt := receipt-R_hy_A11\nat-panel A a b c v k i u) , indexed-field i") "#data DeliveryReceipt := receipt-R_hy_A11 | receipt-R_hy_A12\nat-panel A a b c v k i u) , at-key DeliveryIdentity DeliveryReceipt (index-path i) receipt-R_hy_A12" := refl
+
+def otherLeg : Rewrite := textReplace "(first (second stops-2)) (hop-1 A v))" "(first (second stops-2)) (hop-0 A v))"
+def otherPanel : Rewrite := textReplace "(panel A (abc A) (order-2 A) (order-3 A) v))" "(panel A (abc A) (order-1 A) (order-3 A) v))"
+def pasted : Source := "(first (second stops-2)) (hop-1 A v))\n(panel A (abc A) (order-2 A) (order-3 A) v))"
+def pasteLaw : Path (Prod Source Source) (pair (otherLeg pasted) (otherPanel pasted)) (pair "(first (second stops-2)) (hop-0 A v))\n(panel A (abc A) (order-2 A) (order-3 A) v))" "(first (second stops-2)) (hop-1 A v))\n(panel A (abc A) (order-1 A) (order-3 A) v))") := refl
+
+def wrongLift : Rewrite := textReplace "deliveryPayload A t (intent A requested)" "deliveryPayload A t (intent A abc)"
+def liftLaw : Path Source (wrongLift "movement permutationPath deliveryPayload A t (intent A requested) v") "movement permutationPath deliveryPayload A t (intent A abc) v" := refl
+
+-- Check a fresh export. Require an ordinary rejection at the intended
+-- boundary. Malformed diagnostics, crashes and timeouts fail the test.
+def diagnostic : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"rzk", b"typecheck", b"--json", b"/dev/stdin"] (durationOf 15000000000) 524288 32768
+def guestField : Text -> Json -> Text -> Rewrite -> Text -> Text -> Case := fun (key : Text) (j : Json) (title : Text) (f : Rewrite) (name code : Text) => pair "Errand {title}" (scriptMap Outcome Bool (satisfies (fun (t : Transcript) => boolAnd (okExit (exitCodeOf 1) t) (expectedError name code (fieldAt (asObject (stdoutText t)) "diagnostics")))) (proofCheck (f (strField j key))))
+def guest : Json -> Text -> Rewrite -> Text -> Text -> Case := guestField "errand"
+def directed : Json -> Text -> Rewrite -> Text -> Text -> Case := fun (j : Json) (title : Text) (f : Rewrite) (code part : Text) => pair "Rzk {title}" (scriptMap Outcome Bool (satisfies (fun (t : Transcript) => boolAnd (okExit (exitCodeOf 1) t) (matches code part (asObject (stdoutText t))))) (checkOne diagnostic (f (strField j "rzk"))))
+def wrongTag : Rewrite := textReplace "payload (assembled2 r A deliveryTag" "payload (assembled2 r A (pair (first deliveryTag) (pack (inr \"R-A12\") refl))"
+def swaps : Json -> List Case := fun (j : Json) => cons (guest j "both compensating relays" compensate "stepLaw1" "PATH_END") [directed j "both compensating relays" compensateD "TypeErrorUnifyTerms" "control-at A station-0 station-2 (relay-1 A)", guest j "different middle chart" (textReplace "declareAt station2 cab" "declareAt station2 cba") "stepLaw1" "PATH_END", directed j "different middle chart" (textReplace "station-2 (cab A)" "station-2 (cba A)") "TypeErrorUnifyTerms" "control-at A station-0 station-2 (relay-1 A)"]
+def joins : Json -> List Case := fun (j : Json) => cons (guest j "paste another handoff" (textReplace "(stops2 firstStop) (hop1" "(stops2 firstStop) (hop0") "assembled2" "TYPE_MISMATCH") [directed j "paste another handoff" otherLeg "TypeErrorUnify" "LegAt A (order-0 A) (order-1 A) v station-0 station-1", directed j "wrong inner panel" otherPanel "TypeErrorUnify" "Fill A (abc A) (order-2 A) (order-3 A)", directed j "supply another registration" (textReplace "(first stops-2) (first (second stops-2)) (hop-1" "(second (second (second stops-2))) (first (second stops-2)) (hop-1") "TypeErrorUnify" "LegAt A (order-0 A) (order-2 A) v station-0 station-2", guest j "borrow another comparison" (textReplace "payload (assembled2" "payload (assembled0") "compare2" "TYPE_MISMATCH", guest j "different receipt at comparison" wrongTag "compare2" "TYPE_MISMATCH", directed j "different receipt on the panel" panelReceipt "TypeErrorUnifyTerms" "receipt-R_hy_A12"]
+def cases : Json -> List Case := fun (j : Json) => cons (guestField "pilotErrand" j "specialize a different action" wrongLift "pilotLaw" "TYPE_MISMATCH") (listAppend (swaps j) (joins j))
+def failed : Script ExitCode := scriptPure ExitCode (exitCodeOf 1)
+def start : Transcript -> Script ExitCode := fun (t : Transcript) => boolIf (cleanRun t) (runAll (cases (asObject (stdoutText t)))) failed
+def checks : Entry := entryOf 134217728 4 (scriptBind Outcome ExitCode (execute (run b"journeys.lang" b"compose" [b"actions/three.json", b"actions/registry.json", b"journeys/charts.json", b"--bundle"])) (fun (o : Outcome) => option failed start o)) interruptTests

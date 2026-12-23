@@ -1,0 +1,29 @@
+import "journey-plan.lang" (Chart, Charts, Trace, Inspection, consistent, conflict, exactCount, prefixes, trace, inspect)
+import "action-plan.lang" (Journey)
+import "action-plan-laws.lang" (hub, via, short, finish)
+import "bridge-links.lang" (printed, other)
+import "permutation.lang" (Controls, abc, bac, cab, acb, bca, cba)
+
+def prefixLaw : Path (List Controls) [prefixes [], prefixes [bac], prefixes [bac, acb], prefixes [acb, bac], prefixes [bac, cba, bca]] [[abc], [abc, bac], [abc, bac, cab], [abc, acb, bca], [abc, bac, bca, cab]] := refl
+
+def firstChart : Chart := pair printed abc
+def middle : Chart := pair hub bac
+def lastChart : Chart := pair other cab
+def spec : Charts := [firstChart, middle, lastChart]
+def stops : Trace := [firstChart, middle, lastChart]
+def direct : Trace := [firstChart, lastChart]
+def long : Journey := pair via [bac, acb]
+def quick : Journey := pair short [cab]
+def valid : List Journey := [long, quick]
+def seen : Inspection := consistent [stops, direct]
+def traceLaw : Path (List (Option Trace)) [trace long, trace quick, trace (pair (finish []) []), trace (pair via [cab]), trace (pair short [bac, acb])] [some stops, some direct, some [pair other abc], none, none] := refl
+
+-- Both words end at cab. The hidden swap changes only the middle chart.
+def cancelled : Journey := pair via [abc, cab]
+def changed : Chart := pair hub abc
+def agreementLaw : Path (List Inspection) [inspect spec valid, inspect [middle, lastChart, firstChart] valid, inspect spec [cancelled, quick], inspect spec [quick, cancelled], inspect [firstChart, changed, lastChart] [cancelled, quick], inspect spec [long, cancelled], inspect [pair printed bac, middle, lastChart] valid, inspect [firstChart, middle, pair other abc] valid] [seen, seen, conflict hub bac abc, conflict hub bac abc, consistent [[firstChart, changed, lastChart], direct], conflict hub bac abc, conflict printed bac abc, conflict other abc cab] := refl
+
+def stale : Chart := pair (pair "H-1" (pair (pair "RELAY" "H-2") "V-11")) bac
+def coverageLaw : Path (List Inspection) [inspect [] [], inspect spec [], inspect [] valid, inspect [firstChart, lastChart] valid, inspect [firstChart, lastChart, stale] valid, inspect [middle, middle, firstChart] valid, inspect (cons middle spec) valid, inspect (cons stale spec) valid, inspect [pair other abc] [pair (finish []) []], inspect spec [pair via [bac]]] [none, none, none, none, none, none, none, none, consistent [[pair other abc]], none] := refl
+
+def countLaw : Path (List Bool) [exactCount [] [], exactCount [] [firstChart], exactCount [firstChart] [firstChart, firstChart], exactCount spec [firstChart, middle], exactCount spec (listAppend stops direct)] [false, false, true, false, true] := refl

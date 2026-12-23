@@ -1,0 +1,50 @@
+import "journey-io.lang" (parseCharts)
+import "journey-plan.lang" (Charts)
+import "journey-trials.lang" (Series, interior, accepted, tally, noTrials, partition, sumSeries)
+import "action-trials.lang" (Totals, totals, aliases, distinct, settings)
+import "action-admit.lang" (Job, plan, target, journeys, ticket)
+import "action-report.lang" (strings, identity)
+import "action-io.lang" (load)
+import "bridge-links.lang" (Mark)
+import "route-graph.lang" (routes)
+import "bench-input.lang" (cancelledRun)
+import "delivery-circuit.lang" (controlName, readControl)
+import "checking.lang" (objectOf, fieldAt, intField, every)
+import "output.lang" (Format, summaryOnly, stopWith)
+import "hybrid-vectors.lang" (readJson, emitJSON)
+import "permutation.lang" (Permutation, group)
+import "bridge-input.lang" (sameJSON)
+
+def counts : Totals -> Json := fun (s : Totals) => objectOf [pair "tested" (jsonInt (first s)), pair "endpoint" (jsonInt (first (second s))), pair "namesAtEveryStop" (jsonInt (first (second (second s)))), pair "settingsAtEveryStop" (jsonInt (first (second (second (second s))))), pair "chartsAtEveryStop" (jsonInt (second (second (second (second s)))))]
+
+def measured : Job -> List Mark -> Series -> Json := fun (x : Job) (ms : List Mark) (s : Series) => objectOf [pair "target" (jsonText (controlName (target x))), pair "evidence" (identity (first (ticket x)) (second (ticket x))), pair "paths" (jsonInt (natToInt (listLen (routes (first (plan x)))))), pair "handoffs" (jsonInt (natToInt (listLen (second (plan x))))), pair "intermediateStations" (jsonInt (natToInt (listLen ms))), pair "all" (counts (first s)), pair "oneChangedStation" (counts (second s))]
+-- Six runs keep the native step budget independent of the combined grid.
+def Results : Type 0 := Prod Series Series
+def seriesJSON : Series -> Json := fun (s : Series) => objectOf [pair "all" (counts (first s)), pair "one" (counts (second s))]
+def packet : Permutation -> Results -> Json := fun (p : Permutation) (s : Results) => objectOf [pair "code" (jsonText (controlName p)), pair "three" (seriesJSON (first s)), pair "four" (seriesJSON (second s))]
+def readTotals : Json -> Totals := fun (j : Json) => totals (intField j "tested") (intField j "endpoint") (intField j "namesAtEveryStop") (intField j "settingsAtEveryStop") (intField j "chartsAtEveryStop")
+def readSeries : Json -> Series := fun (j : Json) => pair (readTotals (fieldAt j "all")) (readTotals (fieldAt j "one"))
+def checkPart : Permutation -> Json -> Results -> Option Results := fun (p : Permutation) (j : Json) (s : Results) => boolIf (every [sameJSON j (packet p s), intEq (first (first (first s))) 216, intEq (first (first (second s))) 216]) (some s) none
+def unpack : Permutation -> Json -> Option Results := fun (p : Permutation) (j : Json) => checkPart p j (pair (readSeries (fieldAt j "three")) (readSeries (fieldAt j "four")))
+
+def covers : Series -> Bool := fun (s : Series) => boolAnd (intEq (first (first s)) 1296) (intEq (first (second s)) 20)
+def complete : Results -> Bool := fun (s : Results) => boolAnd (covers (first s)) (covers (second s))
+
+def oneGraph : Permutation -> Charts -> Job -> Option Series := fun (p : Permutation) (cs : Charts) (x : Job) => bind (accepted cs (journeys x)) (fun (valid : Bool) => boolIf valid (bind (partition (interior (second (plan x)) cs) cs p) (tally (target x) (first (plan x)) (second (plan x)) cs)) none)
+def sample : Permutation -> Charts -> Bytes -> Bytes -> (Series -> Script ExitCode) -> Script ExitCode := fun (p : Permutation) (cs : Charts) (a b : Bytes) (k : Series -> Script ExitCode) => load (fun (_ : Format) (x : Job) => option (stopWith "invalid-journey-study") k (oneGraph p cs x)) (pair (pair a b) summaryOnly)
+def combination : Permutation -> Charts -> Script ExitCode := fun (p : Permutation) (cs : Charts) => sample p cs b"actions/three.json" b"actions/registry.json" (fun (a : Series) => sample p cs b"actions/four.json" b"branches/registry.json" (fun (b : Series) => emitJSON (packet p (pair a b))))
+def withCharts : (Charts -> Script ExitCode) -> Script ExitCode := fun (k : Charts -> Script ExitCode) => readJson b"journeys/charts.json" (fun (j : Json) => option (stopWith "invalid-charts") k (parseCharts j))
+def runPart : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (stopWith "study-code") (fun (p : Permutation) => withCharts (combination p)) (bind (listGet xs 0) (fun (a : Bytes) => bind (bytesToText a) readControl))
+def portion : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv runPart) cancelledRun
+
+def merge : Results -> Results -> Results := fun (s t : Results) => pair (sumSeries (first s) (first t)) (sumSeries (second s) (second t))
+def blank : Series := pair noTrials noTrials
+
+def reply : Permutation -> ProcResult -> Option Results := fun (p : Permutation) (r : ProcResult) => fold (fun (n : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt n) 0) (intEq (natToInt (bytesLen err)) 0)) (bind (bytesToText out) (fun (s : Text) => bind (jsonDecode s) (unpack p))) none) (fun (_ : Nat) (_ _ : Bytes) => none) (fun (_ : FsErr) => none) (fun (_ _ : Bytes) => none) none r
+def worker : Permutation -> Option CmdSpec := fun (p : Permutation) => cmdSpec [b"/usr/bin/env", b"langc", b"run", b"journey-study.lang", b"portion", textToBytes (controlName p)] (durationOf 30000000000) 4096 4096
+def Combine : Type 0 := Results -> Script ExitCode
+def includePart : Permutation -> Combine -> Combine := fun (p : Permutation) (k : Combine) (s : Results) => option (stopWith "study-setup") (fun (spec : CmdSpec) => scriptBind ProcResult ExitCode (procRun spec b"") (fun (r : ProcResult) => option (stopWith "study-part-{controlName p}") (fun (t : Results) => k (merge s t)) (reply p r))) (worker p)
+def report : Json -> Json -> Script ExitCode := fun (a b : Json) => emitJSON (objectOf [pair "schema" (jsonText "route-journey-study-v1"), pair "displayNames" (strings aliases), pair "settings" (settings distinct), pair "three" a, pair "four" b])
+def describe : Charts -> Series -> Bytes -> Bytes -> (Json -> Script ExitCode) -> Script ExitCode := fun (cs : Charts) (s : Series) (a b : Bytes) (k : Json -> Script ExitCode) => load (fun (_ : Format) (x : Job) => k (measured x (interior (second (plan x)) cs) s)) (pair (pair a b) summaryOnly)
+def finish : Combine := fun (s : Results) => boolIf (complete s) (withCharts (fun (cs : Charts) => describe cs (first s) b"actions/three.json" b"actions/registry.json" (fun (a : Json) => describe cs (second s) b"actions/four.json" b"branches/registry.json" (report a)))) (stopWith "incomplete-study")
+def study : Entry := entryOf 134217728 4 (fold includePart finish group (pair blank blank)) cancelledRun

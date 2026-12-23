@@ -1,0 +1,21 @@
+import "journey-study.lang" (Results, counts, packet, unpack, complete, merge, blank)
+import "journey-trials.lang" (Series, sumSeries)
+import "action-trials.lang" (totals)
+import "checking.lang" (objectOf)
+import "permutation.lang" (abc, cab)
+
+def countsLaw : Path Json (counts (totals 5 4 3 2 1)) (objectOf [pair "tested" (jsonInt 5), pair "endpoint" (jsonInt 4), pair "namesAtEveryStop" (jsonInt 3), pair "settingsAtEveryStop" (jsonInt 2), pair "chartsAtEveryStop" (jsonInt 1)]) := refl
+
+def completePart : Series := pair (totals 216 216 8 1 1) (totals 15 15 3 0 0)
+def partial : Series := pair (totals 215 215 7 1 1) (totals 15 15 3 0 0)
+def alternate : Series := pair (totals 216 216 0 0 0) (totals 1 1 0 0 0)
+def good : Results := pair completePart alternate
+def batchLaw : Path (List (Option Results)) [unpack abc (packet abc good), unpack cab (packet abc good), unpack cab jsonNull, unpack cab (packet cab (pair partial alternate)), unpack cab (packet cab (pair alternate partial))] [some good, none, none, none, none] := refl
+
+def allCases : Series := pair (totals 1296 1296 16 1 1) (totals 20 20 4 0 0)
+def shortOne : Series := pair (first allCases) (totals 19 19 4 0 0)
+def miscount : Int -> Int -> Series := fun (n m : Int) => pair (totals n 3 2 1 1) (totals m 3 2 1 1)
+def coverLaw : Path (List Bool) [complete (pair allCases allCases), complete (pair allCases shortOne), complete (pair shortOne allCases), complete good, complete (pair allCases (miscount 1295 20)), complete (pair (miscount 1297 20) allCases), complete (pair allCases (miscount 1296 21))] [true, false, false, false, false, false, false] := refl
+
+def mergeLaw : Path Results (merge good (pair alternate completePart)) (pair (sumSeries completePart alternate) (sumSeries alternate completePart)) := refl
+def apartLaw : Path Results (merge good (pair blank completePart)) (pair completePart (sumSeries alternate completePart)) := refl

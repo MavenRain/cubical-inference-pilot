@@ -1,0 +1,25 @@
+import "journey-trials.lang"
+import "journey-plan-laws.lang" (firstChart, spec, middle, lastChart)
+import "journey-plan.lang" (Charts, indexOf)
+import "action-plan-laws.lang" (splitFamily, firstLeg, lastLeg, direct, hub)
+import "action-trials.lang" (totals)
+import "action-plan.lang" (Rules)
+import "permutation.lang" (Permutation, Controls, abc, acb, bac, bca, cab, cba)
+import "bridge-links.lang" (Mark, printed, other)
+
+def relays : Rules := [firstLeg, lastLeg, direct]
+def substitute : Charts := [firstChart, pair hub bca, lastChart]
+def axesLaw : Path (List (List Mark)) [interior relays spec, interior [direct] [firstChart, lastChart], interior [] []] [[hub], [], []] := refl
+def limitsLaw : Path (List Bool) [bounded 0, bounded 1, bounded 4, bounded 5] [true, true, true, false] := refl
+def gridLaw : Path (List Nat) [listLen (grid [] spec), listLen (grid [hub] spec), listLen (grid [hub, other] spec)] [1, 6, 36] := refl
+def relativeLaw : Path Controls [relativeCode bac cab, relativeCode cab bca, relativeCode cba bca, relativeCode bca cab, relativeCode bca bca] [acb, cab, acb, bca, abc] := refl
+def relabelLaw : Path (List (Option Rules)) [relabel spec relays, relabel substitute relays, relabel [firstChart, lastChart] relays] [some relays, some [pair (pair printed hub) bca, pair (pair hub other) bca, direct], none] := refl
+
+def displayLaw : Path (List (Option Reading)) [reading (indexOf spec) spec, reading (indexOf spec) substitute, reading (indexOf [firstChart]) substitute, reading (indexOf spec) [pair hub abc]] [some (pair 0 (pair true true)), some (pair 1 (pair true false)), none, some (pair 1 (pair false false))] := refl
+def original : Trial := pair 0 (pair true (pair true (pair true true)))
+def hidden : Trial := pair 1 (pair true (pair true (pair false false)))
+def trialLaw : Path (List (Option Trial)) [trial cab splitFamily relays spec spec, trial cab splitFamily relays spec substitute, trial abc splitFamily relays spec spec, trial cab splitFamily relays spec [firstChart, lastChart], trial cab splitFamily relays spec [pair printed bac, middle, lastChart]] [some original, some hidden, some (pair 0 (pair false (pair true (pair true true)))), none, none] := refl
+def totalLaw : Path (List (Option Series)) [tally cab splitFamily relays spec [spec, substitute], tally cab splitFamily relays spec [], tally cab splitFamily relays spec [spec, [lastChart]]] [some (pair (totals 2 2 2 1 1) (totals 1 1 1 0 0)), none, none] := refl
+
+def partLaw : Path (List (Option (List Charts))) [partition [] spec bca, partition [hub] spec bca, partition [hub, printed, other, hub, printed] spec abc] [none, some [substitute], none] := refl
+def sumLaw : Path Series (sumSeries (pair (totals 5 4 3 2 1) (totals 1 0 1 0 1)) (pair (totals 2 3 2 1 0) (totals 2 2 0 2 0))) (pair (totals 7 7 5 3 1) (totals 3 2 1 2 1)) := refl

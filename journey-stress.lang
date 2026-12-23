@@ -1,0 +1,37 @@
+import "action-stress.lang" (at, Example, asPlan, rules, network, local, split, mixed, deep)
+import "permutation.lang" (Permutation, abc, bac, cab, bca, cba)
+import "action-input.lang" (Request, requestJSON)
+import "route-admit.lang" (networkJSON, markJSON)
+import "bridge-links.lang" (printed, Mark)
+import "output.lang" (writeResult, lineOutput, stopWith)
+import "bench-input.lang" (cancelledRun, arrayOf)
+import "bench-search.lang" (mapList)
+import "delivery-circuit.lang" (controlName)
+import "checking.lang" (objectOf)
+
+-- Independent expectations for the action stress cases. This generator
+-- deliberately has no dependency on the checker that reconstructs charts.
+def Chart : Type 0 := Prod Mark Permutation
+def Charts : Type 0 := List Chart
+def root : Chart := pair printed abc
+def leaf : Text -> Chart := fun (n : Text) => pair (at n) cab
+def tiny : Charts := [root]
+def two : Charts := [root, pair (at "1") bac, leaf "3"]
+def uneven : Charts := [root, pair (at "1") bac, pair (at "2") bca, leaf "3"]
+def full : Charts := listAppend [root, pair (at "1") bac, leaf "2", pair (at "3") bca, pair (at "4") cba, pair (at "5") bca, pair (at "6") cba] (mapList Text Chart leaf ["7", "8", "9", "10", "11", "12", "13", "14"])
+def coded : Chart -> Json := fun (c : Chart) => objectOf [pair "at" (markJSON (first c)), pair "code" (jsonText (controlName (second c)))]
+def frozen : Charts -> Json := fun (cs : Charts) => objectOf [pair "schema" (jsonText "role-charts-v1"), pair "charts" (arrayOf Chart coded cs)]
+
+def sizesLaw : Path (List Nat) [listLen tiny, listLen two, listLen uneven, listLen full] [1, 3, 4, 15] := refl
+def rowLaw : Path Json (coded (leaf "12")) (objectOf [pair "at" (markJSON (at "12")), pair "code" (jsonText "cab")]) := refl
+def tablesLaw : Path Json (frozen tiny) (objectOf [pair "schema" (jsonText "role-charts-v1"), pair "charts" (jsonArray [coded root])]) := refl
+
+def payloadOf : Json -> Json -> Json -> Json := fun (p g c : Json) => objectOf [pair "plan" p, pair "registry" g, pair "charts" c]
+def packetLaw : (p g c : Json) -> Path Json (payloadOf p g c) (objectOf [pair "plan" p, pair "registry" g, pair "charts" c]) := fun (p g c : Json) => refl
+
+def scenario : Permutation -> Example -> Charts -> Script ExitCode := fun (p : Permutation) (xs : Example) (cs : Charts) => option (stopWith "invalid-action-request") (fun (r : Request) => writeResult (lineOutput (payloadOf (requestJSON r) (networkJSON (network xs)) (frozen cs)))) (asPlan p (rules xs))
+def zero : Entry := entryOf 134217728 4 (scenario abc local tiny) cancelledRun
+def pairOfPaths : Entry := entryOf 134217728 4 (scenario cab split two) cancelledRun
+def unequal : Entry := entryOf 134217728 4 (scenario cab mixed uneven) cancelledRun
+def allEight : Entry := entryOf 134217728 4 (scenario cab (deep bac) full) cancelledRun
+def badLast : Entry := entryOf 134217728 4 (scenario cab (deep cba) full) cancelledRun
