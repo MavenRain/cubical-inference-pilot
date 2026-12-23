@@ -1,0 +1,44 @@
+import "group-evidence.lang" (Roles, Evidence, Screen, screen, matches, evaluateRoles, original)
+import "hybrid-vectors.lang" (useCache, readJson, emitJSON)
+import "hybrid-input.lang" (Question, Bank)
+import "hybrid-rank.lang" (Catalog, Shortlist, rankFour, width)
+import "hybrid-roles.lang" (Binding, provided, readExchanges)
+import "bridge-input.lang" (Cards, Corpus, parseCorpus, sameJSON)
+import "bridge-bank.lang" (bank)
+import "branch-bank.lang" (registry)
+import "route-bank.lang" (primary)
+import "route-graph.lang" (networkTable)
+import "route-admit.lang" (Ledger, EntryRow, ledger, catalog, summary, networkJSON)
+import "bench-sim.lang" (Similarities, Matrix)
+import "bench-data.lang" (SampleId)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bench-search.lang" (zipExact, collect)
+import "checking.lang" (every, objectOf, fieldAt, strField)
+import "output.lang" (stopWith)
+
+def archiveRows : Text -> Json -> Option (List Json) := fun (roles : Text) (j : Json) => boolIf (every [textEq (strField j "schema") "branch-retrieval-v1", textEq (strField j "direction") "candidate-to-query", textEq (strField j "method") "vector", textEq (strField j "verification") "dual", textEq (strField j "roles") roles, sameJSON (fieldAt j "budget") (jsonInt width)]) (jsonAsArray (fieldAt j "queries")) none
+
+-- Keep source order and query order pinned by the public bank and seal.
+-- Recompute the old policy against both role streams before intervening.
+def Trial : Type 0 := Prod SampleId (Prod Similarities (Prod Roles (Prod Shortlist Evidence)))
+def Trials : Type 0 := List Trial
+def Snapshot : Type 0 := Prod Cards (Prod Catalog (Prod Screen Trials))
+def RecordPair : Type 0 := Prod Json Json
+def Example : Type 0 := Prod (Prod Question Similarities) (Prod Roles RecordPair)
+def baseline : Screen -> SampleId -> Similarities -> Roles -> RecordPair -> Shortlist -> Option Trial := fun (s : Screen) (id : SampleId) (scores : Similarities) (rs : Roles) (saved : RecordPair) (xs : Shortlist) => (fun (base : Json) (answers : Evidence) => boolIf (boolAnd (matches id base (first answers) (first saved)) (matches id base (second answers) (second saved))) (some (pair id (pair scores (pair rs (pair xs answers))))) none) (original xs) (evaluateRoles (second s) rs xs)
+def replay : Catalog -> Screen -> Example -> Option Trial := fun (ds : Catalog) (s : Screen) (x : Example) => bind (rankFour ds (second (first x))) (baseline s (first (first (first x))) (second (first x)) (first (second x)) (second (second x)))
+def align : List Question -> Matrix -> List Roles -> List RecordPair -> Option (List Example) := fun (qs : List Question) (scores : Matrix) (rs : List Roles) (saved : List RecordPair) => bind (zipExact Question Similarities qs scores) (fun (ps : List (Prod Question Similarities)) => bind (zipExact Roles RecordPair rs saved) (fun (xs : List (Prod Roles RecordPair)) => zipExact (Prod Question Similarities) (Prod Roles RecordPair) ps xs))
+def make : Cards -> Bank -> Screen -> Matrix -> List Roles -> List RecordPair -> Option Snapshot := fun (cs : Cards) (b : Bank) (s : Screen) (scores : Matrix) (rs : List Roles) (saved : List RecordPair) => bind (bind (align (second b) scores rs saved) (collect Example Trial (replay (first b) s))) (fun (xs : Trials) => some (pair cs (pair (first b) (pair s xs))))
+def attachments : List Question -> List Question -> Json -> Option (List Roles) := fun (labeled blind : List Question) (q : Json) => bind (provided labeled) (fun (xs : List Binding) => bind (readExchanges blind q) (fun (ys : List Binding) => zipExact Binding Binding xs ys))
+-- Require the full reconstructed route ledger in both archives.
+def expected : Json -> Json -> Json -> Option (List RecordPair) := fun (ids a b : Json) => boolIf (boolAnd (sameJSON ids (fieldAt a "identities")) (sameJSON ids (fieldAt b "identities"))) (bind (archiveRows "supplied" a) (fun (xs : List Json) => bind (archiveRows "qwen-replay" b) (fun (ys : List Json) => zipExact Json Json xs ys))) none
+def Ready : Type 0 := Snapshot -> Script ExitCode
+def restore : Ready -> Cards -> Bank -> List Roles -> List RecordPair -> Matrix -> Script ExitCode := fun (k : Ready) (cards : Cards) (b : Bank) (rs : List Roles) (saved : List RecordPair) (m : Matrix) => option (stopWith "frozen-result-mismatch") k (make cards b (screen (first b)) m rs saved)
+def withScores : Ready -> Cards -> Bank -> List Roles -> List RecordPair -> Script ExitCode := fun (k : Ready) (cards : Cards) (b : Bank) (rs : List Roles) (saved : List RecordPair) => useCache b b"bridges/nomic.json" b"bridges/seal.json" (restore k cards b rs saved)
+def savedRows : Ready -> Cards -> Bank -> Json -> List Roles -> Script ExitCode := fun (k : Ready) (ds : Cards) (b : Bank) (ids : Json) (rs : List Roles) => readJson b"branches/vector-dual.json" (fun (a : Json) => readJson b"branches/qwen-vector-dual.json" (fun (v : Json) => option (stopWith "invalid-frozen-results") (withScores k ds b rs) (expected ids a v)))
+def subjects : Ready -> Corpus -> Corpus -> Ledger -> Script ExitCode := fun (k : Ready) (xs ys : Corpus) (d : Ledger) => readJson b"bridges/qwen.json" (fun (q : Json) => option (stopWith "invalid-role-replay") (savedRows k (first xs) (pair (catalog d) (second xs)) (arrayOf EntryRow summary d)) (attachments (second xs) (second ys) q))
+def admit : Ready -> Corpus -> Corpus -> Script ExitCode := fun (k : Ready) (xs ys : Corpus) => readJson b"branches/registry.json" (fun (j : Json) => boolIf (sameJSON j (networkJSON (registry primary))) (option (stopWith "invalid-assignments") (subjects k xs ys) (ledger (networkTable (registry primary)) (first xs))) (stopWith "stale-registry"))
+def readBank : Bool -> Bytes -> (Corpus -> Script ExitCode) -> Script ExitCode := fun (known : Bool) (p : Bytes) (k : Corpus -> Script ExitCode) => readJson p (fun (j : Json) => boolIf (sameJSON j (bank known)) (option (stopWith "invalid-corpus") k (parseCorpus j)) (stopWith "stale-corpus"))
+def load : Ready -> Script ExitCode := fun (k : Ready) => readBank true b"bridges/labeled.json" (fun (xs : Corpus) => readBank false b"bridges/blind.json" (admit k xs))
+def census : Snapshot -> Script ExitCode := fun (s : Snapshot) => emitJSON (objectOf [pair "sources" (jsonInt (natToInt (listLen (first s)))), pair "queries" (jsonInt (natToInt (listLen (second (second (second s))))))])
+def audit : Entry := entryOf 134217728 4 (load census) cancelledRun

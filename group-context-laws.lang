@@ -1,0 +1,7 @@
+import "group-context.lang" (Carried, bringTriangle)
+import "pentagon-rotation.lang" (Connect, Square, CompareParallel)
+import "unit-rotation.lang" (LeftLaw, RightLaw, Pivot, oneSide, otherSides)
+
+-- The exact filler matters. Swapping the sides and reversing the
+-- square again has the same boundary but need not have this interior.
+def interiorLaw : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (k : (x : V) -> E x x) -> (l : LeftLaw V E m k) -> (r : RightLaw V E m k) -> (rot : Pivot V E m k) -> (N : (a b : V) -> Square (E a b) -> Type 0) -> (fill : CompareParallel V E) -> (show : (a b : V) -> (z : Square (E a b)) -> N a b z) -> Path (Carried V E m k l r rot) (bringTriangle V E m k l r rot N fill show) (fun (a b c d e : V) (plug : E b d -> E a e) (p : E b c) (q : E c d) (j i : I) => plug (fill b d (m b c d (m b c c p (k c)) q) (m b c d p q) (oneSide V E m k r b c d p q) (otherSides V E m k l rot b c d p q) @ j @ i)) := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (k : (x : V) -> E x x) (l : LeftLaw V E m k) (r : RightLaw V E m k) (rot : Pivot V E m k) (N : (a b : V) -> Square (E a b) -> Type 0) (fill : CompareParallel V E) (show : (a b : V) -> (z : Square (E a b)) -> N a b z) => refl

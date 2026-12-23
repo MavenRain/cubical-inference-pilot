@@ -1,0 +1,46 @@
+import "group-classes.lang" (Depth, three, four, Presentation)
+import "route-bank.lang" (source)
+import "bridge-bank.lang" (Group, groups, amber)
+import "bridge-input.lang" (sameJSON)
+import "hybrid-input.lang" (unique)
+import "bench-search.lang" (mapList, collect)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (strField, objectOf, fieldAt, every)
+import "field-types.lang" (validCode)
+
+def Call : Type 0 := Prod Depth Group
+def depthName : Depth -> Bytes := either (fun (_ : Unit) => b"three") (fun (_ : Unit) => b"four")
+def sourceId : Group -> Text := fun (g : Group) => first (source g "11")
+def lookup : Bytes -> Option Group := fun (id : Bytes) => fold (fun (g : Group) (next : Option Group) => boolIf (bytesEq (textToBytes (sourceId g)) id) (some g) next) none groups
+def depthOf : Bytes -> Option Depth := fun (k : Bytes) => boolIf (bytesEq k (depthName three)) (some three) (boolIf (bytesEq k (depthName four)) (some four) none)
+def arguments : List Bytes -> Option Call := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 2) (bind (bind (listGet xs 0) depthOf) (fun (d : Depth) => bind (bind (listGet xs 1) lookup) (fun (g : Group) => some (pair d g)))) none
+
+def argsLaw : Path (List (Option Call)) [arguments [b"three", b"S-A11"], arguments [b"four", b"S-A11"], arguments [b"four"], arguments [b"four", b"S-A01"], arguments [b"three", b"S-A11", b"extra"], arguments [b"other", b"S-A11"]] [some (pair three amber), some (pair four amber), none, none, none, none] := refl
+
+def Batch : Type 0 := List Presentation
+def Spec : Type 0 := Prod Call (Option Batch)
+def Specs : Type 0 := List Spec
+def Query : Type 0 := Prod Text Specs
+def inside : Nat -> Nat -> Bool := fun (n limit : Nat) => boolAnd (intLt 0 (natToInt n)) (intLe (natToInt n) (natToInt limit))
+def kind : Depth -> Text := either (fun (_ : Unit) => "three") (fun (_ : Unit) => "four")
+def code : Call -> Text := fun (c : Call) => "{sourceId (second c)}/{kind (first c)}"
+def allCalls : List Call := fold (fun (g : Group) (xs : List Call) => cons (pair three g) (cons (pair four g) xs)) nil groups
+def suite : Specs := mapList Call Spec (fun (c : Call) => pair c none) allCalls
+def specJSON : Spec -> Json := fun (s : Spec) => objectOf [pair "source" (jsonText (sourceId (second (first s)))), pair "depth" (jsonText (kind (first (first s)))), pair "presentations" (option jsonNull (arrayOf Presentation jsonArray) (second s))]
+def queryJSON : Text -> Specs -> Json := fun (id : Text) (xs : Specs) => objectOf [pair "schema" (jsonText "group-query-v1"), pair "query" (jsonText id), pair "families" (arrayOf Spec specJSON xs)]
+def readTrees : Json -> Option Presentation := fun (j : Json) => bind (jsonAsArray j) (fun (xs : Presentation) => boolIf (intEq (natToInt (listLen xs)) 4) (some xs) none)
+def readBatch : Json -> Option Batch := fun (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (inside (listLen xs) 32) (collect Json Presentation readTrees xs) none)
+def readSpec : Json -> Option Spec := fun (j : Json) => bind (arguments [textToBytes (strField j "depth"), textToBytes (strField j "source")]) (fun (c : Call) => bind (readBatch (fieldAt j "presentations")) (fun (ps : Batch) => some (pair c (some ps))))
+
+-- Order tie breaks by the frozen catalog, then the original family
+-- before its extended version. Declaration order cannot change a tie.
+def entries : Specs -> Map Text Spec := fun (xs : Specs) => fold (fun (s : Spec) (m : Map Text Spec) => mapInsert m (code (first s)) s) mapEmpty xs
+def canonical : Map Text Spec -> Specs := fun (m : Map Text Spec) => fold (fun (c : Call) (xs : Specs) => option xs (fun (s : Spec) => cons s xs) (mapLookup m (code c))) nil allCalls
+def acceptQuery : Json -> Text -> Specs -> Option Query := fun (j : Json) (id : Text) (xs : Specs) => boolIf (every [validCode id, unique (mapList Spec Text (fun (s : Spec) => code (first s)) xs), sameJSON j (queryJSON id xs)]) (some (pair id (canonical (entries xs)))) none
+def readQuery : Json -> Option Query := fun (j : Json) => bind (jsonAsArray (fieldAt j "families")) (fun (xs : List Json) => boolIf (inside (listLen xs) 8) (bind (collect Json Spec readSpec xs) (acceptQuery j (strField j "query"))) none)
+
+def limitsLaw : Path (List Bool) [inside 0 8, inside 1 8, inside 7 8, inside 8 8, inside 9 8, inside 32 32, inside 33 32] [false, true, true, true, false, true, false] := refl
+def trees : Batch := [[jsonInt 0, jsonInt 1, jsonInt 2, jsonInt 3]]
+def one : Spec := pair (pair three amber) (some trees)
+def two : Spec := pair (pair four amber) (some trees)
+def readLaw : Path (List (Option Query)) [readQuery (queryJSON "Q-A11" [one]), readQuery (queryJSON "Q-A11" [two, one]), readQuery (queryJSON "Q-A11" [one, one]), readQuery (queryJSON "Q-A11" []), readQuery (queryJSON "" [one]), readQuery (queryJSON "Q-A11" [pair (first one) (some [])]), readQuery (queryJSON "Q-A11" [pair (first one) (some [[jsonInt 1]])]), readQuery jsonNull] [some (pair "Q-A11" [one]), some (pair "Q-A11" [one, two]), none, none, none, none, none, none] := refl

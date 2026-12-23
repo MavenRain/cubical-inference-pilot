@@ -1,0 +1,46 @@
+import "group-classes.lang" (Depth, three, four, Forms, Choices)
+import "group-proof.lang" (checkPair)
+import "group-input.lang" (Call, depthName, sourceId, arguments)
+import "association-audit.lang" (at)
+import "checking.lang" (objectOf, fieldAt, strField, every, receipt, asObject)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bench-search.lang" (mapList)
+import "bridge-input.lang" (sameJSON)
+import "hybrid-vectors.lang" (usage, emitJSON)
+import "test-runner.lang" (Transcript, Outcome, recorded, cleanRun, stdoutText)
+import "output.lang" (stopWith)
+
+def rotation : Depth -> List Bytes := either (fun (_ : Unit) => cons b"run" [b"journeys.lang", b"reassociate", b"--bundle"]) (fun (_ : Unit) => cons b"run" [b"pentagons.lang", b"prove", b"-", b"--bundle"])
+def commands : Depth -> Prod (List Bytes) (List Bytes) := fun (d : Depth) => pair (rotation d) [b"run", b"units.lang", b"prove", b"-", b"--bundle"]
+def Bundle : Type 0 := Prod Json Int
+def certificate : Outcome -> Option Bundle := fun (o : Outcome) => bind o (fun (r : Transcript) => boolIf (cleanRun r) (bind (jsonDecode (stdoutText r)) (fun (j : Json) => some (pair j (natToInt (textByteLen (stdoutText r)))))) none)
+
+def commandsLaw : Path (List (Prod (List Bytes) (List Bytes))) [commands three, commands four] [pair [b"run", b"journeys.lang", b"reassociate", b"--bundle"] [b"run", b"units.lang", b"prove", b"-", b"--bundle"], pair [b"run", b"pentagons.lang", b"prove", b"-", b"--bundle"] [b"run", b"units.lang", b"prove", b"-", b"--bundle"]] := refl
+def transcript : ExitCode -> Text -> Text -> Outcome := fun (n : ExitCode) (a b : Text) => some (pair n (pair a b))
+def bytesLaw : Path (List (Option (Prod Json Int))) [certificate (transcript (exitCodeOf 0) "\"α\"\n" ""), certificate (transcript (exitCodeOf 2) "\"α\"\n" ""), certificate (transcript (exitCodeOf 0) "\"α\"\n" "failure"), certificate (transcript (exitCodeOf 0) "[" ""), certificate none] [some (pair (jsonText "α") 5), none, none, none, none] := refl
+
+def bounded : List Bytes -> Option CmdSpec := fun (args : List Bytes) => cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 240000000000) 4194304 8192
+def supplied : Json -> Json -> Text -> Bool := fun (x y : Json) (k : Text) => boolAnd (boolNot (sameJSON (fieldAt x k) jsonNull)) (sameJSON (fieldAt x k) (fieldAt y k))
+def bound : Text -> Json -> Json -> Json -> Bool := fun (id : Text) (card start ticket : Json) => every [textEq id (strField card "id"), textEq id (strField start "source"), supplied card start "alias", every (mapList Text Bool (supplied (fieldAt card "evidence") ticket) ["event", "interval", "receipt", "status"])]
+def perform : List Bytes -> Bytes -> Script (Option Bundle) := fun (args : List Bytes) (input : Bytes) => option (scriptPure (Option Bundle) none) (fun (cmd : CmdSpec) => scriptBind ProcResult (Option Bundle) (procRun cmd input) (fun (r : ProcResult) => scriptPure (Option Bundle) (certificate (recorded r)))) (bounded args)
+def require : Text -> List Bytes -> Bytes -> (Bundle -> Script ExitCode) -> Script ExitCode := fun (failure : Text) (args : List Bytes) (input : Bytes) (k : Bundle -> Script ExitCode) => scriptBind (Option Bundle) ExitCode (perform args input) (option (stopWith failure) k)
+
+def shortCard : Json := objectOf [pair "id" (jsonText "S-A11"), pair "alias" (jsonText "L"), pair "evidence" (objectOf [pair "event" (jsonText "E"), pair "interval" (jsonInt 1), pair "receipt" (jsonText "R"), pair "status" (jsonText "completed")])]
+def exampleStart : Json := objectOf [pair "source" (jsonText "S-A11"), pair "alias" (jsonText "L")]
+def originLaw : Path (List Bool) [bound "S-A11" shortCard exampleStart (fieldAt shortCard "evidence"), bound "S-B11" shortCard exampleStart (fieldAt shortCard "evidence"), bound "S-A11" shortCard jsonNull (fieldAt shortCard "evidence"), bound "S-A11" shortCard exampleStart (objectOf [pair "receipt" (jsonText "R")]), bound "S-A11" shortCard exampleStart jsonNull, bound "S-A11" (objectOf [pair "id" (jsonText "S-A11")]) (objectOf [pair "source" (jsonText "S-A11")]) jsonNull] [true, false, false, false, false, false] := refl
+def processLaw : (args : List Bytes) -> Path (Option CmdSpec) (bounded args) (cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 240000000000) 4194304 8192) := fun (args : List Bytes) => refl
+
+-- The only producers of the two arguments below are the checked
+-- generators. No request may supply a certificate or assert a verdict.
+def formList : Forms -> Json := fun (xs : Forms) => jsonArray (cons (first xs) (second xs))
+def origin : Json -> Json := fun (j : Json) => fieldAt (at (at (fieldAt j "journeys") 0) 0) "at"
+def issue : Call -> Json -> Json -> Int -> Int -> Choices -> Script ExitCode := fun (c : Call) (card j : Json) (r u : Int) (cs : Choices) => boolIf (bound (sourceId (second c)) card (origin j) (fieldAt (fieldAt j "action") "evidence")) (emitJSON (objectOf [pair "schema" (jsonText "certified-forms-v1"), pair "source" card, pair "journey" j, pair "forms" (arrayOf Forms formList cs), pair "rotationBytes" (jsonInt r), pair "unitBytes" (jsonInt u)])) (stopWith "certificate-origin-mismatch")
+def release : Call -> Json -> Bundle -> Bundle -> Script ExitCode := fun (c : Call) (card : Json) (rot u : Bundle) => option (stopWith "incompatible-certificates") (issue c card (fieldAt (fieldAt (first u) "result") "journey") (second rot) (second u)) (checkPair (first c) (first rot) (first u))
+def verify : Call -> Json -> Bytes -> Script ExitCode := fun (c : Call) (card : Json) (body : Bytes) => require "rotation-check-failed" (first (commands (first c))) body (fun (r : Bundle) => require "unit-check-failed" (second (commands (first c))) body (release c card r))
+def onJob : Call -> Bundle -> Script ExitCode := fun (c : Call) (b : Bundle) => verify c (fieldAt (fieldAt (first b) "plan") "source") (textToBytes (jsonPrint (first b)))
+def contextReport : Json := asObject "\{\"schema\":\"errand-check-v1\",\"ok\":true,\"counts\":\{\"parsed\":10,\"typed\":10},\"entries\":[],\"diagnostics\":[]}"
+def readyJob : Call -> Json -> Option (List Bytes) := fun (c : Call) (j : Json) => boolIf (receipt j) (some [b"run", b"group-bank.lang", b"job", depthName (first c), textToBytes (sourceId (second c))]) none
+def receiptLaw : (c : Call) -> Path (List (Option (List Bytes))) [readyJob c contextReport, readyJob c jsonNull, readyJob c (asObject "\{\"ok\":true}"), readyJob c (asObject "\{\"schema\":\"errand-check-v1\",\"ok\":true,\"counts\":\{\"parsed\":10,\"typed\":9},\"entries\":[],\"diagnostics\":[]}")] [some [b"run", b"group-bank.lang", b"job", depthName (first c), textToBytes (sourceId (second c))], none, none, none] := fun (c : Call) => refl
+
+def start : Call -> Script ExitCode := fun (c : Call) => require "context-check-failed" [b"check", b"--json", b"group-context.lang"] b"" (fun (check : Bundle) => option (stopWith "context-check-failed") (fun (args : List Bytes) => require "packet-failed" args b"" (onJob c)) (readyJob c (first check)))
+def certify : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage start (arguments xs))) cancelledRun

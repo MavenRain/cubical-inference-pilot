@@ -1,0 +1,40 @@
+import "group-input.lang" (Batch, one, trees, queryJSON, specJSON, readBatch)
+import "action-tests.lang" (set)
+import "hybrid-tests.lang" (asSaved, test, snapshot, run, fails)
+import "dual-tests.lang" (checkOne)
+import "test-runner.lang" (Outcome, Transcript, Case, denied, cleanRun, stdoutText, satisfies)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (fieldAt, objectOf, asObject)
+import "bridge-input.lang" (sameJSON)
+
+def command : List Bytes -> Option CmdSpec := fun (args : List Bytes) => cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 1800000000000) 1572864 8192
+def search : Bytes -> List Bytes := fun (p : Bytes) => run b"grouping.lang" b"search" [p]
+def trial : List Bytes -> List Bytes := run b"grouping.lang" b"benchmark"
+def replay : Bytes -> List Bytes := fun (s : Bytes) => run b"group-oracle.lang" b"check" [s, b"grouping/audit.json"]
+def reply : Text -> Int -> Json := fun (s : Text) (n : Int) => objectOf [pair "scenario" (jsonText s), pair "confirmed" (jsonInt n)]
+def confirmed : Text -> Json -> Bool := fun (s : Text) (j : Json) => sameJSON j (reply s 96)
+
+def invocationLaw : (args : List Bytes) -> Path (Option CmdSpec) (command args) (cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 1800000000000) 1572864 8192) := fun (args : List Bytes) => refl
+def flagsLaw : Path (List (List Bytes)) [search b"-", search b"grouping/example.json", trial [], trial [b"--queries"], replay b"paired"] [[b"run", b"grouping.lang", b"search", b"-"], [b"run", b"grouping.lang", b"search", b"grouping/example.json"], [b"run", b"grouping.lang", b"benchmark"], [b"run", b"grouping.lang", b"benchmark", b"--queries"], [b"run", b"group-oracle.lang", b"check", b"paired", b"grouping/audit.json"]] := refl
+def confirmLaw : Path (List Bool) [confirmed "three" (reply "three" 96), confirmed "three" (reply "four" 96), confirmed "four" (reply "four" 95), confirmed "paired" (reply "paired" 97), confirmed "paired" jsonNull] [true, false, false, false, false] := refl
+
+def twice : Batch -> Batch := fun (ps : Batch) => listAppend ps ps
+def limit : Batch := twice (twice (twice (twice (twice trees))))
+def supplied : Batch -> Json := fun (ps : Batch) => fieldAt (specJSON (pair (first one) (some ps))) "presentations"
+def limitLaw : Path (List (Option Batch)) [readBatch (supplied trees), readBatch (supplied limit), readBatch (supplied (listAppend trees limit))] [some trees, some limit, none] := refl
+
+def check : Text -> List Bytes -> Text -> (Transcript -> Bool) -> Case := fun (name : Text) (args : List Bytes) (input : Text) (accept : Transcript -> Bool) => pair name (scriptMap Outcome Bool (satisfies accept) (checkOne (command args) input))
+def declinedQuery : Text -> Text -> Text -> Case := fun (name input reason : Text) => check name (search b"-") input (denied (exitCodeOf 3) reason)
+def invalid : Text -> Json -> Case := fun (name : Text) (j : Json) => declinedQuery name (jsonPrint j) "invalid-group-query"
+def only : Json -> Json := fun (s : Json) => set (queryJSON "Q-A11" [one]) "families" (jsonArray [s])
+def flags : List Case := [fails "search needs an input" (run b"grouping.lang" b"search" []) "usage", fails "benchmark flag is exact" (trial [b"--query"]) "usage", fails "benchmark flag cannot repeat" (trial [b"--queries", b"--queries"]) "usage", fails "authority rejects unknown source" (run b"group-authority.lang" b"certify" [b"three", b"S-A10"]) "usage", fails "oracle rejects unknown mode" (replay b"other") "usage"]
+def invalidCases : Json -> List Case := fun (request : Json) => ([declinedQuery "malformed JSON" "[" "invalid-json", invalid "wrong schema" (set request "schema" (jsonText "group-query-v2")), invalid "no families" (queryJSON "Q-A11" []), invalid "duplicate source and history" (queryJSON "Q-A11" [one, one]), invalid "no supplied verdict" (set request "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]))])
+def wrongSource : Json -> List Case := fun (spec : Json) => ([invalid "no supplied score" (only (set spec "score" (jsonInt 1))), invalid "unregistered source" (only (set spec "source" (jsonText "S-A10"))), invalid "wrong depth" (only (set spec "depth" (jsonText "five"))), invalid "no variants" (only (set spec "presentations" (jsonArray [])))])
+def wrongBatch : Json -> List Case := fun (spec : Json) => ([invalid "too many variants" (only (set spec "presentations" (supplied (listAppend trees limit)))), invalid "incomplete variant" (only (set spec "presentations" (supplied [[jsonInt 0, jsonInt 1, jsonInt 2]]))), declinedQuery "unknown frozen query" (jsonPrint (queryJSON "Q-Z99" [one])) "unknown-query"])
+def checks : Entry := entryOf 134217728 4 (runAll (listAppend flags (listAppend (invalidCases (queryJSON "Q-A11" [one])) (listAppend (wrongSource (specJSON one)) (wrongBatch (specJSON one)))))) interruptTests
+
+def fresh : Text -> List Bytes -> Bytes -> Case := fun (name : Text) (args : List Bytes) (file : Bytes) => pair name (option (scriptPure Bool false) (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) Bool (fsRead p 1572864) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => second (check name args "" (asSaved b))) (scriptPure Bool false) (fun (_ : FsErr) => scriptPure Bool false) r)) (fsPath file))
+def snapshots : Entry := entryOf 134217728 4 (runAll [snapshot "mixed presentations" (search b"grouping/example.json") b"grouping/result.json", snapshot "two real histories" (search b"grouping/paired.json") b"grouping/paired-result.json", fails "a real handoff cannot be erased" (search b"grouping/forged.json") "uncertified-presentation"]) interruptTests
+def benchmark : Entry := entryOf 134217728 4 (runAll [fresh "compact benchmark" (trial []) b"grouping/study.json", fresh "full benchmark" (trial [b"--queries"]) b"grouping/audit.json"]) interruptTests
+def confirms : Text -> Case := fun (name : Text) => check "independent {name} replay" (replay (textToBytes name)) "" (fun (t : Transcript) => boolAnd (cleanRun t) (confirmed name (asObject (stdoutText t))))
+def oracle : Entry := entryOf 134217728 4 (runAll [test "frozen inputs" (run b"group-frozen.lang" b"audit" []) (fun (t : Transcript) => boolAnd (cleanRun t) (sameJSON (asObject (stdoutText t)) (objectOf [pair "sources" (jsonInt 48), pair "queries" (jsonInt 96)]))), confirms "three", confirms "four", confirms "paired", fails "compact study has no per-query results" (run b"group-oracle.lang" b"check" [b"paired", b"grouping/study.json"]) "oracle-mismatch"]) interruptTests

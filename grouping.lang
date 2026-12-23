@@ -1,0 +1,42 @@
+import "group-classes.lang" (three, four)
+import "group-input.lang" (Query, readQuery, suite)
+import "group-catalog.lang" (Editions, build, archive, filterDepth, buildDecks)
+import "group-frozen.lang" (load, Trial, Snapshot, Trials)
+import "group-measure.lang" (Observation, Observations, observe, study)
+import "group-rank.lang" (Decks)
+import "group-report.lang" (answer, statistics, manifest, detail)
+import "hybrid-vectors.lang" (readJson, emitJSON, usage, oneArgument, parseInputJSON)
+import "checking.lang" (objectOf)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "output.lang" (stopWith)
+
+def full : List Bytes -> Option Bool := fun (args : List Bytes) => boolIf (intLe (natToInt (listLen args)) 1) (option (some false) (fun (p : Bytes) => boolIf (bytesEq p b"--queries") (some true) none) (listGet args 0)) none
+-- Nominate the first matching row, with the last row as a candidate
+-- when there is no match. Only byId may release that candidate.
+def nominate : Text -> Trial -> Option Trial -> Option Trial := fun (id : Text) (x : Trial) (tail : Option Trial) => option (some x) (fun (t : Trial) => boolIf (textEq id (first x)) (some x) (some t)) tail
+def ready : Text -> Trials -> Option Trial := fun (id : Text) (xs : Trials) => fold (nominate id) none xs
+
+def detailLaw : Path (List (Option Bool)) [full [], full [b"--queries"], full [b"--queries", b"extra"], full [b"other"]] [some false, some true, none, none] := refl
+def filterLaw : (t : Trial) -> Path (Option Trial) (ready (first t) [t]) (some t) := fun (t : Trial) => refl
+
+def byId : Text -> Trials -> Option Trial := fun (id : Text) (xs : Trials) => bind (ready id xs) (fun (x : Trial) => boolIf (textEq id (first x)) (some x) none)
+
+def lookupLaw : (id : Text) -> (t : Trial) -> Path (Option Trial) (byId id [t]) (boolIf (textEq id (first t)) (some t) none) := fun (id : Text) (t : Trial) => refl
+def releaseLaw : (t : Trial) -> Path (List (Option Trial)) [byId "Q1" [pair "Q1" (second t)], byId "Q2" [pair "Q1" (second t), pair "Q2" (second t)], byId "Q3" [pair "Q1" (second t), pair "Q2" (second t)], byId "Q1" []] [some (pair "Q1" (second t)), some (pair "Q2" (second t)), none, none] := fun (t : Trial) => refl
+
+-- Avoid constructing the per-query JSON in the compact run.
+def reportRows : Bool -> Observations -> Json := fun (verbose : Bool) (os : Observations) => boolIf verbose (fun (_ : Unit) => arrayOf Observation detail os) (fun (_ : Unit) => jsonNull) unit
+def rowsLaw : (os : Observations) -> Path (Prod Json Json) (pair (reportRows false os) (reportRows true os)) (pair jsonNull (arrayOf Observation detail os)) := fun (os : Observations) => refl
+
+def scenario : Bool -> Text -> Snapshot -> Editions -> Option Json := fun (verbose : Bool) (name : Text) (s : Snapshot) (es : Editions) => (fun (ds : Decks) => bind (study ds (first (second (second s))) (second (second (second s)))) (fun (os : Observations) => some (objectOf [pair "summary" (statistics name ds os), pair "queries" (reportRows verbose os)]))) (buildDecks es (first (second s)))
+def variants : Bool -> Snapshot -> Editions -> Option Json := fun (verbose : Bool) (s : Snapshot) (es : Editions) => bind (scenario verbose "three" s (filterDepth three es)) (fun (a : Json) => bind (scenario verbose "four" s (filterDepth four es)) (fun (b : Json) => bind (scenario verbose "paired" s es) (fun (both : Json) => some (objectOf [pair "schema" (jsonText "group-study-v1"), pair "proofs" (manifest es), pair "scenarios" (jsonArray [a, b, both])]))))
+def measureAll : Bool -> Snapshot -> Editions -> Script ExitCode := fun (verbose : Bool) (s : Snapshot) (es : Editions) => option (stopWith "invalid-group-ranking") emitJSON (variants verbose s es)
+def runStudy : Bool -> Snapshot -> Script ExitCode := fun (verbose : Bool) (s : Snapshot) => build (archive (first s)) suite (measureAll verbose s)
+def benchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage (fun (verbose : Bool) => load (runStudy verbose)) (full args))) cancelledRun
+
+def release : Trial -> Snapshot -> Editions -> Script ExitCode := fun (t : Trial) (s : Snapshot) (es : Editions) => (fun (ds : Decks) => option (stopWith "invalid-group-ranking") (fun (o : Observation) => emitJSON (answer es ds o)) (observe ds (first (second (second s))) t)) (buildDecks es (first (second s)))
+def evaluate : Query -> Snapshot -> Script ExitCode := fun (q : Query) (s : Snapshot) => option (stopWith "unknown-query") (fun (t : Trial) => build (archive (first s)) (second q) (release t s)) (byId (first q) (second (second (second s))))
+def parse : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-group-query") (fun (q : Query) => load (evaluate q)) (readQuery j)
+def stdin : Capped StdioErr Bytes -> Script ExitCode := fun (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b parse) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def request : Bytes -> Script ExitCode := fun (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) stdin) (readJson p parse)
+def search : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument request)) cancelledRun

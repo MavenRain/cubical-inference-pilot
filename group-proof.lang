@@ -1,0 +1,21 @@
+import "group-forms.lang" (routeForms)
+import "group-classes.lang" (Forms, Choices, Depth)
+import "association-audit.lang" (items, covered)
+import "pentagon-audit.lang" (action, inspect)
+import "unit-audit.lang" (coherent)
+import "association-study.lang" (aligned, hasText)
+import "checking.lang" (strField, fieldAt, every)
+import "bench-search.lang" (zipExact, collect)
+import "bridge-input.lang" (sameJSON)
+import "action-tests.lang" (cardinality)
+
+-- The process boundary accepts two successful, freshly checked bundles.
+-- Re-audit both diagrams against one full journey including every route.
+def bundleOK : Json -> Text -> Text -> List Json -> Bool := fun (b : Json) (schema key : Text) (rows : List Json) => every [textEq (strField b "schema") schema, sameJSON (fieldAt b "checkedBy") (jsonArray [jsonText "errand", jsonText "rzk"]), aligned rows (items (fieldAt b "errand")), hasText b key, hasText b "actionErrand", hasText b "pilotErrand", hasText b "rzk"]
+def sections : Depth -> Text := either (fun (_ : Unit) => "associations") (fun (_ : Unit) => "pentagons")
+def boundary : Depth -> Json -> Json -> List Json -> List Json -> Bool := fun (d : Depth) (b x : Json) (ps rows : List Json) => either (fun (_ : Unit) => every [bundleOK b "route-association-bundle-v1" "journeyErrand" rows, textEq (strField x "schema") "route-association-result-v1", covered (fieldAt (action x) "relays") ps rows]) (fun (_ : Unit) => boolAnd (bundleOK b "route-pentagon-bundle-v1" "genericErrand" rows) (inspect x (action x) ps)) d
+def RowPair : Type 0 := Prod Json Json
+def checkedRow : Depth -> RowPair -> Option Forms := fun (d : Depth) (z : RowPair) => boolIf (sameJSON (fieldAt (first z) "route") (fieldAt (second z) "route")) (some (routeForms d (first z) (fieldAt (second z) "triangles"))) none
+def joinReports : Depth -> Json -> Json -> Json -> Json -> List Json -> List Json -> Json -> Option Choices := fun (d : Depth) (b u x y : Json) (rows cells : List Json) (ps : Json) => boolIf (every [sameJSON (fieldAt x "journey") (fieldAt y "journey"), cardinality (natToInt (listLen rows)) ps, bundleOK u "route-unit-bundle-v1" "genericErrand" cells, coherent y, boundary d b x (items ps) rows]) (bind (zipExact Json Json rows cells) (collect RowPair Forms (checkedRow d))) none
+def readPair : Depth -> Json -> Json -> Json -> Json -> Option Choices := fun (d : Depth) (b u x y : Json) => joinReports d b u x y (items (fieldAt x (sections d))) (items (fieldAt y "units")) (fieldAt (action x) "paths")
+def checkPair : Depth -> Json -> Json -> Option Choices := fun (d : Depth) (b u : Json) => readPair d b u (fieldAt b "result") (fieldAt u "result")

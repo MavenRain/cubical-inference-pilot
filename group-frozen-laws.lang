@@ -1,0 +1,12 @@
+import "group-frozen.lang" (archiveRows, RecordPair, expected)
+import "checking.lang" (objectOf)
+
+def history : Json := jsonArray [objectOf [pair "source" (jsonText "S-A11"), pair "route" (jsonArray [jsonInt 0, jsonInt 2, jsonInt 6])]]
+def altered : Json := jsonArray [objectOf [pair "source" (jsonText "S-A11"), pair "route" (jsonArray [jsonInt 0, jsonInt 3, jsonInt 7])]]
+def archived : Json -> Text -> Int -> Text -> Json := fun (ids : Json) (roles : Text) (budget : Int) (method : Text) => objectOf [pair "schema" (jsonText "branch-retrieval-v1"), pair "direction" (jsonText "candidate-to-query"), pair "method" (jsonText method), pair "roles" (jsonText roles), pair "verification" (jsonText "dual"), pair "budget" (jsonInt budget), pair "identities" ids, pair "queries" (jsonArray [jsonInt 7])]
+def earlier : Text -> Int -> Text -> Json := archived history
+def runLaw : Path (List (Option (List Json))) [archiveRows "supplied" (earlier "supplied" 4 "vector"), archiveRows "qwen-replay" (earlier "supplied" 4 "vector"), archiveRows "supplied" (earlier "supplied" 5 "vector"), archiveRows "supplied" (earlier "supplied" 4 "guided"), archiveRows "qwen-replay" jsonNull] [some [jsonInt 7], none, none, none, none] := refl
+def suppliedRows : Json := earlier "supplied" 4 "vector"
+def qwenRows : Json := earlier "qwen-replay" 4 "vector"
+def changedArchive : Text -> Json := fun (roles : Text) => archived altered roles 4 "vector"
+def historyLaw : Path (List (Option (List RecordPair))) [expected history suppliedRows qwenRows, expected history (changedArchive "supplied") qwenRows, expected history suppliedRows (changedArchive "qwen-replay"), expected altered suppliedRows qwenRows, expected history (changedArchive "supplied") (changedArchive "qwen-replay"), expected history qwenRows suppliedRows] [some [pair (jsonInt 7) (jsonInt 7)], none, none, none, none, none] := refl

@@ -1,0 +1,40 @@
+import "group-catalog.lang" (Editions, archive, build, filterDepth, buildDecks, originName)
+import "group-classes.lang" (three, four, unchanged, viaGate, native)
+import "group-frozen.lang" (Trial, Trials, Snapshot, load)
+import "group-input.lang" (suite)
+import "group-measure.lang" (originalRun, sameHit)
+import "group-rank.lang" (Ranked, Ranking, Ranks, Decks, Aligned, alignRows, rankFrom, reference, interrupted)
+import "group-rank-laws.lang" (independent)
+import "bench-search.lang" (mapList, zipExact)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (emitJSON)
+import "checking.lang" (every, objectOf)
+import "output.lang" (stopWith)
+
+-- Test both the origin label and the complete proof key on every hit.
+def exactHit : Prod Ranked Ranked -> Bool := fun (xs : Prod Ranked Ranked) => boolAnd (sameHit (first xs) (second xs)) (textEq (originName (second (first xs))) (originName (second (second xs))))
+def sameList : Ranking -> Ranking -> Bool := fun (xs ys : Ranking) => boolAnd (intEq 4 (natToInt (listLen xs))) (option false (fun (ps : List (Prod Ranked Ranked)) => every (mapList (Prod Ranked Ranked) Bool exactHit ps)) (zipExact Ranked Ranked xs ys))
+def matches : Ranks -> Ranks -> Bool := fun (a b : Ranks) => every [sameList (first a) (first b), sameList (first (second a)) (first (second b)), sameList (second (second a)) (second (second b))]
+def agrees : Option Ranks -> Option Ranks -> Bool := fun (a b : Option Ranks) => option false (fun (xs : Ranks) => option false (matches xs) b) a
+def complete : List Bool -> Bool := fun (xs : List Bool) => boolAnd (intEq (natToInt (listLen xs)) 96) (every xs)
+
+def changedKey : Ranking := [pair 9 (pair (first unchanged) (second viaGate)), pair 9 viaGate, pair 9 (native "B"), pair 4 (native "D")]
+def changedLabel : Ranking := [pair 9 (pair (first viaGate) (second unchanged)), pair 9 viaGate, pair 9 (native "B"), pair 4 (native "D")]
+def changedScore : Ranking := [pair 10 unchanged, pair 9 viaGate, pair 9 (native "B"), pair 4 (native "D")]
+def sameListLaw : Path (List Bool) [sameList reference reference, sameList reference changedScore, sameList reference changedKey, sameList reference changedLabel, sameList reference interrupted, sameList reference (cons (pair 9 unchanged) reference), sameList nil nil, sameList (cons (pair 9 unchanged) reference) (cons (pair 9 unchanged) reference), sameList [pair 1 unchanged] [pair 1 unchanged]] [true, false, false, false, false, false, false, false, false] := refl
+def expected : Option Ranks := some (pair reference (pair interrupted reference))
+def agreementLaw : Path (List Bool) [agrees expected expected, agrees none none, agrees none expected, agrees expected none, agrees expected (some (pair interrupted (pair interrupted reference))), agrees expected (some (pair reference (pair reference reference))), agrees expected (some (pair reference (pair interrupted interrupted)))] [true, false, false, false, false, false, false] := refl
+def dozen : List Bool := [true, true, true, true, true, true, true, true, true, true, true, true]
+def twice : List Bool -> List Bool := fun (xs : List Bool) => listAppend xs xs
+def checks : List Bool := twice (twice (twice dozen))
+def censusLaw : Path (List Bool) [complete checks, complete nil, complete (cons true checks), complete (twice (twice dozen)), complete (listAppend [false, true, true, true, true, true, true, true, true, true, true, true] (listAppend dozen (listAppend (twice dozen) (twice (twice dozen)))))] [true, false, false, false, false] := refl
+
+-- Feed the same certified lists and the same 48 scores into both paths.
+-- The reference runs three separate folds over all candidates. It never
+-- looks at the frozen shortlist or either insertion cutoff.
+def compareQuery : Decks -> Aligned -> Trial -> Bool := fun (ds : Decks) (rs : Aligned) (x : Trial) => agrees (independent ds (first (second x))) (rankFrom (first (originalRun x)) rs (first (second x)))
+def compareRows : Trials -> Decks -> Bool := fun (xs : Trials) (ds : Decks) => option false (fun (rs : Aligned) => complete (mapList Trial Bool (compareQuery ds rs) xs)) (alignRows ds)
+def compareBank : Snapshot -> Editions -> Bool := fun (s : Snapshot) (es : Editions) => compareRows (second (second (second s))) (buildDecks es (first (second s)))
+def report : Snapshot -> Editions -> Script ExitCode := fun (s : Snapshot) (es : Editions) => (fun (n : Json) => boolIf (every [compareBank s (filterDepth three es), compareBank s (filterDepth four es), compareBank s es]) (emitJSON (objectOf [pair "three" n, pair "four" n, pair "paired" n])) (stopWith "full-scan-mismatch")) (jsonInt (natToInt (listLen (second (second (second s))))))
+def replay : Snapshot -> Script ExitCode := fun (s : Snapshot) => build (archive (first s)) suite (report s)
+def check : Entry := entryOf 134217728 4 (load replay) cancelledRun

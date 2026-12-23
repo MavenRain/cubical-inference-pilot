@@ -1,0 +1,46 @@
+import "group-classes.lang" (Identity, Classes, sourceOf)
+import "group-catalog.lang" (Edition, Editions, originName, Census, countBy, census, flatten)
+import "group-rank.lang" (Ranking, Ranked, Decks, reference)
+import "group-measure.lang" (Observation, Observations, Reading, Prefixes, Differences, Change, Counts, frozen, sourceRun, referenceRun, expanded, grouped, compareRuns, simultaneous)
+import "group-evidence.lang" (Report)
+import "bench-input.lang" (arrayOf)
+import "hybrid-vectors.lang" (digest)
+import "checking.lang" (objectOf, strField, fieldAt, asObject)
+
+def count : (A : Type 0) -> List A -> Json := fun (A : Type 0) (xs : List A) => jsonInt (natToInt (listLen xs))
+def size : Edition -> Text -> Int := fun (e : Edition) (key : Text) => option 0 (fun (n : Int) => n) (jsonAsInt (fieldAt (second (second e)) key))
+def footprint : Editions -> Int := fun (es : Editions) => fold (fun (e : Edition) (total : Int) => intAdd total (intAdd (size e "rotationBytes") (size e "unitBytes"))) 0 es
+def byField : Change -> Json := fun (d : Change) => objectOf [pair "decisionChanges" (jsonInt (first d)), pair "evidenceChanges" (jsonInt (second d))]
+def byRole : Differences -> Json := fun (d : Differences) => objectOf [pair "tracking" (byField (first d)), pair "receipt" (byField (second d))]
+def prefixes : Prefixes -> Json := fun (p : Prefixes) => jsonArray [jsonInt (first (first p)), jsonInt (second (first p)), jsonInt (first (second p)), jsonInt (second (second p))]
+def comparison : Text -> Text -> Counts -> Json := fun (lists slots : Text) (c : Counts) => objectOf [pair "prefixMatches" (prefixes (first c)), pair lists (jsonInt (first (first (second c)))), pair slots (jsonInt (second (first (second c)))), pair "supplied" (byRole (first (second (second c)))), pair "qwenReplay" (byRole (second (second (second c))))]
+def measures : Counts -> Json := comparison "listsWithDuplicates" "duplicateSlots"
+def sourceImpact : Counts -> Json := comparison "listsWithRepeatedSources" "repeatedSourceSlots"
+def ranked : Ranked -> Json := fun (r : Ranked) => objectOf [pair "candidate" (jsonText (originName (second r))), pair "cosineE9" (jsonInt (first r))]
+def top : Ranking -> Json := arrayOf Ranked ranked
+def pairs : Census -> Json := fun (cs : Census) => objectOf [pair "correctMerges" (jsonInt (first (first cs))), pair "correctSeparations" (jsonInt (second (first cs))), pair "falseMerges" (jsonInt (first (second cs))), pair "falseSplits" (jsonInt (second (second cs)))]
+def population : Decks -> Json := fun (ds : Decks) => (fun (raw : Classes) => objectOf [pair "reference" (count Identity (flatten (first ds))), pair "expanded" (count Identity raw), pair "grouped" (count Identity (flatten (second (second ds)))), pair "certifiedPairs" (pairs (census raw)), pair "sourceOnlyPairs" (pairs (countBy sourceOf raw))]) (flatten (first (second ds)))
+
+-- A digest makes a short cross reference. Grouping always uses the
+-- entire checked context. Bytes count both fresh CLI transcripts.
+def receipt : Edition -> Json := fun (e : Edition) => objectOf [pair "candidate" (jsonText (originName (first e))), pair "presentations" (count Identity (first (second e))), pair "contextSha256" (jsonText (digest (textToBytes (second (first e))))), pair "rotationBytes" (jsonInt (size e "rotationBytes")), pair "unitBytes" (jsonInt (size e "unitBytes"))]
+def manifest : Editions -> Json := fun (es : Editions) => objectOf [pair "families" (arrayOf Edition receipt es), pair "bundleBytes" (jsonInt (footprint es))]
+def statistics : Text -> Decks -> Observations -> Json := fun (name : Text) (ds : Decks) (os : Observations) => objectOf [pair "scenario" (jsonText name), pair "queries" (count Observation os), pair "candidates" (population ds), pair "referenceVsFrozen" (sourceImpact (compareRuns frozen sourceRun os)), pair "expandedVsReference" (measures (compareRuns referenceRun expanded os)), pair "groupedVsReference" (measures (compareRuns referenceRun grouped os))]
+
+def numbersLaw : Path Json (measures simultaneous) (asObject "\{\"prefixMatches\":[1,0,0,0],\"listsWithDuplicates\":1,\"duplicateSlots\":2,\"supplied\":\{\"tracking\":\{\"decisionChanges\":1,\"evidenceChanges\":1},\"receipt\":\{\"decisionChanges\":0,\"evidenceChanges\":1}},\"qwenReplay\":\{\"tracking\":\{\"decisionChanges\":0,\"evidenceChanges\":0},\"receipt\":\{\"decisionChanges\":1,\"evidenceChanges\":1}}}") := refl
+def tagsLaw : Path Json (top reference) (asObject "[\{\"candidate\":\"A/three\",\"cosineE9\":9},\{\"candidate\":\"A/four\",\"cosineE9\":9},\{\"candidate\":\"B\",\"cosineE9\":9},\{\"candidate\":\"D\",\"cosineE9\":4}]") := refl
+def sample : Edition := pair (pair (pair "A" none) "A") (pair [] (objectOf [pair "rotationBytes" (jsonInt 45), pair "unitBytes" (jsonInt 20)]))
+def byteLaw : Path (List Int) [footprint [], footprint [sample], footprint [sample, sample]] [0, 65, 130] := refl
+
+def name : Json -> Json := fun (x : Json) => fieldAt x "source"
+def support : Json -> Json := fun (f : Json) => objectOf [pair "status" (boolIf (textEq (strField f "status") "transferred") (jsonText "eligible") (fieldAt f "status")), pair "value" (fieldAt f "value"), pair "sources" (option jsonNull (arrayOf Json name) (jsonAsArray (fieldAt f "matches")))]
+def decision : Report -> Json := fun (x : Report) => objectOf [pair "roleError" (first x), pair "tracking" (support (first (second x))), pair "receipt" (support (second (second x)))]
+def reading : Reading -> Json := fun (r : Reading) => objectOf [pair "ranking" (top (first r)), pair "supplied" (decision (first (second r))), pair "qwenReplay" (decision (second (second r)))]
+def detail : Observation -> Json := fun (o : Observation) => objectOf [pair "query" (jsonText (first o)), pair "frozen" (reading (frozen o)), pair "reference" (reading (referenceRun o)), pair "expanded" (reading (expanded o)), pair "grouped" (reading (grouped o))]
+def history : Edition -> Json := fun (e : Edition) => objectOf [pair "candidate" (jsonText (originName (first e))), pair "journey" (fieldAt (second (second e)) "journey")]
+def answer : Editions -> Decks -> Observation -> Json := fun (es : Editions) (ds : Decks) (o : Observation) => objectOf [pair "schema" (jsonText "group-retrieval-v1"), pair "proofs" (manifest es), pair "candidates" (population ds), pair "result" (detail o), pair "histories" (arrayOf Edition history es)]
+
+def shortHit : Json := objectOf [pair "source" (jsonText "A"), pair "transfer" jsonNull]
+def supportLaw : Path Json (support (objectOf [pair "status" (jsonText "transferred"), pair "value" (jsonText "T-1"), pair "matches" (jsonArray [shortHit, shortHit])])) (objectOf [pair "status" (jsonText "eligible"), pair "value" (jsonText "T-1"), pair "sources" (jsonArray [jsonText "A", jsonText "A"])]) := refl
+
+def projectionLaw : Path Json (sourceImpact simultaneous) (asObject "\{\"prefixMatches\":[1,0,0,0],\"listsWithRepeatedSources\":1,\"repeatedSourceSlots\":2,\"supplied\":\{\"tracking\":\{\"decisionChanges\":1,\"evidenceChanges\":1},\"receipt\":\{\"decisionChanges\":0,\"evidenceChanges\":1}},\"qwenReplay\":\{\"tracking\":\{\"decisionChanges\":0,\"evidenceChanges\":0},\"receipt\":\{\"decisionChanges\":1,\"evidenceChanges\":1}}}") := refl

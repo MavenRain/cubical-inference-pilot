@@ -1,0 +1,38 @@
+import "group-rank.lang" (Ranked, Ranking)
+import "group-classes.lang" (sourceOf)
+import "hybrid-roles.lang" (Binding, decline)
+import "hybrid-rank.lang" (Catalog, Candidate, Shortlist)
+import "hybrid-core.lang" (CheckedFields, inspectFour)
+import "hybrid-index.lang" (DisputeIndex, buildIndex)
+import "bench-data.lang" (SampleId, sid)
+import "bench-search.lang" (SourceRow, collect, mapList, Hit, Hits, answer, answerJSON, summaryOf)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (every, objectOf, strField, fieldAt)
+
+def Lookup : Type 0 := Map Text SourceRow
+def Screen : Type 0 := Prod Lookup DisputeIndex
+def Report : Type 0 := Prod Json (Prod Json Json)
+def Evidence : Type 0 := Prod Report Report
+def Roles : Type 0 := Prod Binding Binding
+def catalogIndex : Catalog -> Lookup := fun (ds : Catalog) => fold (fun (r : SourceRow) (m : Lookup) => mapInsert m (sid (first r)) r) mapEmpty ds
+def screen : Catalog -> Screen := fun (ds : Catalog) => pair (catalogIndex ds) (buildIndex ds)
+def lookup : Lookup -> Ranked -> Option Candidate := fun (m : Lookup) (x : Ranked) => bind (mapLookup m (sourceOf (second x))) (fun (d : SourceRow) => some (pair (first x) d))
+
+-- Reconstruct the published evidence format for exact comparisons.
+-- Never label a newly assembled hit as dual checked in the public output.
+def witnessOf : Hit -> Json := fun (h : Hit) => objectOf [pair "source" (jsonText (first h)), pair "transfer" (summaryOf (second h))]
+def describe : Text -> Hits -> Json := fun (s : Text) (xs : Hits) => objectOf [pair "status" (jsonText s), pair "value" (answerJSON (answer xs)), pair "matches" (jsonArray (mapList Hit Json witnessOf xs))]
+def display : Option Hits -> Json := option (describe "conflict" []) (fun (xs : Hits) => describe (boolIf (intEq 0 (natToInt (listLen xs))) "no-match" "transferred") xs)
+def summarizeFields : CheckedFields -> Report := fun (u : CheckedFields) => pair jsonNull (pair (display (first u)) (display (second u)))
+def view : DisputeIndex -> Shortlist -> Binding -> Report := fun (m : DisputeIndex) (xs : Shortlist) => resultCase Text SourceRow Report (fun (e : Text) => pair (jsonText e) (pair (describe "unbound" []) (describe "unbound" []))) (fun (q : SourceRow) => summarizeFields (inspectFour m q xs))
+def evaluateRoles : DisputeIndex -> Roles -> Shortlist -> Evidence := fun (m : DisputeIndex) (qs : Roles) (xs : Shortlist) => pair (view m xs (first qs)) (view m xs (second qs))
+def inspect : Screen -> Roles -> Ranking -> Option Evidence := fun (s : Screen) (qs : Roles) (rs : Ranking) => bind (collect Ranked Candidate (lookup (first s)) rs) (fun (xs : Shortlist) => some (evaluateRoles (second s) qs xs))
+def matches : SampleId -> Json -> Report -> Json -> Bool := fun (id : SampleId) (base : Json) (r : Report) (j : Json) => every [textEq id (strField j "query"), sameJSON base (fieldAt j "base"), sameJSON (first r) (fieldAt j "roleError"), sameJSON (first (second r)) (fieldAt j "tracking"), sameJSON (second (second r)) (fieldAt j "receipt")]
+def scoredSource : Candidate -> Json := fun (r : Candidate) => objectOf [pair "id" (jsonText (sid (first (second r)))), pair "cosineE9" (jsonInt (first r))]
+def original : Shortlist -> Json := fun (rs : Shortlist) => jsonArray (mapList Candidate Json scoredSource rs)
+
+def emptyField : Json := objectOf [pair "status" (jsonText "unbound"), pair "matches" (jsonArray []), pair "value" jsonNull]
+def failure : Report := pair (jsonText "unresolved") (pair emptyField emptyField)
+def candidate : Json := objectOf [pair "id" (jsonText "A"), pair "cosineE9" (jsonInt 6)]
+def missed : Json := objectOf [pair "query" (jsonText "Q"), pair "roleError" (jsonText "unresolved"), pair "tracking" emptyField, pair "receipt" emptyField, pair "base" (jsonArray [candidate])]
+def savedLaw : Path (Prod Report (List Bool)) (pair (view (buildIndex []) [] (decline "unresolved")) [matches "Q" (jsonArray [candidate]) failure missed, matches "Q" (jsonArray []) failure missed, matches "Q" (jsonArray [candidate]) (pair jsonNull (second failure)) missed, matches "Q" (jsonArray [candidate]) (pair (first failure) (pair emptyField jsonNull)) missed, matches "X" (jsonArray [candidate]) failure missed]) (pair failure [true, false, false, false, false]) := refl

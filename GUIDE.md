@@ -553,6 +553,24 @@ Now read `units[1].triangles[1]`. It inserts `{"stay":2}` at S-D1, the stop betw
 
 In the [Errand source](units/route-1.lang), `stay1at2` has the same registration at both ends. `join1at2` receives the actual two legs, and `certified1at2` uses the delivery tag and row. The [Rzk file](units/shared.rzk) checks the corresponding `triangle-1-at-2`. See [the proof guide](units/README.md#what-the-checkers-establish) for the different assumptions of the two constructions.
 
+## When two route descriptions should share a result
+
+Run the following from the project root with the offline tools.
+
+```sh
+langc run grouping.lang search grouping/example.json
+langc run grouping.lang search grouping/paired.json
+langc run group-authority.lang certify three S-A11
+```
+
+In [the first request](grouping/example.json), each presentation contains four trees, one per branch. Look at the first tree. Both `[0,[2,6]]` and `[[[0,{"stay":1}],2],6]` follow relays 0, 2 and 6. In the second tree, stop 1 is a pause between 0 and 2. The last command shows the permitted forms of each branch. Search always checks the underlying proofs itself.
+
+In [the first result](grouping/result.json), `result.expanded.ranking` gives all four slots to S-A11. In `result.grouped.ranking`, S-A10, S-A07 and S-A09 are visible again. The score of S-A11 stays 945770496 in billionths of cosine similarity. Read the source lists under `supplied.tracking` to see what changed even though both results still give T-A07.
+
+Now open [the paired result](grouping/paired-result.json). Both S-A11 histories survive. In `histories[1].journey.journeys[0]`, X-A11 hands the parcel to G-A11. The field order stays the same, but the registration changes. [The forged request](grouping/forged.json) tries to treat that relay as a pause. Running it with `search` returns `uncertified-presentation` and no ranked output.
+
+See [the study and reproduction steps](grouping/README.md) for all 96 queries, including the difference between recovering the original sources and recovering the distinct histories.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

@@ -1,0 +1,43 @@
+import "group-rank.lang" (Rows, Ranking, Ranks, Decks, nonempty, addRow, canEnter, contend, prepare, Aligned, alignRows, ScoredRow, eligible, rankFrom, score, compare, reference, interrupted)
+import "group-classes.lang" (Classes, native, unchanged, viaGate)
+import "hybrid-rank.lang" (validScores)
+import "bench-sim.lang" (Cosine, Similarities)
+import "bench-search.lang" (mapList, zipExact)
+import "checking.lang" (every)
+
+def rank : Rows -> Similarities -> Option Ranking := fun (rows : Rows) (scores : Similarities) => boolIf (every [intLt 0 (natToInt (listLen scores)), validScores scores, every (mapList Classes Bool nonempty rows)]) (bind (zipExact Cosine Classes scores rows) (fun (rs : List (Prod Cosine Classes)) => some (fold addRow nil rs))) none
+-- Retain three separate passes as a small reference implementation.
+def independent : Decks -> Similarities -> Option Ranks := fun (v : Decks) (xs : Similarities) => bind (rank (first v) xs) (fun (a : Ranking) => bind (rank (first (second v)) xs) (fun (b : Ranking) => bind (rank (second (second v)) xs) (fun (c : Ranking) => some (pair a (pair b c)))))
+
+def bare : Rows := [[native "B"], [native "C"], [native "D"], [native "E"]]
+def unpadded : Rows := cons [unchanged, viaGate] bare
+def crowded : Rows := cons [unchanged, viaGate, unchanged, unchanged, viaGate] bare
+def tie : Similarities := [9, 9, 3, 4, intSub 0 1]
+def stabilityLaw : Path (Option Ranks) (compare unpadded crowded tie) (some (pair reference (pair interrupted reference))) := refl
+def boundsLaw : Path (List (Option Ranking)) [rank [] [], rank [[unchanged]] [], rank [[]] [0], rank [[unchanged]] [0, 1], rank [[unchanged]] [1000000001], rank [[unchanged]] [intSub 0 1000000001], rank [[unchanged]] [intSub 0 1000000000], rank [[unchanged]] [1000000000]] [none, none, none, none, none, none, some [pair (intSub 0 1000000000) unchanged], some [pair 1000000000 unchanged]] := refl
+
+def groups : Decks := prepare unpadded crowded
+def differing : Decks := pair [[unchanged, viaGate], [native "A"]] (pair [[viaGate], [native "B", native "B"]] [[unchanged], [native "A", native "B"]])
+def cases : (Decks -> Similarities -> Option Ranks) -> List (Option Ranks) := fun (f : Decks -> Similarities -> Option Ranks) => ([f groups tie, f (prepare [[unchanged]] [[unchanged]]) [0], f differing [2, 3], f differing [3, 2], f differing [1000000000, intSub 0 1000000000], f differing [1000000001, 0], f differing [0, intSub 0 1000000001], f differing [1], f differing [1, 2, 3], f (pair [] (pair [] [])) [], f (pair [] (pair crowded unpadded)) tie, f (pair crowded (pair unpadded bare)) tie, f (prepare [[]] [[unchanged]]) [0], f (prepare [[unchanged]] [[]]) [0], f (pair [[unchanged]] (pair [[viaGate]] [[]])) [0]])
+def parallelLaw : Path (List (Option Ranks)) (cases score) (cases independent) := refl
+
+-- A right fold must still offer the earlier source on a tie. Compare
+-- both the decision to visit the row and the resulting shortlist.
+def partial : Ranking := [pair 9 unchanged, pair 9 viaGate, pair 9 (native "B")]
+def offer : Cosine -> Ranking -> Prod Bool Ranking := fun (s : Cosine) (xs : Ranking) => pair (canEnter s xs) (contend (pair s [native "F", native "G"]) xs)
+def accepted : Cosine -> Ranking -> Prod Bool Ranking := fun (s : Cosine) (xs : Ranking) => pair true (addRow (pair s [native "F", native "G"]) xs)
+def cutoffLaw : Path (List (Prod Bool Ranking)) [offer 3 reference, offer 4 reference, offer 5 reference, offer 9 reference, offer 10 reference, offer 3 partial, offer (intSub 0 1) [], offer 8 interrupted, offer 9 interrupted] [pair false reference, accepted 4 reference, accepted 5 reference, accepted 9 reference, accepted 10 reference, accepted 3 partial, accepted (intSub 0 1) [], pair false interrupted, accepted 9 interrupted] := refl
+
+-- Each deck has at least one candidate per original source. Its fourth
+-- score is therefore at least the original fourth score. Only the score
+-- matters here, so keep every row at the boundary in catalog order.
+def cutoff : Ranking := [pair 9 (native "A"), pair 9 (native "B"), pair 4 (native "D"), pair 3 (native "C")]
+def row : Cosine -> Classes -> ScoredRow := fun (s : Cosine) (xs : Classes) => pair s (pair xs (pair xs xs))
+def at : ScoredRow := row 3 [unchanged]
+def below : ScoredRow := row 2 [viaGate]
+def equalRow : ScoredRow := row 3 [native "B"]
+def above : ScoredRow := row 4 [native "D"]
+def offered : List ScoredRow := [at, below, equalRow, above]
+def eligibleLaw : Path (List (List ScoredRow)) [eligible cutoff offered, eligible nil offered, eligible partial offered, eligible interrupted offered, eligible cutoff []] [[at, equalRow, above], offered, offered, [], []] := refl
+def limited : Ranking -> Similarities -> Option Ranks := fun (prior : Ranking) (xs : Similarities) => bind (alignRows groups) (fun (rs : Aligned) => rankFrom prior rs xs)
+def screenedLaw : Path (List (Option Ranks)) [limited cutoff tie, limited cutoff [9, 9, 3, 4, 3], limited cutoff [9, 9, 3, 4, intSub 0 1000000001], limited cutoff [9, 9, 3, 4], limited cutoff [9, 9, 3, 4, 1, 1]] [independent groups tie, independent groups [9, 9, 3, 4, 3], none, none, none] := refl

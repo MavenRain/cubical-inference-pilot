@@ -1,0 +1,39 @@
+import "action-types.lang" (DeliveryTag)
+import "journey-frame.lang" (RoleFrame, Row)
+import "journey-edge.lang" (Joined, stitch)
+import "pentagon-rotation.lang" (Square, enclose, Connect, CompareParallel)
+import "unit-delivery.lang" (UnitProof, readField, certifyPair)
+import "unit-frames.lang" (still)
+import "unit-comparison.lang" (leftJoined)
+import "unit-rotation.lang" (oneSide, otherSides, LeftLaw, RightLaw, Pivot, issueTriangle)
+
+-- Whisker both reductions through exactly the same surrounding handoffs.
+-- The codomain retains the comparison with the direct passage.
+def inContext : (X Y : Type 1) -> (plug : X -> Y) -> (x y : X) -> (p q : Path X x y) -> Path (Path X x y) p q -> Path (Path Y (plug x) (plug y)) (fun (i : I) => plug (p @ i)) (fun (i : I) => plug (q @ i)) := fun (X Y : Type 1) (plug : X -> Y) (x y : X) (p q : Path X x y) (h : Path (Path X x y) p q) (j i : I) => plug (h @ j @ i)
+
+def applySquare : (X Y : Type 1) -> (X -> Y) -> (x y : X) -> (p q : Path X x y) -> Path (Path X x y) p q -> Square Y := fun (X Y : Type 1) (plug : X -> Y) (x y : X) (p q : Path X x y) (h : Path (Path X x y) p q) => enclose Y (plug x) (plug y) (fun (i : I) => plug (p @ i)) (fun (i : I) => plug (q @ i)) (inContext X Y plug x y p q h)
+def surround : (X Y : Type 1) -> (X -> Y) -> Square X -> Square Y := fun (X Y : Type 1) (plug : X -> Y) (t : Square X) => applySquare X Y plug (witness t) (witness (payload t)) (witness (payload (payload t))) (witness (payload (payload (payload t)))) (payload (payload (payload (payload t))))
+def boundary : (X Y : Type 1) -> (plug : X -> Y) -> (x y : X) -> (p q : Path X x y) -> (h : Path (Path X x y) p q) -> Path (Square Y) (surround X Y plug (enclose X x y p q h)) (enclose Y (plug x) (plug y) (fun (i : I) => plug (p @ i)) (fun (i : I) => plug (q @ i)) (fun (j i : I) => plug (h @ j @ i))) := fun (X Y : Type 1) (plug : X -> Y) (x y : X) (p q : Path X x y) (h : Path (Path X x y) p q) => refl
+
+-- A leaf pair can occur under either association. Plugging its triangle
+-- into a prefix or suffix reconstructs the displayed row and receipt
+-- over that larger diagram, including the comparison with the direct lift.
+def onFace : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a d : RoleFrame) -> Square (Joined A t f a d) -> UnitProof A t f a d := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a d : RoleFrame) (face : Square (Joined A t f a d)) => pack face (readField A t f a d face)
+def carryContext : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (Joined A t f b c -> Joined A t f a d) -> UnitProof A t f b c -> UnitProof A t f a d := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (plug : Joined A t f b c -> Joined A t f a d) (s : UnitProof A t f b c) => onFace A t f a d (surround (Joined A t f b c) (Joined A t f a d) plug (witness s))
+def contextLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d : RoleFrame) -> (plug : Joined A t f b c -> Joined A t f a d) -> (s : UnitProof A t f b c) -> Path (UnitProof A t f a d) (carryContext A t f a b c d plug s) (pack (surround (Joined A t f b c) (Joined A t f a d) plug (witness s)) (readField A t f a d (surround (Joined A t f b c) (Joined A t f a d) plug (witness s)))) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d : RoleFrame) (plug : Joined A t f b c -> Joined A t f a d) (s : UnitProof A t f b c) => refl
+
+-- Keep the operations abstract until specialization, so normalization
+-- need not expand the entire delivery associator at each endpoint.
+def Carried : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (k : (x : V) -> E x x) -> LeftLaw V E m k -> RightLaw V E m k -> Pivot V E m k -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (k : (x : V) -> E x x) (l : LeftLaw V E m k) (r : RightLaw V E m k) (rot : Pivot V E m k) => (a b c d e : V) -> (plug : E b d -> E a e) -> (p : E b c) -> (q : E c d) -> Path (Path (E a e) (plug (m b c d (m b c c p (k c)) q)) (plug (m b c d p q))) (fun (i : I) => plug (oneSide V E m k r b c d p q @ i)) (fun (i : I) => plug (otherSides V E m k l rot b c d p q @ i))
+def bringTriangle : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (k : (x : V) -> E x x) -> (l : LeftLaw V E m k) -> (r : RightLaw V E m k) -> (rot : Pivot V E m k) -> (N : (a b : V) -> Square (E a b) -> Type 0) -> CompareParallel V E -> ((a b : V) -> (z : Square (E a b)) -> N a b z) -> Carried V E m k l r rot := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (k : (x : V) -> E x x) (l : LeftLaw V E m k) (r : RightLaw V E m k) (rot : Pivot V E m k) (N : (a b : V) -> Square (E a b) -> Type 0) (fill : CompareParallel V E) (show : (a b : V) -> (z : Square (E a b)) -> N a b z) (a b c d e : V) (plug : E b d -> E a e) (p : E b c) (q : E c d) => payload (payload (payload (payload (surround (E b d) (E a e) plug (witness (issueTriangle V E m k l r rot N fill show b c d p q))))))
+
+def Outgoing : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> ((x : V) -> E x x) -> Type 1 := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (k : (x : V) -> E x x) => (a b c d e : V) -> (plug : E b d -> E a e) -> (p : E b c) -> (q : E c d) -> Path (E a e) (plug (m b c d p (m c c d (k c) q))) (plug (m b c d p q))
+def removeOutgoing : (V : Type 0) -> (E : V -> V -> Type 1) -> (m : Connect V E) -> (k : (x : V) -> E x x) -> LeftLaw V E m k -> Outgoing V E m k := fun (V : Type 0) (E : V -> V -> Type 1) (m : Connect V E) (k : (x : V) -> E x x) (l : LeftLaw V E m k) (a b c d e : V) (plug : E b d -> E a e) (p : E b c) (q : E c d) (i : I) => plug (m b c d p (l c d q @ i))
+
+-- Prove the projection for any issuer, then supply certifyPair. Its
+-- issueTriangle square has precisely the two sides used in bringTriangle.
+def Issuer : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (b c d : RoleFrame) -> Type 1 := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (b c d : RoleFrame) => Joined A t f b c -> Joined A t f c d -> UnitProof A t f b d
+def withReduction : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d e : RoleFrame) -> (certify : Issuer A t f b c d) -> (Joined A t f b d -> Joined A t f a e) -> Joined A t f b c -> Joined A t f c d -> UnitProof A t f a e := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d e : RoleFrame) (certify : Issuer A t f b c d) (plug : Joined A t f b d -> Joined A t f a e) (p : Joined A t f b c) (q : Joined A t f c d) => carryContext A t f a b d e plug (certify p q)
+def appliedLaw : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d e : RoleFrame) -> (certify : Issuer A t f b c d) -> (plug : Joined A t f b d -> Joined A t f a e) -> (p : Joined A t f b c) -> (q : Joined A t f c d) -> Path (Square (Joined A t f a e)) (witness (withReduction A t f a b c d e certify plug p q)) (surround (Joined A t f b d) (Joined A t f a e) plug (witness (certify p q))) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d e : RoleFrame) (certify : Issuer A t f b c d) (plug : Joined A t f b d -> Joined A t f a e) (p : Joined A t f b c) (q : Joined A t f c d) => refl
+def carriedTriangle : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> (a b c d e : RoleFrame) -> (Joined A t f b d -> Joined A t f a e) -> Joined A t f b c -> Joined A t f c d -> UnitProof A t f a e := fun (A : Type 0) (t : DeliveryTag) (f : Row A) (a b c d e : RoleFrame) => withReduction A t f a b c d e (certifyPair A t f b c d)
+def removeAfterRotation : (A : Type 0) -> (t : DeliveryTag) -> (f : Row A) -> Outgoing RoleFrame (Joined A t f) (stitch A t f) (still A t f) := fun (A : Type 0) (t : DeliveryTag) (f : Row A) => removeOutgoing RoleFrame (Joined A t f) (stitch A t f) (still A t f) (leftJoined A t f)

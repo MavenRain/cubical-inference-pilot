@@ -9,11 +9,19 @@ def Candidate : Type 0 := Prod Cosine SourceRow
 def Shortlist : Type 0 := List Candidate
 def Placement : Type 0 := Candidate -> Int -> Shortlist
 def width : Int := 4
-def endPlacement : Placement := fun (c : Candidate) (leftCount : Int) => boolIf (intLt 0 leftCount) [c] nil
+-- Carry the proof identity through the same four-slot insertion used
+-- for the original source rows. Only the frozen similarity participates.
+def Scored : Type 0 -> Type 0 := fun (A : Type 0) => Prod Cosine A
+def Remaining : Type 0 -> Type 0 := fun (A : Type 0) => Scored A -> Int -> List (Scored A)
+def finishWith : (A : Type 0) -> Remaining A := fun (A : Type 0) (c : Scored A) (leftCount : Int) => boolIf (intLt 0 leftCount) [c] nil
 -- A right fold visits earlier sources last. On equality keep the incoming
 -- candidate first. Stop carrying displaced candidates at the fourth slot.
-def place : Candidate -> Placement -> Placement := fun (x : Candidate) (rest : Placement) (c : Candidate) (n : Int) => boolIf (intLt 0 n) (boolIf (intLt (first c) (first x)) (cons x (rest c (intSub n 1))) (cons c (rest x (intSub n 1)))) nil
+def placeWith : (A : Type 0) -> Scored A -> Remaining A -> Remaining A := fun (A : Type 0) (x : Scored A) (rest : Remaining A) (c : Scored A) (n : Int) => boolIf (intLt 0 n) (boolIf (intLt (first c) (first x)) (cons x (rest c (intSub n 1))) (cons c (rest x (intSub n 1)))) nil
+def insertScored : (A : Type 0) -> Scored A -> List (Scored A) -> List (Scored A) := fun (A : Type 0) (x : Scored A) (xs : List (Scored A)) => fold (placeWith A) (finishWith A) xs x width
+def endPlacement : Placement := finishWith SourceRow
+def place : Candidate -> Placement -> Placement := placeWith SourceRow
 def insertRanked : Candidate -> Shortlist -> Shortlist := fun (x : Candidate) (xs : Shortlist) => fold place endPlacement xs x width
+def rankLaw : (x : Candidate) -> (xs : Shortlist) -> Path Shortlist (insertScored SourceRow x xs) (insertRanked x xs) := fun (x : Candidate) (xs : Shortlist) => refl
 def validScores : Similarities -> Bool := fun (xs : Similarities) => fold (fun (s : Cosine) (ok : Bool) => boolAnd ok (validCosine s)) true xs
 def rankFour : Catalog -> Similarities -> Option Shortlist := fun (docs : Catalog) (xs : Similarities) => boolIf (every [intLt 0 (natToInt (listLen xs)), validScores xs]) (bind (zipExact Cosine SourceRow xs docs) (fun (rs : Shortlist) => some (fold insertRanked nil rs))) none
 def rankedId : Candidate -> SampleId := fun (c : Candidate) => sid (first (second c))

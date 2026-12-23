@@ -257,6 +257,18 @@ langc run units.lang prove units/shared.json --errand 1
 
 The [triangle](units/README.md) compares removing a pause directly with first changing the grouping. The proof carries the row, indexed receipt and comparison to the direct lift. The [study](units/study.json) checks 63 interior stops in three synthetic graphs, including a family of 16 routes.
 
+### Retrieval under certified changes of grouping
+
+Should four ways of writing the same route occupy all four search results? The [grouping experiment](grouping/README.md) checks the presentations against the associativity, pentagon and unit proofs before ranking. It uses the original frozen scores.
+
+```sh
+langc run grouping.lang search grouping/example.json
+langc run grouping.lang search grouping/paired.json
+langc run grouping.lang benchmark
+```
+
+In each of three synthetic banks, grouping restored the reference top four from 60 of 96 queries to **96 of 96**. The [paired case](grouping/paired.json) keeps two real histories of one source, even though they end at the same registration. Grouping by source ID alone would have merged 264 pairs incorrectly. The [measured results](grouping/study.json) show changes in supporting evidence and no changes to answer status or value.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.

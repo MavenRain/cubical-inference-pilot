@@ -1,0 +1,52 @@
+import "bench-search.lang" (mapList, zipExact, collect)
+import "bench-data.lang" (SampleId)
+import "bridge-input.lang" (sameJSON)
+
+def Depth : Type 0 := Sum Unit Unit
+def three : Depth := inl unit
+def four : Depth := inr unit
+
+def Forms : Type 0 := Prod Json (List Json)
+def Choices : Type 0 := List Forms
+def Presentation : Type 0 := List Json
+def permitted : Forms -> Json -> Bool := fun (m : Forms) (x : Json) => fold (fun (y : Json) (ok : Bool) => boolOr (sameJSON x y) ok) (sameJSON x (first m)) (second m)
+def complete : Choices -> Presentation -> Bool := fun (cs : Choices) (p : Presentation) => boolAnd (intLt 0 (natToInt (listLen cs))) (option false (fun (zs : List (Prod Forms Json)) => fold (fun (z : Prod Forms Json) (ok : Bool) => boolAnd (permitted (first z) (second z)) ok) true zs) (zipExact Forms Json cs p))
+
+-- Each column supplies one checked tree per route. A user may also
+-- mix columns across routes, provided every row independently matches.
+def alternatives : Forms -> List Json := fun (m : Forms) => cons (first m) (second m)
+def emptyTreeList : Json -> Presentation := fun (_ : Json) => nil
+def prepend : Prod Json Presentation -> Presentation := fun (x : Prod Json Presentation) => cons (first x) (second x)
+def addRoute : Forms -> Option (List Presentation) -> Option (List Presentation) := fun (m : Forms) (tail : Option (List Presentation)) => bind tail (fun (xs : List Presentation) => bind (zipExact Json Presentation (alternatives m) xs) (fun (zs : List (Prod Json Presentation)) => some (mapList (Prod Json Presentation) Presentation prepend zs)))
+def columns : Choices -> Option (List Presentation) := fun (cs : Choices) => bind (listGet cs 0) (fun (m : Forms) => fold addRoute (some (mapList Json Presentation emptyTreeList (alternatives m))) cs)
+
+def cells : Choices := [pair (jsonInt 1) [jsonInt 2, jsonInt 3], pair (jsonInt 4) [jsonInt 5, jsonInt 6]]
+def columnsLaw : Path (List (Option (List Presentation))) [columns cells, columns [], columns [pair (jsonInt 1) [], pair (jsonInt 2) [jsonInt 3]], columns [pair (jsonInt 1) [jsonInt 2], pair (jsonInt 3) []]] [some [[jsonInt 1, jsonInt 4], [jsonInt 2, jsonInt 5], [jsonInt 3, jsonInt 6]], none, none, none] := refl
+
+-- The origin is an independent label for evaluation. It never decides
+-- a merge. Compare the complete checked context, with no hashing or
+-- concatenation of registration codes. A bare row has no such context.
+def Origin : Type 0 := Prod SampleId (Option Depth)
+def Identity : Type 0 := Prod Origin Text
+def Classes : Type 0 := List Identity
+def sourceOf : Identity -> SampleId := fun (x : Identity) => first (first x)
+def native : SampleId -> Identity := fun (id : SampleId) => pair (pair id none) (jsonPrint (jsonArray [jsonText id]))
+def registered : SampleId -> Depth -> Json -> Identity := fun (id : SampleId) (d : Depth) (context : Json) => pair (pair id (some d)) (jsonPrint (jsonArray [jsonText id, context]))
+
+-- Preserve the first representative even if copies are interleaved.
+def Seen : Type 0 := Map Text Unit
+def record : (A : Type 0) -> Text -> A -> (Seen -> List A) -> Seen -> List A := fun (A : Type 0) (key : Text) (x : A) (rest : Seen -> List A) (seen : Seen) => (fun (tail : List A) => option (cons x tail) (fun (_ : Unit) => tail) (mapLookup seen key)) (rest (mapInsert seen key unit))
+def done : (A : Type 0) -> Seen -> List A := fun (A : Type 0) (_ : Seen) => nil
+def distinct : (A : Type 0) -> (A -> Text) -> List A -> List A := fun (A : Type 0) (key : A -> Text) (xs : List A) => fold (fun (x : A) => record A (key x) x) (done A) xs mapEmpty
+def accept : Identity -> Choices -> Presentation -> Option Identity := fun (c : Identity) (cs : Choices) (p : Presentation) => boolIf (complete cs p) (some c) none
+def expand : Identity -> Choices -> List Presentation -> Option Classes := fun (c : Identity) (cs : Choices) (xs : List Presentation) => boolIf (intLt 0 (natToInt (listLen xs))) (collect Presentation Identity (accept c cs) xs) none
+
+def unchanged : Identity := registered "A" three (jsonArray [jsonText "X", jsonText "Z"])
+def viaGate : Identity := registered "A" four (jsonArray [jsonText "X", jsonText "G", jsonText "Z"])
+def changedSlip : Identity := registered "A" three (jsonArray [jsonText "Y", jsonText "Z"])
+def parallel : Identity := registered "B" three (jsonArray [jsonText "X", jsonText "Z"])
+def groupLaw : Path Classes (distinct Identity second [unchanged, viaGate, unchanged, changedSlip, parallel, viaGate, native "A", native "A"]) [unchanged, viaGate, changedSlip, parallel, native "A"] := refl
+def views : Choices := [pair (jsonInt 1) [jsonInt 2], pair (jsonInt 3) [jsonInt 4]]
+def sight : Presentation := [jsonInt 2, jsonInt 3]
+def derive : List Presentation -> Option Classes := expand unchanged views
+def accessLaw : Path (List (Option Classes)) [derive [sight], derive [sight, sight, [jsonInt 1, jsonInt 4]], derive [sight, [jsonInt 1]], derive [[], sight], derive [[jsonInt 2, jsonInt 9]], derive []] [some [unchanged], some [unchanged, unchanged, unchanged], none, none, none, none] := refl

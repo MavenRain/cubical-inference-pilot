@@ -107,6 +107,6 @@ langc run unit-study.lang study
 
 The five suites cover 73 runtime checks. They include all six target orders, reordered declarations, short paths, the largest admitted family, and exact reproduction of the saved artifacts. [The 22 proof mutations](../unit-mutations.lang) require specific diagnostics. They include a forged equality between S-A1 and S-D1, a change to the slip alone, a swapped unitor with fixed endpoint charts, and a different receipt during the pause.
 
-## Next experiment
+## Retrieval experiment
 
-**Retrieval under certified changes of grouping.** Give the same candidate several presentations with different parentheses and inserted identities. Use the certificates to group equivalent presentations before ranking. Compare the ranked results and evidence with the original frozen-vector run. Keep a real `abc` relay between different registrations as a negative control. Measure top-k stability, duplicate results, false merges and proof size.
+[Retrieval under certified changes of grouping](../grouping/README.md) applies these triangles inside three- and four-handoff routes. The [paired example](../grouping/paired.json) includes a real handoff with permutation `abc`. The two histories remain distinct when the presentations are grouped before ranking.

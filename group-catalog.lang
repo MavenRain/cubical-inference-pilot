@@ -1,0 +1,69 @@
+import "group-classes.lang" (Depth, alternatives, Forms, Choices, columns, Identity, Classes, registered, expand, sourceOf, native)
+import "group-input.lang" (Call, depthName, sourceId, Spec, Specs, Batch, kind)
+import "group-rank.lang" (Rows, Decks, prepare)
+import "bench-data.lang" (SampleId, sid)
+import "hybrid-rank.lang" (Catalog)
+import "bridge-input.lang" (Card, Cards, cardJSON, sameJSON)
+import "route-admit.lang" (identity)
+import "test-runner.lang" (Transcript, recorded, cleanRun, stdoutText)
+import "checking.lang" (fieldAt, strField, intField, every)
+import "hybrid-input.lang" (unique)
+import "bench-search.lang" (collect, mapList, SourceRow)
+import "output.lang" (stopWith)
+
+def Edition : Type 0 := Prod Identity (Prod Classes Json)
+def Editions : Type 0 := List Edition
+def Archive : Type 0 := Map Text Json
+def archive : Cards -> Archive := fun (ds : Cards) => fold (fun (c : Card) (m : Archive) => mapInsert m (identity c) (cardJSON c)) mapEmpty ds
+def xsEmpty : List Json := nil
+def emptyForms : Option Forms := none
+def readForms : Json -> Option Forms := fun (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => first (fold (fun (x : Json) (r : Prod (Option Forms) (List Json)) => pair (some (pair x (second r))) (cons x (second r))) (pair emptyForms xsEmpty) xs))
+def allowed : Json -> Option Choices := fun (j : Json) => bind (jsonAsArray (fieldAt j "forms")) (collect Json Forms readForms)
+def versions : Choices -> Option Batch -> Option Batch := fun (cs : Choices) => option (columns cs) (fun (xs : Batch) => some xs)
+def incorporate : Spec -> Json -> Choices -> Identity -> Option Edition := fun (s : Spec) (b : Json) (cs : Choices) (c : Identity) => bind (versions cs (second s)) (fun (vs : Batch) => bind (expand c cs vs) (fun (xs : Classes) => some (pair c (pair xs b))))
+def admit : Spec -> Json -> Json -> Option Edition := fun (s : Spec) (card b : Json) => (fun (id : Text) => boolIf (every [textEq (strField b "schema") "certified-forms-v1", textEq (strField card "id") id, sameJSON card (fieldAt b "source")]) (bind (allowed b) (fun (cs : Choices) => incorporate s b cs (registered id (first (first s)) (jsonArray [card, fieldAt b "journey"])))) none) (sourceId (second (first s)))
+
+-- Read only the direct subprocess result. Input trees cannot provide a
+-- certificate, select an executable or specify scores.
+def invocation : Call -> List Bytes := fun (c : Call) => cons b"/usr/bin/env" [b"langc", b"run", b"group-authority.lang", b"certify", depthName (first c), textToBytes (sourceId (second c))]
+def readOnly : Transcript -> Option Json := fun (t : Transcript) => boolIf (cleanRun t) (jsonDecode (stdoutText t)) none
+def proofBytes : Int -> Bool := fun (n : Int) => boolAnd (intLt 0 n) (intLe n 4194304)
+def expectedWidth : Depth -> Int := either (fun (_ : Unit) => 6) (fun (_ : Unit) => 11)
+def expectedRelays : Depth -> Int := either (fun (_ : Unit) => 8) (fun (_ : Unit) => 9)
+def arity : Int -> Json -> Bool := fun (n : Int) (j : Json) => option false (fun (xs : List Json) => intEq n (natToInt (listLen xs))) (jsonAsArray j)
+def admissibleRow : Depth -> Forms -> Bool := fun (d : Depth) (m : Forms) => (fun (xs : List Json) => every [intEq (natToInt (listLen xs)) (expectedWidth d), every (mapList Json Bool (arity 2) xs), unique (mapList Json Text jsonPrint xs)]) (alternatives m)
+def allBranches : Depth -> Choices -> Bool := fun (d : Depth) (cs : Choices) => every [intEq (natToInt (listLen cs)) 4, unique (mapList Forms Text (fun (m : Forms) => jsonPrint (first m)) cs), every (mapList Forms Bool (admissibleRow d) cs)]
+def shape : Depth -> Json -> Bool := fun (d : Depth) (j : Json) => every [textEq (strField j "schema") "route-journey-result-v1", arity 4 (fieldAt j "journeys"), arity 4 (fieldAt (fieldAt j "action") "paths"), arity (expectedRelays d) (fieldAt (fieldAt j "action") "relays")]
+def suitable : Depth -> Json -> Bool := fun (d : Depth) (r : Json) => every [proofBytes (intField r "rotationBytes"), proofBytes (intField r "unitBytes"), shape d (fieldAt r "journey"), option false (allBranches d) (allowed r)]
+def loaded : Spec -> Json -> (Edition -> Script ExitCode) -> ProcResult -> Script ExitCode := fun (s : Spec) (card : Json) (k : Edition -> Script ExitCode) (p : ProcResult) => option (stopWith "proof-check-failed") (fun (r : Json) => boolIf (suitable (first (first s)) r) (option (stopWith "uncertified-presentation") k (admit s card r)) (stopWith "invalid-proof-response")) (bind (recorded p) readOnly)
+def fetch : Spec -> Json -> (Edition -> Script ExitCode) -> Script ExitCode := fun (s : Spec) (card : Json) (k : Edition -> Script ExitCode) => option (stopWith "invalid-proof-command") (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd b"") (loaded s card k)) (cmdSpec (invocation (first s)) (durationOf 540000000000) 131072 8192)
+def Continue : Type 0 := (Editions -> Script ExitCode) -> Script ExitCode
+def resolve : Archive -> Spec -> Continue -> Continue := fun (a : Archive) (s : Spec) (rest : Continue) (k : Editions -> Script ExitCode) => option (stopWith "missing-source") (fun (row : Json) => fetch s row (fun (e : Edition) => rest (fun (es : Editions) => k (cons e es)))) (mapLookup a (sourceId (second (first s))))
+def build : Archive -> Specs -> Continue := fun (a : Archive) (xs : Specs) => fold (resolve a) (fun (k : Editions -> Script ExitCode) => k nil) xs
+
+def Stack : Type 0 := Prod Classes Classes
+def Census : Type 0 := Prod (Prod Int Int) (Prod Int Int)
+def CandidateSet : Type 0 := List SampleId
+def originName : Identity -> Text := fun (x : Identity) => option (sourceOf x) (fun (d : Depth) => "{sourceOf x}/{kind d}") (second (first x))
+def filterDepth : Depth -> Editions -> Editions := fun (d : Depth) (es : Editions) => fold (fun (e : Edition) (xs : Editions) => boolIf (option false (fun (v : Depth) => textEq (kind v) (kind d)) (second (first (first e)))) (cons e xs) xs) nil es
+def emptyStack : Stack := pair nil nil
+def add : SampleId -> Edition -> Stack -> Stack := fun (id : SampleId) (e : Edition) (v : Stack) => boolIf (textEq (sourceOf (first e)) id) (pair (cons (first e) (first v)) (listAppend (first (second e)) (second v))) v
+def declarations : Editions -> SampleId -> Stack := fun (es : Editions) (id : SampleId) => (fun (v : Stack) => option (pair [native id] [native id]) (fun (_ : Identity) => v) (listGet (first v) 0)) (fold (add id) emptyStack es)
+def decks : List Stack -> Decks := fun (xs : List Stack) => prepare (mapList Stack Classes first xs) (mapList Stack Classes second xs)
+def library : Editions -> CandidateSet -> Decks := fun (xs : Editions) (ids : CandidateSet) => decks (mapList SampleId Stack (declarations xs) ids)
+def buildDecks : Editions -> Catalog -> Decks := fun (es : Editions) (ds : Catalog) => library es (mapList SourceRow SampleId (fun (r : SourceRow) => sid (first r)) ds)
+def flatten : Rows -> Classes := fun (rs : Rows) => fold (fun (xs ys : Classes) => listAppend xs ys) nil rs
+
+-- Count unordered pairs in one pass per choice of labels. Every
+-- new row contributes the number of preceding rows in its bucket.
+-- The two maps keep the keys separate without concatenation.
+def Frequencies : Type 0 := Map Text Int
+def Buckets : Type 0 := Prod (Map Text Frequencies) Int
+def blank : Buckets := pair mapEmpty 0
+def zeroes : Frequencies := mapEmpty
+def updateBucket : Text -> Text -> Buckets -> Buckets := fun (a b : Text) (s : Buckets) => (fun (m : Frequencies) => (fun (n : Int) => pair (mapInsert (first s) a (mapInsert m b (intAdd n 1))) (intAdd (second s) n)) (option 0 (fun (n : Int) => n) (mapLookup m b))) (option zeroes (fun (m : Frequencies) => m) (mapLookup (first s) a))
+def pairedCount : (Identity -> Text) -> (Identity -> Text) -> Classes -> Int := fun (a b : Identity -> Text) (xs : Classes) => second (fold (fun (x : Identity) => updateBucket (a x) (b x)) blank xs)
+def anyClass : Identity -> Text := fun (_ : Identity) => ""
+def partition : Int -> Int -> Int -> Int -> Census := fun (total expected actual shared : Int) => pair (pair shared (intSub (intSub total expected) (intSub actual shared))) (pair (intSub actual shared) (intSub expected shared))
+def countBy : (Identity -> Text) -> Classes -> Census := fun (key : Identity -> Text) (xs : Classes) => partition (pairedCount anyClass anyClass xs) (pairedCount originName anyClass xs) (pairedCount key anyClass xs) (pairedCount originName key xs)
+def census : Classes -> Census := countBy second

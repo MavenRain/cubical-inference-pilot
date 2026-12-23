@@ -1,0 +1,78 @@
+import "group-rank.lang" (Ranking, Ranked, Decks, Ranks, Aligned, alignRows, rankFrom, reference, interrupted)
+import "group-catalog.lang" (originName)
+import "group-classes.lang" (sourceOf, distinct, native)
+import "group-evidence.lang" (Screen, Roles, Evidence, Report, inspect)
+import "group-frozen.lang" (Trial, Trials)
+import "checking.lang" (fieldAt, objectOf, every)
+import "bridge-input.lang" (sameJSON)
+import "bench-data.lang" (SampleId)
+import "hybrid-rank.lang" (Shortlist, Candidate, rankedId)
+import "bench-search.lang" (mapList, collect, zipExact)
+
+def Prefixes : Type 0 := Prod (Prod Int Int) (Prod Int Int)
+def Change : Type 0 := Prod Int Int
+def Differences : Type 0 := Prod Change Change
+def Counts : Type 0 := Prod Prefixes (Prod Change (Prod Differences Differences))
+
+-- Count exact ordered prefixes, including scores and checked history.
+-- A tie at rank k never excuses a mismatch at an earlier position.
+def bit : Bool -> Int := fun (v : Bool) => boolIf v 1 0
+def sameHit : Ranked -> Ranked -> Bool := fun (x y : Ranked) => boolAnd (intEq (first x) (first y)) (textEq (second (second x)) (second (second y)))
+def agrees : Ranking -> Ranking -> Nat -> Bool := fun (a b : Ranking) (k : Nat) => option false (fun (x : Ranked) => option false (sameHit x) (listGet b k)) (listGet a k)
+def prefix : Bool -> Bool -> Bool -> Bool -> Prefixes := fun (a b c d : Bool) => pair (pair (bit a) (bit (boolAnd a b))) (pair (bit (boolAnd a (boolAnd b c))) (bit (boolAnd (boolAnd a b) (boolAnd c d))))
+def stable : Ranking -> Ranking -> Prefixes := fun (a b : Ranking) => prefix (agrees a b 0) (agrees a b 1) (agrees a b 2) (agrees a b 3)
+def late : Ranking -> Ranking := distinct Ranked (fun (r : Ranked) => originName (second r))
+def repeats : Ranking -> Change := fun (xs : Ranking) => (fun (d : Int) => pair (bit (intLt 0 d)) d) (intSub (natToInt (listLen xs)) (natToInt (listLen (late xs))))
+
+-- Decisions include the status. Two refusals with different reasons
+-- differ even when both have a null value. Full evidence includes hits.
+def changed : Json -> Json -> Int := fun (x y : Json) => bit (boolNot (sameJSON x y))
+def delta : Json -> Json -> Change := fun (x y : Json) => pair (bit (boolNot (boolAnd (sameJSON (fieldAt x "status") (fieldAt y "status")) (sameJSON (fieldAt x "value") (fieldAt y "value"))))) (changed x y)
+def differences : Report -> Report -> Differences := fun (x y : Report) => pair (delta (first (second x)) (first (second y))) (delta (second (second x)) (second (second y)))
+def totals : Change -> Change -> Change := fun (a b : Change) => pair (intAdd (first a) (first b)) (intAdd (second a) (second b))
+def combine : Differences -> Differences -> Differences := fun (a b : Differences) => pair (totals (first a) (first b)) (totals (second a) (second b))
+def start : Differences := pair (pair 0 0) (pair 0 0)
+def initial : Counts := pair start (pair (pair 0 0) (pair start start))
+def add : Counts -> Counts -> Counts := fun (x y : Counts) => pair (combine (first x) (first y)) (pair (totals (first (second x)) (first (second y))) (pair (combine (first (second (second x))) (first (second (second y)))) (combine (second (second (second x))) (second (second (second y))))))
+def Reading : Type 0 := Prod Ranking Evidence
+def measure : Reading -> Reading -> Counts := fun (x y : Reading) => pair (stable (first x) (first y)) (pair (repeats (first y)) (pair (differences (first (second x)) (first (second y))) (differences (second (second x)) (second (second y)))))
+
+def swap : Ranking := [pair 9 (native "B"), pair 4 (native "D"), pair 3 (native "C"), pair 1 (native "A")]
+def slip : Ranking := [pair 9 (native "B"), pair 3 (native "D"), pair 3 (native "C"), pair 1 (native "A")]
+def rankLaw : Path (Prod (List Prefixes) (List Change)) (pair [stable reference reference, stable reference interrupted, stable interrupted reference, stable reference swap, stable swap slip, stable [] []] [repeats reference, repeats interrupted, repeats []]) (pair [pair (pair 1 1) (pair 1 1), pair (pair 1 1) (pair 0 0), pair (pair 1 1) (pair 0 0), pair (pair 0 0) (pair 0 0), pair (pair 1 0) (pair 0 0), pair (pair 0 0) (pair 0 0)] [pair 0 0, pair 1 2, pair 0 0]) := refl
+def field : Text -> Json -> List Json -> Json := fun (s : Text) (x : Json) (xs : List Json) => objectOf [pair "status" (jsonText s), pair "value" x, pair "matches" (jsonArray xs)]
+def content : Json := field "ok" (jsonInt 1) [jsonInt 2]
+def changeLaw : Path (List Change) [delta content content, delta content (field "ok" (jsonInt 1) [jsonInt 2, jsonInt 2]), delta content (field "ok" (jsonInt 3) [jsonInt 2]), delta (field "conflict" jsonNull []) (field "no-match" jsonNull [])] [pair 0 0, pair 0 1, pair 1 1, pair 1 1] := refl
+
+def forget : Ranking -> Ranking := mapList Ranked Ranked (fun (r : Ranked) => pair (first r) (native (sourceOf (second r))))
+def original : Shortlist -> Ranking := mapList Candidate Ranked (fun (r : Candidate) => pair (first r) (native (rankedId r)))
+def Observation : Type 0 := Prod SampleId (Prod Reading (Prod Reading (Prod Reading Reading)))
+def Observations : Type 0 := List Observation
+def frozen : Observation -> Reading := fun (o : Observation) => first (second o)
+def referenceRun : Observation -> Reading := fun (o : Observation) => first (second (second o))
+def expanded : Observation -> Reading := fun (o : Observation) => first (second (second (second o)))
+def grouped : Observation -> Reading := fun (o : Observation) => second (second (second (second o)))
+def sourceRun : Observation -> Reading := fun (o : Observation) => pair (forget (first (referenceRun o))) (second (referenceRun o))
+def originalRun : Trial -> Reading := fun (x : Trial) => (fun (v : Prod Shortlist Evidence) => pair (original (first v)) (second v)) (second (second (second x)))
+def readPolicy : Screen -> Roles -> Ranking -> Option Reading := fun (m : Screen) (rs : Roles) (xs : Ranking) => bind (inspect m rs xs) (fun (e : Evidence) => some (pair xs e))
+-- Only the role policy is shared. It consumes the ordered source rows
+-- including repetitions. For one query and one immutable dispute index,
+-- identical source and score sequences have exactly the same inputs.
+-- Keep all rankings and their proof identities independent.
+def sameInputs : Prod Ranked Ranked -> Bool := fun (p : Prod Ranked Ranked) => boolAnd (intEq (first (first p)) (first (second p))) (textEq (sourceOf (second (first p))) (sourceOf (second (second p))))
+def identical : Ranking -> Ranking -> Bool := fun (a b : Ranking) => option false (fun (ps : List (Prod Ranked Ranked)) => every (mapList (Prod Ranked Ranked) Bool sameInputs ps)) (zipExact Ranked Ranked a b)
+def reuse : (Ranking -> Option Reading) -> Reading -> Ranking -> Option Reading := fun (read : Ranking -> Option Reading) (previous : Reading) (xs : Ranking) => boolIf (identical (first previous) xs) (fun (_ : Unit) => some (pair xs (second previous))) (fun (_ : Unit) => read xs) unit
+def declined : Ranking -> Option Reading := fun (_ : Ranking) => none
+def blankReport : Report := pair jsonNull (pair jsonNull jsonNull)
+def saved : Evidence := pair blankReport blankReport
+def reuseLaw : Path (List (Option Reading)) [reuse declined (pair reference saved) (forget reference), reuse declined (pair reference saved) interrupted, reuse declined (pair swap saved) slip, reuse declined (pair swap saved) reference, reuse declined (pair reference saved) nil] [some (pair (forget reference) saved), none, none, none, none] := refl
+
+def apply : Trial -> (Ranking -> Option Reading) -> Ranks -> Option Observation := fun (x : Trial) (read : Ranking -> Option Reading) (rs : Ranks) => bind (reuse read (originalRun x) (first rs)) (fun (a : Reading) => bind (reuse read a (first (second rs))) (fun (b : Reading) => bind (reuse read a (second (second rs))) (fun (c : Reading) => some (pair (first x) (pair (originalRun x) (pair a (pair b c)))))))
+def onRows : Aligned -> Screen -> Trial -> Option Observation := fun (rs : Aligned) (m : Screen) (x : Trial) => bind (rankFrom (first (originalRun x)) rs (first (second x))) (apply x (readPolicy m (first (second (second x)))))
+def observe : Decks -> Screen -> Trial -> Option Observation := fun (ds : Decks) (m : Screen) (x : Trial) => bind (alignRows ds) (fun (rs : Aligned) => onRows rs m x)
+def study : Decks -> Screen -> Trials -> Option Observations := fun (ds : Decks) (m : Screen) (xs : Trials) => bind (alignRows ds) (fun (rs : Aligned) => collect Trial Observation (onRows rs m) xs)
+def compareRuns : (Observation -> Reading) -> (Observation -> Reading) -> Observations -> Counts := fun (before after : Observation -> Reading) (xs : Observations) => fold (fun (o : Observation) => add (measure (before o) (after o))) initial xs
+
+def simultaneous : Counts := pair (pair (pair 1 0) (pair 0 0)) (pair (pair 1 2) (pair (pair (pair 1 1) (pair 0 1)) (pair (pair 0 0) (pair 1 1))))
+def accumulationLaw : Path Counts (fold add initial [simultaneous, simultaneous]) (pair (pair (pair 2 0) (pair 0 0)) (pair (pair 2 4) (pair (pair (pair 2 2) (pair 0 2)) (pair (pair 0 0) (pair 2 2))))) := refl
+def projectionLaw : Path Ranking (forget interrupted) [pair 9 (native "A"), pair 9 (native "A"), pair 9 (native "A"), pair 9 (native "A")] := refl

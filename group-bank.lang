@@ -1,0 +1,46 @@
+import "group-classes.lang" (Depth, three, four)
+import "bridge-bank.lang" (Group, groups, lastFile, sampleJSON)
+import "route-bank.lang" (depot, hub, source, terminal, plain)
+import "branch-bank.lang" (east, west, gate, root, again, relay, end)
+import "route-graph.lang" (Network, Junction)
+import "route-admit.lang" (networkJSON, markJSON)
+import "bridge-links.lang" (Mark)
+import "bridge-input.lang" (Card, readCard)
+import "action-input.lang" (requestJSON)
+import "action-plan.lang" (Rule, Rules)
+import "disclosure.lang" (DisclosureLevel, showName, showInitials, hideName)
+import "journey-plan.lang" (Chart, Charts)
+import "delivery-circuit.lang" (controlName)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "group-input.lang" (Call, arguments)
+import "hybrid-vectors.lang" (usage, emitJSON)
+import "output.lang" (stopWith)
+import "permutation.lang" (Permutation, abc, bac, bca, acb, cab, inverse3, firstThen, row3)
+import "checking.lang" (objectOf, fieldAt)
+import "bench-search.lang" (mapList)
+
+-- Each primary graph is the reachable part of branch-bank.lastTrips
+-- at source 11. The comparison graph inserts a real gate before Z.
+def finishAt : Depth -> Group -> Mark := either (fun (_ : Unit) (g : Group) => terminal g "11") (fun (_ : Unit) (g : Group) => gate g "11")
+def lastSteps : Depth -> Group -> Network := fun (d : Depth) (g : Group) => either (fun (_ : Unit) => nil) (fun (_ : Unit) => cons (relay (gate g "11") (terminal g "11")) nil) d
+def graph : Depth -> Group -> Network := fun (d : Depth) (g : Group) => listAppend [root g "11", again (depot g "11") g, again (hub g "11") g, relay (east g "11") (finishAt d g), relay (west g "11") (finishAt d g)] (listAppend (lastSteps d g) [end (terminal g "11") (plain g "07")])
+def arrival : Depth -> Permutation := either (fun (_ : Unit) => cab) (fun (_ : Unit) => acb)
+def shift : Mark -> Mark -> Permutation -> Permutation -> Rule := fun (x y : Mark) (p q : Permutation) => pair (pair x y) (firstThen (inverse3 p) q)
+def splitRules : Group -> Mark -> Permutation -> Rules := fun (g : Group) (m : Mark) (p : Permutation) => cons (shift m (east g "11") p acb) [shift m (west g "11") p acb]
+def ending : Depth -> Group -> Rules := fun (d : Depth) (g : Group) => cons (shift (east g "11") (finishAt d g) acb (arrival d)) (cons (shift (west g "11") (finishAt d g) acb (arrival d)) (either (fun (_ : Unit) => nil) (fun (_ : Unit) => cons (shift (gate g "11") (terminal g "11") acb cab) nil) d))
+def plans : Depth -> Group -> Rules := fun (d : Depth) (g : Group) => listAppend [shift (source g "11") (depot g "11") abc bac, shift (source g "11") (hub g "11") abc bca] (listAppend (splitRules g (depot g "11") bac) (listAppend (splitRules g (hub g "11") bca) (ending d g)))
+def frames : Depth -> Group -> Charts := fun (d : Depth) (g : Group) => listAppend [pair (source g "11") abc, pair (depot g "11") bac, pair (hub g "11") bca, pair (east g "11") acb, pair (west g "11") acb] (cons (pair (finishAt d g) (arrival d)) (either (fun (_ : Unit) => nil) (fun (_ : Unit) => cons (pair (terminal g "11") cab) nil) d))
+def declaration : Chart -> Json := fun (c : Chart) => objectOf [pair "at" (markJSON (first c)), pair "code" (jsonText (controlName (second c)))]
+def document : Depth -> Group -> Card -> Json := fun (d : Depth) (g : Group) (c : Card) => objectOf [pair "plan" (requestJSON (pair c (pair (row3 DisclosureLevel showName showInitials hideName) (pair cab (plans d g))))), pair "registry" (networkJSON (graph d g)), pair "charts" (objectOf [pair "schema" (jsonText "role-charts-v1"), pair "charts" (arrayOf Chart declaration (frames d g))])]
+def packet : Depth -> Group -> Option Json := fun (d : Depth) (g : Group) => bind (readCard (sampleJSON (lastFile g))) (fun (c : Card) => some (document d g c))
+
+def Tail : Type 0 := Prod (Option Rule) (Prod (Option Junction) (Option Chart))
+def suffix : Depth -> Group -> Tail := fun (d : Depth) (g : Group) => pair (listGet (plans d g) 6) (pair (listGet (graph d g) 3) (listGet (frames d g) 5))
+def pairLaw : (g : Group) -> Path (Prod Tail Tail) (pair (suffix three g) (suffix four g)) (pair (pair (some (pair (pair (east g "11") (terminal g "11")) (firstThen (inverse3 acb) cab))) (pair (some (relay (east g "11") (terminal g "11"))) (some (pair (terminal g "11") cab)))) (pair (some (pair (pair (east g "11") (gate g "11")) abc)) (pair (some (relay (east g "11") (gate g "11"))) (some (pair (gate g "11") acb))))) := fun (g : Group) => refl
+def cardAt : Depth -> Group -> Option Json := fun (d : Depth) (g : Group) => bind (packet d g) (fun (j : Json) => some (fieldAt (fieldAt j "plan") "source"))
+def cards : Group -> Prod (Option Json) (Option Json) := fun (g : Group) => pair (cardAt three g) (cardAt four g)
+def sameCard : Group -> Prod (Option Json) (Option Json) := fun (g : Group) => pair (some (sampleJSON (lastFile g))) (some (sampleJSON (lastFile g)))
+def selectionLaw : Path (List (Prod (Option Json) (Option Json))) (mapList Group (Prod (Option Json) (Option Json)) cards groups) (mapList Group (Prod (Option Json) (Option Json)) sameCard groups) := refl
+
+def issue : Call -> Script ExitCode := fun (c : Call) => option (stopWith "invalid-card") emitJSON (packet (first c) (second c))
+def job : Entry := entryOf 262144 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage issue (arguments xs))) cancelledRun

@@ -1,0 +1,59 @@
+import "group-input.lang" (Call, Spec, Batch, one, two, allCalls, queryJSON)
+import "group-classes.lang" (Presentation)
+import "bench-search.lang" (mapList)
+import "group-tests.lang" (twice, check, search, confirmed)
+import "hybrid-tests.lang" (run, asSaved)
+import "test-runner.lang" (Transcript, Case, denied, cleanRun, stdoutText)
+import "hybrid-vectors.lang" (readJson)
+import "bench-sim.lang" (readAsset)
+import "tests.lang" (runAll, interruptTests)
+import "association-audit.lang" (items, at)
+import "action-tests.lang" (set)
+import "checking.lang" (fieldAt, asObject, objectOf)
+import "bridge-input.lang" (sameJSON)
+
+def Edit : Type 0 := Json -> Json
+def Rows : Type 0 := List Json
+def emptyRows : Prod Rows Rows := pair nil nil
+def changeFirst : Edit -> Edit := fun (edit : Edit) (j : Json) => jsonArray (first (fold (fun (x : Json) (tail : Prod Rows Rows) => pair (cons (edit x) (second tail)) (cons x (second tail))) emptyRows (items j)))
+def changePair : Edit -> Edit := fun (edit : Edit) (j : Json) => jsonArray [at j 0, at j 1, edit (at j 2)]
+def modify : Text -> Edit -> Edit := fun (key : Text) (edit : Edit) (j : Json) => set j key (edit (fieldAt j key))
+def changed : Edit := fun (_ : Json) => jsonInt 9
+def threeRows : Json := jsonArray [jsonInt 1, jsonInt 2, jsonInt 3]
+def sample : Json := objectOf [pair "first" threeRows, pair "last" threeRows]
+
+def mutationLaw : Path (Prod Json Json) (pair (modify "first" (changeFirst changed) sample) (modify "last" (changePair changed) sample)) (pair (objectOf [pair "first" (jsonArray [jsonInt 9, jsonInt 2, jsonInt 3]), pair "last" threeRows]) (objectOf [pair "first" threeRows, pair "last" (jsonArray [jsonInt 1, jsonInt 2, jsonInt 9])])) := refl
+def singleLaw : Path Json (changeFirst changed (jsonArray [jsonInt 4])) (jsonArray [jsonInt 9]) := refl
+
+def auditArgs : List Bytes := run b"group-oracle.lang" b"check" [b"paired", b"-"]
+def onPair : Edit -> Edit := fun (edit : Edit) => modify "scenarios" (changePair edit)
+def onRanked : Edit -> Edit := fun (edit : Edit) => onPair (modify "queries" (changeFirst (modify "grouped" edit)))
+def scoreEdit : Edit := onRanked (modify "ranking" (changeFirst (modify "cosineE9" changed)))
+def evidenceEdit : Edit := onRanked (modify "qwenReplay" (modify "tracking" (modify "sources" (fun (_ : Json) => jsonArray []))))
+def pairEdit : Edit := onPair (modify "summary" (modify "candidates" (modify "certifiedPairs" (modify "falseMerges" changed))))
+def digestEdit : Edit := modify "proofs" (modify "families" (changeFirst (modify "contextSha256" changed)))
+def rejects : Json -> Text -> Edit -> Text -> Case := fun (j : Json) (name : Text) (edit : Edit) (reason : Text) => check name auditArgs (jsonPrint (edit j)) (denied (exitCodeOf 3) reason)
+def altered : Json -> List Case := fun (j : Json) => ([check "control report" auditArgs (jsonPrint j) (fun (t : Transcript) => boolAnd (cleanRun t) (confirmed "paired" (asObject (stdoutText t)))), rejects j "corrupt proof key" digestEdit "invalid-group-study", rejects j "wrong proof total" (modify "proofs" (modify "bundleBytes" changed)) "invalid-group-study", rejects j "wrong pair count" pairEdit "oracle-mismatch", rejects j "one changed score" scoreEdit "oracle-mismatch", rejects j "one missing Qwen evidence list" evidenceEdit "oracle-mismatch"])
+def reports : Entry := entryOf 134217728 4 (readJson b"grouping/audit.json" (fun (j : Json) => runAll (altered j))) interruptTests
+
+def reversed : Edit := fun (j : Json) => jsonArray [at j 1, at j 0]
+def pairOrderLaw : (a b : Json) -> Path Json (reversed (jsonArray [a, b])) (jsonArray [b, a]) := fun (a b : Json) => refl
+def onFirstTree : Edit -> Edit := fun (edit : Edit) => modify "families" (changeFirst (modify "presentations" (changeFirst (changeFirst edit))))
+def tiny : Json -> Json := fun (t : Json) => objectOf [pair "families" (jsonArray [objectOf [pair "presentations" (jsonArray [jsonArray [t, jsonInt 1, jsonInt 2, jsonInt 3]])]])]
+def treeLaw : Path Json (onFirstTree changed (tiny (jsonInt 0))) (tiny (jsonInt 9)) := refl
+
+def falseTree : Json -> Text -> Text -> Case := fun (q : Json) (name tree : Text) => check name (search b"-") (jsonPrint (onFirstTree (fun (_ : Json) => asObject tree) q)) (denied (exitCodeOf 3) "uncertified-presentation")
+def mixed : Json -> Bytes -> List Case := fun (q : Json) (expected : Bytes) => ([check "read mixed forms on stdin" (search b"-") (jsonPrint q) (asSaved expected), falseTree q "tree belongs to the other branch" "[0,[3,7]]", falseTree q "pause at the wrong stop" "[[[0,\{\"stay\":2}],2],6]", falseTree q "unlisted double pause" "[[[[0,\{\"stay\":1}],\{\"stay\":1}],2],6]", falseTree q "dropped handoff" "[0,2]"])
+def permuted : Json -> Bytes -> Case := fun (q : Json) (expected : Bytes) => check "canonical order under swapped declarations" (search b"-") (jsonPrint (modify "families" reversed q)) (asSaved expected)
+def inputs : Entry := entryOf 134217728 4 (readJson b"grouping/example.json" (fun (q : Json) => readAsset b"grouping/result.json" (fun (r : Bytes) => readJson b"grouping/paired.json" (fun (p : Json) => readAsset b"grouping/paired-result.json" (fun (s : Bytes) => runAll (cons (permuted p s) (mixed q r))))))) interruptTests
+
+def copies : Presentation -> Batch := fun (x : Presentation) => twice (twice (twice (twice (twice [x]))))
+def fill : Presentation -> Presentation -> Call -> Spec := fun (x y : Presentation) (c : Call) => pair c (some (copies (either (fun (_ : Unit) => x) (fun (_ : Unit) => y) (first c))))
+def branchesLaw : (x y : Presentation) -> Path (Prod Spec Spec) (pair (fill x y (first one)) (fill x y (first two))) (pair (pair (first one) (some (twice (twice (twice (twice (twice [x]))))))) (pair (first two) (some (twice (twice (twice (twice (twice [y])))))))) := fun (x y : Presentation) => refl
+
+def representative : Json -> Presentation := fun (spec : Json) => items (at (fieldAt spec "presentations") 0)
+def loadTest : Json -> Json := fun (xs : Json) => queryJSON "Q-A11" (mapList Call Spec (fill (representative (at xs 1)) (representative (at xs 0))) allCalls)
+def census : Int -> Int -> Json := fun (separate mixed : Int) => objectOf [pair "correctMerges" (jsonInt 3968), pair "correctSeparations" (jsonInt separate), pair "falseMerges" (jsonInt mixed), pair "falseSplits" (jsonInt 0)]
+def population : Json := objectOf [pair "reference" (jsonInt 52), pair "expanded" (jsonInt 300), pair "grouped" (jsonInt 52), pair "certifiedPairs" (census 40882 0), pair "sourceOnlyPairs" (census 36786 4096)]
+def fullResult : Json -> Bool := fun (j : Json) => boolAnd (sameJSON population (fieldAt j "candidates")) (sameJSON (fieldAt (fieldAt j "result") "reference") (fieldAt (fieldAt j "result") "grouped"))
+def stress : Entry := entryOf 134217728 4 (readJson b"grouping/paired.json" (fun (q : Json) => runAll [check "all eight histories with 32 presentations each" (search b"-") (jsonPrint (loadTest (fieldAt q "families"))) (fun (t : Transcript) => boolAnd (cleanRun t) (fullResult (asObject (stdoutText t))))])) interruptTests

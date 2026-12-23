@@ -1,0 +1,41 @@
+import "group-classes.lang" (Identity, Classes, native, unchanged, viaGate, distinct)
+import "hybrid-rank.lang" (Scored, insertScored, validScores)
+import "bench-sim.lang" (Cosine, Similarities)
+import "bench-search.lang" (mapList, zipExact)
+import "checking.lang" (every)
+
+def Rows : Type 0 := List Classes
+def Ranked : Type 0 := Scored Identity
+def Ranking : Type 0 := List Ranked
+def Ranks : Type 0 := Prod Ranking (Prod Ranking Ranking)
+def Decks : Type 0 := Prod Rows (Prod Rows Rows)
+def groupRows : Rows -> Rows := mapList Classes Classes (distinct Identity second)
+def prepare : Rows -> Rows -> Decks := fun (reference copies : Rows) => pair reference (pair copies (groupRows copies))
+def nonempty : Classes -> Bool := fun (xs : Classes) => intLt 0 (natToInt (listLen xs))
+def addRow : Prod Cosine Classes -> Ranking -> Ranking := fun (r : Prod Cosine Classes) (tail : Ranking) => fold (fun (x : Identity) => insertScored Identity (pair (first r) x)) tail (second r)
+
+-- Align the three candidate lists once per source. Each query supplies
+-- one cosine per source and still performs three independent insertions.
+def Alternatives : Type 0 := Prod Classes Classes
+def SourceChoices : Type 0 := Prod Classes Alternatives
+def Aligned : Type 0 := List SourceChoices
+def hasEntries : SourceChoices -> Bool := fun (r : SourceChoices) => every [nonempty (first r), nonempty (first (second r)), nonempty (second (second r))]
+def alignRows : Decks -> Option Aligned := fun (ds : Decks) => bind (zipExact Classes Classes (first (second ds)) (second (second ds))) (fun (bs : List Alternatives) => bind (zipExact Classes Alternatives (first ds) bs) (fun (rs : Aligned) => boolIf (every (mapList SourceChoices Bool hasEntries rs)) (some rs) none))
+def emptyRanks : Ranks := pair nil (pair nil nil)
+-- The accumulator is kept sorted by insertScored. Each source row
+-- has one shared score. Process ties because earlier rows arrive last.
+def canEnter : Cosine -> Ranking -> Bool := fun (s : Cosine) (xs : Ranking) => option true (fun (last : Ranked) => intLe (first last) s) (listGet xs 3)
+def contend : Prod Cosine Classes -> Ranking -> Ranking := fun (r : Prod Cosine Classes) (xs : Ranking) => boolIf (canEnter (first r) xs) (fun (_ : Unit) => addRow r xs) (fun (_ : Unit) => xs) unit
+def insertRows : Prod Cosine SourceChoices -> Ranks -> Ranks := fun (x : Prod Cosine SourceChoices) (acc : Ranks) => (fun (s : Cosine) (r : SourceChoices) => pair (contend (pair s (first r)) (first acc)) (pair (contend (pair s (first (second r))) (first (second acc))) (contend (pair s (second (second r))) (second (second acc))))) (first x) (second x)
+def ScoredRow : Type 0 := Prod Cosine SourceChoices
+-- Every aligned source contributes at least one candidate to each list.
+-- Use only the verified fourth score as a lower bound, never the old IDs.
+-- The score range and the length of the entire input are checked first.
+def eligible : Ranking -> List ScoredRow -> List ScoredRow := fun (base : Ranking) (rows : List ScoredRow) => option rows (fun (last : Ranked) => fold (fun (x : ScoredRow) (xs : List ScoredRow) => boolIf (intLe (first last) (first x)) (cons x xs) xs) nil rows) (listGet base 3)
+def rankFrom : Ranking -> Aligned -> Similarities -> Option Ranks := fun (base : Ranking) (rs : Aligned) (xs : Similarities) => boolIf (boolAnd (intLt 0 (natToInt (listLen xs))) (validScores xs)) (bind (zipExact Cosine SourceChoices xs rs) (fun (zs : List ScoredRow) => some (fold insertRows emptyRanks (eligible base zs)))) none
+def rankedRows : Aligned -> Similarities -> Option Ranks := rankFrom nil
+def score : Decks -> Similarities -> Option Ranks := fun (ds : Decks) (xs : Similarities) => bind (alignRows ds) (fun (rs : Aligned) => rankedRows rs xs)
+def compare : Rows -> Rows -> Similarities -> Option Ranks := fun (a b : Rows) => score (prepare a b)
+
+def reference : Ranking := [pair 9 unchanged, pair 9 viaGate, pair 9 (native "B"), pair 4 (native "D")]
+def interrupted : Ranking := [pair 9 unchanged, pair 9 viaGate, pair 9 unchanged, pair 9 unchanged]

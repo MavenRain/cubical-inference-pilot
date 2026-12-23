@@ -1,0 +1,78 @@
+import "group-classes.lang" (Depth, three, four, Identity, Classes, native)
+import "group-catalog.lang" (originName, Census, proofBytes)
+import "group-frozen.lang" (Trial, Snapshot, load)
+import "group-measure.lang" (Observation, Observations, Reading, originalRun, readPolicy, compareRuns, frozen, sourceRun, referenceRun, expanded, grouped)
+import "group-rank.lang" (Ranked, Ranking)
+import "group-report.lang" (measures, sourceImpact, detail, pairs)
+import "group-evidence.lang" (Screen)
+import "bench-search.lang" (mapList, collect)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "hybrid-vectors.lang" (readJson, emitJSON, usage, parseInputJSON)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (objectOf, fieldAt, strField, intField, every)
+import "hybrid-input.lang" (unique)
+import "output.lang" (stopWith)
+
+-- Independent rank oracle. Each source keeps at least one place at
+-- exactly its old score. Nothing below the old fourth place can enter.
+-- Expand the published prefix in its original order, then take four.
+-- No sorting, proof keys, menu construction or grouping is used here.
+def Selection : Type 0 := Option Depth
+def targeted : Text -> Bool := fun (s : Text) => boolOr (boolOr (textEq s "S-A11") (textEq s "S-B11")) (boolOr (textEq s "S-C11") (textEq s "S-D11"))
+def label : Depth -> Text := either (fun (_ : Unit) => "three") (fun (_ : Unit) => "four")
+def named : Text -> Depth -> Identity := fun (id : Text) (d : Depth) => pair (pair id (some d)) "{id}/{label d}"
+def variants : Selection -> Text -> Classes := fun (k : Selection) (id : Text) => option [named id three, named id four] (fun (d : Depth) => cons (named id d) nil) k
+def copiesOf : Bool -> Ranked -> Classes -> Ranking := fun (all : Bool) (x : Ranked) (ys : Classes) => fold (fun (c : Identity) (tail : Ranking) => (fun (r : Ranked) => boolIf all (cons r (cons r (cons r (cons r tail)))) (cons r tail)) (pair (first x) c)) nil ys
+def extend : Bool -> Selection -> Ranked -> Ranking -> Ranking := fun (all : Bool) (k : Selection) (x : Ranked) (rs : Ranking) => (fun (id : Text) => boolIf (targeted id) (listAppend (copiesOf all x (variants k id)) rs) (cons x rs)) (first (first (second x)))
+def fourSlots : Ranking -> Option Ranking := fun (rs : Ranking) => collect Nat Ranked (listGet rs) [0, 1, 2, 3]
+def expect : Bool -> Selection -> Ranking -> Option Ranking := fun (copies : Bool) (s : Selection) (rs : Ranking) => fourSlots (fold (extend copies s) nil rs)
+
+def cut : Ranking := [pair 20 (native "S-A01"), pair 10 (native "S-A11"), pair 10 (native "S-A10"), pair 1 (native "S-D11")]
+def names : Bool -> Selection -> Option (List Text) := fun (copies : Bool) (s : Selection) => bind (expect copies s cut) (fun (rs : Ranking) => some (mapList Ranked Text (fun (x : Ranked) => originName (second x)) rs))
+def projectionLaw : Path (List (Option (List Text))) [names false (some three), names true (some three), names false (some four), names true (some four), names false none, names true none] [some ["S-A01", "S-A11/three", "S-A10", "S-D11/three"], some ["S-A01", "S-A11/three", "S-A11/three", "S-A11/three"], some ["S-A01", "S-A11/four", "S-A10", "S-D11/four"], some ["S-A01", "S-A11/four", "S-A11/four", "S-A11/four"], some ["S-A01", "S-A11/three", "S-A11/four", "S-A10"], some ["S-A01", "S-A11/three", "S-A11/three", "S-A11/three"]] := refl
+
+def choose : Bytes -> Option Selection := fun (p : Bytes) => boolIf (bytesEq p b"three") (some (some three)) (boolIf (bytesEq p b"four") (some (some four)) (boolIf (bytesEq p b"paired") (some none) none))
+def position : Selection -> Nat := option 2 (either (fun (_ : Unit) => 0) (fun (_ : Unit) => 1))
+-- Independently count unordered pairs. Each active history has four
+-- sources, so it contributes 2*w*(w-1) pairs at width w. An ID key
+-- additionally joins all 4*6*11 cross-history pairs in the paired bank.
+def Profile : Type 0 := Prod (Prod Int Int) Census
+def fromWidths : Int -> Int -> Int -> Profile := fun (distinct p q : Int) => (fun (half same mixed : Int) => (fun (n : Int) => pair (pair distinct n) (pair (pair same (intSub (intMul half (intSub n 1)) same)) (pair mixed 0))) (intMul 2 half)) (intAdd 22 (intMul 2 (intAdd p q))) (intMul 2 (intAdd (intMul p (intSub p 1)) (intMul q (intSub q 1)))) (intMul 4 (intMul p q))
+def profile : Selection -> Profile := option (fromWidths 52 6 11) (either (fun (_ : Unit) => fromWidths 48 6 0) (fun (_ : Unit) => fromWidths 48 0 11))
+def profileLaw : Path (List Profile) [profile (some three), profile (some four), profile none] [pair (pair 48 68) (pair (pair 60 2218) (pair 0 0)), pair (pair 48 88) (pair (pair 220 3608) (pair 0 0)), pair (pair 52 112) (pair (pair 280 5936) (pair 264 0))] := refl
+
+def goodId : Text := "165380efeb9dba93a934ade75aad490aacdd6b069995cd25d04e552305e849f2"
+def baselinePairs : Census -> Json := fun (counts : Census) => pairs (pair (pair (first (first counts)) (intSub (second (first counts)) (first (second counts)))) (second counts))
+def inventory : Profile -> Json := fun (p : Profile) => objectOf [pair "reference" (jsonInt (first (first p))), pair "expanded" (jsonInt (second (first p))), pair "grouped" (jsonInt (first (first p))), pair "certifiedPairs" (pairs (pair (first (second p)) (pair 0 0))), pair "sourceOnlyPairs" (baselinePairs (second p))]
+def validId : Text -> Bool := fun (s : Text) => boolAnd (intEq 64 (natToInt (textByteLen s))) (option false (fun (b : Bytes) => textEq (hexEncode b) s) (hexDecode s))
+def idLaw : Path (List Bool) [validId goodId, validId "", validId "aa", validId "{goodId}zz", validId "{goodId}00", validId "{goodId}0", validId "165380efeb9dba93a934ade75aad490aacdd6b069995cd25d04e552305e849", validId "165380efeb9dba93a934ade75aad490aacdd6b069995cd25d04e552305e849f", validId "165380efeb9dba93a934ade75aad490aacdd6b069995cd25d04e552305e849fZ"] [true, false, false, false, false, false, false, false, false] := refl
+
+def signature : Json -> Prod Text Int := fun (j : Json) => pair (strField j "candidate") (intField j "presentations")
+def recordFor : Text -> Int -> Text -> Int -> Int -> Json := fun (id : Text) (n : Int) (hash : Text) (r u : Int) => objectOf [pair "candidate" (jsonText id), pair "presentations" (jsonInt n), pair "contextSha256" (jsonText hash), pair "rotationBytes" (jsonInt r), pair "unitBytes" (jsonInt u)]
+def Register : Type 0 := List (Prod Text Int)
+def expected : Register := [pair "S-A11/three" 6, pair "S-A11/four" 11, pair "S-B11/three" 6, pair "S-B11/four" 11, pair "S-C11/three" 6, pair "S-C11/four" 11, pair "S-D11/three" 6, pair "S-D11/four" 11]
+def asPairs : Register -> Json := arrayOf (Prod Text Int) (fun (p : Prod Text Int) => jsonArray [jsonText (first p), jsonInt (second p)])
+def contextOf : Json -> Text := fun (j : Json) => strField j "contextSha256"
+def validEntry : Json -> Bool := fun (j : Json) => every [validId (contextOf j), proofBytes (intField j "rotationBytes"), proofBytes (intField j "unitBytes")]
+def sumBytes : Json -> Int -> Int := fun (j : Json) (n : Int) => intAdd n (intAdd (intField j "rotationBytes") (intField j "unitBytes"))
+def attested : Register -> Int -> List Json -> Bool := fun (names : Register) (total : Int) (xs : List Json) => every [sameJSON (asPairs names) (asPairs (mapList Json (Prod Text Int) signature xs)), every (mapList Json Bool validEntry xs), unique (mapList Json Text contextOf xs), intEq total (fold sumBytes 0 xs)]
+def accounted : Json -> Bool := fun (j : Json) => option false (attested expected (intField j "bundleBytes")) (jsonAsArray (fieldAt j "families"))
+def declaration : List (Prod Text Int) := [pair "S-A11/three" 6]
+def example : Json := recordFor "S-A11/three" 6 goodId 10 7
+def declarationLaw : Path (List Bool) [attested declaration 17 [example], attested declaration 16 [example], attested declaration 18 [example], attested declaration 17 [], attested declaration 34 [example, example], attested [pair "S-A11/four" 6] 17 [example], attested [pair "S-A11/three" 5] 17 [example], attested declaration 17 [recordFor "S-A11/three" 6 goodId 17 0], attested declaration 17 [recordFor "S-A11/three" 6 goodId 0 17], attested declaration 17 [recordFor "S-A11/three" 6 "" 10 7], attested (listAppend declaration declaration) 34 [example, example]] [true, false, false, false, false, false, false, false, false, false, false] := refl
+
+def rows : Selection -> Json -> Option Json := fun (k : Selection) (j : Json) => bind (jsonAsArray (fieldAt j "scenarios")) (fun (xs : List Json) => boolIf (intEq 3 (natToInt (listLen xs))) (listGet xs (position k)) none)
+
+-- Evaluate the two predicted lists independently with the frozen role
+-- policy. Both canonical and grouped output must match the first one.
+def predict : Selection -> Screen -> Trial -> Option Observation := fun (k : Selection) (m : Screen) (t : Trial) => (fun (r : Reading) (evaluate : Ranking -> Option Reading) => bind (bind (expect false k (first r)) evaluate) (fun (a : Reading) => bind (bind (expect true k (first r)) evaluate) (fun (b : Reading) => some (pair (first t) (pair r (pair a (pair b a))))))) (originalRun t) (readPolicy m (first (second (second t))))
+def confirm : Selection -> Observations -> Json -> Json -> Bool := fun (s : Selection) (os : Observations) (rows info : Json) => every [sameJSON (fieldAt info "candidates") (inventory (profile s)), textEq (strField info "scenario") (option "paired" label s), intEq 96 (natToInt (listLen os)), sameJSON (fieldAt info "queries") (jsonInt 96), sameJSON (fieldAt info "referenceVsFrozen") (sourceImpact (compareRuns frozen sourceRun os)), sameJSON (fieldAt info "expandedVsReference") (measures (compareRuns referenceRun expanded os)), sameJSON (fieldAt info "groupedVsReference") (measures (compareRuns referenceRun grouped os)), sameJSON rows (arrayOf Observation detail os)]
+def audit : Selection -> Json -> Snapshot -> Script ExitCode := fun (k : Selection) (j : Json) (s : Snapshot) => option (stopWith "oracle-ranking-failed") (fun (os : Observations) => boolIf (confirm k os (fieldAt j "queries") (fieldAt j "summary")) (emitJSON (objectOf [pair "scenario" (jsonText (option "paired" label k)), pair "confirmed" (jsonInt (natToInt (listLen os)))])) (stopWith "oracle-mismatch")) (collect Trial Observation (predict k (first (second (second s)))) (second (second (second s))))
+def inspect : Selection -> Json -> Script ExitCode := fun (k : Selection) (j : Json) => boolIf (boolAnd (textEq (strField j "schema") "group-study-v1") (accounted (fieldAt j "proofs"))) (option (stopWith "missing-scenario") (fun (r : Json) => load (audit k r)) (rows k j)) (stopWith "invalid-group-study")
+def piped : Selection -> Capped StdioErr Bytes -> Script ExitCode := fun (k : Selection) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b (inspect k)) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def compare : Selection -> Bytes -> Script ExitCode := fun (k : Selection) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (piped k)) (readJson p (inspect k))
+def args : List Bytes -> Script ExitCode := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 2) (option usage (fun (s : Selection) => option usage (compare s) (listGet xs 1)) (bind (listGet xs 0) choose)) usage
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv args) cancelledRun
+
+def modeLaw : Path (List (Option Selection)) [choose b"three", choose b"four", choose b"paired", choose b"other"] [some (some three), some (some four), some none, none] := refl
+def witnessLaw : Path (List Bool) [targeted "S-A11", targeted "S-B11", targeted "S-C11", targeted "S-D11", targeted "S-A10", targeted "S-A111", targeted "Q-A11"] [true, true, true, true, false, false, false] := refl

@@ -1,0 +1,11 @@
+import "group-proof.lang" (checkPair)
+import "group-classes.lang" (Choices, complete, four)
+import "pentagon-study.lang" (valid)
+import "unit-study.lang" (identityReport)
+import "checking.lang" (fieldAt, asObject)
+import "action-tests.lang" (set)
+
+def shared : Json := fieldAt valid "result"
+def units : Json := set (set valid "schema" (jsonText "route-unit-bundle-v1")) "result" identityReport
+def testPairs : Json -> Json -> Bool := fun (b u : Json) => option false (fun (cells : Choices) => complete cells [asObject "[[[0,1],2],3]"]) (checkPair four b u)
+def sampleLaw : Path (List Bool) [testPairs valid units, testPairs units valid, testPairs valid (set units "errand" (jsonArray [])), testPairs (set valid "checkedBy" (jsonArray [jsonText "errand"])) units, testPairs (set valid "rzk" (jsonText "")) units, testPairs valid (set units "result" (set identityReport "units" (jsonArray []))), testPairs valid (set units "result" (set identityReport "journey" jsonNull)), testPairs (set valid "result" (set shared "pentagons" (jsonArray []))) units] [true, false, false, false, false, false, false, false] := refl
