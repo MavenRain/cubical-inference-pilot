@@ -1,0 +1,49 @@
+import "actions.lang" (verify)
+import "action-io.lang" (process)
+import "action-input.lang" (Request, Policy, requestJSON, parseRequest)
+import "action-plan.lang" (Rule, Rules, Journey, link, words)
+import "action-core.lang" (unanimousAction)
+import "bridge-input.lang" (Card, printedJSON, readCard)
+import "bridge-links.lang" (Mark, printed, issued)
+import "route-admit.lang" (networkJSON)
+import "route-graph.lang" (Claim, Junction, Network, Family, Fault, networkTable, converge, routes, fan)
+import "permutation.lang" (Permutation, row3, abc, acb, bac, bca, cab, cba)
+import "disclosure.lang" (DisclosureLevel, showName, showInitials, hideName)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (cancelledRun)
+import "output.lang" (stopWith, summaryOnly)
+
+def Station : Type 0 := Prod Junction Rules
+def Example : Type 0 := List Station
+def network : Example -> Network := mapList Station Junction (fun (x : Station) => first x)
+def rules : Example -> Rules := fun (xs : Example) => fold (fun (x : Station) (tail : Rules) => listAppend (second x) tail) nil xs
+
+def confirmed : Claim := pair (second issued) (pair (some "T-71") (some (pair (pair "D-8" (pair 65 66)) "R-98")))
+-- Exercise the maximum issuer size and 47- or 48-byte identifiers.
+def at : Text -> Mark := fun (s : Text) => pair "S-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA{s}" (pair (pair "TESTTESTTESTTESTTESTTESTTESTTEST" "K-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB{s}") "V-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC{s}")
+def end : Mark -> Station := fun (m : Mark) => pair (pair m (inl confirmed)) nil
+def single : Mark -> Mark -> Permutation -> Station := fun (a b : Mark) (p : Permutation) => pair (pair a (inr (pair (pair b none) (some confirmed)))) [pair (pair a b) p]
+def both : Mark -> Mark -> Mark -> Permutation -> Permutation -> Station := fun (a b c : Mark) (p q : Permutation) => pair (pair a (inr (pair (pair b (some c)) (some confirmed)))) [pair (pair a b) p, pair (pair a c) q]
+def local : Example := [end printed]
+def start : Station := both printed (at "3") (at "1") cab bac
+def split : Example := [start, single (at "1") (at "3") acb, end (at "3")]
+def mixed : Example := [start, both (at "1") (at "3") (at "2") acb cba, single (at "2") (at "3") bca, end (at "3")]
+
+-- A full binary tree. All 14 edges have separate registrations.
+def leaves : Example := mapList Text Station (fun (s : Text) => end (at s)) ["7", "8", "9", "10", "11", "12", "13", "14"]
+def deep : Permutation -> Example := fun (p : Permutation) => listAppend [both printed (at "1") (at "2") bac cab, both (at "1") (at "3") (at "4") cba bca, both (at "2") (at "5") (at "6") cab bac, both (at "3") (at "7") (at "8") bca bca, both (at "4") (at "9") (at "10") bac bac, both (at "5") (at "11") (at "12") bca bca, both (at "6") (at "13") (at "14") bac p] leaves
+
+def Shape : Type 0 := Prod Nat (Prod Nat Nat)
+def size : Permutation -> Rules -> Family -> Option Shape := fun (p : Permutation) (rs : Rules) (g : Family) => bind (link rs g) (fun (xs : List Journey) => boolIf (unanimousAction p (words xs)) (some (pair (listLen rs) (pair (listLen (routes g)) (listLen (fan g))))) none)
+def shape : Permutation -> Example -> Option Shape := fun (p : Permutation) (xs : Example) => resultCase Fault Family (Option Shape) (fun (_ : Fault) => none) (size p (rules xs)) (converge (networkTable (network xs)) printed)
+def longMarkLaw : Path Mark (at "10") (pair "S-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA10" (pair (pair "TESTTESTTESTTESTTESTTESTTESTTEST" "K-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB10") "V-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC10")) := refl
+def casesLaw : Path (List (Option Shape)) [shape abc local, shape cab split, shape cab mixed, shape cab (deep bac), shape cab (deep cba)] [some (pair 0 (pair 1 0)), some (pair 3 (pair 2 0)), some (pair 5 (pair 3 1)), some (pair 14 (pair 8 6)), none] := refl
+
+def privacy : Policy := row3 DisclosureLevel showName showInitials hideName
+def asPlan : Permutation -> Rules -> Option Request := fun (p : Permutation) (rs : Rules) => bind (readCard printedJSON) (fun (c : Card) => parseRequest (requestJSON (pair c (pair privacy (pair p rs)))))
+def submit : Permutation -> Example -> Script ExitCode := fun (p : Permutation) (xs : Example) => option (stopWith "invalid-action-request") (fun (r : Request) => process verify summaryOnly r (networkJSON (network xs))) (asPlan p (rules xs))
+def zero : Entry := entryOf 134217728 4 (submit abc local) cancelledRun
+def pairOfPaths : Entry := entryOf 134217728 4 (submit cab split) cancelledRun
+def unequal : Entry := entryOf 134217728 4 (submit cab mixed) cancelledRun
+def allEight : Entry := entryOf 134217728 4 (submit cab (deep bac)) cancelledRun
+def badLast : Entry := entryOf 134217728 4 (submit cab (deep cba)) cancelledRun

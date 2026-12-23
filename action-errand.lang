@@ -1,0 +1,34 @@
+import "action-render.lang" (Names, Named, number, references, namesOf, renderRules, showAll)
+import "action-admit.lang" (Job, Fields, Ticket, ticket, target, sourceFields, plan)
+import "action-plan.lang" (Rule)
+import "action-report.lang" (arrange)
+import "action-input.lang" (Policy)
+import "disclosure.lang" (DisclosureLevel)
+import "permutation.lang" (Permutation)
+import "delivery-circuit.lang" (controlName)
+import "delivery-proof.lang" (sourceRow)
+import "bridge-proof.lang" (markLiteral)
+import "field-proof.lang" (eventLiteral)
+import "loan-proof.lang" (sourceLiteral)
+import "route-graph.lang" (Route, trail)
+import "cube-errand.lang" (marks)
+import "bench-search.lang" (mapList)
+import "checking.lang" (Source)
+
+def stopPair : Source -> Prod Source Source := fun (n : Source) => boolIf (textEq n "0") (pair "departure" "firstStop") (boolIf (textEq n "1") (pair "firstStop" "secondStop") (pair "secondStop" "arrival"))
+def lookup : Source -> Named Source -> Source := fun (a : Source) (r : Named Source) => "controlAt (stops{a} {first (stopPair (first r))}) (stops{a} {second (stopPair (first r))}) relay{second r}"
+def word : Source -> Names -> Route -> Source := fun (a : Source) (d : Names) (r : Route) => "[{textJoin ", " (mapList (Named Source) Source (lookup a) (number Source (namesOf d r)))}]"
+def relay : Source -> Rule -> Source := fun (n : Source) (r : Rule) => "def from{n} : Registration := {markLiteral (first (first r))}\ndef until{n} : Registration := {markLiteral (second (first r))}\ndef relay{n} : HandoffAt from{n} until{n} := crossing from{n} until{n} {controlName (second r)}\n"
+def route : Names -> Source -> Route -> Source := fun (d : Names) (a : Source) (r : Route) => "\ndef stops{a} : Itinerary := {marks (trail r)}\ndef steps{a} : Controls := {word a d r}\ndef effect{a} : (A : Type 0) -> Effect A := fun (A : Type 0) => actionOf A steps{a}\ndef agrees{a} : (A : Type 0) -> Path (Effect A) (effect{a} A) (intent A requested) := fun (A : Type 0) => refl\ndef markedRoute{a} : (A : Type 0) -> Marked (Effect A) := fun (A : Type 0) => pair stops{a} (effect{a} A)\n{boolIf (textEq a "0") "" "def toRoot{a} : (A : Type 0) -> Face (Effect A) (markedRoute{a} A) (markedRoute0 A) := fun (A : Type 0) => markFace (Effect A) (markedRoute{a} A) (markedRoute0 A) refl\n"}"
+
+def setting : DisclosureLevel -> Source := either (fun (_ : Unit) => "hideName") (either (fun (_ : Unit) => "showInitials") (fun (_ : Unit) => "showName"))
+def privacy : Policy -> Source := fun (p : Policy) => "(row3 DisclosureLevel {setting (first p)} {setting (first (second p))} {setting (second (second p))})"
+def value : Fields -> Source := fun (x : Fields) => "(pair {sourceRow (first x)} {privacy (second x)})"
+def owner : Ticket -> Source := fun (t : Ticket) => "def deliveryTag : DeliveryTag := pair {eventLiteral (first t)} (pack (inr {sourceLiteral (second t)}) refl)\ndef promised : ReceiptAt (first deliveryTag) := tagReceipt {eventLiteral (first t)} (pack (inr {sourceLiteral (second t)}) refl)\n"
+def transferCheck : Permutation -> Fields -> Source := fun (p : Permutation) (x : Fields) => "\n-- Read both endpoints of the actual slot transport.\ndef Readout : Type 0 -> Type 0 := fun (A : Type 0) => Prod (Triple A) (ReceiptAt (first deliveryTag))\ndef observe : (A : Type 0) -> Triple A -> Prod (Readout A) (Readout A) := fun (A : Type 0) (v : Triple A) => readBoth permutationPath A deliveryTag (effect0 A) v (movement permutationPath deliveryPayload A deliveryTag (effect0 A) v)\ndef fixedReceipt : ReceiptAt (first deliveryTag) := tagReceipt (first deliveryTag) (second deliveryTag)\ndef endpoints : (A : Type 0) -> (v : Triple A) -> Path (Prod (Readout A) (Readout A)) (observe A v) (pair (pair v fixedReceipt) (pair (place A requested v) promised)) := fun (A : Type 0) (v : Triple A) => refl\n\ndef PersonName : Type 0 := Text\ndef Fields : Type 0 := Prod (Triple PersonName) (Triple DisclosureLevel)\ndef before : Fields := {value x}\ndef after : Fields := {value (arrange p x)}\ndef resultAt : (A : Type 0) -> Triple A -> Triple A := fun (A : Type 0) (v : Triple A) => first (second (observe A v))\ndef applied : Path Fields (pair (resultAt PersonName (first before)) (resultAt DisclosureLevel (second before))) after := refl\n"
+
+def triangle : Source -> Source -> Source := fun (a b : Source) => "(Effect A) (markedRoute{a} A) (markedRoute{b} A) (markedRoute0 A) (leg{a} A) (toRoot{b} A)"
+def paste : Source -> Source -> Source := fun (a b : Source) => "\ndef leg{a} : (A : Type 0) -> Face (Effect A) (markedRoute{a} A) (markedRoute{b} A) := fun (A : Type 0) => markFace (Effect A) (markedRoute{a} A) (markedRoute{b} A) refl\ndef direct{a} : (A : Type 0) -> Path (Effect A) (effect{a} A) (effect0 A) := fun (A : Type 0) => viewFace (Effect A) (markedRoute{a} A) (markedRoute0 A) (toRoot{a} A)\ndef fill{a} : (A : Type 0) -> Paste {triangle a b} (direct{a} A) := fun (A : Type 0) (k j : I) => effect{a} A\ndef via{a} : (A : Type 0) -> Path (Effect A) (effect{a} A) (effect0 A) := fun (A : Type 0) => fill{a} A @ i1\ndef composeCheck{a} : (A Y : Type 0) -> (g : Effect A -> Y) -> Path (Path Y (g (effect{a} A)) (g (effect0 A))) (through {triangle a b} Y g) (fun (j : I) => g (via{a} A @ j)) := fun (A : Type 0) => compareAfter {triangle a b} (direct{a} A) (fill{a} A)\n"
+def compare : Source -> Source -> Source := fun (a b : Source) => "{paste a b}def actionBox{a} : (A : Type 0) -> Path (Path (Effect A) (effect{a} A) (effect0 A)) (direct{a} A) (via{a} A) := fun (A : Type 0) (k : I) => fill{a} A @ k\ndef fieldCube{a} : (u : SlotLine) -> (f : Transport u) -> (A : Type 0) -> (v : Triple A) -> PathP (fun (k : I) => ActionSquare u f A deliveryTag v (effect{a} A) (effect0 A) (actionBox{a} A @ k)) (liftComparison u f A deliveryTag v (effect{a} A) (effect0 A) (direct{a} A)) (liftComparison u f A deliveryTag v (effect{a} A) (effect0 A) (via{a} A)) := fun (u : SlotLine) (f : Transport u) (A : Type 0) (v : Triple A) => liftActionCube u f A deliveryTag v (effect{a} A) (effect0 A) (direct{a} A) (via{a} A) (actionBox{a} A)\n"
+
+def program : Job -> Source := fun (x : Job) => "\n-- The request fixes the expected role action independently of the relays.\ndef requested : Permutation := {controlName (target x)}\n{owner (ticket x)}\n{renderRules relay (second (plan x))}{showAll (route (references (second (plan x)))) compare (first (plan x))}{transferCheck (target x) (sourceFields x)}"

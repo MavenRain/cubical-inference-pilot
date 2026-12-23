@@ -1,0 +1,12 @@
+import "action-report.lang" (arrange, display, sequence)
+import "action-admit.lang" (Fields)
+import "action-input-laws.lang" (privacy)
+import "bench-data.lang" (demoCrew, trio)
+import "disclosure.lang" (DisclosureLevel, hideName, showInitials, showName)
+import "permutation.lang" (cab, bac, acb, row3)
+import "checking.lang" (objectOf)
+
+def original : Fields := pair demoCrew privacy
+def expected : Fields := pair (trio "Theo" "Paz" "Nora") (row3 DisclosureLevel showInitials hideName showName)
+def outputLaw : Path (Prod Fields Json) (pair (arrange cab original) (display cab expected)) (pair expected (objectOf [pair "slots" (jsonArray [jsonText "courier", jsonText "recipient", jsonText "sender"]), pair "names" (jsonArray [jsonText "Theo", jsonText "Paz", jsonText "Nora"]), pair "disclosure" (jsonArray [jsonText "initials", jsonText "omit", jsonText "full"])])) := refl
+def orderLaw : Path Json (sequence [bac, acb]) (jsonArray [jsonText "bac", jsonText "acb"]) := refl

@@ -1,0 +1,12 @@
+import "action-render.lang" (references, renderRules, nameOf, namesOf, showAll)
+import "action-plan.lang" (Rule)
+import "action-plan-laws.lang" (firstLeg, lastLeg, direct, via, short, splitFamily)
+import "bridge-links.lang" (Mark)
+import "route-graph.lang" (Route)
+import "checking.lang" (Source)
+
+def table : List Rule := [lastLeg, direct, firstLeg]
+def showHop : Source -> Rule -> Source := fun (n : Source) (r : Rule) => "{n}:{first (first (first r))} "
+def showRoute : Source -> Route -> Source := fun (n : Source) (r : Route) => "{n}:{textJoin "," (namesOf (references table) r)} "
+def numberingLaw : Path (Prod Source Source) (pair (renderRules showHop table) (showAll showRoute (fun (a b : Source) => "{a}>{b} ") splitFamily)) (pair "0:H-1 1:D-01 2:D-01 " "0:2,0 1:1 ") := refl
+def missingLaw : Path (List Source) (namesOf (references [firstLeg]) via) ["0", "Missing"] := refl

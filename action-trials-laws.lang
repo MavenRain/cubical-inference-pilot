@@ -1,0 +1,17 @@
+import "action-trials.lang" (Score, votes, edits, grid, count, Totals, totals, includeScore, tally)
+import "action-plan.lang" (Rules, Rule)
+import "action-plan-laws.lang" (firstLeg, lastLeg, direct, splitFamily)
+import "permutation.lang" (abc, acb, bca, cab, cba)
+import "action-core-laws.lang" (east, west, relay, switched)
+
+-- Route consensus, repeated names, all-distinct settings, declared action.
+def good : Score := pair true (pair true (pair true true))
+def hidden : Score := pair false (pair true (pair false false))
+def wrong : Score := pair true (pair true (pair false false))
+def votesLaw : Path (List Score) [votes cab [east, west, relay], votes cab [east, west, switched], votes cab [switched, switched, switched], votes cba [switched, switched, switched], votes cab []] [good, hidden, wrong, good, pair false (pair false (pair false false))] := refl
+def baseRules : Rules := [firstLeg, lastLeg, direct]
+def varyLaw : Path (Prod (List Rules) (List Rules)) (pair (edits [firstLeg]) (grid [first firstLeg] [firstLeg])) (pair [[pair (first firstLeg) abc], [pair (first firstLeg) acb], [pair (first firstLeg) bca], [pair (first firstLeg) cab], [pair (first firstLeg) cba]] [[pair (first firstLeg) abc], [pair (first firstLeg) acb], [firstLeg], [pair (first firstLeg) bca], [pair (first firstLeg) cab], [pair (first firstLeg) cba]]) := refl
+def countLaw : Path (Prod (Option Score) (Option Score)) (pair (count cab splitFamily baseRules) (count cab splitFamily [direct])) (pair (some good) none) := refl
+
+def summaryLaw : Path (List (Option Totals)) [tally cab splitFamily [baseRules], tally cab splitFamily (edits baseRules), tally cab splitFamily (grid [first direct] baseRules), tally cab splitFamily [[direct]], tally cab splitFamily []] [some (totals 1 1 1 1 1), some (totals 15 0 3 0 0), some (totals 6 1 2 1 1), none, none] := refl
+def totalLaw : Path (List (Option Totals)) [includeScore good (some (totals 1 1 1 1 1)), includeScore hidden (some (totals 2 2 1 1 1)), includeScore (pair true (pair true (pair true false))) (some (totals 1 1 1 1 1)), includeScore (pair true (pair true (pair false true))) (some (totals 1 1 1 1 1)), includeScore good none] [some (totals 2 2 2 2 2), some (totals 3 2 2 1 1), none, none, none] := refl

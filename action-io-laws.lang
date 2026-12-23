@@ -1,0 +1,9 @@
+import "action-io.lang" (Arguments, parse, refusal, fromPipe)
+import "output.lang" (Output, summaryOnly, showErrand, showRzk, showBundle, problem)
+import "checking.lang" (objectOf)
+
+def files : Prod Bytes Bytes := pair b"plan" b"registry"
+def parseLaw : Path (List (Option Arguments)) [parse [b"plan"], parse [b"plan", b"registry"], parse [b"plan", b"registry", b"--errand"], parse [b"plan", b"registry", b"--source"], parse [b"plan", b"registry", b"--rzk"], parse [b"plan", b"registry", b"--bundle"], parse [b"plan", b"registry", b"--other"], parse [b"plan", b"registry", b"--bundle", b"extra"]] [none, some (pair files summaryOnly), some (pair files showErrand), some (pair files showErrand), some (pair files showRzk), some (pair files showBundle), none, none] := refl
+def withheldLaw : Path (Prod Output Output) (pair (refusal "action-disagreement") (refusal "action-coverage")) (pair (pair "\{\"reason\":\"action-disagreement\",\"status\":\"abstained\"}\n" (exitCodeOf 2)) (problem "action-coverage")) := refl
+
+def pipeLaw : Path (List Bool) [fromPipe b"-", fromPipe b"/dev/stdin", fromPipe b"plan.json", fromPipe b"--source", fromPipe b"", fromPipe b"\xff"] [true, true, false, false, false, false] := refl

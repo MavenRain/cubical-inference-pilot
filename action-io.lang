@@ -1,0 +1,25 @@
+import "action-input.lang" (Request, parseRequest)
+import "action-admit.lang" (Job, admit)
+import "action-errand.lang" (program)
+import "route-admit.lang" (Registry, parseRegistry)
+import "hybrid-vectors.lang" (readJson, parseInputJSON, usage)
+import "output.lang" (Output, Format, summaryOnly, showErrand, showRzk, showBundle, moduleText, writeResult, problem, stopWith)
+import "checking.lang" (Source, objectOf)
+
+def Arguments : Type 0 := Prod (Prod Bytes Bytes) Format
+def flag : Text -> Option Format := fun (s : Text) => boolIf (boolOr (textEq s "--source") (textEq s "--errand")) (some showErrand) (boolIf (textEq s "--rzk") (some showRzk) (boolIf (textEq s "--bundle") (some showBundle) none))
+def formatOf : List Bytes -> Option Format := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 3) (option (some summaryOnly) (fun (s : Bytes) => bind (bytesToText s) flag) (listGet xs 2)) none
+def parse : List Bytes -> Option Arguments := fun (xs : List Bytes) => bind (listGet xs 0) (fun (a : Bytes) => bind (listGet xs 1) (fun (b : Bytes) => bind (formatOf xs) (fun (f : Format) => some (pair (pair a b) f))))
+def refusal : Text -> Output := fun (s : Text) => boolIf (textEq s "action-coverage") (problem s) (pair "{jsonPrint (objectOf [pair "reason" (jsonText s), pair "status" (jsonText "abstained")])}\n" (exitCodeOf 2))
+
+def Ready : Type 0 := Format -> Job -> Script ExitCode
+def process : Ready -> Format -> Request -> Json -> Script ExitCode := fun (k : Ready) (fmt : Format) (r : Request) (j : Json) => option (stopWith "invalid-route-graph") (fun (g : Registry) => resultCase Text Job (Script ExitCode) (fun (e : Text) => writeResult (refusal e)) (k fmt) (admit g r)) (parseRegistry j)
+def fromPipe : Bytes -> Bool := fun (path : Bytes) => option false (fun (s : Text) => boolOr (textEq s "-") (textEq s "/dev/stdin")) (bytesToText path)
+def readRequest : Bytes -> (Json -> Script ExitCode) -> Script ExitCode := fun (path : Bytes) (k : Json -> Script ExitCode) => boolIf (fromPipe path) (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (fun (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b k) (stopWith "action-input-too-large") (fun (_ : StdioErr) => stopWith "invalid-action-input") r)) (readJson path k)
+def load : Ready -> Arguments -> Script ExitCode := fun (k : Ready) (xs : Arguments) => readRequest (first (first xs)) (fun (j : Json) => option (stopWith "invalid-action-request") (fun (r : Request) => readJson (second (first xs)) (process k (second xs) r)) (parseRequest j))
+def runWith : Ready -> Script ExitCode := fun (k : Ready) => scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage (load k) (parse xs))
+
+def guestModules : List Bytes := [b"positive.lang", b"permutation.lang", b"delivery.lang", b"delivery-circuit.lang", b"disclosure.lang", b"field-types.lang", b"bridge-types.lang", b"route-types.lang", b"cube-types.lang", b"action-core.lang", b"action-types.lang"]
+def Next : Type 0 := Source -> Script ExitCode
+def include : Bytes -> Next -> Next := fun (path : Bytes) (k : Next) (s : Source) => moduleText path (fun (part : Source) => k "{s}{part}\n")
+def errandSource : Job -> Next -> Script ExitCode := fun (x : Job) (k : Next) => fold include (fun (s : Source) => k "{s}{program x}") guestModules ""

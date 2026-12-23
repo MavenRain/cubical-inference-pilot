@@ -1,0 +1,5 @@
+import "reuse.lang" (Disclosure, fullName, initials, omit, byRole)
+import "permutation.lang" (Triple, row3, columns)
+
+-- Keep direct imports from the original public module working.
+def originalLaw : Path (Triple Disclosure) (columns Disclosure byRole) (row3 Disclosure fullName initials omit) := refl

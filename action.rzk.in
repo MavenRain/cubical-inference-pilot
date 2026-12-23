@@ -1,0 +1,32 @@
+-- The source and destination of a handoff are part of its type.
+#define Effect (A : U) : U := Triple A -> Triple A
+#define Stations : U := Σ (a : Registration) , Registration
+#define HandoffAt (A : U) (a b : Registration)
+  : U := Indexed Stations (Effect A) (a , b)
+#define crossing (A : U) (a b : Registration) (f : Effect A)
+  : HandoffAt A a b := at-key Stations (Effect A) (a , b) f
+#define control-at (A : U) (a b : Registration) (e : HandoffAt A a b)
+  : Effect A := second (first e)
+
+-- A changing display over the Dedekind interval and a fixed receipt.
+#define JourneyLine (A : U) (f : Effect A) (v : Triple A)
+  : U
+  := PathP (\ i -> Σ (view : Chart (Triple A) f i) , ReceiptAt (index-path i))
+       ((v , \ k -> v) , before)
+       ((v , \ k -> f v) , after)
+#define movement (A : U) (f : Effect A) (v : Triple A)
+  : JourneyLine A f v
+  := \ i -> (carry (Triple A) f v i , indexed-field i)
+#define ActionSquare (A : U) (v : Triple A) (f g : Effect A)
+  (d : Line (Effect A) f g)
+  : U
+  := PathP (\ j -> JourneyLine A (d j) v) (movement A f v) (movement A g v)
+#define lift-comparison (A : U) (v : Triple A) (f g : Effect A)
+  (d : Line (Effect A) f g)
+  : ActionSquare A v f g d
+  := \ j -> movement A (d j) v
+#define lift-action-cube (A : U) (v : Triple A) (f g : Effect A)
+  (d e : Line (Effect A) f g) (box : Line (Line (Effect A) f g) d e)
+  : PathP (\ k -> ActionSquare A v f g (box k))
+      (lift-comparison A v f g d) (lift-comparison A v f g e)
+  := \ k -> lift-comparison A v f g (box k)

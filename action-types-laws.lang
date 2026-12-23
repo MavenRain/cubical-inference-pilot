@@ -1,0 +1,18 @@
+import "action-types.lang"
+import "delivery.lang" (permutationPath, deliveryPayload)
+import "permutation.lang" (Triple, row3, place, Permutation, abc, bac, cba, bca, cab, Controls)
+import "bridge-types.lang" (Registration)
+import "field-types.lang" (ReceiptAt, tagReceipt)
+
+def east : Controls := [bac, cba, bca]
+def west : Controls := [bac, bca, bac]
+def relay : Controls := [cab, cab, bca]
+def edgeLaw : (a b : Registration) -> (p : Permutation) -> Path Permutation (controlAt a b (crossing a b p)) p := fun (a b : Registration) (p : Permutation) => refl
+def agreeLaw : (A : Type 0) -> Path (Triple (Effect A)) (row3 (Effect A) (actionOf A east) (actionOf A west) (actionOf A relay)) (row3 (Effect A) (intent A cab) (intent A cab) (intent A cab)) := fun (A : Type 0) => refl
+def StopView : (A : Type 0) -> DeliveryTag -> Type 0 := fun (A : Type 0) (t : DeliveryTag) => Prod (Triple A) (ReceiptAt (first t))
+def boundariesLaw : (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> Path (Prod (StopView A t) (StopView A t)) (pair (displayAt A t (movement permutationPath deliveryPayload A t (actionOf A east) v @ i0)) (displayAt A t (movement permutationPath deliveryPayload A t (actionOf A east) v @ i1))) (pair (pair v (tagReceipt (first t) (second t))) (pair (place A cab v) (tagReceipt (first t) (second t)))) := fun (A : Type 0) (t : DeliveryTag) (v : Triple A) => refl
+
+def compareLaw : (u : SlotLine) -> (f : Transport u) -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> PathP (fun (j : I) => journeyLine u A t (actionOf A east) v) (movement u f A t (actionOf A east) v) (movement u f A t (actionOf A west) v) := fun (u : SlotLine) (f : Transport u) (A : Type 0) (t : DeliveryTag) (v : Triple A) => liftComparison u f A t v (actionOf A east) (actionOf A west) refl
+def cubeLaw : (u : SlotLine) -> (f : Transport u) -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> Path (Path (journeyLine u A t (actionOf A relay) v) (movement u f A t (actionOf A relay) v) (movement u f A t (actionOf A west) v)) (compareLaw u f A t v) (compareLaw u f A t v) := fun (u : SlotLine) (f : Transport u) (A : Type 0) (t : DeliveryTag) (v : Triple A) => liftActionCube u f A t v (actionOf A relay) (actionOf A west) refl refl refl
+
+def endpointsLaw : (u : SlotLine) -> (A : Type 0) -> (t : DeliveryTag) -> (e : Effect A) -> (v : Triple A) -> (p : journeyLine u A t e v) -> Path (Prod (StopView A t) (StopView A t)) (readBoth u A t e v p) (pair (displayAt A t (p @ i0)) (displayAt A t (p @ i1))) := fun (u : SlotLine) (A : Type 0) (t : DeliveryTag) (e : Effect A) (v : Triple A) (p : journeyLine u A t e v) => refl

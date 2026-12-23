@@ -1,0 +1,32 @@
+import "action-input.lang" (Request, Contract, Policy)
+import "action-plan.lang" (Journey, Rules, link, words)
+import "action-core.lang" (unanimousAction)
+import "route-admit.lang" (Registry, registryTable, review, EntryRow, visible, Certificate, Pass, receiptCheck)
+import "route-graph.lang" (Family, Fault, reason, ReceiptCheck, owner)
+import "bench-data.lang" (Example, facts, people)
+import "field-types.lang" (completed, ParcelClaim)
+import "field-policy.lang" (Occurrence)
+import "delivery-inference.lang" (Roster)
+import "permutation.lang" (Permutation)
+
+def Ticket : Type 0 := Prod Occurrence Text
+def Fields : Type 0 := Prod Roster Policy
+def Plan : Type 0 := Prod Family Rules
+def Job : Type 0 := Prod Ticket (Prod Fields (Prod Permutation (Prod Plan (List Journey))))
+def ticket : Job -> Ticket := fun (x : Job) => first x
+def sourceFields : Job -> Fields := fun (x : Job) => first (second x)
+def target : Job -> Permutation := fun (x : Job) => first (second (second x))
+def plan : Job -> Plan := fun (x : Job) => first (second (second (second x)))
+def journeys : Job -> List Journey := fun (x : Job) => second (second (second (second x)))
+def Decision : Type 0 := Result Text Job
+def denied : Text -> Decision := resErr Text Job
+def accepted : Job -> Decision := resOk Text Job
+
+def checkAction : Ticket -> Fields -> Permutation -> Plan -> List Journey -> Decision := fun (t : Ticket) (v : Fields) (p : Permutation) (ps : Plan) (rs : List Journey) => boolIf (unanimousAction p (words rs)) (accepted (pair t (pair v (pair p (pair ps rs))))) (denied "action-disagreement")
+def issued : ParcelClaim -> ReceiptCheck -> Ticket := fun (k : ParcelClaim) (r : ReceiptCheck) => pair (pair k (pair (first (first r)) (pair (second (first r)) completed))) (second r)
+
+-- Read only the screened record. A conflicting receipt on any branch
+-- has already been withheld by review, including shortcut assertions.
+def bindRoutes : Contract -> Example -> Family -> Decision := fun (x : Contract) (d : Example) (ps : Family) => option (denied "receipt-unavailable") (fun (r : ReceiptCheck) => option (denied "action-coverage") (checkAction (issued (owner (first ps)) r) (pair (people d) (first x)) (first (second x)) (pair ps (second (second x)))) (link (second (second x)) ps)) (receiptCheck (facts d))
+def screened : Contract -> EntryRow -> Decision := fun (x : Contract) (e : EntryRow) => resultCase Fault Pass Decision (fun (f : Fault) => denied (reason f)) (either (fun (_ : Unit) => denied "missing-registration") (fun (w : Certificate) => bindRoutes x (first (visible e)) (second w))) (second (second e))
+def admit : Registry -> Request -> Decision := fun (g : Registry) (r : Request) => option (denied "invalid-source") (screened (second r)) (review (registryTable g) (first r))

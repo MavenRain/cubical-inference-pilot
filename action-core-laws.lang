@@ -1,0 +1,24 @@
+import "disclosure.lang" (DisclosureLevel, showName, showInitials, hideName)
+import "action-core.lang" (collapse, perform, unanimousAction)
+import "permutation.lang" (Permutation, Controls, Triple, row3, abc, acb, bac, bca, cab, cba, place)
+import "embedding.lang" (PersonName)
+
+-- Three different factorizations in traversal order. The fourth word
+-- changes only the middle handoff of the third route.
+def east : Controls := [bac, cba, bca]
+def west : Controls := [bac, bca, bac]
+def relay : Controls := [cab, cab, bca]
+def switched : Controls := [cab, acb, bca]
+
+def orderLaw : Path (List Permutation) [collapse [], collapse [cba], collapse [bac, acb], collapse [acb, bac], collapse east, collapse west, collapse relay, collapse switched] [abc, cba, cab, bca, cab, cab, cab, cba] := refl
+
+def ThreeActions : Type 0 -> Type 0 := fun (A : Type 0) => Triple (Triple A -> Triple A)
+def agreementLaw : (A : Type 0) -> Path (ThreeActions A) (row3 (Triple A -> Triple A) (perform A east) (perform A west) (perform A relay)) (row3 (Triple A -> Triple A) (place A cab) (place A cab) (place A cab)) := fun (A : Type 0) => refl
+
+def admissionLaw : Path (List Bool) [unanimousAction cab [east, west, relay], unanimousAction cab [east, west, switched], unanimousAction cab [switched, west, relay], unanimousAction cab [east, switched, relay], unanimousAction bca [east, west, relay], unanimousAction abc [[]], unanimousAction abc []] [true, false, false, false, false, true, false] := refl
+
+def aliases : Triple PersonName := row3 PersonName "Edith" "Jay" "Jay"
+def settings : Triple DisclosureLevel := row3 DisclosureLevel showName showInitials hideName
+def Sample : Type 0 := Prod (Triple PersonName) (Triple DisclosureLevel)
+def observed : Controls -> Sample := fun (ps : Controls) => pair (perform PersonName ps aliases) (perform DisclosureLevel ps settings)
+def hiddenSwapLaw : Path (Prod Sample Sample) (pair (observed relay) (observed switched)) (pair (pair (row3 PersonName "Jay" "Jay" "Edith") (row3 DisclosureLevel showInitials hideName showName)) (pair (row3 PersonName "Jay" "Jay" "Edith") (row3 DisclosureLevel hideName showInitials showName))) := refl

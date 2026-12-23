@@ -1,0 +1,32 @@
+import "action-render.lang" (Names, Named, number, references, namesOf, renderRules, showAll)
+import "action-admit.lang" (Job, Fields, Ticket, ticket, target, sourceFields, plan)
+import "action-plan.lang" (Rule)
+import "action-report.lang" (arrange)
+import "action-input.lang" (Policy, disclosureName)
+import "permutation.lang" (Permutation)
+import "delivery-circuit.lang" (controlName)
+import "bridge-proof.lang" (rzkMark)
+import "field-policy.lang" (Transfer)
+import "field-rzk.lang" (indexedModel, rzkFields)
+import "rzk-proof.lang" (deliveryRzk)
+import "route-rzk.lang" (names, model, lift)
+import "route-graph.lang" (Route, trail)
+import "cube-rzk.lang" (marks, insertCubes)
+import "checking.lang" (Source)
+
+def adjacent : Source -> Source -> Source := fun (a n : Source) => boolIf (textEq n "0") "(first stops-{a}) (first (second stops-{a}))" (boolIf (textEq n "1") "(first (second stops-{a})) (first (second (second stops-{a})))" "(first (second (second stops-{a}))) (second (second (second stops-{a})))")
+def apply : Source -> Named Source -> (Source -> Source) -> Source -> Source := fun (a : Source) (r : Named Source) (next : Source -> Source) (v : Source) => next "(control-at A {adjacent a (first r)} (relay-{second r} A) {v})"
+def word : Source -> Names -> Route -> Source := fun (a : Source) (d : Names) (r : Route) => fold (apply a) (fun (v : Source) => v) (number Source (namesOf d r)) "v"
+def relay : Source -> Rule -> Source := fun (n : Source) (r : Rule) => "#define from-{n} : Registration := {rzkMark (first (first r))}\n#define until-{n} : Registration := {rzkMark (second (first r))}\n#define relay-{n} (A : U) : HandoffAt A from-{n} until-{n}\n  := crossing A from-{n} until-{n} ({controlName (second r)} A)\n"
+def route : Names -> Source -> Route -> Source := fun (d : Names) (a : Source) (r : Route) => "\n#define stops-{a} : Itinerary := {marks (trail r)}\n#define effect-{a} (A : U) (v : Triple A) : Triple A\n  := {word a d r}\n#define agrees-{a} (A : U) : Line (Effect A) (effect-{a} A) (requested A)\n  := \\ j -> effect-{a} A\n#define marked-{a} (A : U) : Marked (Effect A) := (stops-{a} , effect-{a} A)\n{boolIf (textEq a "0") "" "#define to-root-{a} (A : U) : Face (Effect A) (marked-{a} A) (marked-0 A)\n  := mark-face (Effect A) (marked-{a} A) (marked-0 A) (\\ j -> effect-{a} A)\n"}"
+
+def triangle : Source -> Source -> Source := fun (a b : Source) => "(Effect A) (marked-{a} A) (marked-{b} A) (marked-0 A) (leg-{a} A) (to-root-{b} A)"
+def paste : Source -> Source -> Source := fun (a b : Source) => "\n#define leg-{a} (A : U) : Face (Effect A) (marked-{a} A) (marked-{b} A)\n  := mark-face (Effect A) (marked-{a} A) (marked-{b} A) (\\ j -> effect-{a} A)\n#define direct-{a} (A : U) : Line (Effect A) (effect-{a} A) (effect-0 A)\n  := view-face (Effect A) (marked-{a} A) (marked-0 A) (to-root-{a} A)\n#define fill-{a} (A : U) : Paste {triangle a b}\n  := \\ k j -> effect-{a} A\n#define via-{a} (A : U) : Line (Effect A) (effect-{a} A) (effect-0 A)\n  := through {triangle a b} (fill-{a} A)\n"
+def compare : Source -> Source -> Source := fun (a b : Source) => "{paste a b}#define action-box-{a} (A : U)\n  : Line (Line (Effect A) (effect-{a} A) (effect-0 A)) (direct-{a} A) (via-{a} A)\n  := \\ k -> fill-{a} A k\n#define field-cube-{a} (A : U) (v : Triple A)\n  : PathP (\\ k -> ActionSquare A v (effect-{a} A) (effect-0 A) (action-box-{a} A k))\n      (lift-comparison A v (effect-{a} A) (effect-0 A) (direct-{a} A))\n      (lift-comparison A v (effect-{a} A) (effect-0 A) (via-{a} A))\n  := lift-action-cube A v (effect-{a} A) (effect-0 A) (direct-{a} A) (via-{a} A) (action-box-{a} A)\n"
+
+def policy : Policy -> Source := fun (p : Policy) => "({disclosureName (first p)} , ({disclosureName (first (second p))} , {disclosureName (second (second p))}))"
+def applied : Permutation -> Fields -> Source := fun (p : Permutation) (x : Fields) => "\n#data Disclosure := omit | initials | full\n#define settings : Triple Disclosure := {policy (second x)}\n#define expected : Triple Disclosure := {policy (second (arrange p x))}\n#define Result : U := Σ (n : Field) , Σ (d : Triple Disclosure) , ReceiptAt target-key\n#define result : Result\n  := (second (first (movement PersonName (effect-0 PersonName) mentions 1_I)) *_1 ,\n      (second (first (movement Disclosure (effect-0 Disclosure) settings 1_I)) *_1 ,\n       second (movement Disclosure (effect-0 Disclosure) settings 1_I)))\n#define applied\n  : result =_\{Result} (roles , (expected , at-key DeliveryIdentity DeliveryReceipt target-key target-value))\n  := refl\n"
+
+def receipt : Ticket -> Transfer := fun (t : Ticket) => inr (pair (pair (first t) (first t)) (pair (second t) (second t)))
+def material : Source -> Source -> Job -> Source := fun (cells actions : Source) (x : Job) => "{indexedModel}\n{rzkFields (receipt (ticket x))}\n{names (first (plan x))}{model}{lift}{cells}\n{actions}\n#define requested (A : U) : Effect A := {controlName (target x)} A\n{renderRules relay (second (plan x))}{showAll (route (references (second (plan x)))) compare (first (plan x))}{applied (target x) (sourceFields x)}"
+def theory : Source -> Source -> Job -> Option Source := fun (cells actions : Source) (x : Job) => insertCubes (material cells actions x) (deliveryRzk (pair (target x) (first (sourceFields x))))

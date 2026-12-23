@@ -202,6 +202,17 @@ rzk typecheck cubes/Q-A11-receipt.rzk
 
 The [worked example](GUIDE.md#coherence-between-route-comparisons) has four routes. Each field gets two cubes. For the receipt, they add 13,800 bytes to the Errand program and 8,137 bytes to the Rzk program. Both compilers reject swapping in a face from the wrong route even when it ends at the same parcel. The ordinary `exportProofs` command keeps the smaller reference proofs.
 
+### Route-dependent field actions
+
+A relay can change which slot holds the sender, courier or recipient. In the [three-route example](actions/README.md), each route uses a different sequence of permutations. Both checkers verify that every sequence implements the requested operation on an arbitrary three-slot field. The [worked example](GUIDE.md#route-dependent-field-actions) applies it to names and disclosure settings under one receipt.
+
+```sh
+langc run actions.lang transfer actions/three.json actions/registry.json
+langc run action-study.lang study
+```
+
+Checking only the displayed names would have missed 15 of 75 single-relay errors in two synthetic graphs. The action check caught all 75. The [measurements](actions/README.md#what-can-hide-an-error) also show how all routes can agree on the wrong action.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -277,7 +288,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, test [route-dependent field actions](cubes/README.md#next-experiment). Let different relays reorder the same three roles, check that the two composites act identically on an arbitrary field, then change one relay while keeping the parcel fixed.
+Next, [compose the dependent paths one handoff at a time](actions/README.md#next-experiment). Compare that journey with the lift of the composite action. A swap followed by its inverse will test whether an incorrect intermediate role assignment can escape an endpoint check.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

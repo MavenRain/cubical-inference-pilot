@@ -1,0 +1,16 @@
+import "action-input.lang" (Policy, readSetting, readPolicy, policyJSON, readRule, ruleJSON, Request, parseRequest, requestJSON)
+import "action-plan.lang" (Rule)
+import "disclosure.lang" (DisclosureLevel, showName, showInitials, hideName)
+import "permutation.lang" (row3, cab, bac)
+import "bridge-links.lang" (printed, other)
+import "bridge-input.lang" (Card, readCard, printedJSON)
+import "checking.lang" (objectOf)
+
+def privacy : Policy := row3 DisclosureLevel showName showInitials hideName
+def declaration : Rule := pair (pair printed other) bac
+def spellingLaw : Path (List (Option DisclosureLevel)) [readSetting "full", readSetting "initials", readSetting "omit", readSetting "showInitials", readSetting "hideName"] [some showName, some showInitials, some hideName, none, none] := refl
+def controlsLaw : Path (Prod (Option Policy) (Option Rule)) (pair (readPolicy (policyJSON privacy)) (readRule (ruleJSON declaration))) (pair (some privacy) (some declaration)) := refl
+def damaged : Json := objectOf [pair "sender" (jsonText "full"), pair "courier" (jsonText "initials"), pair "recipient" (jsonText "unknown")]
+def badValueLaw : Path (Option Policy) (readPolicy damaged) none := refl
+def request : Card -> Request := fun (c : Card) => pair c (pair privacy (pair cab [declaration]))
+def roundTripLaw : Path (Option Request) (bind (readCard printedJSON) (fun (c : Card) => parseRequest (requestJSON (request c)))) (bind (readCard printedJSON) (fun (c : Card) => some (request c))) := refl

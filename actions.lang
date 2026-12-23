@@ -1,0 +1,17 @@
+import "action-io.lang" (runWith, errandSource)
+import "action-admit.lang" (Job)
+import "action-report.lang" (result)
+import "action-rzk.lang" (theory)
+import "output.lang" (Output, Format, moduleText, lineOutput, problem, writeResult, stopWith, verifyRzk)
+import "checking.lang" (Source, CheckedSource, checkSource, objectOf)
+import "bench-input.lang" (cancelledRun)
+
+def bundle : Json -> Source -> Source -> Json := fun (j : Json) (e d : Source) => objectOf [pair "schema" (jsonText "route-action-bundle-v1"), pair "result" j, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText e), pair "rzk" (jsonText d)]
+def choose : Format -> Json -> Source -> Source -> Output := fun (fmt : Format) (j : Json) (e d : Source) => either (either (fun (_ : Unit) => lineOutput j) (fun (_ : Unit) => pair e (exitCodeOf 0))) (either (fun (_ : Unit) => pair d (exitCodeOf 0)) (fun (_ : Unit) => lineOutput (bundle j e d))) fmt
+def finished : Format -> Json -> Source -> CheckedSource -> Output := fun (fmt : Format) (j : Json) (e : Source) => resultCase Text Source Output problem (choose fmt j e)
+
+-- Every format requires both checkers, including the compact JSON view.
+def directed : Format -> Job -> Source -> Source -> Source -> Script ExitCode := fun (fmt : Format) (x : Job) (e cells actions : Source) => option (stopWith "invalid-circuit") (fun (s : Source) => verifyRzk s (fun (d : CheckedSource) => writeResult (finished fmt (result x) e d))) (theory cells actions x)
+def nextCheck : Format -> Job -> CheckedSource -> Script ExitCode := fun (fmt : Format) (x : Job) => resultCase Text Source (Script ExitCode) stopWith (fun (e : Source) => moduleText b"cube.rzk.in" (fun (cells : Source) => moduleText b"action.rzk.in" (directed fmt x e cells)))
+def verify : Format -> Job -> Script ExitCode := fun (fmt : Format) (x : Job) => errandSource x (fun (s : Source) => scriptBind CheckedSource ExitCode (checkSource s) (nextCheck fmt x))
+def transfer : Entry := entryOf 134217728 4 (runWith verify) cancelledRun

@@ -92,4 +92,4 @@ The [negative tests](../cube-mutations.lang) generate fresh checked programs and
 
 ## Next experiment
 
-Give each relay an explicit permutation of sender, courier and recipient. Build three routes whose different permutations compose to the same action. Check agreement on an arbitrary three-slot field, then apply the result to names and disclosure settings. Change one relay while keeping the parcel and receipt fixed. A repeated name can hide a swap, so also test a field with three distinct values. This would exercise coherence when the action along a route changes data.
+The [route-dependent field experiment](../actions/README.md) now assigns a permutation to every handoff. Three different sequences act on an arbitrary field under the same receipt. Changing one relay shows why comparing only the displayed names can miss a disagreement.

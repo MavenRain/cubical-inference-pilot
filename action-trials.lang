@@ -1,0 +1,39 @@
+import "action-core.lang" (collapse, unanimousAction, perform)
+import "action-input.lang" (disclosureName)
+import "action-plan.lang" (Rules, Rule, Handoff, edge, edgeKey, link, words, Journey)
+import "action-report.lang" (values, strings)
+import "delivery-circuit.lang" (controlName)
+import "permutation.lang" (Triple, Controls, Permutation, row3, group, place)
+import "disclosure.lang" (DisclosureLevel, showName, showInitials, hideName)
+import "embedding.lang" (PersonName)
+import "route-graph.lang" (Family, Route, Step, routes)
+import "bench-search.lang" (mapList, collect)
+import "bridge-input.lang" (sameJSON)
+
+-- Display names can collide even though the source card is unambiguous.
+def aliases : Triple PersonName := row3 PersonName "Edith" "Jay" "Jay"
+def distinct : Triple DisclosureLevel := row3 DisclosureLevel showName showInitials hideName
+def settings : Triple DisclosureLevel -> Json := values DisclosureLevel disclosureName
+def matches : (A : Type 0) -> (Triple A -> Json) -> Triple A -> Permutation -> List Controls -> Bool := fun (A : Type 0) (show : Triple A -> Json) (v : Triple A) (p : Permutation) (xs : List Controls) => fold (fun (ps : Controls) (ok : Bool) => boolAnd ok (sameJSON (show (perform A ps v)) (show (place A p v)))) (intLt 0 (natToInt (listLen xs))) xs
+def consensus : List Controls -> Bool := fun (xs : List Controls) => option false (fun (ps : Controls) => unanimousAction (collapse ps) xs) (listGet xs 0)
+def Score : Type 0 := Prod Bool (Prod Bool (Prod Bool Bool))
+def votes : Permutation -> List Controls -> Score := fun (p : Permutation) (xs : List Controls) => pair (consensus xs) (pair (matches PersonName strings aliases p xs) (pair (matches DisclosureLevel settings distinct p xs) (unanimousAction p xs)))
+
+def replace : Handoff -> Rules -> Permutation -> Rules := fun (e : Handoff) (rs : Rules) (p : Permutation) => mapList Rule Rule (fun (r : Rule) => boolIf (textEq (edgeKey e) (edgeKey (first r))) (pair e p) r) rs
+def changes : Rules -> Rule -> List Rules -> List Rules := fun (rs : Rules) (r : Rule) (tail : List Rules) => fold (fun (p : Permutation) (xs : List Rules) => boolIf (textEq (controlName p) (controlName (second r))) xs (cons (replace (first r) rs p) xs)) tail group
+def edits : Rules -> List Rules := fun (rs : Rules) => fold (changes rs) nil rs
+def extend : Handoff -> List Rules -> List Rules := fun (e : Handoff) (xs : List Rules) => fold (fun (rs : Rules) (tail : List Rules) => listAppend (mapList Permutation Rules (replace e rs) group) tail) nil xs
+def grid : List Handoff -> Rules -> List Rules := fun (es : List Handoff) (rs : Rules) => fold extend [rs] es
+
+def count : Permutation -> Family -> Rules -> Option Score := fun (p : Permutation) (ps : Family) (rs : Rules) => bind (link rs ps) (fun (xs : List Journey) => some (votes p (words xs)))
+
+def Totals : Type 0 := Prod Int (Prod Int (Prod Int (Prod Int Int)))
+def totals : Int -> Int -> Int -> Int -> Int -> Totals := fun (n a b c d : Int) => pair n (pair a (pair b (pair c d)))
+def bump : Bool -> Int -> Int := fun (b : Bool) (n : Int) => boolIf b (intAdd n 1) n
+def update : Score -> Totals -> Totals := fun (v : Score) (t : Totals) => totals (intAdd (first t) 1) (bump (first v) (first (second t))) (bump (first (second v)) (first (second (second t)))) (bump (first (second (second v))) (first (second (second (second t))))) (bump (second (second (second v))) (second (second (second (second t)))))
+def faithful : Prod Bool Bool -> Bool := fun (b : Prod Bool Bool) => boolIf (first b) (second b) (boolNot (second b))
+
+-- Fail the study on a missing route or a single discrepancy between the
+-- all-distinct field and the code test, even if their totals coincide.
+def includeScore : Score -> Option Totals -> Option Totals := fun (v : Score) (s : Option Totals) => bind s (fun (t : Totals) => boolIf (faithful (second (second v))) (some (update v t)) none)
+def tally : Permutation -> Family -> List Rules -> Option Totals := fun (p : Permutation) (ps : Family) (xs : List Rules) => boolIf (intLt 0 (natToInt (listLen xs))) (fold (fun (rs : Rules) (s : Option Totals) => bind (count p ps rs) (fun (v : Score) => includeScore v s)) (some (totals 0 0 0 0 0)) xs) none

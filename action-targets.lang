@@ -1,0 +1,26 @@
+import "action-tests.lang" (three, registry, transfer, job, record, set)
+import "permutation.lang" (Permutation, Position, p0, p1, p2, choose3, abc, acb, bac, bca, cab, cba)
+import "delivery-circuit.lang" (controlName)
+import "test-runner.lang" (Case, Outcome, execTool, satisfies)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson)
+import "checking.lang" (objectOf, strField, fieldAt)
+import "bridge-input.lang" (sameJSON)
+
+-- Resolve every last edge by its source in the S-A11 fixture. Reverse
+-- the declarations so no case can rely on their original array indices.
+def lastCode : Permutation -> Permutation -> Text -> Json -> Json := fun (x y : Permutation) (s : Text) (j : Json) => boolIf (textEq s "X-A11") (set j "code" (jsonText (controlName x))) (boolIf (textEq s "Y-A11") (set j "code" (jsonText (controlName y))) j)
+def appendRelay : Permutation -> Permutation -> Json -> List Json -> List Json := fun (x y : Permutation) (j : Json) (xs : List Json) => listAppend xs [lastCode x y (strField (fieldAt j "from") "source") j]
+def retarget : Json -> Permutation -> Permutation -> Permutation -> Json := fun (j : Json) (p x y : Permutation) => option jsonNull (fun (xs : List Json) => set (set j "target" (jsonText (controlName p))) "relays" (jsonArray (fold (appendRelay x y) nil xs))) (jsonAsArray (fieldAt j "relays"))
+def column : Position -> Position -> Position -> Text -> Text -> Text -> Json := fun (a b c : Position) (s t u : Text) => jsonArray [jsonText (choose3 Text s t u a), jsonText (choose3 Text s t u b), jsonText (choose3 Text s t u c)]
+
+def edge : Text -> Text -> Json := fun (s code : Text) => objectOf [pair "from" (objectOf [pair "source" (jsonText s)]), pair "code" (jsonText code)]
+def sample : Text -> List Json -> Json := fun (p : Text) (xs : List Json) => objectOf [pair "target" (jsonText p), pair "relays" (jsonArray xs)]
+def retargetLaw : Path (Prod Json Json) (pair (retarget (sample "cab" [edge "X-A11" "bca", edge "Y-A11" "bac", edge "S-A11" "bac"]) bca abc acb) (column p2 p0 p1 "Edith" "Wesley" "Julian")) (pair (sample "bca" [edge "S-A11" "bac", edge "Y-A11" "acb", edge "X-A11" "abc"]) (jsonArray [jsonText "Julian", jsonText "Edith", jsonText "Wesley"])) := refl
+
+-- Specify the expected row by hand, independently of place and route3.
+def expected : Position -> Position -> Position -> Json := fun (a b c : Position) => objectOf [pair "slots" (column a b c "sender" "courier" "recipient"), pair "names" (column a b c "Edith" "Wesley" "Julian"), pair "disclosure" (column a b c "full" "initials" "omit")]
+def matches : Permutation -> Json -> Json -> Bool := fun (p : Permutation) (after j : Json) => boolAnd (job 7 3 1 (controlName p) j) (sameJSON after (fieldAt j "after"))
+def trial : Json -> Permutation -> Permutation -> Permutation -> Position -> Position -> Position -> Case := fun (j : Json) (p x y : Permutation) (a b c : Position) => pair "reversed declarations for {controlName p}" (scriptMap Outcome Bool (satisfies (record (matches p (expected a b c)))) (execTool (transfer [b"-", registry]) (textToBytes (jsonPrint (retarget j p x y)))))
+def cases : Json -> List Case := fun (j : Json) => cons (trial j abc cab cba p0 p1 p2) [trial j acb bac bca p0 p2 p1, trial j bac cba cab p1 p0 p2, trial j bca abc acb p2 p0 p1, trial j cab bca bac p1 p2 p0, trial j cba acb abc p2 p1 p0]
+def checks : Entry := entryOf 134217728 4 (readJson three (fun (j : Json) => runAll (cases j))) interruptTests

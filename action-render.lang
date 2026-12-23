@@ -1,0 +1,18 @@
+import "action-plan.lang" (Rule, Rules, edgeKey, edge)
+import "route-graph.lang" (Step, Route, Alternative, Corner, Family, alternatives, fan)
+import "route-paths.lang" (slot, renderPaths, renderCorners)
+import "checking.lang" (Source)
+import "bench-search.lang" (mapList)
+
+def Names : Type 0 := Map Text Source
+def Named : Type 0 -> Type 0 := fun (A : Type 0) => Prod Source A
+def endNumbers : (A : Type 0) -> List A -> List (Named A) := fun (A : Type 0) (_ : List A) => nil
+def number : (A : Type 0) -> List A -> List (Named A) := fun (A : Type 0) (xs : List A) => fold (fun (x : A) (next : List A -> List (Named A)) (seen : List A) => cons (pair (intToText (natToInt (listLen seen))) x) (next (cons x seen))) (endNumbers A) xs nil
+def references : Rules -> Names := fun (rs : Rules) => fold (fun (r : Named Rule) (d : Names) => mapInsert d (edgeKey (first (second r))) (first r)) mapEmpty (number Rule rs)
+
+-- An unresolved name makes the generated term ill-formed. Never use an
+-- identity action as the fallback for a missing handoff.
+def nameOf : Names -> Step -> Source := fun (d : Names) (s : Step) => option "Missing" (fun (n : Source) => n) (mapLookup d (edgeKey (edge s)))
+def namesOf : Names -> Route -> List Source := fun (d : Names) (r : Route) => mapList Step Source (nameOf d) (first r)
+def renderRules : (Source -> Rule -> Source) -> Rules -> Source := fun (emit : Source -> Rule -> Source) (rs : Rules) => fold (fun (r : Named Rule) (s : Source) => "{emit (first r) (second r)}{s}") "" (number Rule rs)
+def showAll : (Source -> Route -> Source) -> (Source -> Source -> Source) -> Family -> Source := fun (show : Source -> Route -> Source) (box : Source -> Source -> Source) (ps : Family) => "{show "0" (first ps)}{renderPaths (fun (a : Alternative) => show (slot a) (second a)) (alternatives ps)}{renderCorners (fun (c : Corner) => box (slot (first c)) (slot (second c))) (fan ps)}"

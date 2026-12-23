@@ -1,0 +1,9 @@
+import "actions.lang" (finished)
+import "output.lang" (Output, problem, lineOutput, showErrand, showRzk, showBundle, summaryOnly)
+import "checking.lang" (objectOf, Source, failed)
+
+def stub : Json := jsonText "moved fields"
+def output : Json := objectOf [pair "schema" (jsonText "route-action-bundle-v1"), pair "result" stub, pair "checkedBy" (jsonArray [jsonText "errand", jsonText "rzk"]), pair "errand" (jsonText "E"), pair "rzk" (jsonText "D")]
+def publicationLaw : Path (List Output) [finished summaryOnly stub "E" (resOk Text Source "D"), finished showErrand stub "E" (resOk Text Source "D"), finished showRzk stub "E" (resOk Text Source "D"), finished showBundle stub "E" (resOk Text Source "D")] [lineOutput stub, pair "E" (exitCodeOf 0), pair "D" (exitCodeOf 0), lineOutput output] := refl
+def closed : Output := problem "checker-rzk-rejected"
+def rejectedLaw : Path (List Output) [finished summaryOnly stub "E" (failed "checker-rzk-rejected"), finished showErrand stub "E" (failed "checker-rzk-rejected"), finished showRzk stub "E" (failed "checker-rzk-rejected"), finished showBundle stub "E" (failed "checker-rzk-rejected")] [closed, closed, closed, closed] := refl

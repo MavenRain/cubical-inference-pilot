@@ -1,0 +1,293 @@
+#lang rzk-1
+
+-- A dependent line over the Dedekind interval.
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I)
+  : U
+  := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+-- The source field is available all along the line. Its display on each
+-- boundary is determined by the change of coordinates.
+#define display (A : U) (p : A -> A) (x : A) (i : II)
+  : (k : 1 | (i === 0_I) \/ (i === 1_I)) -> A
+  := \ k -> recOR (i === 0_I |-> x , i === 1_I |-> p x)
+
+#define Chart (A : U) (p : A -> A) (i : II)
+  : U
+  := Σ (source : A) ,
+       (k : 1 | (i === 0_I) \/ (i === 1_I)) -> A
+         [ TOP |-> display A p source i k ]
+
+#define carry (A : U) (p : A -> A) (x : A)
+  : PathP (Chart A p) (x , \ k -> x) (x , \ k -> p x)
+  := \ i -> (x , \ k -> display A p x i k)
+
+#define start (A : U) (p : A -> A) (x : A)
+  : second (carry A p x 0_I) *_1 = x
+  := refl
+
+#define finish (A : U) (p : A -> A) (x : A)
+  : second (carry A p x 1_I) *_1 = p x
+  := refl
+
+-- This type line runs between two presentations of an unchanged field.
+#define chart-line (A : U) (p : A -> A)
+  : (i : II) -> U
+    [ i === 0_I |-> Chart A p 0_I , i === 1_I |-> Chart A p 1_I ]
+  := \ i -> Chart A p i
+
+#define Pair (A : U) : U := Σ (a : A) , A
+#define Triple (A : U) : U := Σ (a : A) , Pair A
+
+-- Each code gives the destination of each input, in input order.
+#define direct (A : U) (v : Pair A) : Pair A := v
+#define reverse (A : U) (v : Pair A) : Pair A := (second v , first v)
+#define abc (A : U) (v : Triple A) : Triple A := v
+#define acb (A : U) (v : Triple A) : Triple A
+  := (first v , (second (second v) , first (second v)))
+#define bac (A : U) (v : Triple A) : Triple A
+  := (first (second v) , (first v , second (second v)))
+#define bca (A : U) (v : Triple A) : Triple A
+  := (second (second v) , (first v , first (second v)))
+#define cab (A : U) (v : Triple A) : Triple A
+  := (first (second v) , (second (second v) , first v))
+#define cba (A : U) (v : Triple A) : Triple A
+  := (second (second v) , (first (second v) , first v))
+
+#define undo-reverse (A : U) (v : Pair A)
+  : reverse A (reverse A v) = v := refl
+#define undo-acb (A : U) (v : Triple A) : acb A (acb A v) = v := refl
+#define undo-bac (A : U) (v : Triple A) : bac A (bac A v) = v := refl
+#define undo-bca (A : U) (v : Triple A) : cab A (bca A v) = v := refl
+#define undo-cab (A : U) (v : Triple A) : bca A (cab A v) = v := refl
+#define undo-cba (A : U) (v : Triple A) : cba A (cba A v) = v := refl
+
+#define order-matters (A : U) (v : Triple A)
+  : (acb A (bac A v) , bac A (acb A v)) =_{Pair (Triple A)} (cab A v , bca A v)
+  := refl
+
+#data PersonName := named-Edith | named-Wesley | named-Julian
+#define Field : U := Triple PersonName
+#define action : Field -> Field := cab PersonName
+#define mentions : Field := (named-Edith , (named-Wesley , named-Julian))
+#define roles : Field := (named-Wesley , (named-Julian , named-Edith))
+
+#define event
+  : PathP (chart-line Field action) (mentions , \ k -> mentions) (mentions , \ k -> roles)
+  := carry Field action mentions
+
+#define Indexed (K A : U) (k : K)
+  : U
+  := Σ (v : Σ (owner : K) , A) , first v =_{K} k
+
+#define at-key (K A : U) (k : K) (x : A)
+  : Indexed K A k
+  := ((k , x) , refl)
+
+#define along-key (K A : U) (p : (i : II) -> K) (v : A)
+  : PathP (\ i -> Indexed K A (p i)) (at-key K A (p 0_I) v) (at-key K A (p 1_I) v)
+  := \ i -> at-key K A (p i) v
+
+#data CarrierCode := carrier-PLOVER
+#data ParcelCode := parcel-A_hy_07
+#define ParcelIdentity : U := Σ (c : CarrierCode) , ParcelCode
+#data OccurrenceId := occurrence-E_hy_A11
+#data UtcSecond := utc-1880432000 | utc-1880435600
+#data EventStatus := completed | planned | cancelled
+#define TimeInterval : U := Pair UtcSecond
+#define Completed : U := Σ (s : EventStatus) , s =_{EventStatus} completed
+#define DeliveryIdentity : U := Σ (p : ParcelIdentity) , Σ (d : OccurrenceId) , Σ (t : TimeInterval) , Completed
+#define source-key : DeliveryIdentity := ((carrier-PLOVER , parcel-A_hy_07) , (occurrence-E_hy_A11 , ((utc-1880432000 , utc-1880435600) , (completed , refl))))
+#define target-key : DeliveryIdentity := ((carrier-PLOVER , parcel-A_hy_07) , (occurrence-E_hy_A11 , ((utc-1880432000 , utc-1880435600) , (completed , refl))))
+#define index-path : PathP (\ i -> DeliveryIdentity) source-key target-key := \ i -> source-key
+#data DeliveryReceipt := receipt-R_hy_A11
+#define source-value : DeliveryReceipt := receipt-R_hy_A11
+#define target-value : DeliveryReceipt := receipt-R_hy_A11
+#define ReceiptAt : DeliveryIdentity -> U := Indexed DeliveryIdentity DeliveryReceipt
+#define before : ReceiptAt source-key := at-key DeliveryIdentity DeliveryReceipt source-key source-value
+#define after : ReceiptAt target-key := at-key DeliveryIdentity DeliveryReceipt target-key target-value
+
+#define indexed-field
+  : PathP (\ i -> ReceiptAt (index-path i)) before after
+  := along-key DeliveryIdentity DeliveryReceipt index-path source-value
+
+#define transfer
+  : PathP (\ i -> Σ (view : Chart Field action i) , ReceiptAt (index-path i))
+      (event 0_I , before) (event 1_I , after)
+  := \ i -> (event i , indexed-field i)
+
+#data RecordCode := record-D_hy_A11 | record-Y_hy_A11 | record-S_hy_A11 | record-H_hy_A11 | record-X_hy_A11 | record-Z_hy_A11
+#data Issuer := issuer-DEPOT | issuer-WEST | issuer-DOCK | issuer-RELAY | issuer-EAST | issuer-END
+#data LocalCode := local-A_hy_11
+#data Slip := slip-D_hy_V_hy_A11 | slip-Y_hy_V_hy_A11 | slip-V_hy_A11 | slip-H_hy_V_hy_A11 | slip-X_hy_V_hy_A11 | slip-Z_hy_V_hy_A11
+#define Registration : U := Σ (s : RecordCode) , Σ (key : Σ (t : Issuer) , LocalCode) , Slip
+#define Assignment : U := Σ (m : Registration) , ParcelIdentity
+#define rebase (a b : Registration) (s t : ParcelIdentity)
+  (p : PathP (\ i -> Assignment) (b , s) (b , t))
+  : PathP (\ i -> Assignment) (a , s) (a , t)
+  := \ i -> (a , second (p i))
+
+#define lift-square (K A : U) (s t : K)
+  (p q : PathP (\ i -> K) s t)
+  (square : PathP (\ j -> PathP (\ i -> K) s t) p q) (v : A)
+  : PathP (\ j -> PathP (\ i -> Indexed K A (square j i)) (at-key K A s v) (at-key K A t v))
+      (along-key K A p v) (along-key K A q v)
+  := \ j -> along-key K A (square j) v
+
+-- Directed comparison along the Dedekind interval.
+#define Line (X : U) (a b : X) : U := PathP (\ i -> X) a b
+#define Itinerary : U := Σ (a : Registration) , Σ (b : Registration) , Σ (c : Registration) , Registration
+#define Ends : U := Σ (a : Itinerary) , Itinerary
+#define Marked (X : U) : U := Σ (t : Itinerary) , X
+#define Face (X : U) (x y : Marked X)
+  : U
+  := Indexed Ends (Line X (second x) (second y)) (first x , first y)
+#define mark-face (X : U) (x y : Marked X) (p : Line X (second x) (second y))
+  : Face X x y
+  := at-key Ends (Line X (second x) (second y)) (first x , first y) p
+#define view-face (X : U) (x y : Marked X) (p : Face X x y)
+  : Line X (second x) (second y)
+  := second (first p)
+
+-- The caller supplies the two-dimensional filler. Its bottom and right
+-- edges are the two given comparisons. Its top defines their composite.
+#define Paste (X : U) (x y z : Marked X) (p : Face X x y) (q : Face X y z)
+  : U
+  := (k : II) -> Line X (second x) (view-face X y z q k)
+     [ k === 0_I |-> view-face X x y p ]
+#define through (X : U) (x y z : Marked X) (p : Face X x y) (q : Face X y z)
+  (fill : Paste X x y z p q)
+  : Line X (second x) (second z)
+  := fill 1_I
+
+#define FieldFace (K A : U) (s t : K) (p q : Line K s t) (v : A)
+  (d : Line (Line K s t) p q)
+  : U
+  := PathP (\ j -> PathP (\ i -> Indexed K A (d j i)) (at-key K A s v) (at-key K A t v))
+       (along-key K A p v) (along-key K A q v)
+#define lift-cube (K A : U) (s t : K) (p q : Line K s t)
+  (d e : Line (Line K s t) p q)
+  (box : Line (Line (Line K s t) p q) d e) (v : A)
+  : PathP (\ k -> FieldFace K A s t p q v (box k))
+      (lift-square K A s t p q d v) (lift-square K A s t p q e v)
+  := \ k -> lift-square K A s t p q (box k) v
+
+-- The source and destination of a handoff are part of its type.
+#define Effect (A : U) : U := Triple A -> Triple A
+#define Stations : U := Σ (a : Registration) , Registration
+#define HandoffAt (A : U) (a b : Registration)
+  : U := Indexed Stations (Effect A) (a , b)
+#define crossing (A : U) (a b : Registration) (f : Effect A)
+  : HandoffAt A a b := at-key Stations (Effect A) (a , b) f
+#define control-at (A : U) (a b : Registration) (e : HandoffAt A a b)
+  : Effect A := second (first e)
+
+-- A changing display over the Dedekind interval and a fixed receipt.
+#define JourneyLine (A : U) (f : Effect A) (v : Triple A)
+  : U
+  := PathP (\ i -> Σ (view : Chart (Triple A) f i) , ReceiptAt (index-path i))
+       ((v , \ k -> v) , before)
+       ((v , \ k -> f v) , after)
+#define movement (A : U) (f : Effect A) (v : Triple A)
+  : JourneyLine A f v
+  := \ i -> (carry (Triple A) f v i , indexed-field i)
+#define ActionSquare (A : U) (v : Triple A) (f g : Effect A)
+  (d : Line (Effect A) f g)
+  : U
+  := PathP (\ j -> JourneyLine A (d j) v) (movement A f v) (movement A g v)
+#define lift-comparison (A : U) (v : Triple A) (f g : Effect A)
+  (d : Line (Effect A) f g)
+  : ActionSquare A v f g d
+  := \ j -> movement A (d j) v
+#define lift-action-cube (A : U) (v : Triple A) (f g : Effect A)
+  (d e : Line (Effect A) f g) (box : Line (Line (Effect A) f g) d e)
+  : PathP (\ k -> ActionSquare A v f g (box k))
+      (lift-comparison A v f g d) (lift-comparison A v f g e)
+  := \ k -> lift-comparison A v f g (box k)
+
+#define requested (A : U) : Effect A := cab A
+#define from-0 : Registration := (record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11))
+#define until-0 : Registration := (record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11))
+#define relay-0 (A : U) : HandoffAt A from-0 until-0
+  := crossing A from-0 until-0 (bac A)
+#define from-1 : Registration := (record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11))
+#define until-1 : Registration := (record-H_hy_A11 , ((issuer-RELAY , local-A_hy_11) , slip-H_hy_V_hy_A11))
+#define relay-1 (A : U) : HandoffAt A from-1 until-1
+  := crossing A from-1 until-1 (cab A)
+#define from-2 : Registration := (record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11))
+#define until-2 : Registration := (record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11))
+#define relay-2 (A : U) : HandoffAt A from-2 until-2
+  := crossing A from-2 until-2 (cba A)
+#define from-3 : Registration := (record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11))
+#define until-3 : Registration := (record-Y_hy_A11 , ((issuer-WEST , local-A_hy_11) , slip-Y_hy_V_hy_A11))
+#define relay-3 (A : U) : HandoffAt A from-3 until-3
+  := crossing A from-3 until-3 (bca A)
+#define from-4 : Registration := (record-H_hy_A11 , ((issuer-RELAY , local-A_hy_11) , slip-H_hy_V_hy_A11))
+#define until-4 : Registration := (record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11))
+#define relay-4 (A : U) : HandoffAt A from-4 until-4
+  := crossing A from-4 until-4 (cab A)
+#define from-5 : Registration := (record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11))
+#define until-5 : Registration := (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11))
+#define relay-5 (A : U) : HandoffAt A from-5 until-5
+  := crossing A from-5 until-5 (bca A)
+#define from-6 : Registration := (record-Y_hy_A11 , ((issuer-WEST , local-A_hy_11) , slip-Y_hy_V_hy_A11))
+#define until-6 : Registration := (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11))
+#define relay-6 (A : U) : HandoffAt A from-6 until-6
+  := crossing A from-6 until-6 (bac A)
+
+#define stops-0 : Itinerary := ((record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11)) , ((record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11)) , ((record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11)) , (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11)))))
+#define effect-0 (A : U) (v : Triple A) : Triple A
+  := (control-at A (first (second (second stops-0))) (second (second (second stops-0))) (relay-5 A) (control-at A (first (second stops-0)) (first (second (second stops-0))) (relay-2 A) (control-at A (first stops-0) (first (second stops-0)) (relay-0 A) v)))
+#define agrees-0 (A : U) : Line (Effect A) (effect-0 A) (requested A)
+  := \ j -> effect-0 A
+#define marked-0 (A : U) : Marked (Effect A) := (stops-0 , effect-0 A)
+
+#define stops-1 : Itinerary := ((record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11)) , ((record-D_hy_A11 , ((issuer-DEPOT , local-A_hy_11) , slip-D_hy_V_hy_A11)) , ((record-Y_hy_A11 , ((issuer-WEST , local-A_hy_11) , slip-Y_hy_V_hy_A11)) , (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11)))))
+#define effect-1 (A : U) (v : Triple A) : Triple A
+  := (control-at A (first (second (second stops-1))) (second (second (second stops-1))) (relay-6 A) (control-at A (first (second stops-1)) (first (second (second stops-1))) (relay-3 A) (control-at A (first stops-1) (first (second stops-1)) (relay-0 A) v)))
+#define agrees-1 (A : U) : Line (Effect A) (effect-1 A) (requested A)
+  := \ j -> effect-1 A
+#define marked-1 (A : U) : Marked (Effect A) := (stops-1 , effect-1 A)
+#define to-root-1 (A : U) : Face (Effect A) (marked-1 A) (marked-0 A)
+  := mark-face (Effect A) (marked-1 A) (marked-0 A) (\ j -> effect-1 A)
+
+#define stops-2 : Itinerary := ((record-S_hy_A11 , ((issuer-DOCK , local-A_hy_11) , slip-V_hy_A11)) , ((record-H_hy_A11 , ((issuer-RELAY , local-A_hy_11) , slip-H_hy_V_hy_A11)) , ((record-X_hy_A11 , ((issuer-EAST , local-A_hy_11) , slip-X_hy_V_hy_A11)) , (record-Z_hy_A11 , ((issuer-END , local-A_hy_11) , slip-Z_hy_V_hy_A11)))))
+#define effect-2 (A : U) (v : Triple A) : Triple A
+  := (control-at A (first (second (second stops-2))) (second (second (second stops-2))) (relay-5 A) (control-at A (first (second stops-2)) (first (second (second stops-2))) (relay-4 A) (control-at A (first stops-2) (first (second stops-2)) (relay-1 A) v)))
+#define agrees-2 (A : U) : Line (Effect A) (effect-2 A) (requested A)
+  := \ j -> effect-2 A
+#define marked-2 (A : U) : Marked (Effect A) := (stops-2 , effect-2 A)
+#define to-root-2 (A : U) : Face (Effect A) (marked-2 A) (marked-0 A)
+  := mark-face (Effect A) (marked-2 A) (marked-0 A) (\ j -> effect-2 A)
+
+#define leg-1 (A : U) : Face (Effect A) (marked-1 A) (marked-2 A)
+  := mark-face (Effect A) (marked-1 A) (marked-2 A) (\ j -> effect-1 A)
+#define direct-1 (A : U) : Line (Effect A) (effect-1 A) (effect-0 A)
+  := view-face (Effect A) (marked-1 A) (marked-0 A) (to-root-1 A)
+#define fill-1 (A : U) : Paste (Effect A) (marked-1 A) (marked-2 A) (marked-0 A) (leg-1 A) (to-root-2 A)
+  := \ k j -> effect-1 A
+#define via-1 (A : U) : Line (Effect A) (effect-1 A) (effect-0 A)
+  := through (Effect A) (marked-1 A) (marked-2 A) (marked-0 A) (leg-1 A) (to-root-2 A) (fill-1 A)
+#define action-box-1 (A : U)
+  : Line (Line (Effect A) (effect-1 A) (effect-0 A)) (direct-1 A) (via-1 A)
+  := \ k -> fill-1 A k
+#define field-cube-1 (A : U) (v : Triple A)
+  : PathP (\ k -> ActionSquare A v (effect-1 A) (effect-0 A) (action-box-1 A k))
+      (lift-comparison A v (effect-1 A) (effect-0 A) (direct-1 A))
+      (lift-comparison A v (effect-1 A) (effect-0 A) (via-1 A))
+  := lift-action-cube A v (effect-1 A) (effect-0 A) (direct-1 A) (via-1 A) (action-box-1 A)
+
+#data Disclosure := omit | initials | full
+#define settings : Triple Disclosure := (full , (initials , omit))
+#define expected : Triple Disclosure := (initials , (omit , full))
+#define Result : U := Σ (n : Field) , Σ (d : Triple Disclosure) , ReceiptAt target-key
+#define result : Result
+  := (second (first (movement PersonName (effect-0 PersonName) mentions 1_I)) *_1 ,
+      (second (first (movement Disclosure (effect-0 Disclosure) settings 1_I)) *_1 ,
+       second (movement Disclosure (effect-0 Disclosure) settings 1_I)))
+#define applied
+  : result =_{Result} (roles , (expected , at-key DeliveryIdentity DeliveryReceipt target-key target-value))
+  := refl
+
+#define agreement
+  : (second (event 0_I) *_1 , second (event 1_I) *_1) =_{Pair Field} (mentions , roles)
+  := refl

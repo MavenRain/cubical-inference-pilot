@@ -1,0 +1,25 @@
+import "action-admit.lang" (Fields, Job, ticket, sourceFields, target, plan, journeys)
+import "action-input.lang" (disclosureName, ruleJSON)
+import "action-plan.lang" (Rule, Journey)
+import "action-core.lang" (collapse)
+import "permutation.lang" (Permutation, Controls, Triple, row3, abc, place)
+import "delivery-circuit.lang" (controlName)
+import "embedding.lang" (PersonName)
+import "disclosure.lang" (DisclosureLevel)
+import "bench-input.lang" (arrayOf)
+import "route-admit.lang" (trace)
+import "route-graph.lang" (Corner, fan)
+import "field-data.lang" (evidenceJSON)
+import "field-policy.lang" (Occurrence)
+import "checking.lang" (objectOf)
+
+def arrange : Permutation -> Fields -> Fields := fun (p : Permutation) (v : Fields) => pair (place PersonName p (first v)) (place DisclosureLevel p (second v))
+def labels : Triple Text := row3 Text "sender" "courier" "recipient"
+def values : (A : Type 0) -> (A -> Text) -> Triple A -> Json := fun (A : Type 0) (f : A -> Text) (v : Triple A) => jsonArray [jsonText (f (first v)), jsonText (f (first (second v))), jsonText (f (second (second v)))]
+def strings : Triple Text -> Json := values Text (fun (s : Text) => s)
+def display : Permutation -> Fields -> Json := fun (p : Permutation) (v : Fields) => objectOf [pair "slots" (strings (place Text p labels)), pair "names" (strings (first v)), pair "disclosure" (values DisclosureLevel disclosureName (second v))]
+def sequence : Controls -> Json := arrayOf Permutation (fun (p : Permutation) => jsonText (controlName p))
+def one : Journey -> Json := fun (r : Journey) => objectOf [pair "route" (trace (first r)), pair "steps" (sequence (second r)), pair "action" (jsonText (controlName (collapse (second r))))]
+def corner : Corner -> Json := fun (c : Corner) => objectOf [pair "from" (jsonInt (natToInt (first (first c)))), pair "via" (jsonInt (natToInt (first (second c)))), pair "to" (jsonInt 0)]
+def identity : Occurrence -> Text -> Json := fun (k : Occurrence) (r : Text) => evidenceJSON (pair (some (first k)) (pair (pair (some (first (second k))) (pair (some (first (second (second k)))) (some (second (second (second k)))))) (pair none (some r))))
+def result : Job -> Json := fun (x : Job) => objectOf [pair "schema" (jsonText "route-action-result-v1"), pair "evidence" (identity (first (ticket x)) (second (ticket x))), pair "target" (jsonText (controlName (target x))), pair "before" (display abc (sourceFields x)), pair "after" (display (target x) (arrange (target x) (sourceFields x))), pair "relays" (arrayOf Rule ruleJSON (second (plan x))), pair "paths" (arrayOf Journey one (journeys x)), pair "cubes" (arrayOf Corner corner (fan (first (plan x))))]

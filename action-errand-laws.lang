@@ -1,0 +1,17 @@
+import "action-errand.lang" (word, transferCheck, compare, relay, owner)
+import "action-render.lang" (references)
+import "action-plan-laws.lang" (firstLeg, lastLeg, via)
+import "action-admit.lang" (Fields)
+import "action-input-laws.lang" (privacy)
+import "bench-data.lang" (demoCrew)
+import "permutation.lang" (cab)
+import "checking.lang" (Source)
+import "delivery-proof.lang" (appears)
+import "field-policy.lang" (eventA)
+
+def linksLaw : Path Source (word "2" (references [lastLeg, firstLeg]) via) "[controlAt (stops2 departure) (stops2 firstStop) relay1, controlAt (stops2 firstStop) (stops2 secondStop) relay0]" := refl
+def example : Fields := pair demoCrew privacy
+def outputLaw : Path (List Bool) [appears "(row3 PersonName \"Theo\" \"Paz\" \"Nora\")" (transferCheck cab example), appears "(row3 DisclosureLevel showInitials hideName showName)" (transferCheck cab example), appears "movement permutationPath deliveryPayload" (transferCheck cab example)] [true, true, true] := refl
+def receiptLaw : Path (List Bool) [appears "def promised : ReceiptAt (first deliveryTag)" (owner (pair eventA "R-19")), appears "place A requested v) promised" (transferCheck cab example)] [true, true] := refl
+def bindingLaw : Path (List Bool) [appears "def relay4 : HandoffAt" (relay "4" lastLeg), appears "acb" (relay "4" lastLeg), appears "firstStop" (word "2" (references [lastLeg, firstLeg]) via)] [true, true, true] := refl
+def cubeLaw : Path (List Bool) [appears "leg1 A) (toRoot2 A)" (compare "1" "2"), appears "viewFace (Effect A) (markedRoute1 A) (markedRoute0 A) (toRoot1 A)" (compare "1" "2"), appears "liftActionCube u f A deliveryTag v" (compare "1" "2")] [true, true, true] := refl

@@ -1,0 +1,28 @@
+import "checking.lang" (Source, asObject, strField)
+import "tests.lang" (Edit, mutate, runAll, interruptTests)
+import "test-runner.lang" (Transcript, Case, Outcome, stdoutText, cleanRun)
+import "hybrid-tests.lang" (run, execute)
+import "route-mutations.lang" (reject)
+import "field-tests.lang" (rejectErrand)
+
+def wrongControl : Edit := pair "crossing from4 until4 cab" "crossing from4 until4 acb"
+def wrongControlRzk : Edit := pair "crossing A from-4 until-4 (cab A)" "crossing A from-4 until-4 (acb A)"
+def wrongEdge : Edit := pair "(stops2 secondStop) relay4" "(stops2 secondStop) relay1"
+def wrongEdgeRzk : Edit := pair "(second (second stops-2))) (relay-4 A)" "(second (second stops-2))) (relay-1 A)"
+def wrongFace : Edit := pair "(leg1 A) (toRoot2 A) (direct1 A) :=" "(leg1 A) (toRoot1 A) (direct1 A) :="
+def wrongFaceRzk : Edit := pair "(leg-1 A) (to-root-2 A)\n  :=" "(leg-1 A) (to-root-1 A)\n  :="
+def wrongSetting : Edit := pair "(row3 DisclosureLevel showInitials hideName showName)" "(row3 DisclosureLevel hideName showInitials showName)"
+def wrongSettingRzk : Edit := pair "initials , (omit , full)" "omit , (initials , full)"
+def wrongReceipt : Edit := pair "(place A requested v) promised" "(place A requested v) (tagReceipt (first deliveryTag) (pack (inr \"R-A12\") refl))"
+-- Declare the alternate value so only the receipt boundary can reject it.
+def alterReceipt : Source -> Source := fun (s : Source) => textReplace "target-key target-value))" "target-key receipt-R_hy_A12))" (textReplace "#data DeliveryReceipt := receipt-R_hy_A11" "#data DeliveryReceipt := receipt-R_hy_A11 | receipt-R_hy_A12" s)
+def codeLaw : Path (Prod Source Source) (pair (mutate "crossing from4 until4 cab" wrongControl) (mutate "crossing A from-4 until-4 (cab A)" wrongControlRzk)) (pair "crossing from4 until4 acb" "crossing A from-4 until-4 (acb A)") := refl
+def receiptLaw : Path Source (alterReceipt "#data DeliveryReceipt := receipt-R_hy_A11\ntarget-key target-value))") "#data DeliveryReceipt := receipt-R_hy_A11 | receipt-R_hy_A12\ntarget-key receipt-R_hy_A12))" := refl
+
+-- Reuse a fresh checked bundle. A parse or process failure never passes.
+def guest : Json -> Text -> Edit -> Text -> Text -> Case := fun (j : Json) (title : Text) (e : Edit) (where code : Text) => pair "Errand {title}" (rejectErrand e where code j)
+def directed : Json -> Text -> Edit -> Text -> Text -> Case := fun (j : Json) (title : Text) (e : Edit) (code part : Text) => pair "Rzk {title}" (reject (fun (s : Source) => mutate s e) code part j)
+def cases : Json -> List Case := fun (j : Json) => cons (guest j "different control" wrongControl "agrees2" "PATH_END") [directed j "different control" wrongControlRzk "TypeErrorUnifyTerms" "relay-4 A", guest j "same control on a different edge" wrongEdge "steps2" "TYPE_MISMATCH", directed j "same control on a different edge" wrongEdgeRzk "TypeErrorUnify" "HandoffAt A from-1 until-1", guest j "different middle face" wrongFace "fill1" "TYPE_MISMATCH", directed j "different middle face" wrongFaceRzk "TypeErrorUnify" "Face (Effect A) (marked-1 A) (marked-0 A)", guest j "swapped settings" wrongSetting "applied" "PATH_END", directed j "swapped settings" wrongSettingRzk "TypeErrorUnifyTerms" "roles, (expected, at-key DeliveryIdentity", guest j "different receipt" wrongReceipt "endpoints" "PATH_END", pair "Rzk different receipt" (reject alterReceipt "TypeErrorUnifyTerms" "receipt-R_hy_A12" j)]
+def failed : Script ExitCode := scriptPure ExitCode (exitCodeOf 1)
+def start : Transcript -> Script ExitCode := fun (t : Transcript) => boolIf (cleanRun t) (runAll (cases (asObject (stdoutText t)))) failed
+def checks : Entry := entryOf 134217728 4 (scriptBind Outcome ExitCode (execute (run b"actions.lang" b"transfer" [b"actions/three.json", b"actions/registry.json", b"--bundle"])) (fun (o : Outcome) => option failed start o)) interruptTests

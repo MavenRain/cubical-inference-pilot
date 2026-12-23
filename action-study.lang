@@ -1,0 +1,31 @@
+import "action-trials.lang" (Totals, edits, grid, tally, aliases, distinct, settings)
+import "action-plan.lang" (Handoff, edge, edgeKey)
+import "action-admit.lang" (Job, ticket, plan, target)
+import "action-report.lang" (strings, identity)
+import "action-io.lang" (load)
+import "route-graph.lang" (Step, Route, Family, routes)
+import "bench-search.lang" (collect)
+import "bench-input.lang" (cancelledRun)
+import "delivery-circuit.lang" (controlName)
+import "checking.lang" (objectOf)
+import "output.lang" (summaryOnly, Format, stopWith)
+import "hybrid-vectors.lang" (emitJSON)
+
+-- Vary one independent middle handoff per route. Count every use,
+-- including the same edge encountered from a different incoming path.
+def middle : Route -> Option Handoff := fun (r : Route) => boolIf (intEq (natToInt (listLen (first r))) 3) (bind (listGet (first r) 1) (fun (s : Step) => some (edge s))) none
+def visits : Handoff -> Family -> Int := fun (e : Handoff) (ps : Family) => fold (fun (r : Route) (n : Int) => fold (fun (s : Step) (a : Int) => boolIf (textEq (edgeKey e) (edgeKey (edge s))) (intAdd a 1) a) n (first r)) 0 (routes ps)
+def axis : Family -> Route -> Option Handoff := fun (ps : Family) (r : Route) => bind (middle r) (fun (e : Handoff) => boolIf (intEq (visits e ps) 1) (some e) none)
+def axes : Family -> Option (List Handoff) := fun (ps : Family) => collect Route Handoff (axis ps) (routes ps)
+
+-- Keep the synthetic study at or below 6^4 combinations. This bound
+-- applies only to the study, independent of route admission.
+def limits : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 4
+def wire : Totals -> Json := fun (s : Totals) => objectOf [pair "tested" (jsonInt (first s)), pair "consensus" (jsonInt (first (second s))), pair "repeatedNames" (jsonInt (first (second (second s)))), pair "distinctSettings" (jsonInt (first (second (second (second s))))), pair "declaredAction" (jsonInt (second (second (second (second s)))))]
+def measured : Job -> Totals -> Totals -> Json := fun (x : Job) (changes combinations : Totals) => objectOf [pair "target" (jsonText (controlName (target x))), pair "evidence" (identity (first (ticket x)) (second (ticket x))), pair "routes" (jsonInt (natToInt (listLen (routes (first (plan x)))))), pair "handoffs" (jsonInt (natToInt (listLen (second (plan x))))), pair "singleChanges" (wire changes), pair "middleCombinations" (wire combinations)]
+def evaluate : Job -> List Handoff -> Option Json := fun (x : Job) (es : List Handoff) => boolIf (limits (listLen es)) (bind (tally (target x) (first (plan x)) (edits (second (plan x)))) (fun (a : Totals) => bind (tally (target x) (first (plan x)) (grid es (second (plan x)))) (fun (b : Totals) => some (measured x a b)))) none
+def measure : Job -> Option Json := fun (x : Job) => bind (axes (first (plan x))) (evaluate x)
+
+def sample : Bytes -> Bytes -> (Json -> Script ExitCode) -> Script ExitCode := fun (a b : Bytes) (k : Json -> Script ExitCode) => load (fun (_ : Format) (x : Job) => option (stopWith "invalid-action-study") k (measure x)) (pair (pair a b) summaryOnly)
+def report : Json -> Json -> Script ExitCode := fun (a b : Json) => emitJSON (objectOf [pair "schema" (jsonText "route-action-study-v1"), pair "displayNames" (strings aliases), pair "settings" (settings distinct), pair "three" a, pair "four" b])
+def study : Entry := entryOf 134217728 4 (sample b"actions/three.json" b"actions/registry.json" (fun (a : Json) => sample b"actions/four.json" b"branches/registry.json" (report a))) cancelledRun

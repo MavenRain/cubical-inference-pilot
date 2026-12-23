@@ -1,0 +1,27 @@
+import "action-plan.lang" (Rule, Rules, Journey, link, ruleLimit)
+import "route-graph.lang" (Step, Route, Family)
+import "bridge-links.lang" (Mark, printed, issued, other)
+import "permutation.lang" (bac, acb, cab)
+
+def hub : Mark := pair "H-1" (pair (pair "RELAY" "H-2") "V-10")
+def hop : Mark -> Mark -> Step := fun (a b : Mark) => pair a (pair b none)
+def finish : List Step -> Route := fun (xs : List Step) => pair xs (pair other (pair (second issued) (pair none none)))
+def via : Route := finish [hop printed hub, hop hub other]
+def short : Route := finish [hop printed other]
+def splitFamily : Family := pair via [short]
+def firstLeg : Rule := pair (pair printed hub) bac
+def lastLeg : Rule := pair (pair hub other) acb
+def direct : Rule := pair (pair printed other) cab
+def joined : Option (List Journey) := some [pair via [bac, acb], pair short [cab]]
+
+def coverageLaw : Path (List (Option (List Journey))) [link [direct, lastLeg, firstLeg] splitFamily, link [firstLeg, lastLeg, direct] splitFamily, link [firstLeg, lastLeg] splitFamily, link [firstLeg, direct, direct] splitFamily, link [firstLeg, lastLeg, direct, direct] splitFamily, link [firstLeg, lastLeg, direct, pair (pair other hub) cab] splitFamily] [joined, joined, none, none, none, none] := refl
+
+-- All four components of a registration matter at either end.
+def altered : Mark -> Prod (Option (List Journey)) (Option (List Journey)) := fun (m : Mark) => pair (link [pair (pair printed m) bac, lastLeg, direct] splitFamily) (link [firstLeg, pair (pair m other) acb, direct] splitFamily)
+def Missing : Type 0 := Prod (Option (List Journey)) (Option (List Journey))
+def noneHere : Missing := pair none none
+def registrationLaw : Path (List Missing) [altered (pair "H-2" (second hub)), altered (pair "H-1" (pair (pair "DEPOT" "H-2") "V-10")), altered (pair "H-1" (pair (pair "RELAY" "H-1") "V-10")), altered (pair "H-1" (pair (pair "RELAY" "H-2") "V-11"))] [noneHere, noneHere, noneHere, noneHere] := refl
+
+def local : Route := finish []
+def emptyLaw : Path (Prod (Option (List Journey)) (Option (List Journey))) (pair (link [] (pair local [])) (link [direct] (pair local []))) (pair (some [pair local []]) none) := refl
+def limitLaw : Path (List Bool) [ruleLimit 0, ruleLimit 13, ruleLimit 14, ruleLimit 15] [true, true, true, false] := refl

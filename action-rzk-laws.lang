@@ -1,0 +1,13 @@
+import "action-rzk.lang" (word, compare, applied, relay)
+import "action-render.lang" (references)
+import "action-plan-laws.lang" (firstLeg, lastLeg, via)
+import "action-input-laws.lang" (privacy)
+import "permutation.lang" (cab)
+import "bench-data.lang" (demoCrew)
+import "checking.lang" (Source)
+import "delivery-proof.lang" (appears)
+
+def stepsLaw : Path Source (word "2" (references [lastLeg, firstLeg]) via) "(control-at A (first (second stops-2)) (first (second (second stops-2))) (relay-0 A) (control-at A (first stops-2) (first (second stops-2)) (relay-1 A) v))" := refl
+def bindingsLaw : Path (List Bool) [appears "relay-4 (A : U) : HandoffAt" (relay "4" lastLeg), appears "(acb A)" (relay "4" lastLeg), appears "leg-1 A) (to-root-2 A)" (compare "1" "2"), appears "lift-action-cube A v" (compare "1" "2")] [true, true, true, true] := refl
+def sample : Source := applied cab (pair demoCrew privacy)
+def resultLaw : Path (List Bool) [appears "initials , (omit , full)" sample, appears "movement Disclosure" sample, appears "movement PersonName" sample, appears "target-value" sample] [true, true, true, true] := refl

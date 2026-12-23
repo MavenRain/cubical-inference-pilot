@@ -1,0 +1,31 @@
+import "action-plan.lang" (Rule, Rules, ruleLimit)
+import "permutation.lang" (Permutation, Triple, row3)
+import "delivery-circuit.lang" (controlName, readControl)
+import "disclosure.lang" (DisclosureLevel, showName, showInitials, hideName)
+import "bridge-links.lang" (Mark)
+import "bridge-input.lang" (Card, readCard, cardJSON, sameJSON)
+import "route-admit.lang" (readMark, markJSON)
+import "bench-search.lang" (collect)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (objectOf, fieldAt, strField)
+
+def Policy : Type 0 := Triple DisclosureLevel
+def Contract : Type 0 := Prod Policy (Prod Permutation Rules)
+def Request : Type 0 := Prod Card Contract
+
+def disclosureName : DisclosureLevel -> Text := either (fun (_ : Unit) => "omit") (either (fun (_ : Unit) => "initials") (fun (_ : Unit) => "full"))
+def readSetting : Text -> Option DisclosureLevel := fun (s : Text) => boolIf (textEq s "omit") (some hideName) (boolIf (textEq s "initials") (some showInitials) (boolIf (textEq s "full") (some showName) none))
+def policyJSON : Policy -> Json := fun (v : Policy) => objectOf [pair "sender" (jsonText (disclosureName (first v))), pair "courier" (jsonText (disclosureName (first (second v)))), pair "recipient" (jsonText (disclosureName (second (second v))))]
+def readPolicy : Json -> Option Policy := fun (j : Json) => bind (readSetting (strField j "sender")) (fun (a : DisclosureLevel) => bind (readSetting (strField j "courier")) (fun (b : DisclosureLevel) => bind (readSetting (strField j "recipient")) (fun (c : DisclosureLevel) => some (row3 DisclosureLevel a b c))))
+
+def ruleJSON : Rule -> Json := fun (x : Rule) => objectOf [pair "from" (markJSON (first (first x))), pair "to" (markJSON (second (first x))), pair "code" (jsonText (controlName (second x)))]
+def readRule : Json -> Option Rule := fun (j : Json) => bind (readMark (fieldAt j "from")) (fun (a : Mark) => bind (readMark (fieldAt j "to")) (fun (b : Mark) => bind (readControl (strField j "code")) (fun (p : Permutation) => some (pair (pair a b) p))))
+
+def requestJSON : Request -> Json := fun (r : Request) => objectOf [pair "schema" (jsonText "route-actions-v1"), pair "source" (cardJSON (first r)), pair "target" (jsonText (controlName (first (second (second r))))), pair "disclosure" (policyJSON (first (second r))), pair "relays" (arrayOf Rule ruleJSON (second (second (second r))))]
+def readRules : List Json -> Option Rules := fun (xs : List Json) => boolIf (ruleLimit (listLen xs)) (collect Json Rule readRule xs) none
+def readContract : Json -> Option Contract := fun (j : Json) => bind (readPolicy (fieldAt j "disclosure")) (fun (v : Policy) => bind (readControl (strField j "target")) (fun (p : Permutation) => bind (bind (jsonAsArray (fieldAt j "relays")) readRules) (fun (xs : Rules) => some (pair v (pair p xs)))))
+
+-- Re-encoding checks the schema and rejects any unused fields, including
+-- unrecognized information inside a relay or registration.
+def checked : Json -> Request -> Option Request := fun (j : Json) (r : Request) => boolIf (sameJSON j (requestJSON r)) (some r) none
+def parseRequest : Json -> Option Request := fun (j : Json) => bind (readCard (fieldAt j "source")) (fun (c : Card) => bind (readContract j) (fun (x : Contract) => checked j (pair c x)))

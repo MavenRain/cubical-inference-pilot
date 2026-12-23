@@ -1,0 +1,187 @@
+{
+  "schema": "route-actions-v1",
+  "source": {
+    "alias": {
+      "code": "A-11",
+      "issuer": "DOCK",
+      "slip": "V-A11"
+    },
+    "evidence": {
+      "event": "E-A11",
+      "interval": {
+        "end": 1880435600,
+        "start": 1880432000
+      },
+      "receipt": "R-A11",
+      "status": "completed",
+      "tracking": "T-A07"
+    },
+    "id": "S-A11",
+    "roles": {
+      "courier": "Wesley",
+      "recipient": "Julian",
+      "sender": "Edith"
+    },
+    "text": "Wesley brought the reusable trunk from Edith to Julian."
+  },
+  "target": "cab",
+  "disclosure": {
+    "sender": "full",
+    "courier": "initials",
+    "recipient": "omit"
+  },
+  "relays": [
+    {
+      "from": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "DOCK",
+          "slip": "V-A11"
+        },
+        "source": "S-A11"
+      },
+      "to": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "DEPOT",
+          "slip": "D-V-A11"
+        },
+        "source": "D-A11"
+      },
+      "code": "bac"
+    },
+    {
+      "from": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "DOCK",
+          "slip": "V-A11"
+        },
+        "source": "S-A11"
+      },
+      "to": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "RELAY",
+          "slip": "H-V-A11"
+        },
+        "source": "H-A11"
+      },
+      "code": "cab"
+    },
+    {
+      "from": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "DEPOT",
+          "slip": "D-V-A11"
+        },
+        "source": "D-A11"
+      },
+      "to": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "EAST",
+          "slip": "X-V-A11"
+        },
+        "source": "X-A11"
+      },
+      "code": "cba"
+    },
+    {
+      "from": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "DEPOT",
+          "slip": "D-V-A11"
+        },
+        "source": "D-A11"
+      },
+      "to": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "WEST",
+          "slip": "Y-V-A11"
+        },
+        "source": "Y-A11"
+      },
+      "code": "bca"
+    },
+    {
+      "from": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "RELAY",
+          "slip": "H-V-A11"
+        },
+        "source": "H-A11"
+      },
+      "to": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "EAST",
+          "slip": "X-V-A11"
+        },
+        "source": "X-A11"
+      },
+      "code": "cab"
+    },
+    {
+      "from": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "RELAY",
+          "slip": "H-V-A11"
+        },
+        "source": "H-A11"
+      },
+      "to": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "WEST",
+          "slip": "Y-V-A11"
+        },
+        "source": "Y-A11"
+      },
+      "code": "bac"
+    },
+    {
+      "from": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "EAST",
+          "slip": "X-V-A11"
+        },
+        "source": "X-A11"
+      },
+      "to": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "END",
+          "slip": "Z-V-A11"
+        },
+        "source": "Z-A11"
+      },
+      "code": "bca"
+    },
+    {
+      "from": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "WEST",
+          "slip": "Y-V-A11"
+        },
+        "source": "Y-A11"
+      },
+      "to": {
+        "alias": {
+          "code": "A-11",
+          "issuer": "END",
+          "slip": "Z-V-A11"
+        },
+        "source": "Z-A11"
+      },
+      "code": "bac"
+    }
+  ]
+}

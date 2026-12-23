@@ -1,0 +1,41 @@
+import "hybrid-tests.lang" (test, run, fails, snapshot)
+import "test-runner.lang" (Transcript, Case, Outcome, stdoutText, cleanRun, denied, execTool, satisfies)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (asObject, objectOf, fieldAt, strField, every)
+import "delivery-proof.lang" (appears)
+import "bridge-input.lang" (sameJSON)
+import "hybrid-vectors.lang" (readJson)
+
+def cardinality : Int -> Json -> Bool := fun (n : Int) (j : Json) => option false (fun (xs : List Json) => intEq (natToInt (listLen xs)) n) (jsonAsArray j)
+def sizeLaw : Path (List Bool) [cardinality 0 (jsonArray []), cardinality 0 jsonNull, cardinality 2 (jsonArray [jsonNull, jsonNull]), cardinality 3 (jsonArray [jsonNull, jsonNull])] [true, false, true, false] := refl
+
+def everyAction : Text -> Json -> Bool := fun (p : Text) (j : Json) => option false (fun (xs : List Json) => fold (fun (x : Json) (ok : Bool) => boolAnd (textEq (strField x "action") p) ok) true xs) (jsonAsArray j)
+def job : Int -> Int -> Int -> Text -> Json -> Bool := fun (h n c : Int) (p : Text) (j : Json) => every [textEq (strField j "schema") "route-action-result-v1", textEq (strField j "target") p, cardinality h (fieldAt j "relays"), cardinality n (fieldAt j "paths"), cardinality c (fieldAt j "cubes"), everyAction p (fieldAt j "paths")]
+def trace : Json := objectOf [pair "action" (jsonText "cab")]
+def one : Json := objectOf [pair "schema" (jsonText "route-action-result-v1"), pair "target" (jsonText "cab"), pair "paths" (jsonArray [trace]), pair "cubes" (jsonArray []), pair "relays" (jsonArray [jsonNull])]
+def jobLaw : Path (List Bool) [job 1 1 0 "cab" one, job 0 1 0 "cab" one, job 1 2 0 "cab" one, job 1 1 1 "cab" one, job 1 1 0 "bac" one, job 1 1 0 "cab" jsonNull] [true, false, false, false, false, false] := refl
+
+def record : (Json -> Bool) -> Transcript -> Bool := fun (f : Json -> Bool) (t : Transcript) => boolAnd (cleanRun t) (f (asObject (stdoutText t)))
+def four : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "route-action-bundle-v1", sameJSON (fieldAt j "checkedBy") (jsonArray [jsonText "errand", jsonText "rzk"]), job 8 4 2 "cab" (fieldAt j "result"), textEq (strField (fieldAt (fieldAt j "result") "evidence") "receipt") "R-A11", appears "def fieldCube2" (strField j "errand"), appears "#define field-cube-2" (strField j "rzk")]
+def registry : Bytes := b"actions/registry.json"
+def three : Bytes := b"actions/three.json"
+def transfer : List Bytes -> List Bytes := run b"actions.lang" b"transfer"
+def examples : List Case := [test "four paths in the original registry" (transfer [b"actions/four.json", b"branches/registry.json", b"--bundle"]) (record four), test "one changed handoff with the same receipt" (transfer [b"actions/swapped.json", registry, b"--bundle"]) (denied (exitCodeOf 2) "action-disagreement"), fails "missing fourth branch" (transfer [three, b"branches/registry.json"]) "action-coverage", fails "extra declaration" (transfer [b"actions/four.json", registry]) "action-coverage", fails "invalid format" (transfer [three, registry, b"--other"]) "usage"]
+def checks : Entry := entryOf 134217728 4 (runAll examples) interruptTests
+def tasks : Bytes -> List Bytes := fun (e : Bytes) => run b"action-stress.lang" e nil
+def shapes : List Case := [test "zero handoffs" (tasks b"zero") (record (job 0 1 0 "abc")), test "only one comparison" (tasks b"pairOfPaths") (record (job 3 2 0 "cab")), test "one, two and three steps" (tasks b"unequal") (record (job 5 3 1 "cab")), test "all fourteen handoffs" (tasks b"allEight") (record (job 14 8 6 "cab")), test "disagreement in the last branch" (tasks b"badLast") (denied (exitCodeOf 2) "action-disagreement")]
+def stress : Entry := entryOf 134217728 4 (runAll shapes) interruptTests
+def files : List Case := [snapshot "three-route result" (transfer [three, registry]) b"actions/result.json", snapshot "Errand export" (transfer [three, registry, b"--source"]) b"actions/three.lang", snapshot "Dedekind export" (transfer [three, registry, b"--rzk"]) b"actions/three.rzk", snapshot "substitutions and middle combinations" (run b"action-study.lang" b"study" nil) b"actions/study.json"]
+def snapshots : Entry := entryOf 134217728 4 (runAll files) interruptTests
+
+def set : Json -> Text -> Json -> Json := fun (j : Json) (key : Text) (v : Json) => option jsonNull (fun (m : Map Text Json) => jsonObject (mapInsert m key v)) (jsonAsObject j)
+def duplicate : Json -> Json := fun (j : Json) => option jsonNull (fun (xs : List Json) => option jsonNull (fun (x : Json) => set j "relays" (jsonArray (cons x xs))) (listGet xs 0)) (jsonAsArray (fieldAt j "relays"))
+def list : Json := objectOf [pair "relays" (jsonArray [trace])]
+def duplicateLaw : Path Json (duplicate list) (objectOf [pair "relays" (jsonArray [trace, trace])]) := refl
+
+def submit : Text -> Json -> ExitCode -> Text -> Case := fun (title : Text) (j : Json) (n : ExitCode) (s : Text) => pair title (scriptMap Outcome Bool (satisfies (denied n s)) (execTool (transfer [b"/dev/stdin", registry]) (textToBytes (jsonPrint j))))
+def altered : Json -> Text -> Text -> Json := fun (j : Json) (a b : Text) => asObject (textReplace a b (jsonPrint j))
+def invalid : Text -> Json -> Case := fun (title : Text) (j : Json) => submit title j (exitCodeOf 3) "invalid-action-request"
+def validPipe : Json -> Json -> Case := fun (j expected : Json) => pair "standard input matches the complete file result" (scriptMap Outcome Bool (satisfies (record (sameJSON expected))) (execTool (transfer [b"-", registry]) (textToBytes (jsonPrint j))))
+def badInput : Json -> List Case := fun (j : Json) => cons (invalid "wrong schema" (set j "schema" (jsonText "wrong"))) [invalid "extra property" (set j "unknown" jsonNull), invalid "invalid permutation" (altered j "\"bca\"" "\"bba\""), invalid "unknown disclosure" (altered j "\"initials\"" "\"phone\""), invalid "missing list" (set j "relays" jsonNull), submit "duplicate handoff" (duplicate j) (exitCodeOf 3) "action-coverage", submit "stale slip" (altered j "H-V-A11" "H-V-A12") (exitCodeOf 3) "action-coverage", submit "wrong declared action" (set j "target" (jsonText "cba")) (exitCodeOf 2) "action-disagreement", submit "receipt rejected by the terminal" (altered j "R-A11" "R-A12") (exitCodeOf 2) "receipt-unavailable"]
+def inputs : Entry := entryOf 134217728 4 (readJson three (fun (j : Json) => readJson b"actions/result.json" (fun (expected : Json) => runAll (cons (validPipe j expected) (badInput j))))) interruptTests

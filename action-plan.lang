@@ -1,0 +1,26 @@
+import "route-graph.lang" (Step, Route, Family, routes)
+import "bridge-links.lang" (Mark)
+import "route-admit.lang" (markJSON)
+import "permutation.lang" (Permutation, Controls)
+import "bench-search.lang" (collect, mapList)
+
+def Handoff : Type 0 := Prod Mark Mark
+def Rule : Type 0 := Prod Handoff Permutation
+def Rules : Type 0 := List Rule
+def Journey : Type 0 := Prod Route Controls
+
+-- Use ordered registration pairs, including both sources and both slips.
+def edge : Step -> Handoff := fun (s : Step) => pair (first s) (first (second s))
+def edgeKey : Handoff -> Text := fun (e : Handoff) => jsonPrint (jsonArray [markJSON (first e), markJSON (second e)])
+def needed : List Route -> Map Text Unit := fun (rs : List Route) => fold (fun (r : Route) (d : Map Text Unit) => fold (fun (s : Step) (a : Map Text Unit) => mapInsert a (edgeKey (edge s)) unit) d (first r)) mapEmpty rs
+def handoffs : Rules -> Map Text Permutation := fun (xs : Rules) => fold (fun (x : Rule) (d : Map Text Permutation) => mapInsert d (edgeKey (first x)) (second x)) mapEmpty xs
+def assign : Map Text Permutation -> Route -> Option Journey := fun (d : Map Text Permutation) (r : Route) => bind (collect Step Permutation (fun (s : Step) => mapLookup d (edgeKey (edge s))) (first r)) (fun (ps : Controls) => some (pair r ps))
+
+-- Matching cardinality and a successful lookup for every distinct edge
+-- exclude omissions, duplicates and unused declarations together.
+def cover : Rules -> List Route -> Option (List Journey) := fun (xs : Rules) (rs : List Route) => boolIf (intEq (natToInt (listLen xs)) (natToInt (mapSize (needed rs)))) (collect Route Journey (assign (handoffs xs)) rs) none
+def link : Rules -> Family -> Option (List Journey) := fun (xs : Rules) (ps : Family) => cover xs (routes ps)
+def words : List Journey -> List Controls := mapList Journey Controls (fun (r : Journey) => second r)
+
+-- The three-hop binary tree has at most 2 + 4 + 8 distinct edges.
+def ruleLimit : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 14

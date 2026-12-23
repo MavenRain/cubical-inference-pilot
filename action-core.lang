@@ -1,0 +1,10 @@
+import "permutation.lang" (Permutation, Controls, Triple, abc, firstThen)
+import "delivery-circuit.lang" (route3, controlName)
+
+-- Fold the suffix first. The left argument of firstThen acts first.
+def collapse : Controls -> Permutation := fun (ps : Controls) => fold firstThen abc ps
+
+-- Execute every handoff with the independent wiring table.
+def perform : (A : Type 0) -> Controls -> Triple A -> Triple A := fun (A : Type 0) (ps : Controls) => fold (fun (p : Permutation) (after : Triple A -> Triple A) (v : Triple A) => after (route3 A p v)) (fun (v : Triple A) => v) ps
+
+def unanimousAction : Permutation -> List Controls -> Bool := fun (target : Permutation) (words : List Controls) => boolAnd (intLt 0 (natToInt (listLen words))) (fold (fun (ps : Controls) (ok : Bool) => boolAnd ok (textEq (controlName (collapse ps)) (controlName target))) true words)

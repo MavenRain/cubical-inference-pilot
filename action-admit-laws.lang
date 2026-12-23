@@ -1,0 +1,16 @@
+import "action-admit.lang" (Decision, denied, accepted, admit)
+import "action-plan.lang" (Rules)
+import "action-input-laws.lang" (privacy, declaration)
+import "route-graph.lang" (Graph, Claim, Route)
+import "bridge-input.lang" (Card, readCard, printedJSON)
+import "bridge-links.lang" (printed, issued, other)
+import "bench-data.lang" (demoCrew)
+import "field-types.lang" (completed)
+import "permutation.lang" (Permutation, bac, cab)
+
+def claim : Text -> Claim := fun (r : Text) => pair (second issued) (pair none (some (pair (pair "D-8" (pair 65 66)) r)))
+def registry : Text -> Graph := fun (r : Text) => cons (pair printed (inr (pair other none))) [pair other (inl (claim r))]
+def direct : Route := pair [pair printed (pair other none)] (pair other (claim "R-98"))
+def run : Graph -> Permutation -> Rules -> Decision := fun (g : Graph) (p : Permutation) (xs : Rules) => option (denied "invalid-test-card") (fun (c : Card) => admit (inl g) (pair c (pair privacy (pair p xs)))) (readCard printedJSON)
+def success : Decision := accepted (pair (pair (pair (second issued) (pair "D-8" (pair (pair 65 66) completed))) "R-98") (pair (pair demoCrew privacy) (pair bac (pair (pair (pair direct []) [declaration]) [pair direct [bac]]))))
+def decisionsLaw : Path (List Decision) [run (registry "R-98") bac [declaration], run (registry "R-98") cab [declaration], run (registry "R-98") bac [], run (registry "R-99") bac [declaration], run [] bac [declaration]] [success, denied "action-disagreement", denied "action-coverage", denied "receipt-unavailable", denied "unregistered"] := refl

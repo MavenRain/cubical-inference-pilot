@@ -455,6 +455,32 @@ Follow `index-cube-1` to `field-cube-1`. The index tracks the parcel, completed 
 
 The second cube uses routes 2, 3 and 0. Try `langc run cube-mutations.lang checks`. One test substitutes `to-root-3` in the first filler, where the boundary requires `to-root-2`. Both are declared and reach the right parcel. The type error identifies the different intermediate route. The [experiment notes](cubes/README.md) give the scope and cost of these checks.
 
+## Route-dependent field actions
+
+Suppose the starting slots contain Edith, Wesley and Julian, in sender, courier and recipient order. Each slot also has a disclosure setting. The instruction `cab` moves the first item to slot C, the second to A and the third to B. Read the result in order A, B, C.
+
+```sh
+langc run actions.lang transfer actions/three.json actions/registry.json
+```
+
+| Slot | Before | After |
+|---|---|---|
+| A | Edith, full | Wesley, initials |
+| B | Wesley, initials | Julian, omit |
+| C | Julian, omit | Edith, full |
+
+The [report](actions/result.json) shows how each route got there. Follow path 0 by hand. `bac` swaps the first two items, yielding Wesley, Edith, Julian. Then `cba` reverses the list to Julian, Edith, Wesley. Finally `bca` moves Julian to B, Edith to C and Wesley to A. The settings follow the same moves. The report includes the original names even for `omit`. It demonstrates how to transport a policy, so use synthetic data.
+
+Now change just the handoff from H to X. Leave the graph, parcel, completed delivery and receipt alone.
+
+```sh
+langc run actions.lang transfer actions/swapped.json actions/registry.json
+```
+
+The command exits 2 with `action-disagreement`. Path 2 now puts Julian first and Wesley second. If both had the display name Jay, the visible names would still read Jay, Jay, Edith. The first two settings would be wrong.
+
+For the proof, open [the Rzk example](actions/three.rzk) and find `agrees-2`. It compares functions for an arbitrary type `A`, so it does not rely on particular names. Then follow `field-cube-1` for the comparison through path 2 and `applied` for the concrete payload. The [experiment notes](actions/README.md) explain the proof boundary and how to reproduce the two graphs.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

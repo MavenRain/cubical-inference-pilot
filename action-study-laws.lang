@@ -1,0 +1,15 @@
+import "action-study.lang" (axis, axes, wire, limits)
+import "action-trials.lang" (totals)
+import "action-plan.lang" (Handoff)
+import "action-plan-laws.lang" (via, hop, hub, finish)
+import "route-graph.lang" (Route)
+import "route-graph-laws.lang" (dock, depot)
+import "bridge-links.lang" (printed, other)
+import "checking.lang" (objectOf)
+
+def left : Route := finish [hop printed hub, hop hub dock, hop dock other]
+def right : Route := finish [hop printed hub, hop hub depot, hop depot other]
+def dimensionLaw : Path (List (Option (List Handoff))) [axes (pair left [right]), axes (pair left [left]), axes (pair left [via]), axes (pair via [])] [some [pair hub dock, pair hub depot], none, none, none] := refl
+def absentLaw : Path (Prod (Option Handoff) (Option Handoff)) (pair (axis (pair left []) right) (axis (pair left [right]) right)) (pair none (some (pair hub depot))) := refl
+def sizeLaw : Path (List Bool) [limits 1, limits 3, limits 4, limits 5] [true, true, true, false] := refl
+def resultLaw : Path Json (wire (totals 35 0 7 1 1)) (objectOf [pair "tested" (jsonInt 35), pair "consensus" (jsonInt 0), pair "repeatedNames" (jsonInt 7), pair "distinctSettings" (jsonInt 1), pair "declaredAction" (jsonInt 1)]) := refl

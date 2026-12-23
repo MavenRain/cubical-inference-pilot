@@ -1,0 +1,35 @@
+import "permutation.lang" (Position, Permutation, Triple, Controls, place, pick3, columns, destination)
+import "action-core.lang" (collapse, perform)
+import "field-types.lang" (Indexed, atKey, DeliveryIdentity, DeliveryReceipt, ReceiptAt, tagReceipt)
+import "bridge-types.lang" (Registration)
+
+def Stations : Type 0 := Prod Registration Registration
+def HandoffAt : Registration -> Registration -> Type 0 := fun (a b : Registration) => Indexed Stations Permutation (pair a b)
+def crossing : (a b : Registration) -> Permutation -> HandoffAt a b := fun (a b : Registration) => atKey Stations Permutation (pair a b)
+def controlAt : (a b : Registration) -> HandoffAt a b -> Permutation := fun (a b : Registration) (r : HandoffAt a b) => second (witness r)
+
+def Effect : Type 0 -> Type 0 := fun (A : Type 0) => Prod Permutation (Triple A -> Triple A)
+def intent : (A : Type 0) -> Permutation -> Effect A := fun (A : Type 0) (p : Permutation) => pair p (place A p)
+def actionOf : (A : Type 0) -> Controls -> Effect A := fun (A : Type 0) (ps : Controls) => pair (collapse ps) (perform A ps)
+
+-- The code changes the slot type. Each payload uses the full sequence
+-- of table lookups. The receipt stays at its own completed occurrence.
+def DeliveryTag : Type 0 := Prod DeliveryIdentity DeliveryReceipt
+def AtStop : (X A : Type 0) -> DeliveryTag -> Type 0 := fun (X A : Type 0) (t : DeliveryTag) => Prod (X -> A) (ReceiptAt (first t))
+def atStop : (A : Type 0) -> (t : DeliveryTag) -> (Position -> A) -> AtStop Position A t := fun (A : Type 0) (t : DeliveryTag) (f : Position -> A) => pair f (tagReceipt (first t) (second t))
+def outputAt : (A : Type 0) -> Effect A -> Triple A -> Position -> A := fun (A : Type 0) (e : Effect A) (v : Triple A) => pick3 A (second e v)
+def SlotLine : Type 1 := Permutation -> Path Type 0 Position Position
+def Transport : SlotLine -> Type 1 := fun (u : SlotLine) => (p : Permutation) -> (A : Type 0) -> (f : Position -> A) -> PathP (fun (i : I) => u p @ i -> A) (fun (s : Position) => f (destination p s)) f
+
+def journeyLine : SlotLine -> (A : Type 0) -> DeliveryTag -> Effect A -> Triple A -> Type 0 := fun (u : SlotLine) (A : Type 0) (t : DeliveryTag) (e : Effect A) (v : Triple A) => PathP (fun (i : I) => AtStop (u (first e) @ i) A t) (atStop A t (fun (s : Position) => outputAt A e v (destination (first e) s))) (atStop A t (outputAt A e v))
+def movement : (u : SlotLine) -> Transport u -> (A : Type 0) -> (t : DeliveryTag) -> (e : Effect A) -> (v : Triple A) -> journeyLine u A t e v := fun (u : SlotLine) (f : Transport u) (A : Type 0) (t : DeliveryTag) (e : Effect A) (v : Triple A) (i : I) => pair (f (first e) A (outputAt A e v) @ i) (tagReceipt (first t) (second t))
+def displayAt : (A : Type 0) -> (t : DeliveryTag) -> AtStop Position A t -> Prod (Triple A) (ReceiptAt (first t)) := fun (A : Type 0) (t : DeliveryTag) (x : AtStop Position A t) => pair (columns A (first x)) (second x)
+
+-- Keep the slot line abstract through the lift. Supplying the existing
+-- permutationPath and deliveryPayload specializes it to delivery roles.
+def ActionSquare : (u : SlotLine) -> Transport u -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> (x y : Effect A) -> Path (Effect A) x y -> Type 0 := fun (u : SlotLine) (f : Transport u) (A : Type 0) (t : DeliveryTag) (v : Triple A) (x y : Effect A) (d : Path (Effect A) x y) => PathP (fun (j : I) => journeyLine u A t (d @ j) v) (movement u f A t x v) (movement u f A t y v)
+def liftComparison : (u : SlotLine) -> (f : Transport u) -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> (x y : Effect A) -> (d : Path (Effect A) x y) -> ActionSquare u f A t v x y d := fun (u : SlotLine) (f : Transport u) (A : Type 0) (t : DeliveryTag) (v : Triple A) (x y : Effect A) (d : Path (Effect A) x y) (j : I) => movement u f A t (d @ j) v
+def liftActionCube : (u : SlotLine) -> (f : Transport u) -> (A : Type 0) -> (t : DeliveryTag) -> (v : Triple A) -> (x y : Effect A) -> (d e : Path (Effect A) x y) -> (box : Path (Path (Effect A) x y) d e) -> PathP (fun (k : I) => ActionSquare u f A t v x y (box @ k)) (liftComparison u f A t v x y d) (liftComparison u f A t v x y e) := fun (u : SlotLine) (f : Transport u) (A : Type 0) (t : DeliveryTag) (v : Triple A) (x y : Effect A) (d e : Path (Effect A) x y) (box : Path (Path (Effect A) x y) d e) (k : I) => liftComparison u f A t v x y (box @ k)
+
+def Display : (A : Type 0) -> DeliveryTag -> Type 0 := fun (A : Type 0) (t : DeliveryTag) => Prod (Triple A) (ReceiptAt (first t))
+def readBoth : (u : SlotLine) -> (A : Type 0) -> (t : DeliveryTag) -> (e : Effect A) -> (v : Triple A) -> journeyLine u A t e v -> Prod (Display A t) (Display A t) := fun (u : SlotLine) (A : Type 0) (t : DeliveryTag) (e : Effect A) (v : Triple A) (p : journeyLine u A t e v) => pair (displayAt A t (p @ i0)) (displayAt A t (p @ i1))
