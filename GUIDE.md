@@ -430,6 +430,31 @@ langc run routes.lang exportProofs Q-A09 roles bridges/labeled.json branches/fie
 
 For Q-A05 the terminals disagree on the parcel. The witness list is empty. For Q-A09 one interval ends a second later. The receipt is withheld, but the tracking witness still carries `T-A07`. The [benchmark](branches/README.md) compares these decisions with what happens when only the first successor is visible.
 
+## Coherence between route comparisons
+
+Q-A11 has four complete routes. All end at Z-A11 and all carry tracking number `T-A07` and receipt `R-A11`. The question here is whether the *comparisons* of those transfers agree.
+
+```sh
+langc run routes.lang exportCubes Q-A11 roles bridges/labeled.json branches/registry.json
+langc check --json cubes/Q-A11-receipt.lang
+rzk typecheck cubes/Q-A11-receipt.rzk
+```
+
+Look at `witnesses[1]` in the JSON. Its `route.paths` are numbered from zero. The letters below omit the common `-A11` suffix.
+
+| Number | Registrations | Rzk name | Role in the first cube |
+|---:|---|---|---|
+| 0 | S, D, X, Z | `composed` | C, the reference |
+| 1 | S, D, Y, Z | `branch-1` | A, the starting route |
+| 2 | S, H, X, Z | `branch-2` | B, the intermediate route |
+| 3 | S, H, Y, Z | `branch-3` | Used in the second cube |
+
+Open the [Rzk receipt](cubes/Q-A11-receipt.rzk) at `fill-1`. Its bottom is the comparison from route 1 to route 2, and its right edge compares route 2 with route 0. Evaluating it at `1_I` gives the composite `via-1`. The term `identity-cube-1` compares the direct square with that composite. Every slice keeps the same two boundary paths.
+
+Follow `index-cube-1` to `field-cube-1`. The index tracks the parcel, completed occurrence and interval. The outer `PathP` compares two squares of receipt transfers at those indices. Look for `composeCheck1` in the [Errand receipt](cubes/Q-A11-receipt.lang) to see the link to ordinary path composition.
+
+The second cube uses routes 2, 3 and 0. Try `langc run cube-mutations.lang checks`. One test substitutes `to-root-3` in the first filler, where the boundary requires `to-root-2`. Both are declared and reach the right parcel. The type error identifies the different intermediate route. The [experiment notes](cubes/README.md) give the scope and cost of these checks.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

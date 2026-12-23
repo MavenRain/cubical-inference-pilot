@@ -1,0 +1,33 @@
+import "branch-size.lang" (jobs, number, failed)
+import "branch-width.lang" (Layout, layouts, one, two, four, eight, dense, graph, origin, Counts, count)
+import "cube-stats.lang" (fixture, other, Measurement, compare, report)
+import "route-wire.lang" (Tasks, Submission, Batch, squares, cubes, requestAt)
+import "route-admit.lang" (Certificate)
+import "route-paths.lang" (comparisons)
+import "route-graph.lang" (Family, networkTable, converge, Fault, fan)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (cancelledRun)
+import "checking.lang" (strField, objectOf)
+import "hybrid-vectors.lang" (emitJSON)
+import "output.lang" (writeResult)
+
+def cubeCount : Layout -> Result Fault Nat := fun (l : Layout) => resultCase Fault Family (Result Fault Nat) (resErr Fault Nat) (fun (ps : Family) => resOk Fault Nat (listLen (fan ps))) (converge (networkTable (graph l)) origin)
+def widthLaw : Path (List (Result Fault Nat)) (mapList Layout (Result Fault Nat) cubeCount layouts) [resOk Fault Nat 0, resOk Fault Nat 0, resOk Fault Nat 2, resOk Fault Nat 6, resOk Fault Nat 6] := refl
+
+def at : Nat -> List Json -> List Json -> Nat -> Option Measurement := fun (n : Nat) (base extra : List Json) (i : Nat) => bind (listGet base i) (fun (a : Json) => bind (listGet extra i) (fun (b : Json) => compare (intEq (natToInt n) 0) a b))
+def atLaw : Path (List (Option Measurement)) [at 0 [fixture] [other] 0, at 1 [fixture] [other] 0, at 2 [fixture] [other] 1, at 0 [fixture, other] [fixture, other] 1] [none, some (pair (pair 2 1) (pair 1 4)), none, some (pair (pair 1 4) (pair 1 4))] := refl
+def row : Counts -> Nat -> Measurement -> Measurement -> Json := fun (c : Counts) (n : Nat) (a b : Measurement) => objectOf [pair "paths" (number (first c)), pair "branchComparisons" (number (first (second c))), pair "shortcutComparisons" (number (second (second c))), pair "cubesPerField" (number n), pair "tracking" (report a), pair "receipt" (report b)]
+def result : Counts -> Nat -> List Json -> List Json -> Option Json := fun (c : Counts) (n : Nat) (base extra : List Json) => bind (at n base extra 0) (fun (a : Measurement) => bind (at n base extra 1) (fun (b : Measurement) => some (row c n a b)))
+def compareLayout : Layout -> Counts -> Nat -> Batch -> Script ExitCode := fun (l : Layout) (c : Counts) (n : Nat) (xs : Batch) => requestAt squares (inr (graph l)) (fun (_ : Tasks) (base : List Json) => requestAt cubes (inr (graph l)) (fun (_ : Tasks) (extra : List Json) => option failed emitJSON (result c n base extra)) xs) xs
+-- Count the exact family carried by the admitted job. Reconstructing
+-- the network inside the measurement loop duplicates the search.
+def forFamily : Layout -> Batch -> Family -> Script ExitCode := fun (l : Layout) (xs : Batch) (ps : Family) => resultCase Fault Counts (Script ExitCode) (fun (_ : Fault) => failed) (fun (c : Counts) => compareLayout l c (listLen (fan ps)) xs) (count ps (comparisons ps))
+def runJobs : Layout -> Batch -> Script ExitCode := fun (l : Layout) (xs : Batch) => option failed (fun (x : Submission) => either (fun (_ : Unit) => failed) (fun (c : Certificate) => forFamily l xs (second c)) (second (second x))) (listGet xs 0)
+def trial : Layout -> Script ExitCode := fun (l : Layout) => option failed (runJobs l) (jobs l)
+
+def single : Entry := entryOf 67108864 4 (trial one) cancelledRun
+def split : Entry := entryOf 67108864 4 (trial two) cancelledRun
+def merged : Entry := entryOf 67108864 4 (trial four) cancelledRun
+def full : Entry := entryOf 67108864 4 (trial eight) cancelledRun
+def shortcuts : Entry := entryOf 67108864 4 (trial dense) cancelledRun
+def receiptRzk : Entry := entryOf 67108864 4 (option failed (requestAt cubes (inr (graph dense)) (fun (_ : Tasks) (ps : List Json) => option failed (fun (j : Json) => writeResult (pair (strField j "rzk") (exitCodeOf 0))) (listGet ps 1))) (jobs dense)) cancelledRun

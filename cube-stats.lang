@@ -1,0 +1,23 @@
+import "checking.lang" (objectOf, strField, fieldAt, every)
+
+def Sizes : Type 0 := Prod Nat Nat
+def Delta : Type 0 := Prod Int Int
+def Measurement : Type 0 := Prod Sizes Sizes
+def length : Json -> Text -> Nat := fun (j : Json) (k : Text) => bytesLen (textToBytes (strField j k))
+def size : Json -> Sizes := fun (j : Json) => pair (length j "errand") (length j "rzk")
+def difference : Nat -> Nat -> Int := fun (before after : Nat) => intSub (natToInt after) (natToInt before)
+def change : Sizes -> Sizes -> Delta := fun (before after : Sizes) => pair (difference (first before) (first after)) (difference (second before) (second after))
+def same : Json -> Json -> Bool := fun (a b : Json) => textEq (jsonPrint a) (jsonPrint b)
+def complete : Json -> Bool := fun (p : Json) => every [boolNot (same (fieldAt p "transfer") jsonNull), boolNot (textEq (strField p "errand") ""), boolNot (textEq (strField p "rzk") "")]
+def identical : Json -> Json -> Bool := fun (a b : Json) => boolAnd (textEq (strField a "errand") (strField b "errand")) (textEq (strField a "rzk") (strField b "rzk"))
+def compare : Bool -> Json -> Json -> Option Measurement := fun (fixed : Bool) (base cube : Json) => boolIf (every [complete base, complete cube, same (fieldAt base "transfer") (fieldAt cube "transfer"), boolIf fixed (identical base cube) true]) (some (pair (size base) (size cube))) none
+def columns : Int -> Int -> Json := fun (e z : Int) => objectOf [pair "errand" (jsonInt e), pair "rzk" (jsonInt z)]
+def bytes : Sizes -> Json := fun (n : Sizes) => columns (natToInt (first n)) (natToInt (second n))
+def delta : Delta -> Json := fun (d : Delta) => columns (first d) (second d)
+def report : Measurement -> Json := fun (m : Measurement) => objectOf [pair "reference" (bytes (first m)), pair "withCubes" (bytes (second m)), pair "extra" (delta (change (first m) (second m)))]
+
+def data : Text -> Text -> Text -> Json := fun (v a b : Text) => objectOf [pair "transfer" (jsonText v), pair "errand" (jsonText a), pair "rzk" (jsonText b)]
+def fixture : Json := data "same" "π" "a"
+def other : Json := data "same" "c" "δδ"
+def deltaLaw : Path (Prod Delta Delta) (pair (change (size fixture) (size other)) (change (size fixture) (size fixture))) (pair (pair (intSub 0 1) 3) (pair 0 0)) := refl
+def controlLaw : Path (List (Option Measurement)) [compare true fixture fixture, compare true fixture (data "same" "δ" "c"), compare false fixture other, compare false fixture (data "changed" "c" "δδ"), compare false (data "same" "" "a") other, compare false fixture (data "same" "c" ""), compare false jsonNull jsonNull] [some (pair (pair 2 1) (pair 2 1)), none, some (pair (pair 2 1) (pair 1 4)), none, none, none, none] := refl

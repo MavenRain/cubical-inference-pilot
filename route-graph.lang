@@ -60,3 +60,19 @@ def converge : Table -> Mark -> Resolution := fun (d : Table) => advance d (adva
 -- The original one-route API cannot represent a choice.
 def onlyRoute : Family -> Outcome := fun (ps : Family) => option (resolved (first ps)) (fun (_ : Route) => blocked (broken ambiguous)) (listGet (second ps) 0)
 def follow : Table -> Mark -> Outcome := fun (d : Table) (m : Mark) => resultCase Fault Family Outcome blocked onlyRoute (converge d m)
+
+-- A trail records the exact registrations of a complete route in order.
+-- Fill unused positions with the terminal. Admission excludes repeated keys.
+def Trail : Type 0 := Prod Mark (Prod Mark (Prod Mark Mark))
+def station : Route -> Nat -> Mark := fun (r : Route) (n : Nat) => option (first (second r)) (fun (s : Step) => first s) (listGet (first r) n)
+def trail : Route -> Trail := fun (r : Route) => pair (station r 0) (pair (station r 1) (pair (station r 2) (first (second r))))
+def Alternative : Type 0 := Prod Nat Route
+def Corner : Type 0 := Prod Alternative Alternative
+-- Route zero is the existing reference. Compare consecutive alternatives
+-- in the same order as the previously checked squares. Exclude shortcuts.
+def numberRoute : Route -> (List Route -> List Alternative) -> List Route -> List Alternative := fun (r : Route) (next : List Route -> List Alternative) (seen : List Route) => cons (pair (listLen seen) r) (next (cons r seen))
+def endRoutes : List Route -> List Alternative := fun (_ : List Route) => nil
+def alternatives : Family -> List Alternative := fun (ps : Family) => fold numberRoute endRoutes (second ps) [first ps]
+def connect : Alternative -> (Option Alternative -> List Corner) -> Option Alternative -> List Corner := fun (b : Alternative) (next : Option Alternative -> List Corner) (a : Option Alternative) => option (next (some b)) (fun (x : Alternative) => cons (pair x b) (next (some b))) a
+def endCorners : Option Alternative -> List Corner := fun (_ : Option Alternative) => nil
+def fan : Family -> List Corner := fun (ps : Family) => fold connect endCorners (alternatives ps) none

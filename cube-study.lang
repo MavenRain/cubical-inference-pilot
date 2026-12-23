@@ -1,0 +1,21 @@
+import "cube-example.lang" (withJSON, emit, rejected)
+import "cube-stats.lang" (same)
+import "hybrid-vectors.lang" (readJson)
+import "hybrid-tests.lang" (run)
+import "bench-input.lang" (cancelledRun)
+import "checking.lang" (objectOf, fieldAt)
+
+-- Project each paired row back to the original width study. Require
+-- every published reference size to reproduce before reporting a delta.
+def reference : Json -> Json := fun (j : Json) => objectOf [pair "paths" (fieldAt j "paths"), pair "branchComparisons" (fieldAt j "branchComparisons"), pair "shortcutComparisons" (fieldAt j "shortcutComparisons"), pair "tracking" (fieldAt (fieldAt j "tracking") "reference"), pair "receipt" (fieldAt (fieldAt j "receipt") "reference")]
+def old : Json := objectOf [pair "paths" (jsonInt 1), pair "branchComparisons" (jsonInt 0), pair "shortcutComparisons" (jsonInt 0), pair "tracking" (jsonInt 19), pair "receipt" (jsonInt 23)]
+def tiny : Int -> Int -> Json := fun (t r : Int) => objectOf [pair "paths" (jsonInt 1), pair "branchComparisons" (jsonInt 0), pair "shortcutComparisons" (jsonInt 0), pair "tracking" (objectOf [pair "reference" (jsonInt t)]), pair "receipt" (objectOf [pair "reference" (jsonInt r)])]
+def projectionLaw : Path (Prod Json Bool) (pair (reference (tiny 19 23)) (same old (reference (tiny 23 19)))) (pair old false) := refl
+
+def labels : List Bytes := [b"single", b"split", b"merged", b"full", b"shortcuts"]
+def Next : Type 0 := (List Json -> Script ExitCode) -> Script ExitCode
+def collect : Bytes -> Next -> Next := fun (name : Bytes) (next : Next) (k : List Json -> Script ExitCode) => withJSON (run b"cube-size.lang" name nil) (fun (row : Json) => next (fun (rest : List Json) => k (cons row rest)))
+def table : List Json -> Json := fun (xs : List Json) => objectOf [pair "query" (jsonText "Q-A10"), pair "source" (jsonText "S-A10"), pair "unit" (jsonText "utf8-bytes"), pair "measurements" (jsonArray xs)]
+def originals : List Json -> List Json := fun (xs : List Json) => fold (fun (x : Json) (ys : List Json) => cons (reference x) ys) nil xs
+def finish : List Json -> Script ExitCode := fun (xs : List Json) => readJson b"branches/sizes.json" (fun (j : Json) => boolIf (same (table (originals xs)) j) (emit (jsonPrint (table xs))) rejected)
+def study : Entry := entryOf 67108864 4 (fold collect (fun (k : List Json -> Script ExitCode) => k nil) labels finish) cancelledRun

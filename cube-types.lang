@@ -1,0 +1,39 @@
+import "field-types.lang" (Indexed, atKey, alongKey)
+import "route-types.lang" (liftSquare)
+import "bridge-types.lang" (Registration)
+
+-- X will be the space of assignment paths with fixed endpoints.
+-- The bottom edge is ab, the right edge is bc and the top is their composite.
+def pasteFill : (X : Type 0) -> (a b c : X) -> (ab : Path X a b) -> (bc : Path X b c) -> PathP (fun (k : I) => Path X a (bc @ k)) ab (trans X a b c ab bc) := fun (X : Type 0) (a b c : X) (ab : Path X a b) (bc : Path X b c) (k j : I) => hcomp X (~j \/ j \/ ~k) (fun (r : I) => [ ~j -> a, j -> bc @ (k /\ r), ~k -> ab @ j ]) (ab @ j)
+
+def FieldFace : (K A : Type 0) -> (s t : K) -> (p q : Path K s t) -> A -> Path (Path K s t) p q -> Type 0 := fun (K A : Type 0) (s t : K) (p q : Path K s t) (v : A) (d : Path (Path K s t) p q) => PathP (fun (j : I) => PathP (fun (i : I) => Indexed K A (d @ j @ i)) (atKey K A s v) (atKey K A t v)) (alongKey K A s t p v) (alongKey K A s t q v)
+def liftCube : (K A : Type 0) -> (s t : K) -> (p q : Path K s t) -> (d e : Path (Path K s t) p q) -> (box : Path (Path (Path K s t) p q) d e) -> (v : A) -> PathP (fun (k : I) => FieldFace K A s t p q v (box @ k)) (liftSquare K A s t p q d v) (liftSquare K A s t p q e v) := fun (K A : Type 0) (s t : K) (p q : Path K s t) (d e : Path (Path K s t) p q) (box : Path (Path (Path K s t) p q) d e) (v : A) (k : I) => liftSquare K A s t p q (box @ k) v
+
+-- Four registration slots. Repeat the terminal in unused slots. A repeated
+-- registration cannot be a real additional step on an admitted route.
+-- The four slots form a finite domain. Keeping a single Registration
+-- codomain avoids expanding four copies of its spelling proofs per face.
+def Stop : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def departure : Stop := inl (inl unit)
+def firstStop : Stop := inl (inr unit)
+def secondStop : Stop := inr (inl unit)
+def arrival : Stop := inr (inr unit)
+def Itinerary : Type 0 := Stop -> Registration
+def history : Registration -> Registration -> Registration -> Registration -> Itinerary := fun (a b c d : Registration) => either (either (fun (_ : Unit) => a) (fun (_ : Unit) => b)) (either (fun (_ : Unit) => c) (fun (_ : Unit) => d))
+def Ends : Type 0 := Prod Itinerary Itinerary
+def Marked : Type 0 -> Type 0 := fun (X : Type 0) => Prod Itinerary X
+def Face : (X : Type 0) -> Marked X -> Marked X -> Type 0 := fun (X : Type 0) (x y : Marked X) => Indexed Ends (Path X (second x) (second y)) (pair (first x) (first y))
+def markFace : (X : Type 0) -> (x y : Marked X) -> Path X (second x) (second y) -> Face X x y := fun (X : Type 0) (x y : Marked X) => atKey Ends (Path X (second x) (second y)) (pair (first x) (first y))
+def viewFace : (X : Type 0) -> (x y : Marked X) -> Face X x y -> Path X (second x) (second y) := fun (X : Type 0) (x y : Marked X) (p : Face X x y) => second (witness p)
+def canonical : (X : Type 0) -> (x y z : Marked X) -> Face X x y -> Face X y z -> Path X (second x) (second z) := fun (X : Type 0) (x y z : Marked X) (p : Face X x y) (q : Face X y z) => trans X (second x) (second y) (second z) (viewFace X x y p) (viewFace X y z q)
+
+-- A supplied filler has the same bottom and right sides as pasteFill.
+-- Compare its top edge to the canonical composite by filling the rest.
+def Paste : (X : Type 0) -> (x y z : Marked X) -> (p : Face X x y) -> (q : Face X y z) -> Path X (second x) (second z) -> Type 0 := fun (X : Type 0) (x y z : Marked X) (p : Face X x y) (q : Face X y z) (s : Path X (second x) (second z)) => PathP (fun (k : I) => Path X (second x) (viewFace X y z q @ k)) (viewFace X x y p) s
+def fillThrough : (X : Type 0) -> (x y z : Marked X) -> (p : Face X x y) -> (q : Face X y z) -> Paste X x y z p q (canonical X x y z p q) := fun (X : Type 0) (x y z : Marked X) (p : Face X x y) (q : Face X y z) => pasteFill X (second x) (second y) (second z) (viewFace X x y p) (viewFace X y z q)
+
+-- Compare after any projection. This permits a generic codomain while
+-- keeping the actual itinerary boundaries fixed in each certificate.
+def through : (X : Type 0) -> (x y z : Marked X) -> (p : Face X x y) -> (q : Face X y z) -> (Y : Type 0) -> (f : X -> Y) -> Path Y (f (second x)) (f (second z)) := fun (X : Type 0) (x y z : Marked X) (p : Face X x y) (q : Face X y z) (Y : Type 0) (f : X -> Y) => trans Y (f (second x)) (f (second y)) (f (second z)) (fun (j : I) => f (viewFace X x y p @ j)) (fun (j : I) => f (viewFace X y z q @ j))
+def compareAfter : (X : Type 0) -> (x y z : Marked X) -> (p : Face X x y) -> (q : Face X y z) -> (s : Path X (second x) (second z)) -> Paste X x y z p q s -> (Y : Type 0) -> (f : X -> Y) -> Path (Path Y (f (second x)) (f (second z))) (through X x y z p q Y f) (fun (j : I) => f (s @ j)) := fun (X : Type 0) (x y z : Marked X) (p : Face X x y) (q : Face X y z) (s : Path X (second x) (second z)) (fill : Paste X x y z p q s) (Y : Type 0) (f : X -> Y) (k j : I) => hcomp Y (~j \/ j \/ k) (fun (r : I) => [ ~j -> f (second x), j -> f (viewFace X y z q @ (k \/ r)), k -> f (s @ j) ]) (f (fill @ k @ j))
+def comparePaste : (X : Type 0) -> (x y z : Marked X) -> (p : Face X x y) -> (q : Face X y z) -> (s : Path X (second x) (second z)) -> Paste X x y z p q s -> Path (Path X (second x) (second z)) (canonical X x y z p q) s := fun (X : Type 0) (x y z : Marked X) (p : Face X x y) (q : Face X y z) (s : Path X (second x) (second z)) (fill : Paste X x y z p q s) => compareAfter X x y z p q s fill X (fun (a : X) => a)

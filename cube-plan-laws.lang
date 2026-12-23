@@ -1,0 +1,18 @@
+import "route-graph.lang"
+import "route-paths.lang" (slot, depth, renderFan)
+import "route-graph-laws.lang" (hub, depot, dock, hop, finalAt)
+import "branch-graph-laws.lang" (pathA, pathB, via, splitWays)
+import "bridge-links.lang" (printed, other)
+
+def direct : Route := pair nil (finalAt printed)
+def longWay : Route := pair [hop printed depot, hop depot dock, hop dock other] (finalAt other)
+def shapeLaw : Path (List Trail) [trail direct, trail pathA, trail (via hub), trail longWay] [pair printed (pair printed (pair printed printed)), pair printed (pair depot (pair depot depot)), pair printed (pair hub (pair dock dock)), pair printed (pair depot (pair dock other))] := refl
+def left : Alternative := pair 1 pathB
+def middle : Alternative := pair 2 (via hub)
+def right : Alternative := pair 3 longWay
+def three : Family := pair pathA [pathB, via hub]
+def four : Family := pair pathA [pathB, via hub, longWay]
+def fanLaw : Path (List (List Corner)) [fan (pair direct nil), fan splitWays, fan three, fan four] [nil, nil, [pair left middle], [pair left middle, pair middle right]] := refl
+
+def layout : Family -> Text := fun (ps : Family) => renderFan ps (fun (r : Route) => "0/{depth r} ") (fun (a : Alternative) => "{slot a}/{depth (second a)} ") (fun (c : Corner) => "{slot (first c)}>{slot (second c)}>0 ")
+def layoutLaw : Path (List Text) [layout splitWays, layout three, layout four] ["", "0/1 1/1 2/2 1>2>0 ", "0/1 1/1 2/2 3/3 1>2>0 2>3>0 "] := refl

@@ -190,6 +190,18 @@ rzk typecheck branches/Q-A10-receipt.rzk
 
 These results use the same frozen vectors, role replay and catalog order throughout. The registries are trusted synthetic inputs. The final row uses a separate answer key.
 
+### Coherence between route comparisons
+
+When three routes lead to the same parcel, do the comparisons agree? The [cube export](cubes/README.md) checks a direct comparison from A to C against the composite through B. It also checks the dependent cube carrying a tracking number or delivery receipt.
+
+```sh
+langc run routes.lang exportCubes Q-A11 roles bridges/labeled.json branches/registry.json
+langc check --json cubes/Q-A11-receipt.lang
+rzk typecheck cubes/Q-A11-receipt.rzk
+```
+
+The [worked example](GUIDE.md#coherence-between-route-comparisons) has four routes. Each field gets two cubes. For the receipt, they add 13,800 bytes to the Errand program and 8,137 bytes to the Rzk program. Both compilers reject swapping in a face from the wrong route even when it ends at the same parcel. The ordinary `exportProofs` command keeps the smaller reference proofs.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -265,7 +277,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, test [coherence between route comparisons](branches/README.md#next-experiment). With three routes, compare the square relating the first and third directly with the composite through the second. Check that the chosen comparison leaves the transported field unchanged.
+Next, test [route-dependent field actions](cubes/README.md#next-experiment). Let different relays reorder the same three roles, check that the two composites act identically on an arbitrary field, then change one relay while keeping the parcel fixed.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

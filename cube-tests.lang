@@ -1,0 +1,38 @@
+import "cube-example.lang" (item, pick, args)
+import "cube-stats.lang" (same)
+import "hybrid-tests.lang" (run, test, fails, snapshot)
+import "test-runner.lang" (Case, Transcript, cleanRun, stdoutText)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (objectOf, strField, fieldAt, intField, every, asObject)
+import "delivery-proof.lang" (appears)
+
+def withOrder : Json -> Int -> Json := fun (fields : Json) (n : Int) => objectOf [pair "fields" fields, pair "bytes" (jsonInt n)]
+def t : Json := jsonText "tracking"
+def r : Json := jsonText "receipt"
+def expected : Json := jsonArray [t, t, r, t, r, r, t, r]
+def ordered : Json -> Bool := fun (j : Json) => boolAnd (same (fieldAt j "fields") expected) (intLt 1048576 (intField j "bytes"))
+def orderedLaw : Path (List Bool) [ordered (withOrder expected 1048577), ordered (withOrder expected 1048576), ordered (withOrder (jsonArray [r, t, t, t, r, r, t, r]) 1048577), ordered jsonNull] [true, false, false, false] := refl
+def bare : Text -> Text -> Bool := fun (e z : Text) => every [boolNot (textEq e ""), boolNot (textEq z ""), boolNot (appears "def fieldCube" e), boolNot (appears "#define field-cube-" z)]
+def noCubes : Json -> Bool := fun (w : Json) => boolAnd (same (fieldAt w "cubes") (jsonArray nil)) (bare (strField (fieldAt w "proof") "errand") (strField (fieldAt w "proof") "rzk"))
+def sample : Json -> Json -> Json := fun (cs p : Json) => objectOf [pair "cubes" cs, pair "proof" p]
+def pairOf : Text -> Text -> Json := fun (a b : Text) => objectOf [pair "errand" (jsonText a), pair "rzk" (jsonText b)]
+def blank : Json := jsonArray nil
+def emptyLaw : Path (List Bool) [noCubes (sample blank (pairOf "def base" "#define base")), noCubes (sample blank (pairOf "def fieldCube1 :" "#define base")), noCubes (sample blank (pairOf "def base" "#define field-cube-1")), noCubes (sample expected (pairOf "def base" "#define base")), noCubes (sample blank jsonNull), noCubes jsonNull] [true, false, false, false, false, false] := refl
+
+def valid : (Json -> Bool) -> Transcript -> Bool := fun (check : Json -> Bool) (out : Transcript) => boolAnd (cleanRun out) (check (asObject (stdoutText out)))
+def schema : Json -> Bool := fun (j : Json) => textEq (strField j "schema") "route-cube-bundle-v1"
+def controls : Int -> Json -> Bool := fun (n : Int) (j : Json) => boolAnd (schema j) (option false (fun (ws : List Json) => boolAnd (intEq n (natToInt (listLen ws))) (fold (fun (x : Json) (ok : Bool) => boolAnd (noCubes x) ok) true ws)) (jsonAsArray (fieldAt j "witnesses")))
+def present : Json -> Nat -> Text -> Text -> Bool := fun (j : Json) (n : Nat) (field value : Text) => option false (fun (_ : Json) => true) (bind (item j n) (pick field value))
+def complete : Json -> Bool := fun (j : Json) => every [schema j, present j 0 "tracking" "T-A07", present j 1 "receipt" "R-A11"]
+def registry : Bytes := b"branches/registry.json"
+def ask : Bytes -> Bytes -> List Bytes := fun (q g : Bytes) => run b"routes.lang" b"exportCubes" [q, b"roles", b"bridges/labeled.json", g]
+def frozen : List Bytes := run b"routes.lang" b"exportCubes" [b"Q-A11", b"guided", b"bridges/blind.json", registry, b"bridges/nomic.json", b"bridges/seal.json", b"bridges/qwen.json"]
+def controlsAt : Text -> Bytes -> Bytes -> Int -> Case := fun (label : Text) (q g : Bytes) (n : Int) => test label (ask q g) (valid (controls n))
+def examples : List Case := [test "supplied roles and two complete triples" (args b"exportCubes") (valid complete), test "frozen roles and guided vectors" frozen (valid complete), controlsAt "no triples from shortcut prefixes" b"Q-A10" registry 2, controlsAt "legacy chain" b"Q-A10" b"routes/registry.json" 2, controlsAt "missing alternative" b"Q-A04" registry 0, controlsAt "disagreeing parcel" b"Q-A05" registry 0, controlsAt "cycle" b"Q-A06" registry 0, fails "unknown query" (ask b"Q-XX" registry) "unknown-query"]
+def checks : Entry := entryOf 134217728 4 (runAll examples) interruptTests
+
+def fixture : Text -> Bytes -> Bytes -> Case := fun (label : Text) (name file : Bytes) => snapshot label (run b"cube-example.lang" name nil) file
+def artifacts : List Case := [fixture "standalone receipt in Errand" b"receiptErrand" b"cubes/Q-A11-receipt.lang", fixture "standalone receipt in Rzk" b"receiptRzk" b"cubes/Q-A11-receipt.rzk", fixture "Q-A11 paired measurement" b"study" b"cubes/Q-A11-sizes.json", snapshot "five paired widths and original sizes" (run b"cube-study.lang" b"study" nil) b"cubes/sizes.json"]
+def snapshots : Entry := entryOf 134217728 4 (runAll artifacts) interruptTests
+def batches : List Case := [test "three routes of unequal lengths" (run b"cube-batch.lang" b"uneven" nil) (valid (same r)), test "eight dense witnesses in order" (run b"cube-batch.lang" b"allEight" nil) (valid ordered), fails "last request invalidates whole export" (run b"cube-batch.lang" b"badLast" nil) "checker-invalid-batch"]
+def stress : Entry := entryOf 134217728 4 (runAll batches) interruptTests

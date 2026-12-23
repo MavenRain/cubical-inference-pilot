@@ -1,0 +1,11 @@
+import "cube-types.lang"
+import "route-types.lang" (liftSquare)
+import "field-types.lang" (atKey)
+import "bridge-types.lang" (Registration)
+
+def pasteLaw : (X : Type 0) -> (x y z : Marked X) -> (p : Path X (second x) (second y)) -> (q : Path X (second y) (second z)) -> Path (Path X (second x) (second z)) (canonical X x y z (markFace X x y p) (markFace X y z q)) (trans X (second x) (second y) (second z) p q) := fun (X : Type 0) (x y z : Marked X) (p : Path X (second x) (second y)) (q : Path X (second y) (second z)) => refl
+def cubeLaw : (K A : Type 0) -> (s t : K) -> (p q : Path K s t) -> (d e : Path (Path K s t) p q) -> (box : Path (Path (Path K s t) p q) d e) -> (v : A) -> Path (PathP (fun (k : I) => FieldFace K A s t p q v (box @ k)) (liftSquare K A s t p q d v) (liftSquare K A s t p q e v)) (liftCube K A s t p q d e box v) (fun (k j i : I) => atKey K A (box @ k @ j @ i) v) := fun (K A : Type 0) (s t : K) (p q : Path K s t) (d e : Path (Path K s t) p q) (box : Path (Path (Path K s t) p q) d e) (v : A) => refl
+
+def Stops : Type 0 := Prod Registration (Prod Registration (Prod Registration Registration))
+def readBack : Itinerary -> Stops := fun (f : Itinerary) => pair (f departure) (pair (f firstStop) (pair (f secondStop) (f arrival)))
+def historyLaw : (a b c d : Registration) -> Path Stops (readBack (history a b c d)) (pair a (pair b (pair c d))) := fun (a b c d : Registration) => refl

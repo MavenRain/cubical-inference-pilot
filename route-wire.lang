@@ -1,4 +1,4 @@
-import "route-graph.lang" (Graph, Table, Route, Node, Step, routes)
+import "route-graph.lang" (Graph, Table, Route, Node, Step, routes, Corner, fan)
 import "route-admit.lang" (Certificate, Registry, registryTable, parseRegistry, registryJSON, Pass, EntryRow, permit, review, visible, graphJSON, markJSON, Ledger, Index, index)
 import "bridge-input.lang" (readCard, cardJSON, sameJSON)
 import "hybrid-check.lang" (Ticket, fieldKind, ticketJSON, acceptedSize, batchCap)
@@ -27,12 +27,24 @@ def nodes : Route -> Graph := fun (r : Route) => fold (fun (s : Step) (xs : Grap
 def pathEvidence : Route -> Json := fun (r : Route) => graphJSON (nodes r)
 def passJSON : Pass -> Json := either (fun (_ : Unit) => jsonText "direct") (fun (c : Certificate) => jsonArray [markJSON (first c), jsonArray (mapList Route Json pathEvidence (routes (second c)))])
 def taskJSON : Task -> Json := fun (t : Task) => jsonArray [ticketJSON (first t), passJSON (second t)]
-def receipt : SearchFormat -> Tasks -> Json := fun (fmt : SearchFormat) (ts : Tasks) => objectOf [pair "mode" (jsonText (either (fun (_ : Unit) => "errand") (fun (_ : Unit) => "dual") fmt)), pair "sha256" (jsonText (digest (textToBytes (jsonPrint (jsonArray (mapList Task Json taskJSON ts))))))]
+def namedReceipt : Text -> Tasks -> Json := fun (name : Text) (ts : Tasks) => objectOf [pair "mode" (jsonText name), pair "sha256" (jsonText (digest (textToBytes (jsonPrint (jsonArray (mapList Task Json taskJSON ts))))))]
+def receipt : SearchFormat -> Tasks -> Json := fun (fmt : SearchFormat) => namedReceipt (either (fun (_ : Unit) => "errand") (fun (_ : Unit) => "dual") fmt)
 def Submission : Type 0 := Prod Json Task
 def Batch : Type 0 := List Submission
 def proofFor : Task -> Json -> Text -> Text -> Bool := fun (t : Task) (j : Json) (e z : Text) => every [boolNot (textEq e ""), boolNot (textEq z ""), sameJSON j (bundle (summaryOf (second (second (first t)))) e z)]
 def matchItem : Prod Task Json -> Option Json := fun (p : Prod Task Json) => boolIf (proofFor (first p) (second p) (strField (second p) "errand") (strField (second p) "rzk")) (some (second p)) none
-def validateBundle : Tasks -> Json -> Option (List Json) := fun (ts : Tasks) (j : Json) => boolIf (boolAnd (sizedObject j 2) (sameJSON (fieldAt j "receipt") (receipt witnesses ts))) (bind (jsonAsArray (fieldAt j "proofs")) (fun (ps : List Json) => bind (zipExact Task Json ts ps) (collect (Prod Task Json) Json matchItem))) none
+def Depth : Type 0 := Sum Unit Unit
+def squares : Depth := inl unit
+def cubes : Depth := inr unit
+def corners : Pass -> List Corner := either (fun (_ : Unit) => nil) (fun (c : Certificate) => fan (second c))
+def triple : Corner -> Json := fun (c : Corner) => objectOf [pair "from" (jsonInt (natToInt (first (first c)))), pair "via" (jsonInt (natToInt (first (second c)))), pair "to" (jsonInt 0)]
+def cubeList : Pass -> Json := fun (p : Pass) => jsonArray (mapList Corner Json triple (corners p))
+-- A dense pair can contain over 280 KiB of checked program text.
+-- Verify small groups independently and publish only after the last one.
+def grouped : Batch -> List Batch := packGroups Submission 2
+def exportReceipt : Depth -> Tasks -> Json := either (fun (_ : Unit) => receipt witnesses) (fun (_ : Unit) => namedReceipt "dual-cubes-v1")
+def validateAt : Depth -> Tasks -> Json -> Option (List Json) := fun (d : Depth) (ts : Tasks) (j : Json) => boolIf (boolAnd (sizedObject j 2) (sameJSON (fieldAt j "receipt") (exportReceipt d ts))) (bind (jsonAsArray (fieldAt j "proofs")) (fun (ps : List Json) => bind (zipExact Task Json ts ps) (collect (Prod Task Json) Json matchItem))) none
+def validateBundle : Tasks -> Json -> Option (List Json) := validateAt squares
 def prepare : Index -> WorkItem -> Option Submission := fun (m : Index) (w : WorkItem) => bind (mapLookup m (first (second (second w)))) (fun (x : EntryRow) => bind (permit x) (fun (p : Pass) => some (pair (objectOf [pair "field" (fieldAt (first w) "field"), pair "query" (fieldAt (first w) "query"), pair "source" (cardJSON (first x))]) (pair (second w) p))))
 def childInput : Registry -> Batch -> Bytes := fun (g : Registry) (xs : Batch) => bytesConcat (textToBytes (jsonPrint (submissionFrame g (mapList Submission Json (fun (x : Submission) => first x) xs)))) b"\n"
 def expected : SearchFormat -> Batch -> Text := fun (fmt : SearchFormat) (xs : Batch) => jsonPrint (receipt fmt (mapList Submission Task (fun (x : Submission) => second x) xs))
@@ -42,7 +54,13 @@ def verify : SearchFormat -> Registry -> Ledger -> Option WorkList -> Script Exi
 
 -- Export requests contain at most one query, with four sources per field.
 def Publish : Type 0 := Tasks -> List Json -> Script ExitCode
-def command : Option CmdSpec := cmdSpec [b"/usr/bin/env", b"langc", b"run", b"route-check.lang", b"exportBatch"] (durationOf 180000000000) 1048576 4096
-def received : Tasks -> Publish -> Nat -> Bytes -> Bytes -> Script ExitCode := fun (ts : Tasks) (k : Publish) (n : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt n) 0) (bytesEq err b"")) (option (stopWith "checker-transfer-mismatch") (k ts) (bind (bytesToText out) (fun (s : Text) => validateBundle ts (asObject s)))) (childFinished "" badReply n out err)
-def requestBundle : Registry -> Publish -> Batch -> Script ExitCode := fun (g : Registry) (k : Publish) (xs : Batch) => boolIf (intEq (natToInt (listLen xs)) 0) (k nil nil) (option badReply (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd (childInput g xs)) (fun (p : ProcResult) => fold (received (mapList Submission Task (fun (x : Submission) => second x) xs) k) (fun (_ : Nat) (_ _ : Bytes) => badReply) (fun (_ : FsErr) => badReply) (fun (_ _ : Bytes) => badReply) badReply p)) command)
-def exportFor : Registry -> Ledger -> Option WorkList -> Publish -> Script ExitCode := fun (g : Registry) (b : Ledger) (ws : Option WorkList) (k : Publish) => option (stopWith "checker-missing-source") (requestBundle g k) (bind ws (collect WorkItem Submission (prepare (index b))))
+def commandAt : Depth -> Option CmdSpec := fun (d : Depth) => cmdSpec [b"/usr/bin/env", b"langc", b"run", b"route-check.lang", either (fun (_ : Unit) => b"exportBatch") (fun (_ : Unit) => b"cubeBatch") d] (durationOf 180000000000) 1048576 4096
+def received : Depth -> Tasks -> Publish -> Nat -> Bytes -> Bytes -> Script ExitCode := fun (d : Depth) (ts : Tasks) (k : Publish) (n : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt n) 0) (bytesEq err b"")) (option (stopWith "checker-transfer-mismatch") (k ts) (bind (bytesToText out) (fun (s : Text) => validateAt d ts (asObject s)))) (childFinished "" badReply n out err)
+def requestOne : Depth -> Registry -> Publish -> Batch -> Script ExitCode := fun (d : Depth) (g : Registry) (k : Publish) (xs : Batch) => boolIf (intEq (natToInt (listLen xs)) 0) (k nil nil) (option badReply (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd (childInput g xs)) (fun (p : ProcResult) => fold (received d (mapList Submission Task (fun (x : Submission) => second x) xs) k) (fun (_ : Nat) (_ _ : Bytes) => badReply) (fun (_ : FsErr) => badReply) (fun (_ _ : Bytes) => badReply) badReply p)) (commandAt d))
+def Then : Type 0 := Publish -> Script ExitCode
+def done : Then := fun (k : Publish) => k nil nil
+def checkGroup : Registry -> Batch -> Then -> Then := fun (g : Registry) (xs : Batch) (next : Then) (k : Publish) => requestOne cubes g (fun (ts : Tasks) (ps : List Json) => next (fun (more : Tasks) (rest : List Json) => k (listAppend ts more) (listAppend ps rest))) xs
+def requestCubes : Registry -> Publish -> Batch -> Script ExitCode := fun (g : Registry) (k : Publish) (xs : Batch) => boolIf (intLe (natToInt (listLen xs)) batchCap) (fold (checkGroup g) done (grouped xs) k) badReply
+def requestAt : Depth -> Registry -> Publish -> Batch -> Script ExitCode := either (fun (_ : Unit) => requestOne squares) (fun (_ : Unit) => requestCubes)
+def requestBundle : Registry -> Publish -> Batch -> Script ExitCode := requestAt squares
+def exportFor : Depth -> Registry -> Ledger -> Option WorkList -> Publish -> Script ExitCode := fun (d : Depth) (g : Registry) (b : Ledger) (ws : Option WorkList) (k : Publish) => option (stopWith "checker-missing-source") (requestAt d g k) (bind ws (collect WorkItem Submission (prepare (index b))))

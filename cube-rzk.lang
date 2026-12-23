@@ -1,0 +1,22 @@
+import "route-paths.lang" (slot, renderFan, keyName, valueName)
+import "route-graph.lang" (Route, Alternative, Corner, Family, Trail, trail)
+import "field-types.lang" (ReferenceKind)
+import "checking.lang" (Source)
+import "route-rzk.lang" (project, line)
+import "bridge-proof.lang" (rzkMark)
+
+def marks : Trail -> Source := fun (t : Trail) => "({rzkMark (first t)} , ({rzkMark (first (second t))} , ({rzkMark (first (second (second t)))} , {rzkMark (second (second (second t)))})))"
+def tagged : Source -> Source -> Source := fun (a ms : Source) => "#define route-{a} : Marked RouteLine := ({ms} , branch-{a})\n#define to-root-{a} : Face RouteLine route-{a} route-0 := mark-face RouteLine route-{a} route-0 identity-square-branch-{a}\n"
+def basePath : Route -> Source := fun (r : Route) => "#define RouteLine : U := Line Assignment observed registered\n#define route-0 : Marked RouteLine := ({marks (trail r)} , composed)\n"
+def named : Alternative -> Source := fun (a : Alternative) => tagged (slot a) (marks (trail (second a)))
+
+-- Supply the directed filler using the two rebased assignment projections.
+def comparePaths : Source -> Source -> Source := fun (a b : Source) => "#define between-{a} : Line RouteLine branch-{a} branch-{b} := \\ j -> branch-{a}\n#define leg-{a} : Face RouteLine route-{a} route-{b} := mark-face RouteLine route-{a} route-{b} between-{a}\n#define fill-{a} : Paste RouteLine route-{a} route-{b} route-0 leg-{a} to-root-{b}\n  := \\ k j i -> (first (between-{a} j i) , second (identity-square-branch-{b} k i))\n#define via-{a} : Line RouteLine branch-{a} composed\n  := through RouteLine route-{a} route-{b} route-0 leg-{a} to-root-{b} fill-{a}\n#define identity-cube-{a}\n  : Line (Line RouteLine branch-{a} composed) (view-face RouteLine route-{a} route-0 to-root-{a}) via-{a}\n  := \\ k -> fill-{a} k\n"
+def indices : ReferenceKind -> Source -> Source -> Source := fun (k : ReferenceKind) (a b : Source) => "#define index-between-{a} : Line (Line {keyName k} source-key target-key) short-index-branch-{a} short-index-branch-{b}\n  := \\ j i -> {project k "between-{a} j i"}\n#define index-via-{a} : Line (Line {keyName k} source-key target-key) short-index-branch-{a} index-path\n  := \\ j i -> {project k "via-{a} j i"}\n#define index-cube-{a} : Line (Line (Line {keyName k} source-key target-key) short-index-branch-{a} index-path) index-square-branch-{a} index-via-{a}\n  := \\ k j i -> {project k "identity-cube-{a} k j i"}\n"
+def prefix : ReferenceKind -> Source -> Source := fun (k : ReferenceKind) (a : Source) => "{keyName k} {valueName k} source-key target-key short-index-branch-{a}"
+def fieldSides : ReferenceKind -> Source -> Source -> Source := fun (k : ReferenceKind) (a b : Source) => "#define field-between-{a} : FieldFace {prefix k a} short-index-branch-{b} source-value index-between-{a}\n  := lift-square {prefix k a} short-index-branch-{b} index-between-{a} source-value\n#define field-via-{a} : FieldFace {prefix k a} index-path source-value index-via-{a}\n  := lift-square {prefix k a} index-path index-via-{a} source-value\n"
+def lifted : ReferenceKind -> Source -> Source -> Source := fun (k : ReferenceKind) (a b : Source) => "#define field-fill-{a}\n  : PathP (\\ k -> PathP (\\ j -> {line k "index-cube-{a} k j" "after"}) short-field-branch-{a} (field-square-branch-{b} k))\n      field-between-{a} field-via-{a}\n  := lift-cube {prefix k a} index-path index-square-branch-{a} index-via-{a} index-cube-{a} source-value\n#define field-cube-{a}\n  : PathP (\\ k -> FieldFace {prefix k a} index-path source-value (index-cube-{a} k))\n      field-square-branch-{a} field-via-{a}\n  := field-fill-{a}\n"
+def panel : ReferenceKind -> Source -> Source -> Source := fun (k : ReferenceKind) (a b : Source) => "{comparePaths a b}{indices k a b}{fieldSides k a b}{lifted k a b}"
+def rzkBoxes : Family -> ReferenceKind -> Source := fun (ps : Family) (k : ReferenceKind) => renderFan ps basePath named (fun (c : Corner) => panel k (slot (first c)) (slot (second c)))
+
+def insertCubes : Source -> Source -> Option Source := fun (boxes program : Source) => boolIf (intEq (natToInt (listLen (textSplit "#define agreement\n" program))) 2) (some (textReplace "#define agreement\n" "{boxes}\n#define agreement\n" program)) none

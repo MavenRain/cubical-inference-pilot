@@ -1,0 +1,45 @@
+import "branch-size.lang" (jobs, failed, work)
+import "branch-width.lang" (dense, graph, origin, confirmed)
+import "branch-bank.lang" (send, end, east, west)
+import "route-bank.lang" (terminal, hub)
+import "bridge-bank.lang" (amber)
+import "bridge-links.lang" (Mark)
+import "route-graph.lang" (Family, Network, Fault, fan, Trail, Route, trail, routes, converge, networkTable)
+import "route-paths.lang" (comparisons)
+import "delivery-proof.lang" (appears)
+import "route-wire.lang" (Tasks, Submission, Batch, cubes, requestAt, Task, readTask)
+import "bench-input.lang" (cancelledRun)
+import "bench-search.lang" (mapList)
+import "checking.lang" (fieldAt, strField, objectOf, every)
+import "hybrid-vectors.lang" (emitJSON)
+
+-- Replay the same two admitted jobs to stress all eight output positions.
+-- Make every pair different so that swapping two replies changes the list.
+def order : (A : Type 0) -> A -> A -> A -> List A := fun (A : Type 0) (a b last : A) => cons a [a, b, a, b, b, a, last]
+def orderLaw : (A : Type 0) -> (a b last : A) -> Path (List A) (order A a b last) [a, a, b, a, b, b, a, last] := fun (A : Type 0) (a b last : A) => refl
+
+def field : Json -> Json := fun (p : Json) => fieldAt (fieldAt p "transfer") "field"
+def publish : Tasks -> List Json -> Script ExitCode := fun (_ : Tasks) (ps : List Json) => emitJSON (objectOf [pair "fields" (jsonArray (mapList Json Json field ps)), pair "bytes" (jsonInt (natToInt (bytesLen (textToBytes (jsonPrint (jsonArray ps))))))])
+def lastJob : Bool -> Submission -> Submission := fun (ok : Bool) (x : Submission) => boolIf ok x (pair jsonNull (second x))
+def lastLaw : (x : Submission) -> Path (Prod Submission Submission) (pair (lastJob true x) (lastJob false x)) (pair x (pair jsonNull (second x))) := fun (x : Submission) => refl
+def submit : Bool -> Submission -> Submission -> Script ExitCode := fun (ok : Bool) (a b : Submission) => requestAt cubes (inr (graph dense)) publish (order Submission a b (lastJob ok b))
+def test : Bool -> Script ExitCode := fun (ok : Bool) => option failed (fun (xs : Batch) => option failed (fun (a : Submission) => option failed (submit ok a) (listGet xs 1)) (listGet xs 0)) (jobs dense)
+def allEight : Entry := entryOf 134217728 4 (test true) cancelledRun
+def badLast : Entry := entryOf 134217728 4 (test false) cancelledRun
+
+-- A one-step path and two three-step paths share a terminal. The two
+-- shorter confirmations must remain squares alongside the one cube.
+def dest : Mark := terminal amber "10"
+def relay : Mark := hub amber "10"
+def left : Mark := east amber "10"
+def right : Mark := west amber "10"
+def mixed : Network := [send origin dest (some relay) (some confirmed), send relay left (some right) none, send left dest none (some confirmed), send right dest none none, end dest confirmed]
+def Shape : Type 0 := Prod (List Trail) (Prod Nat Nat)
+def observe : Family -> Shape := fun (ps : Family) => pair (mapList Route Trail trail (routes ps)) (pair (listLen (fan ps)) (listLen (second (comparisons ps))))
+def actual : Result Fault Shape := resultCase Fault Family (Result Fault Shape) (resErr Fault Shape) (fun (ps : Family) => resOk Fault Shape (observe ps)) (converge (networkTable mixed) origin)
+def via : Mark -> Trail := fun (m : Mark) => pair origin (pair relay (pair m dest))
+def mixedLaw : Path (Result Fault Shape) actual (resOk Fault Shape (pair [pair origin (pair dest (pair dest dest)), via left, via right] (pair 1 2))) := refl
+
+def evidence : Text -> Text -> Bool := fun (e z : Text) => every [appears "def fieldCube1 :" e, appears "#define field-cube-1" z, boolNot (appears "def fieldCube2 :" e), boolNot (appears "#define field-cube-2" z), appears "def fieldSquareShortcut1 :" e, appears "#define field-square-shortcut-1" z]
+def confirm : Tasks -> List Json -> Script ExitCode := fun (_ : Tasks) (ps : List Json) => option failed (fun (p : Json) => boolIf (evidence (strField p "errand") (strField p "rzk")) (emitJSON (field p)) failed) (listGet ps 0)
+def uneven : Entry := entryOf 67108864 4 (option failed (fun (t : Task) => requestAt cubes (inr mixed) confirm [pair (work "receipt") t]) (readTask (networkTable mixed) (work "receipt"))) cancelledRun

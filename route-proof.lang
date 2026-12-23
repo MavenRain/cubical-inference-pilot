@@ -1,4 +1,6 @@
-import "route-graph.lang" (Route, Family)
+import "route-graph.lang" (Route, Family, Corner, fan)
+import "cube-errand.lang" (errandBoxes)
+import "cube-rzk.lang" (rzkBoxes, insertCubes)
 import "bridge-links.lang" (Mark)
 import "route-errand.lang" (errandIndex, errandFields, joinedErrandFields)
 import "route-rzk.lang" (rzkIndex, rzkFields, joinedIndex, joinedRzkFields)
@@ -11,7 +13,7 @@ import "field-output.lang" (fieldSummary)
 import "alignment-proof.lang" (alignmentDelivery)
 import "align-input.lang" (Prover)
 import "checking.lang" (Source)
-import "output.lang" (moduleText, deliveryModules)
+import "output.lang" (moduleText, deliveryModules, stopWith)
 
 def kindOf : Transfer -> ReferenceKind := fun (t : Transfer) => referenceKind (transferReference t)
 def Lines : Type 0 := ReferenceKind -> Source
@@ -23,3 +25,7 @@ def proveRoute : Mark -> Route -> Prover -> ProposedMove -> Script ExitCode := f
 def generateBranches : Mark -> Family -> ProposedMove -> Prod Source Source := fun (m : Mark) (ps : Family) => emitBoth (errandIndex m (first ps)) (joinedErrandFields ps) (joinedIndex m ps) (joinedRzkFields ps)
 def compileFamily : Mark -> Family -> ProposedMove -> Prod Source Source := fun (m : Mark) (ps : Family) => option (generated m (first ps)) (fun (_ : Route) => generateBranches m ps) (listGet (second ps) 0)
 def proveFamily : Mark -> Family -> Prover -> ProposedMove -> Script ExitCode := fun (m : Mark) (ps : Family) (k : Prover) (p : ProposedMove) => checkPair k p (compileFamily m ps p)
+
+-- Preserve the original pair when no three distinct complete routes exist.=> bind (insertCubes "{z}\n{rzkBoxes ps kind}" (second ss)) (fun (program : Source) => some (pair "{first ss}\n{e}\n{errandBoxes ps kind}" program))
+def addCubes : Family -> ReferenceKind -> Source -> Source -> Prod Source Source -> Prod Source Source := fun (ps : Family) (kind : ReferenceKind) (e z : Source) (ss : Prod Source Source) => pair "{first ss}\n{e}\n{errandBoxes ps kind}" (textReplace "#define agreement\n" "{z}\n{rzkBoxes ps kind}\n#define agreement\n" (second ss))
+def proveCubes : Mark -> Family -> Prover -> ProposedMove -> Script ExitCode := fun (m : Mark) (ps : Family) (k : Prover) (p : ProposedMove) => option (proveFamily m ps k p) (fun (_ : Corner) => moduleText b"cube-types.lang" (fun (e : Source) => moduleText b"cube.rzk.in" (fun (z : Source) => checkPair k p (addCubes ps (kindOf (second p)) e z (compileFamily m ps p))))) (listGet (fan ps) 0)

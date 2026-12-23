@@ -1,6 +1,6 @@
-import "route-wire.lang" (Task, Tasks, receipt, decode)
+import "route-wire.lang" (Task, Tasks, receipt, decode, Depth, squares, cubes, exportReceipt)
 import "route-admit.lang" (Pass, Certificate)
-import "route-proof.lang" (proveFamily)
+import "route-proof.lang" (proveFamily, proveCubes)
 import "hybrid-vectors.lang" (emitJSON)
 import "hybrid-pipe.lang" (FrameState, readFrame, onEnd)
 import "bench-search.lang" (Hit, sameProof)
@@ -11,16 +11,17 @@ import "checking.lang" (objectOf)
 import "retrieval.lang" (SearchFormat, proveHit, summaries, witnesses)
 import "output.lang" (stopWith)
 
-def prove : Pass -> Prover -> ProposedMove -> Script ExitCode := either (fun (_ : Unit) => proveMove) (fun (c : Certificate) => proveFamily (first c) (second c))
+def prove : Depth -> Pass -> Prover -> ProposedMove -> Script ExitCode := fun (d : Depth) => either (fun (_ : Unit) => proveMove) (fun (c : Certificate) => either (fun (_ : Unit) => proveFamily) (fun (_ : Unit) => proveCubes) d (first c) (second c))
 def Yield : Type 0 := Json -> Script ExitCode
-def checkHit : SearchFormat -> Pass -> Hit -> Yield -> Script ExitCode := fun (fmt : SearchFormat) (p : Pass) (h : Hit) (next : Yield) => prove p (proveHit fmt (resultCase Refusal Json (Script ExitCode) (fun (e : Refusal) => stopWith (reason e)) (fun (j : Json) => boolIf (sameProof fmt (second h) j) (next j) (stopWith "checker-transfer-mismatch")))) (second h)
-def verify : SearchFormat -> Tasks -> Script ExitCode := fun (fmt : SearchFormat) (ts : Tasks) => fold (fun (t : Task) (k : Script ExitCode) => checkHit fmt (second t) (second (first t)) (fun (_ : Json) => k)) (emitJSON (receipt fmt ts)) ts
+def checkHit : Depth -> SearchFormat -> Pass -> Hit -> Yield -> Script ExitCode := fun (d : Depth) (fmt : SearchFormat) (p : Pass) (h : Hit) (next : Yield) => prove d p (proveHit fmt (resultCase Refusal Json (Script ExitCode) (fun (e : Refusal) => stopWith (reason e)) (fun (j : Json) => boolIf (sameProof fmt (second h) j) (next j) (stopWith "checker-transfer-mismatch")))) (second h)
+def verify : SearchFormat -> Tasks -> Script ExitCode := fun (fmt : SearchFormat) (ts : Tasks) => fold (fun (t : Task) (k : Script ExitCode) => checkHit squares fmt (second t) (second (first t)) (fun (_ : Json) => k)) (emitJSON (receipt fmt ts)) ts
 def child : SearchFormat -> Json -> Script ExitCode := fun (fmt : SearchFormat) (j : Json) => option (stopWith "checker-invalid-batch") (verify fmt) (decode j)
 def errandBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd (child summaries))))) cancelledRun
 def dualBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd (child witnesses))))) cancelledRun
 
 def ProofList : Type 0 := (List Json -> Script ExitCode) -> Script ExitCode
-def extend : Task -> ProofList -> ProofList := fun (t : Task) (rest : ProofList) (k : List Json -> Script ExitCode) => checkHit witnesses (second t) (second (first t)) (fun (j : Json) => rest (fun (xs : List Json) => k (cons j xs)))
-def exportAll : Tasks -> Script ExitCode := fun (ts : Tasks) => fold extend (fun (k : List Json -> Script ExitCode) => k nil) ts (fun (ps : List Json) => emitJSON (objectOf [pair "receipt" (receipt witnesses ts), pair "proofs" (jsonArray ps)]))
-def exportOne : Json -> Script ExitCode := fun (j : Json) => option (stopWith "checker-invalid-batch") exportAll (decode j)
-def exportBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd exportOne)))) cancelledRun
+def extend : Depth -> Task -> ProofList -> ProofList := fun (d : Depth) (t : Task) (rest : ProofList) (k : List Json -> Script ExitCode) => checkHit d witnesses (second t) (second (first t)) (fun (j : Json) => rest (fun (xs : List Json) => k (cons j xs)))
+def exportAll : Depth -> Tasks -> Script ExitCode := fun (d : Depth) (ts : Tasks) => fold (extend d) (fun (k : List Json -> Script ExitCode) => k nil) ts (fun (ps : List Json) => emitJSON (objectOf [pair "receipt" (exportReceipt d ts), pair "proofs" (jsonArray ps)]))
+def exportOne : Depth -> Json -> Script ExitCode := fun (d : Depth) (j : Json) => option (stopWith "checker-invalid-batch") (exportAll d) (decode j)
+def exportBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd (exportOne squares))))) cancelledRun
+def cubeBatch : Serve := serveOf 33554432 4 (frameLines 1048576) 1048608 (pack FrameState (pair none (pair readFrame (onEnd (exportOne cubes))))) cancelledRun

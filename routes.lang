@@ -1,5 +1,5 @@
 import "route-admit.lang" (EntryRow, Ledger, ledger, catalog, masked, guide, Registry, parseRegistry, registryTable, resultSchema, bundleSchema, summary, passInfo)
-import "route-wire.lang" (verify, exportFor, Task, Tasks)
+import "route-wire.lang" (verify, exportFor, Task, Tasks, Depth, squares, cubes, cubeList)
 import "bridge-load.lang" (Access, Sources, Request, parse, methodOf)
 import "bridge-input.lang" (withCorpus, Corpus)
 import "bridge-plan.lang" (methodName, LookupMode, Lookup, roleIndex, suggestKeys, suggestVectors)
@@ -32,8 +32,11 @@ def inspect : Entry := entryOf 134217728 4 (runAs none) cancelledRun
 def search : Entry := entryOf 134217728 4 (runAs (some summaries)) cancelledRun
 def dual : Entry := entryOf 134217728 4 (runAs (some witnesses)) cancelledRun
 
-def witnessItem : Prod Task Json -> Json := fun (p : Prod Task Json) => objectOf [pair "source" (jsonText (first (second (first (first p))))), pair "route" (second (passInfo (second (first p)))), pair "proof" (second p)]
-def bundle : Registry -> Request -> Decision -> Tasks -> List Json -> Script ExitCode := fun (g : Registry) (r : Request) (s : Decision) (ts : Tasks) (ps : List Json) => option (stopWith "checker-transfer-mismatch") (fun (items : List (Prod Task Json)) => emitJSON (objectOf [pair "schema" (jsonText (bundleSchema g)), pair "method" (jsonText (methodName (methodOf r))), pair "roles" (jsonText (rolesOf (first (first r)))), pair "direction" (jsonText "candidate-to-query"), pair "result" (render (some witnesses) s), pair "witnesses" (jsonArray (mapList (Prod Task Json) Json witnessItem items))])) (zipExact Task Json ts ps)
-def exportOne : Text -> Request -> Context -> Search -> Script ExitCode := fun (id : Text) (r : Request) (c : Context) (xs : Search) => option (stopWith "unknown-query") (fun (s : Decision) => exportFor (first c) (second c) (jobs [s]) (bundle (first c) r s)) (findBy Decision requestId id xs)
-def exportArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (r : Request) => option usage (fun (id : Text) => execute r (exportOne id r)) (bind (listGet args 0) bytesToText)) (parse (tail args))
-def exportProofs : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv exportArgs) cancelledRun
+def noPlan : List (Prod Text Json) := nil
+def witnessItem : Depth -> Prod Task Json -> Json := fun (d : Depth) (p : Prod Task Json) => objectOf (listAppend [pair "source" (jsonText (first (second (first (first p))))), pair "route" (second (passInfo (second (first p)))), pair "proof" (second p)] (either (fun (_ : Unit) => noPlan) (fun (_ : Unit) => cons (pair "cubes" (cubeList (second (first p)))) noPlan) d))
+def schema : Depth -> Registry -> Text := either (fun (_ : Unit) => bundleSchema) (fun (_ : Unit) (_ : Registry) => "route-cube-bundle-v1")
+def bundle : Depth -> Registry -> Request -> Decision -> Tasks -> List Json -> Script ExitCode := fun (d : Depth) (g : Registry) (r : Request) (s : Decision) (ts : Tasks) (ps : List Json) => option (stopWith "checker-transfer-mismatch") (fun (items : List (Prod Task Json)) => emitJSON (objectOf [pair "schema" (jsonText (schema d g)), pair "method" (jsonText (methodName (methodOf r))), pair "roles" (jsonText (rolesOf (first (first r)))), pair "direction" (jsonText "candidate-to-query"), pair "result" (render (some witnesses) s), pair "witnesses" (jsonArray (mapList (Prod Task Json) Json (witnessItem d) items))])) (zipExact Task Json ts ps)
+def exportOne : Depth -> Text -> Request -> Context -> Search -> Script ExitCode := fun (d : Depth) (id : Text) (r : Request) (c : Context) (xs : Search) => option (stopWith "unknown-query") (fun (s : Decision) => exportFor d (first c) (second c) (jobs [s]) (bundle d (first c) r s)) (findBy Decision requestId id xs)
+def exportArgs : Depth -> List Bytes -> Script ExitCode := fun (d : Depth) (args : List Bytes) => option usage (fun (r : Request) => option usage (fun (id : Text) => execute r (exportOne d id r)) (bind (listGet args 0) bytesToText)) (parse (tail args))
+def exportProofs : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (exportArgs squares)) cancelledRun
+def exportCubes : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (exportArgs cubes)) cancelledRun

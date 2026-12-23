@@ -1,0 +1,13 @@
+import "cube-errand.lang" (errandBoxes)
+import "cube-rzk.lang" (rzkBoxes, insertCubes)
+import "cube-plan-laws.lang" (four)
+import "branch-graph-laws.lang" (splitWays)
+import "field-types.lang" (trackingKind, receiptKind)
+import "delivery-proof.lang" (appears)
+
+def smallLaw : Path (Prod Text Text) (pair (errandBoxes splitWays receiptKind) (rzkBoxes splitWays trackingKind)) (pair "" "") := refl
+def insertionLaw : Path (List (Option Text)) [insertCubes "box" "first\n#define agreement\nlast", insertCubes "box" "first\nlast", insertCubes "box" "#define agreement\n#define agreement\n"] [some "first\nbox\n#define agreement\nlast", none, none] := refl
+def parts : Text -> Text -> Text -> Text -> Text -> Text -> Text -> List Bool := fun (base next via firstLift secondLift excess src : Text) => cons (appears base src) [appears next src, appears via src, appears firstLift src, appears secondLift src, appears excess src]
+def twoBoxes : List Bool := [true, true, true, true, true, false]
+def errandLaw : Path (List Bool) (parts "def RouteLine : Type 0" "def toRoot1 :" "through RouteLine route1 route2 route0 leg1 toRoot2" "liftCube DeliveryIdentity DeliveryReceipt" "def fieldCube2 :" "def fieldCube3 :" (errandBoxes four receiptKind)) twoBoxes := refl
+def rzkLaw : Path (List Bool) (parts "#define RouteLine : U" "#define to-root-1 :" "through RouteLine route-1 route-2 route-0 leg-1 to-root-2" "lift-cube ParcelIdentity TrackingNumber" "#define field-cube-2" "#define field-cube-3" (rzkBoxes four trackingKind)) twoBoxes := refl

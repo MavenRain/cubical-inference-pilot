@@ -172,4 +172,4 @@ langc run branch-tests.lang guidedProofs
 
 ## Next experiment
 
-The current proof compares every alternative with a fixed reference. Take three routes A, B and C from the four-route Q-A11 case. Construct the direct comparison A to C and the composite of A to B with B to C. Ask for a cube between these two squares, with fixed boundary paths, then lift it to the indexed field. Change one intermediate face to test that both checkers reject an incompatible boundary. Measure the extra proof size against the current reference-based construction.
+The [coherence cube experiment](../cubes/README.md) now compares the direct and composite squares for Q-A11, lifts them to both fields and measures the cost against these reference proofs. It also checks a three-route case with unequal lengths and tests invalid intermediate faces in both compilers.

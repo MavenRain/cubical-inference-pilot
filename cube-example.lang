@@ -1,0 +1,42 @@
+import "hybrid-tests.lang" (run, execute, sourceField)
+import "test-runner.lang" (Transcript, Outcome, cleanRun, stdoutText)
+import "checking.lang" (Source, objectOf, asObject, fieldAt, strField, every)
+import "cube-stats.lang" (size, Measurement, compare, complete, report, same)
+import "bench-input.lang" (cancelledRun)
+import "output.lang" (stopWith, writeResult)
+import "delivery-proof.lang" (appears)
+
+def triple : Int -> Int -> Json := fun (a b : Int) => objectOf [pair "from" (jsonInt a), pair "via" (jsonInt b), pair "to" (jsonInt 0)]
+def plan : Json := jsonArray [triple 1 2, triple 2 3]
+def expected : Text -> Text -> Json -> Bool := fun (name value : Text) (j : Json) => sourceField "S-A11" name value j
+def proof : Json -> Json := fun (j : Json) => fieldAt j "proof"
+def panels : Json -> Bool := fun (p : Json) => every [complete p, appears "def fieldCube1 : PathP" (strField p "errand"), appears "def fieldCube2 : PathP" (strField p "errand"), appears "#define field-cube-1" (strField p "rzk"), appears "#define field-cube-2" (strField p "rzk")]
+def pick : Text -> Text -> Json -> Option Json := fun (name value : Text) (j : Json) => boolIf (every [expected name value j, same (fieldAt j "cubes") plan, panels (proof j)]) (some (proof j)) none
+def demo : Text -> Json -> Text -> Text -> Json := fun (value : Text) (cs : Json) (e z : Text) => objectOf [pair "source" (jsonText "S-A11"), pair "cubes" cs, pair "proof" (objectOf [pair "transfer" (objectOf [pair "field" (jsonText "receipt"), pair "value" (jsonText value)]), pair "errand" (jsonText e), pair "rzk" (jsonText z)])]
+def select : Json -> Option Json := pick "receipt" "R-A11"
+def e : Source := "def fieldCube1 : PathP def fieldCube2 : PathP"
+def z : Source := "#define field-cube-1 #define field-cube-2"
+def receipt : Json := demo "R-A11" plan e z
+def selectLaw : Path (List (Option Json)) [select receipt, select (demo "R-A10" plan e z), select (demo "R-A11" (jsonArray [triple 1 2]) e z), select (demo "R-A11" plan "" z), select (demo "R-A11" plan e "#define field-cube-1"), select jsonNull] [some (proof receipt), none, none, none, none, none] := refl
+
+def rejected : Script ExitCode := stopWith "incomparable-cube-export"
+def args : Bytes -> List Bytes := fun (mode : Bytes) => run b"routes.lang" mode [b"Q-A11", b"roles", b"bridges/labeled.json", b"branches/registry.json"]
+def withJSON : List Bytes -> (Json -> Script ExitCode) -> Script ExitCode := fun (cmd : List Bytes) (k : Json -> Script ExitCode) => scriptBind Outcome ExitCode (execute cmd) (fun (r : Outcome) => option rejected (fun (t : Transcript) => boolIf (cleanRun t) (k (asObject (stdoutText t))) rejected) r)
+def item : Json -> Nat -> Option Json := fun (j : Json) (n : Nat) => bind (jsonAsArray (fieldAt j "witnesses")) (fun (xs : List Json) => boolIf (intEq (natToInt (listLen xs)) 2) (listGet xs n) none)
+def emit : Source -> Script ExitCode := fun (s : Source) => writeResult (pair s (exitCodeOf 0))
+def render : Nat -> Text -> Text -> (Json -> Source) -> Script ExitCode := fun (n : Nat) (field value : Text) (show : Json -> Source) => withJSON (args b"exportCubes") (fun (j : Json) => boolIf (textEq (strField j "schema") "route-cube-bundle-v1") (option rejected (fun (p : Json) => emit (show p)) (bind (item j n) (pick field value))) rejected)
+def show : Text -> Json -> Source := fun (lang : Text) (p : Json) => strField p lang
+def sampleTracking : Entry := entryOf 67108864 4 (render 0 "tracking" "T-A07" jsonPrint) cancelledRun
+def sampleReceipt : Entry := entryOf 67108864 4 (render 1 "receipt" "R-A11" jsonPrint) cancelledRun
+def receiptErrand : Entry := entryOf 67108864 4 (render 1 "receipt" "R-A11" (show "errand")) cancelledRun
+def receiptRzk : Entry := entryOf 67108864 4 (render 1 "receipt" "R-A11" (show "rzk")) cancelledRun
+
+def sameRequest : Json -> Json -> Bool := fun (a b : Json) => every [textEq (strField a "schema") "branch-bundle-v1", textEq (strField b "schema") "route-cube-bundle-v1", same (fieldAt a "result") (fieldAt b "result"), same (fieldAt a "method") (fieldAt b "method"), same (fieldAt a "roles") (fieldAt b "roles"), same (fieldAt a "direction") (fieldAt b "direction")]
+def paired : Text -> Text -> Json -> Json -> Option Measurement := fun (field value : Text) (a b : Json) => boolIf (boolAnd (expected field value a) (same (fieldAt a "route") (fieldAt b "route"))) (bind (pick field value b) (compare false (proof a))) none
+def reference : Json := demo "R-A11" (jsonArray nil) "square" "square"
+def detour : Json := objectOf [pair "source" (jsonText "S-A11"), pair "route" (jsonText "changed"), pair "proof" (proof reference)]
+def pairLaw : Path (List (Option Measurement)) [paired "receipt" "R-A11" receipt receipt, paired "receipt" "R-A11" reference receipt, paired "receipt" "R-A11" detour receipt, paired "receipt" "R-A11" receipt (demo "R-A10" plan e z), paired "tracking" "T-A07" receipt receipt] [some (pair (size (proof receipt)) (size (proof receipt))), some (pair (size (proof reference)) (size (proof receipt))), none, none, none] := refl
+
+def measure : Json -> Json -> Nat -> Text -> Text -> Option Measurement := fun (a b : Json) (n : Nat) (field value : Text) => bind (item a n) (fun (x : Json) => bind (item b n) (paired field value x))
+def sizes : Json -> Json -> Option Json := fun (a b : Json) => boolIf (sameRequest a b) (bind (measure a b 0 "tracking" "T-A07") (fun (x : Measurement) => bind (measure a b 1 "receipt" "R-A11") (fun (y : Measurement) => some (objectOf [pair "query" (jsonText "Q-A11"), pair "source" (jsonText "S-A11"), pair "unit" (jsonText "utf8-bytes"), pair "cubes" plan, pair "tracking" (report x), pair "receipt" (report y)])))) none
+def study : Entry := entryOf 67108864 4 (withJSON (args b"exportProofs") (fun (a : Json) => withJSON (args b"exportCubes") (fun (b : Json) => option rejected (fun (j : Json) => emit (jsonPrint j)) (sizes a b)))) cancelledRun

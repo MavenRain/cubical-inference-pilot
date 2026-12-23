@@ -1,0 +1,23 @@
+import "route-mutations.lang" (inspectFile, tracking, receipt, reject)
+import "field-tests.lang" (rejectErrand)
+import "checking.lang" (Source)
+import "test-runner.lang" (Case)
+import "tests.lang" (Edit, mutate, runAll, interruptTests)
+
+-- Change only the second leg of the first filler. Both candidates are
+-- real, in-scope faces and both routes end at the very same assignment.
+def wrongLeg : Edit := pair "leg1 toRoot2 top1 :=" "leg1 toRoot3 top1 :="
+def wrongFace : Edit := pair "Paste RouteLine route-1 route-2 route-0 leg-1 to-root-2" "Paste RouteLine route-1 route-2 route-0 leg-1 to-root-3"
+def legLaw : Path (Prod Source Source) (pair (mutate "leg1 toRoot2 top1 := leg1 toRoot2 Y f" wrongLeg) (mutate "Paste RouteLine route-1 route-2 route-0 leg-1 to-root-2" wrongFace)) (pair "leg1 toRoot3 top1 := leg1 toRoot2 Y f" "Paste RouteLine route-1 route-2 route-0 leg-1 to-root-3") := refl
+
+def wrongReceipt : Edit := pair "indexCube1 sourceValue" "indexCube1 (pack (inr \"R-A12\") refl)"
+def alterReceipt : Source -> Source := fun (s : Source) => textReplace "index-cube-1 source-value" "index-cube-1 receipt-R_hy_A12" (textReplace "#data DeliveryReceipt := receipt-R_hy_A11" "#data DeliveryReceipt := receipt-R_hy_A11 | receipt-R_hy_A12" s)
+def valueLaw : Path (Prod Source Source) (pair (mutate "indexCube1 sourceValue" wrongReceipt) (alterReceipt "#data DeliveryReceipt := receipt-R_hy_A11\nindex-cube-1 source-value")) (pair "indexCube1 (pack (inr \"R-A12\") refl)" "#data DeliveryReceipt := receipt-R_hy_A11 | receipt-R_hy_A12\nindex-cube-1 receipt-R_hy_A12") := refl
+
+def inspect : Text -> Bytes -> (Json -> Script Bool) -> Case := inspectFile b"cube-example.lang"
+def errand : Bytes -> Text -> Edit -> Text -> Case := fun (entry : Bytes) (name : Text) (edit : Edit) (where : Text) => inspect "Errand {name}" entry (rejectErrand edit where "TYPE_MISMATCH")
+def rzk : Bytes -> Text -> Edit -> Text -> Case := fun (entry : Bytes) (name : Text) (edit : Edit) (marker : Text) => inspect "Rzk {name}" entry (reject (fun (s : Source) => mutate s edit) "TypeErrorUnify" marker)
+def direct : Edit := pair "viewFace RouteLine route2 route0 toRoot2" "viewFace RouteLine route2 route0 toRoot1"
+def directRzk : Edit := pair "view-face RouteLine route-2 route-0 to-root-2" "view-face RouteLine route-2 route-0 to-root-1"
+def cases : List Case := [errand receipt "incompatible middle face" wrongLeg "fill1", rzk receipt "incompatible middle face" wrongFace "Face RouteLine route-3 route-0", errand tracking "wrong direct face at second cube" direct "identityCube2", rzk tracking "wrong direct face at second cube" directRzk "Face RouteLine route-1 route-0", errand receipt "receipt lift changes value" wrongReceipt "fieldFill1", inspect "Rzk receipt lift changes value" receipt (reject alterReceipt "TypeErrorUnifyTerms" "receipt-R_hy_A12")]
+def checks : Entry := entryOf 67108864 4 (runAll cases) interruptTests

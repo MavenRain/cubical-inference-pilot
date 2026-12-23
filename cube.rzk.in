@@ -1,0 +1,37 @@
+-- Directed comparison along the Dedekind interval.
+#define Line (X : U) (a b : X) : U := PathP (\ i -> X) a b
+#define Itinerary : U := Σ (a : Registration) , Σ (b : Registration) , Σ (c : Registration) , Registration
+#define Ends : U := Σ (a : Itinerary) , Itinerary
+#define Marked (X : U) : U := Σ (t : Itinerary) , X
+#define Face (X : U) (x y : Marked X)
+  : U
+  := Indexed Ends (Line X (second x) (second y)) (first x , first y)
+#define mark-face (X : U) (x y : Marked X) (p : Line X (second x) (second y))
+  : Face X x y
+  := at-key Ends (Line X (second x) (second y)) (first x , first y) p
+#define view-face (X : U) (x y : Marked X) (p : Face X x y)
+  : Line X (second x) (second y)
+  := second (first p)
+
+-- The caller supplies the two-dimensional filler. Its bottom and right
+-- edges are the two given comparisons. Its top defines their composite.
+#define Paste (X : U) (x y z : Marked X) (p : Face X x y) (q : Face X y z)
+  : U
+  := (k : II) -> Line X (second x) (view-face X y z q k)
+     [ k === 0_I |-> view-face X x y p ]
+#define through (X : U) (x y z : Marked X) (p : Face X x y) (q : Face X y z)
+  (fill : Paste X x y z p q)
+  : Line X (second x) (second z)
+  := fill 1_I
+
+#define FieldFace (K A : U) (s t : K) (p q : Line K s t) (v : A)
+  (d : Line (Line K s t) p q)
+  : U
+  := PathP (\ j -> PathP (\ i -> Indexed K A (d j i)) (at-key K A s v) (at-key K A t v))
+       (along-key K A p v) (along-key K A q v)
+#define lift-cube (K A : U) (s t : K) (p q : Line K s t)
+  (d e : Line (Line K s t) p q)
+  (box : Line (Line (Line K s t) p q) d e) (v : A)
+  : PathP (\ k -> FieldFace K A s t p q v (box k))
+      (lift-square K A s t p q d v) (lift-square K A s t p q e v)
+  := \ k -> lift-square K A s t p q (box k) v

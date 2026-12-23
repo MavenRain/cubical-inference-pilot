@@ -1,4 +1,4 @@
-import "route-graph.lang" (Claim, ReceiptCheck, Route, Step, Terminal, Family, routes)
+import "route-graph.lang" (Claim, ReceiptCheck, Route, Step, Terminal, Family, routes, Alternative, Corner, alternatives, fan)
 import "bridge-links.lang" (Mark, localKey)
 import "field-policy.lang" (Occurrence)
 import "field-types.lang" (ReferenceKind, completed)
@@ -33,3 +33,8 @@ def endpoint : ReferenceKind -> Claim -> Prod (Option Occurrence) (Option Text) 
 def keyName : ReferenceKind -> Source := either (fun (_ : Unit) => "ParcelIdentity") (fun (_ : Unit) => "DeliveryIdentity")
 def valueName : ReferenceKind -> Source := either (fun (_ : Unit) => "TrackingNumber") (fun (_ : Unit) => "DeliveryReceipt")
 def fieldName : ReferenceKind -> Source := either (fun (_ : Unit) => "Tracking") (fun (_ : Unit) => "Receipt")
+
+def slot : Alternative -> Source := fun (a : Alternative) => intToText (natToInt (first a))
+def renderPaths : (Alternative -> Source) -> List Alternative -> Source := fun (path : Alternative -> Source) (xs : List Alternative) => fold (fun (a : Alternative) (rest : Source) => "{path a}{rest}") "" xs
+def renderCorners : (Corner -> Source) -> List Corner -> Source := fun (box : Corner -> Source) (xs : List Corner) => fold (fun (c : Corner) (rest : Source) => "{box c}{rest}") "" xs
+def renderFan : Family -> (Route -> Source) -> (Alternative -> Source) -> (Corner -> Source) -> Source := fun (ps : Family) (base : Route -> Source) (path : Alternative -> Source) (box : Corner -> Source) => option "" (fun (_ : Corner) => "{base (first ps)}{renderPaths path (alternatives ps)}{renderCorners box (fan ps)}") (listGet (fan ps) 0)

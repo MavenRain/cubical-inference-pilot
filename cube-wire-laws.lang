@@ -1,0 +1,23 @@
+import "route-wire.lang" (Submission, Batch, Tasks, grouped, Depth, squares, cubes, exportReceipt, validateAt, cubeList)
+import "route-wire-laws.lang" (transfer, response, proof, token)
+import "route-admit.lang" (Pass, certified)
+import "bridge-links.lang" (printed)
+import "route-graph.lang" (Family)
+import "route-graph-laws.lang" (hub, depot)
+import "branch-graph-laws.lang" (pathA, pathB, splitWays, via)
+import "checking.lang" (objectOf)
+
+def three : Family := pair pathA [pathB, via hub]
+def four : Family := pair pathA [pathB, via hub, via depot]
+def passAt : Family -> Pass := fun (ps : Family) => certified (pair printed ps)
+def send : Family -> Tasks := fun (ps : Family) => cons (pair (first transfer) (passAt ps)) nil
+
+def answer : Depth -> Json -> Option (List Json) := fun (d : Depth) (r : Json) => validateAt d [transfer] (response r [proof])
+def cubeToken : Json := exportReceipt cubes [transfer]
+def depthLaw : Path (List (Option (List Json))) [answer squares token, answer cubes token, answer squares cubeToken, answer cubes cubeToken] [some [proof], none, none, some [proof]] := refl
+def tri : Int -> Int -> Json := fun (a b : Int) => objectOf [pair "from" (jsonInt a), pair "via" (jsonInt b), pair "to" (jsonInt 0)]
+def planLaw : Path (List Json) [cubeList (second transfer), cubeList (passAt splitWays), cubeList (passAt three), cubeList (passAt four)] [jsonArray nil, jsonArray nil, jsonArray [tri 1 2], jsonArray [tri 1 2, tri 2 3]] := refl
+def evidenceLaw : Path Bool (textEq (jsonPrint (exportReceipt cubes (send three))) (jsonPrint (exportReceipt cubes (send four)))) false := refl
+
+def job : Int -> Submission := fun (i : Int) => pair (jsonInt i) transfer
+def orderedLaw : Path (List (List Batch)) [grouped nil, grouped [job 1, job 2], grouped [job 1, job 2, job 3, job 4, job 5]] [nil, [[job 1, job 2]], [[job 1], [job 2, job 3], [job 4, job 5]]] := refl
