@@ -1,0 +1,10 @@
+import "ranking-key.lang" (Sources, Sector, casesFor, sourceCases, QuestionKey)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (mapList)
+import "bridge-gold.lang" (labels)
+import "route-gold.lang" (challengeLabels)
+import "hybrid-gold.lang" (Label, labelId)
+
+def caseIds : List SampleId := mapList QuestionKey SampleId (fun (x : QuestionKey) => first x) sourceCases
+def keyOrder : Path (Prod (List SampleId) (List SampleId)) (pair caseIds caseIds) (pair (mapList Label SampleId labelId labels) (mapList Label SampleId labelId challengeLabels)) := refl
+def sourcesLaw : (g : Sector) -> Path (List Sources) (mapList QuestionKey Sources (fun (x : QuestionKey) => second x) (casesFor g)) [cons "S-{g}01" (cons "S-{g}12" nil), cons "S-{g}02" nil, cons "S-{g}03" nil, nil, nil, nil, cons "S-{g}07" nil, cons "S-{g}08" nil, cons "S-{g}09" nil, cons "S-{g}10" nil, cons "S-{g}11" nil, cons "S-{g}01" (cons "S-{g}12" nil), cons "S-{g}11" nil, cons "S-{g}11" nil, cons "S-{g}11" nil, cons "S-{g}11" nil, cons "S-{g}11" nil, cons "S-{g}11" nil, nil, nil, nil, cons "S-{g}03" nil, nil, cons "S-{g}07" nil] := fun (g : Sector) => refl

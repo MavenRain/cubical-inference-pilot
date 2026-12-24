@@ -1,0 +1,9 @@
+import "bench-data.lang" (SampleId)
+
+def Sector : Type 0 := Text
+def Sources : Type 0 := List SampleId
+def QuestionKey : Type 0 := Prod SampleId Sources
+-- Scoring only. These source identities come from the scenario descriptions.
+-- Consult them only for fields with a value in the corresponding answer key.
+def casesFor : Sector -> List QuestionKey := fun (g : Sector) => ([pair "Q-{g}01" (cons "S-{g}01" (cons "S-{g}12" nil)), pair "Q-{g}02" (cons "S-{g}02" nil), pair "Q-{g}03" (cons "S-{g}03" nil), pair "Q-{g}04" nil, pair "Q-{g}05" nil, pair "Q-{g}06" nil, pair "Q-{g}07" (cons "S-{g}07" nil), pair "Q-{g}08" (cons "S-{g}08" nil), pair "Q-{g}09" (cons "S-{g}09" nil), pair "Q-{g}10" (cons "S-{g}10" nil), pair "Q-{g}11" (cons "S-{g}11" nil), pair "Q-{g}12" (cons "S-{g}01" (cons "S-{g}12" nil)), pair "Q-{g}13" (cons "S-{g}11" nil), pair "Q-{g}14" (cons "S-{g}11" nil), pair "Q-{g}15" (cons "S-{g}11" nil), pair "Q-{g}16" (cons "S-{g}11" nil), pair "Q-{g}17" (cons "S-{g}11" nil), pair "Q-{g}18" (cons "S-{g}11" nil), pair "Q-{g}19" nil, pair "Q-{g}20" nil, pair "Q-{g}21" nil, pair "Q-{g}22" (cons "S-{g}03" nil), pair "Q-{g}23" nil, pair "Q-{g}24" (cons "S-{g}07" nil)])
+def sourceCases : List QuestionKey := listAppend (casesFor "A") (listAppend (casesFor "B") (listAppend (casesFor "C") (casesFor "D")))
