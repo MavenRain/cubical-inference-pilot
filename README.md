@@ -1,5 +1,7 @@
 # Cubical inference pilot
 
+[Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
+
 This experiment turns a sentence about a loan or delivery into a checked change of coordinates. Frozen Qwen proposes who did what. A small circuit outside the model maps the order in which people appear to their roles. A dependent path (`PathP`) carries a field through that change. There is no training or weight editing.
 
 > Paz received a parcel that Nora sent via courier Theo.
@@ -35,7 +37,7 @@ The bundle contains two distinct witnesses. Rzk checks a dependent line of prese
 
 ## Path-valued semantic retrieval
 
-The [first milestone](https://github.com/MavenRain/cubical-inference-pilot/milestone/1) starts with **automatic alignment**. Compare the sentence above with “Theo delivered Nora's parcel to Paz.” The two extractions agree on sender, courier and recipient. The aligner finds the change from `[Paz, Nora, Theo]` to `[Theo, Nora, Paz]` and constructs a [checked dependent path](examples/alignment.rzk). No permutation codes are required from the caller.
+The [original retrieval milestone](https://github.com/MavenRain/cubical-inference-pilot/milestone/1) began with **automatic alignment**. Compare the sentence above with “Theo delivered Nora's parcel to Paz.” The two extractions agree on sender, courier and recipient. The aligner finds the change from `[Paz, Nora, Theo]` to `[Theo, Nora, Paz]` and constructs a [checked dependent path](examples/alignment.rzk). No permutation codes are required from the caller.
 
 ```sh
 langc run pathc.lang demoAlignment
@@ -439,7 +441,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [check for a common operator behind distinct collectors](collectors/README.md#next-experiment). Keep the pickups, collector IDs and deliveries fixed. Compare two collectors run by one operator with two run by different operators. Report unknown affiliations explicitly.
+Our next research question is in the [project roadmap](ROADMAP.md#current-experiment). The earlier delivery studies provide examples and regression tests. The proposed [operator affiliation study](collectors/README.md#deferred-experiment) is deferred.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

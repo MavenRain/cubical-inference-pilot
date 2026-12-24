@@ -123,6 +123,8 @@ langc run collector-search-tests.lang fields
 
 The [finite test](../collector-exhaustive.lang) checks all 1,024 ways to assign five roots to three collectors or mark them missing. It compares each possible origin pair directly and checks pickup preservation. As a negative control, `langc check --json wrong-collector.negative` must report `PATH_END` in `inventedPair`. The two different event numbers in the [certificate](../collector-certificate.lang) belong to one depot.
 
-## Next experiment
+## Deferred experiment
+
+This extension is on hold while we pursue the [project roadmap](../ROADMAP.md#current-experiment).
 
 **Check for a common operator behind distinct collectors.** Hold the collector IDs, event numbers, readings and delivery assignments fixed. Add an explicit affiliation table with shared, separate and unknown operators. Compare which collector-disjoint pairs remain disjoint at the operator level. Preserve the collector result by projection and leave unknown affiliations unresolved. Separate declared operators still cannot establish independence.

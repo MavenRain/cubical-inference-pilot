@@ -1,5 +1,7 @@
 # From a sentence to a dependent path
 
+This guide covers the existing experiments. See the [research roadmap](ROADMAP.md#current-experiment) for what to build next and how to evaluate it.
+
 Run these commands from the repository root with the [Errand guest compiler](https://github.com/MavenRain/errand-lang/blob/2d780b6979a82f694330d180a5b9863e51c69ec1/README.md#building-the-compiler) `langc` on `PATH`. The first four use fixtures and never contact a model.
 
 ```sh
