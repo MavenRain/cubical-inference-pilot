@@ -1,0 +1,1 @@
+{"actual":{"fields":{},"forward":[0],"frame":"unary","inverse":[0],"sourceOrder":["single"],"status":"aligned","targetOrder":["single"]},"checkedBy":["errand","rzk"],"expected":{"fields":{},"forward":[0],"frame":"unary","inverse":[0],"sourceOrder":["single"],"status":"aligned","targetOrder":["single"]},"id":"singleton","matched":true}

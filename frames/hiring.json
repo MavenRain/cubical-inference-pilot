@@ -1,0 +1,13 @@
+{
+  "schema": "semantic-frame-v1",
+  "frame": "hiring",
+  "roles": ["employer", "employee"],
+  "order": "permutation",
+  "states": ["hired", "considered", "cancelled"],
+  "owners": [
+    {"name": "hiringEvent", "keys": ["event"], "interval": false, "states": ["hired"]}
+  ],
+  "fields": [
+    {"name": "hiringRecordId", "owner": "hiringEvent"}
+  ]
+}

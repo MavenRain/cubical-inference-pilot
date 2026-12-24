@@ -13,6 +13,8 @@ This experiment turns a sentence about a loan or delivery into a checked change 
 
 The same map, `cab`, works on both rows. The second row can be computed after inference without another model call.
 
+[Generic semantic frames](frames/README.md) now cover loans, deliveries and hiring from supplied bindings. The same interpreter carries a hiring record ID from “Alice hired Bob” to “Bob was hired by Alice” and refuses it for “Alice considered hiring Bob.” [See the eight decisions](frames/results/hiring.jsonl).
+
 ## Try it offline
 
 Use the [Errand compiler build instructions](https://github.com/MavenRain/errand-lang/blob/2d780b6979a82f694330d180a5b9863e51c69ec1/README.md#building-the-compiler) and put `build/langc` on `PATH`. Run these commands from the root of this repository. They need no model server.

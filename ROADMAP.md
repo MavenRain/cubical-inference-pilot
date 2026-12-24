@@ -2,23 +2,25 @@
 
 **Goal.** Turn unfamiliar text into typed semantic representations using frozen models and no training. A proposed alignment should say what changes, which fields can travel along a checked `Path` or `PathP`, and when the evidence is insufficient. The long-term target is a working construction in Dedekind cubical type theory.
 
-The [pilot](README.md) checks field transfers for selected loans and deliveries using hand-written frames. [Errand checks univalent transport and Rzk checks a Dedekind line of presentations](GUIDE.md#the-two-claims). A well-typed witness can still start from a mistaken reading of a sentence. We need independent semantic labels as well as proof checks.
+The [pilot](README.md) checks field transfers for [declarations](frames/README.md) with supplied role bindings. [Errand checks univalent transport and Rzk checks a Dedekind line of presentations](GUIDE.md#the-two-claims). A well-typed witness can still start from a mistaken reading of a sentence. We need independent semantic labels as well as proof checks.
 
 ## Current experiment
 
-**M1 is active.** Can we add hiring as a third frame by writing a declaration and fixtures alone?
+**M2 is active.** Can frozen Qwen propose the bindings and correspondences needed to construct the right paths from raw sentences and declared evidence?
 
-1. Describe the roles, event status, field owners and allowed transformations for loans and deliveries. Use the separate [loan and delivery comparisons](alignment.lang) as a reference. Use supplied bindings to isolate the interpreter from extraction. Start with the [existing alignment cases](GUIDE.md#automatic-alignment) and [dependent fields](GUIDE.md#dependent-semantic-fields).
-2. Run both frames through one interpreter. Check role order, field transport and refusals against the existing examples. Keep the case where a parcel's tracking number transfers but a different delivery's receipt must stay behind.
-3. Freeze the interpreter. Add a hiring declaration with employer, employee and a hiring record ID indexed by the event. Compare “Alice hired Bob” with “Bob was hired by Alice.” Given the same event evidence, carry the field across the wording change. Refuse the same-event transfer for “Bob hired Alice” and “Alice considered hiring Bob.”
+[M1 passed](frames/README.md). The frozen interpreter matched all 168 comparisons on the existing loan and delivery records. Hiring needed two new JSON inputs and no code changes. All eight hiring cases matched the expected decisions. The experiment supplied every binding. We still need to measure how often the model gets them right.
 
-Record the declarations, commands, expected and actual outcomes, checked witnesses and any required code changes. If hiring needs a new interpreter branch or a hand-written proof for that frame, record the limitation and keep M1 open. Hiring will be a development example, so reserve other domains for the generalization test.
+**Next test.** Replay the three hiring contrasts from “Alice hired Bob.” Give frozen Qwen the sentence pairs, the frame vocabulary, event IDs and the source record ID. Keep the reference bindings, statuses, mention order, correspondences, expected decisions and proof text out of its input. Hold the supplied event ID constant across these three cases.
+
+1. Ask for roles, mentions, event status and a proposed correspondence for each pair. Save the model identifier, prompt and unedited responses so the same proposals can be replayed offline.
+2. Validate the proposals and use the exact interpreter to construct and check any witnesses. Expect a transfer for “Bob was hired by Alice”, a role conflict for “Bob hired Alice” and a field refusal for “Alice considered hiring Bob”.
+3. Compare against independently prepared labels. Report wrong bindings, incorrect or missing transfers, abstentions and checker failures separately. Include the supplied-binding result as a control. Treat these known cases as a smoke test. Evaluate on fresh wording in the development frames before deciding M2, and keep the M3 domains unseen.
 
 ## Milestones in order
 
 | ID | Research milestone | Evidence for a decision |
 | --- | --- | --- |
-| M1 | **Generic semantic frames** | Reproduce the existing cases and add a third frame through data alone, with checked transfers and explicit refusals. |
+| M1 | **Generic semantic frames** | [Completed with supplied bindings](frames/README.md). Reproduced existing cases and added hiring through data alone, with checked transfers and explicit refusals. |
 | M2 | **Automatic path synthesis** | From raw text and declared evidence, have frozen Qwen propose bindings and correspondences. Construct witnesses with the exact circuit. Score semantic errors, abstentions and checker failures separately against independent labels. |
 | M3 | **Cross-domain generalization** | Freeze the pipeline before testing unseen domains such as ownership and scheduling. Report per-domain results and every task-specific change required. Keep answer labels out of the input. |
 | M4 | **Path-native retrieval** | Use path structure in candidate selection or ranking. Compare with frozen vectors and ordinary structured retrieval on the same inputs. Disable the path contribution in a matched run. Measure recall, false transfers, abstentions and cost. Report a null result if the path adds no benefit. |

@@ -1,0 +1,120 @@
+{
+  "schema": "frame-cases-v1",
+  "source": {
+    "sentence": "Alice hired Bob.",
+    "binding": {
+      "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Alice", "Bob"],
+      "roles": {"employer": "Alice", "employee": "Bob"},
+      "keys": {"event": "H-42"}, "status": "hired", "interval": null, "fields": {"hiringRecordId": "HR-17"}
+    }
+  },
+  "cases": [
+    {
+      "id": "passive",
+      "sentence": "Bob was hired by Alice.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Bob", "Alice"],
+        "roles": {"employer": "Alice", "employee": "Bob"},
+        "keys": {"event": "H-42"}, "status": "hired", "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "hiring", "status": "aligned", "sourceOrder": ["employer", "employee"],
+        "targetOrder": ["employee", "employer"], "forward": [1, 0], "inverse": [1, 0],
+        "fields": {"hiringRecordId": {
+          "status": "transferred", "owner": "hiringEvent", "keys": {"event": "H-42"},
+          "interval": null, "state": "hired", "value": "HR-17", "witness": "movement0"
+        }}
+      }
+    },
+    {
+      "id": "reversed",
+      "sentence": "Bob hired Alice.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Bob", "Alice"],
+        "roles": {"employer": "Bob", "employee": "Alice"},
+        "keys": {"event": "H-42"}, "status": "hired", "interval": null, "fields": {}
+      },
+      "expected": {"status": "abstained", "reason": "role-conflict"}
+    },
+    {
+      "id": "considered",
+      "sentence": "Alice considered hiring Bob.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Alice", "Bob"],
+        "roles": {"employer": "Alice", "employee": "Bob"},
+        "keys": {"event": "H-42"}, "status": "considered", "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "hiring", "status": "aligned", "sourceOrder": ["employer", "employee"],
+        "targetOrder": ["employer", "employee"], "forward": [0, 1], "inverse": [0, 1],
+        "fields": {"hiringRecordId": {"status": "refused", "reason": "status-not-allowed"}}
+      }
+    },
+    {
+      "id": "other-event",
+      "sentence": "Alice hired Bob again.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Alice", "Bob"],
+        "roles": {"employer": "Alice", "employee": "Bob"},
+        "keys": {"event": "H-43"}, "status": "hired", "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "hiring", "status": "aligned", "sourceOrder": ["employer", "employee"],
+        "targetOrder": ["employer", "employee"], "forward": [0, 1], "inverse": [0, 1],
+        "fields": {"hiringRecordId": {"status": "refused", "reason": "key-mismatch", "key": "event"}}
+      }
+    },
+    {
+      "id": "missing-event",
+      "sentence": "Bob was hired by Alice.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Bob", "Alice"],
+        "roles": {"employer": "Alice", "employee": "Bob"},
+        "keys": {}, "status": "hired", "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "hiring", "status": "aligned", "sourceOrder": ["employer", "employee"],
+        "targetOrder": ["employee", "employer"], "forward": [1, 0], "inverse": [1, 0],
+        "fields": {"hiringRecordId": {"status": "refused", "reason": "missing-key", "key": "event"}}
+      }
+    },
+    {
+      "id": "missing-status",
+      "sentence": "Alice and Bob discussed the job.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Alice", "Bob"],
+        "roles": {"employer": "Alice", "employee": "Bob"},
+        "keys": {"event": "H-42"}, "status": null, "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "hiring", "status": "aligned", "sourceOrder": ["employer", "employee"],
+        "targetOrder": ["employer", "employee"], "forward": [0, 1], "inverse": [0, 1],
+        "fields": {"hiringRecordId": {"status": "refused", "reason": "missing-status"}}
+      }
+    },
+    {
+      "id": "conflicting-record",
+      "sentence": "Bob was hired by Alice.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Bob", "Alice"],
+        "roles": {"employer": "Alice", "employee": "Bob"},
+        "keys": {"event": "H-42"}, "status": "hired", "interval": null, "fields": {"hiringRecordId": "HR-18"}
+      },
+      "expected": {
+        "frame": "hiring", "status": "aligned", "sourceOrder": ["employer", "employee"],
+        "targetOrder": ["employee", "employer"], "forward": [1, 0], "inverse": [1, 0],
+        "fields": {"hiringRecordId": {"status": "refused", "reason": "field-conflict"}}
+      }
+    },
+    {
+      "id": "other-employee",
+      "sentence": "Alice hired Pat.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "hiring", "mentions": ["Alice", "Pat"],
+        "roles": {"employer": "Alice", "employee": "Pat"},
+        "keys": {"event": "H-42"}, "status": "hired", "interval": null, "fields": {}
+      },
+      "expected": {"status": "abstained", "reason": "participant-mismatch"}
+    }
+  ]
+}
