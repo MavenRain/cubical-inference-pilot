@@ -1,0 +1,12 @@
+import "synthesis-study.lang" (Dataset, collect)
+import "checking.lang" (objectOf)
+import "output.lang" (lineOutput, writeResult)
+import "pathc.lang" (onStop)
+
+-- Only the batch list and report labels are new. M2 runs the scoring
+-- commands and requires every report to replay byte for byte.
+def ownership : List Dataset := [pair "ownership" "ownership-a", pair "ownership" "ownership-b"]
+def scheduling : List Dataset := [pair "scheduling" "scheduling-a", pair "scheduling" "scheduling-b"]
+def report : Json -> Json -> Json := fun (assets lessons : Json) => objectOf [pair "schema" (jsonText "domain-summary-v1"), pair "ownership" assets, pair "scheduling" lessons]
+def compareDomains : Script ExitCode := collect ownership (fun (assets : Json) => collect scheduling (fun (lessons : Json) => writeResult (lineOutput (report assets lessons))))
+def verify : Entry := entryOf 8388608 4 compareDomains onStop

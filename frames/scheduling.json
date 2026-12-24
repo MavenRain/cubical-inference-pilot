@@ -1,0 +1,15 @@
+{
+  "schema": "semantic-frame-v1",
+  "frame": "scheduling",
+  "roles": ["organizer", "instructor", "student"],
+  "order": "permutation",
+  "states": ["scheduled", "proposed", "cancelled"],
+  "owners": [
+    {"name": "lesson", "keys": ["calendar", "lesson"], "interval": false, "states": []},
+    {"name": "slot", "keys": ["calendar", "lesson", "booking"], "interval": true, "states": ["scheduled"]}
+  ],
+  "fields": [
+    {"name": "agendaId", "owner": "lesson"},
+    {"name": "roomReservation", "owner": "slot"}
+  ]
+}

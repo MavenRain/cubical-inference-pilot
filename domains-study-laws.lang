@@ -1,0 +1,6 @@
+import "domains-study.lang"
+import "synthesis-study.lang" (Dataset)
+import "checking.lang" (asObject)
+
+def batchesLaw : Path (Prod (List Dataset) (List Dataset)) (pair ownership scheduling) (pair [pair "ownership" "ownership-a", pair "ownership" "ownership-b"] [pair "scheduling" "scheduling-a", pair "scheduling" "scheduling-b"]) := refl
+def summaryLaw : Path Json (report (asObject "\{\"checked\":7}") (asObject "\{\"checked\":4}")) (asObject "\{\"schema\":\"domain-summary-v1\",\"ownership\":\{\"checked\":7},\"scheduling\":\{\"checked\":4}}") := refl

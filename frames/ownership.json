@@ -1,0 +1,15 @@
+{
+  "schema": "semantic-frame-v1",
+  "frame": "ownership",
+  "roles": ["seller", "buyer"],
+  "order": "permutation",
+  "states": ["sold", "offered", "cancelled"],
+  "owners": [
+    {"name": "asset", "keys": ["catalog", "item"], "interval": false, "states": []},
+    {"name": "transaction", "keys": ["catalog", "item", "sale"], "interval": false, "states": ["sold"]}
+  ],
+  "fields": [
+    {"name": "inventoryTag", "owner": "asset"},
+    {"name": "billOfSale", "owner": "transaction"}
+  ]
+}
