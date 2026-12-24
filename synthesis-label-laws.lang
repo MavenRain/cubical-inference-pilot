@@ -1,0 +1,13 @@
+import "synthesis-label.lang"
+import "synthesis-input-laws.lang" (question)
+import "synthesis-ground-laws.lang" (answer)
+import "synthesis-plan-laws.lang" (conflict)
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (asObject)
+
+def grant : Text := "\{\"alignment\":\"aligned\",\"fields\":\{\"label\":\{\"transfer\":\"V-7\"}}}"
+def clash : Text := "\{\"alignment\":\"role-conflict\"}"
+def labels : Text -> Text -> Text := fun (p e : Text) => "\{\"schema\":\"path-labels-v1\",\"frame\":\"sample\",\"labels\":[\{\"id\":\"Q1\",\"proposal\":{p},\"expected\":{e}}]}"
+def parse : Text -> Option Labels := fun (s : Text) => readLabels sampleSpec [question] (asObject s)
+def valid : Text -> Text -> Option Labels := fun (p e : Text) => some [pair question (pair (asObject p) (asObject e))]
+def supervisionLaw : Path (List (Option Labels)) [parse (labels answer grant), parse (labels conflict clash), parse (labels answer clash), parse (labels conflict grant), parse (textReplace "V-7" "V-8" (labels answer grant)), parse (textReplace "Q1" "Q2" (labels answer grant)), parse (textReplace "seen" "?" (labels answer grant)), parse (textReplace "\"proposal\":" "\"extra\":0,\"proposal\":" (labels answer grant))] [valid answer grant, valid conflict clash, none, none, none, none, none, none] := refl

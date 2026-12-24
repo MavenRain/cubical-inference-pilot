@@ -1,0 +1,21 @@
+{
+  "schema": "path-labels-v1",
+  "frame": "hiring",
+  "labels": [
+    {"id":"S01","proposal":{
+       "source":{"mentions":["Alice","Bob"],"roles":{"employer":"Alice","employee":"Bob"},"status":"hired"},
+       "target":{"mentions":["Bob","Alice"],"roles":{"employer":"Alice","employee":"Bob"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"transfer":"HR-17"}}}},
+    {"id":"S02","proposal":{
+       "source":{"mentions":["Alice","Bob"],"roles":{"employer":"Alice","employee":"Bob"},"status":"hired"},
+       "target":{"mentions":["Bob","Alice"],"roles":{"employer":"Bob","employee":"Alice"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"S03","proposal":{
+       "source":{"mentions":["Alice","Bob"],"roles":{"employer":"Alice","employee":"Bob"},"status":"hired"},
+       "target":{"mentions":["Alice","Bob"],"roles":{"employer":"Alice","employee":"Bob"},"status":"considered"},
+       "forward":[0,1]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"status":"refused","reason":"status-not-allowed"}}}}
+  ]
+}

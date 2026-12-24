@@ -1,0 +1,25 @@
+import "synthesis-score.lang"
+import "synthesis-label.lang" (Label)
+import "synthesis-label-laws.lang" (grant, clash)
+import "synthesis-ground.lang" (badMap, unknown)
+import "synthesis-input-laws.lang" (question)
+import "synthesis-ground-laws.lang" (answer)
+import "synthesis-plan.lang" (Outcome, afterRzk, errandFailed, blocked)
+import "synthesis-plan-laws.lang" (proofTask, conflict)
+import "frame-model.lang" (wrongRoles)
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (asObject, Source)
+
+def positive : Label := pair question (pair (asObject answer) (asObject grant))
+def negative : Label := pair question (pair (asObject conflict) (asObject clash))
+def ok : Outcome := afterRzk false proofTask "accepted" (resOk Text Source "accepted")
+def different : Outcome := blocked (inl (inr wrongRoles))
+def grade : Label -> Text -> Outcome -> Counts := fun (l : Label) (s : Text) => counts sampleSpec l (asObject s)
+def samples : List Counts := [grade positive answer ok, grade negative conflict different, grade negative answer ok, grade positive conflict different, grade positive (textReplace "[0,1]" "[1,0]" answer) (blocked (inl (inl badMap))), grade positive (textReplace "seen" "?" answer) (blocked (inl (inl unknown))), grade positive answer (errandFailed "time")]
+def countsLaw : Path Counts (totals samples) [pair "pairs" 7, pair "roleErrors" 2, pair "mentionErrors" 0, pair "statusErrors" 1, pair "mapErrors" 1, pair "exactProposals" 3, pair "modelAbstentions" 1, pair "invalidProposals" 1, pair "alignmentAbstentions" 2, pair "checkerFailures" 1, pair "checked" 2, pair "checkedWrongReading" 1, pair "correctDecisions" 2, pair "exactEndToEnd" 2, pair "expectedTransfers" 5, pair "correctTransfers" 1, pair "incorrectTransfers" 1, pair "missingTransfers" 4, pair "refusedFields" 0] := refl
+def transferLaw : Path (List TransferCounts) [compareValues none none, compareValues (some "1") none, compareValues none (some "2"), compareValues (some "1") (some "1"), compareValues (some "1") (some "2")] [pair 0 (pair 0 0), pair 0 (pair 0 1), pair 0 (pair 1 0), pair 1 (pair 0 0), pair 0 (pair 1 1)] := refl
+
+def mixed : Json := asObject "\{\"fields\":\{\"a\":\{\"transfer\":\"v\"},\"b\":\{\"transfer\":\"w\"},\"c\":\{\"transfer\":\"z\"}}}"
+def changed : Json := asObject "\{\"fields\":\{\"a\":\{\"transfer\":\"v\"},\"b\":\{\"transfer\":\"x\"},\"c\":\{\"status\":\"refused\"}}}"
+def multiFieldLaw : Path (Prod TransferCounts Int) (pair (transfers ["a", "b", "c"] mixed changed) (refused ["a", "b", "c"] changed)) (pair (pair 1 (pair 1 2)) 1) := refl
+def partialLaw : Path TransferCounts (plus (pair 1 (pair 0 2)) (pair 2 (pair 1 1))) (pair 3 (pair 1 3)) := refl

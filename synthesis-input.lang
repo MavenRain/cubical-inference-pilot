@@ -1,0 +1,23 @@
+import "frame-model.lang" (FrameName, FrameSpec, Keys, Bounds, Values)
+import "frame-route.lang" (project, unique, rulesOf)
+import "frame-bound.lang" (readPart, readWindow, allKeys, fieldNames)
+import "frame-schema.lang" (symbol, decodeList)
+import "inference.lang" (sizedObject)
+import "checking.lang" (fieldAt, strField, every)
+
+-- A request cannot represent a reference role, mention order, status or map.
+def Sentence : Type 0 := Prod Text (Prod Keys (Prod (Option Bounds) Values))
+def CaseId : Type 0 := Text
+def PairInput : Type 0 := Prod Sentence Sentence
+def Question : Type 0 := Prod CaseId PairInput
+def Questions : Type 0 := List Question
+def sourceOf : Question -> Sentence := fun (q : Question) => first (second q)
+def targetOf : Question -> Sentence := fun (q : Question) => second (second q)
+def identifiers : Questions -> List CaseId := project Question CaseId (fun (q : Question) => first q)
+def inBatch : Int -> Bool := fun (n : Int) => boolAnd (intLt 0 n) (intLe n 12)
+def fitsText : Int -> Bool := fun (n : Int) => boolAnd (intLt 0 n) (intLe n 512)
+def parseSentence : FrameSpec -> Json -> Option Sentence := fun (f : FrameSpec) (j : Json) => boolIf (every [sizedObject j 4, fitsText (natToInt (textByteLen (strField j "text"))), boolNot (textEq (textTrim (strField j "text")) "")]) (bind (readPart (allKeys (rulesOf f)) (fieldAt j "keys")) (fun (ks : Keys) => bind (bind (jsonField j "interval") readWindow) (fun (w : Option Bounds) => bind (readPart (fieldNames (rulesOf f)) (fieldAt j "fields")) (fun (vs : Values) => some (pair (strField j "text") (pair ks (pair w vs))))))) none
+def readQuestion : FrameSpec -> Json -> Option Question := fun (f : FrameSpec) (j : Json) => boolIf (boolAnd (sizedObject j 3) (symbol (strField j "id"))) (bind (parseSentence f (fieldAt j "source")) (fun (a : Sentence) => bind (parseSentence f (fieldAt j "target")) (fun (b : Sentence) => some (pair (strField j "id") (pair a b))))) none
+def packet : FrameName -> Text -> Json -> Bool := fun (name schema : Text) (j : Json) => every [textEq (strField j "frame") name, textEq (strField j "schema") schema]
+def readBatch : (A : Type 0) -> (Json -> Option A) -> Json -> Option (List A) := fun (A : Type 0) (f : Json -> Option A) (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (inBatch (natToInt (listLen xs))) (fun (_ : Unit) => decodeList Json A f xs) (fun (_ : Unit) => none) unit)
+def readQuestions : FrameSpec -> Json -> Option Questions := fun (f : FrameSpec) (j : Json) => boolIf (boolAnd (sizedObject j 3) (packet (first f) "path-questions-v1" j)) (bind (readBatch Question (readQuestion f) (fieldAt j "pairs")) (fun (xs : Questions) => boolIf (unique (identifiers xs)) (some xs) none)) none

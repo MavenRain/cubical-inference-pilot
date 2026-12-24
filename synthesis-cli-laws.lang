@@ -1,0 +1,13 @@
+import "synthesis.lang" (arguments, selectResponse, exportResult)
+import "synthesis-input.lang" (Question, Sentence)
+import "synthesis-record.lang" (Response, Replies)
+import "synthesis-plan.lang" (blocked)
+import "synthesis-ground.lang" (badMap)
+import "frame-model.lang" (wrongRoles)
+
+def paths : List Bytes := [b"frame", b"questions", b"replies"]
+def argumentLaw : Path (List Bool) [arguments 3 paths, arguments 4 paths, arguments 2 paths, arguments 3 [b"frame", b"questions", b""], arguments 3 [b"frame", b" ", b"replies"], arguments 3 [b"frame", b"\xff", b"replies"]] [true, false, false, false, false, false] := refl
+def sample : Sentence := pair "Ivy waved." (pair [] (pair none []))
+def entry : Response := pair (pair "Q1" (pair sample sample)) "raw"
+def selectionLaw : Path (List (Option Response)) [selectResponse "Q1" [entry], selectResponse "Q2" [entry]] [some entry, none] := refl
+def exportLaw : Path (List (Result Text Json)) [exportResult (blocked (inl (inl badMap))), exportResult (blocked (inl (inr wrongRoles))), exportResult (blocked (inr (inl "rejected")))] [resErr Text Json "invalid-correspondence", resErr Text Json "role-conflict", resErr Text Json "rejected"] := refl

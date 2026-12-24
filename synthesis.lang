@@ -1,0 +1,61 @@
+import "synthesis-input.lang" (CaseId, Question, Questions, readQuestions)
+import "synthesis-record.lang" (Response, Replies, replySize, readReplies, recording)
+import "synthesis-prompt.lang" (request)
+import "synthesis-label.lang" (Labels, readLabels)
+import "synthesis-plan.lang" (Outcome, Block, Checked, Task, Halt, prepare, blocked, errandFailed, afterRzk)
+import "synthesis-report.lang" (Results, replayed, assessAll, render, suppliedReplies)
+import "frame-model.lang" (FrameSpec)
+import "frame-kit.lang" (kit)
+import "frame-schema.lang" (symbol)
+import "frame-errand.lang" (grouped, errandProgram)
+import "frame-rzk.lang" (rzkProgram)
+import "frames.lang" (declaration, withGroup)
+import "checking.lang" (asObject, objectOf, strField, Source, CheckedSource, checkSource)
+import "align-input.lang" (readJSON, withJSON)
+import "pathc.lang" (dispatch, onStop, inputOK, arg, arity)
+import "output.lang" (stopWith, verifyRzk, writeResult, lineOutput)
+import "local-model.lang" (Reply, localCall)
+
+def arguments : Int -> List Bytes -> Bool := fun (n : Int) (xs : List Bytes) => boolAnd (arity xs n) (fold (fun (b : Bytes) (ok : Bool) => boolAnd ok (option false inputOK (bytesToText b))) true xs)
+def selectResponse : CaseId -> Replies -> Option Response := fun (name : CaseId) (xs : Replies) => fold (fun (x : Response) (rest : Option Response) => boolIf (textEq name (first (first x))) (some x) rest) none xs
+def exportResult : Outcome -> Result Text Json := fun (o : Outcome) => resultCase Block Checked (Result Text Json) (fun (_ : Block) => resErr Text Json (strField (render o) "reason")) (fun (c : Checked) => resOk Text Json (second c)) o
+def emit : Json -> Script ExitCode := fun (j : Json) => writeResult (lineOutput j)
+def WithBatch : Type 0 := FrameSpec -> Questions -> Script ExitCode
+def WithReplies : Type 0 := Replies -> Script ExitCode
+def withQuestions : Int -> WithBatch -> List Bytes -> Script ExitCode := fun (n : Int) (k : WithBatch) (xs : List Bytes) => boolIf (arguments n xs) (declaration (arg xs 0) (fun (f : FrameSpec) => readJSON (arg xs 1) (fun (j : Json) => option (stopWith "invalid-questions") (k f) (readQuestions f j)))) (stopWith "usage")
+
+-- Only capture calls the local model. Use the shared workload guard on
+-- every request. A transport failure cannot produce a partial batch.
+def accept : Question -> WithReplies -> Replies -> Text -> Script ExitCode := fun (q : Question) (k : WithReplies) (rs : Replies) (s : Text) => boolIf (replySize (natToInt (textByteLen s))) (k (listAppend rs [pair q s])) (stopWith "bad-response-length")
+def ask : FrameSpec -> Question -> WithReplies -> WithReplies := fun (f : FrameSpec) (q : Question) (k : WithReplies) (rs : Replies) => scriptBind Reply ExitCode (localCall (textToBytes (jsonPrint (request f q)))) (resultCase Text Text (Script ExitCode) stopWith (accept q k rs))
+def gather : FrameSpec -> Questions -> Script ExitCode := fun (f : FrameSpec) (qs : Questions) => fold (ask f) (fun (xs : Replies) => emit (recording f xs)) qs []
+def capture : Entry := entryOf 8388608 4 (dispatch (withQuestions 2 gather)) onStop
+
+-- The saved reply strings can be larger than a question file after JSON escaping.
+def readSaved : Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (path : Text) (k : Json -> Script ExitCode) => option (stopWith "invalid-file") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead p 1048576) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => withJSON b k) (stopWith "replies-too-large") (fun (_ : FsErr) => stopWith "unreadable-replies") r)) (fsPath (textToBytes path))
+def withReplies : FrameSpec -> Questions -> Text -> WithReplies -> Script ExitCode := fun (f : FrameSpec) (qs : Questions) (path : Text) (k : WithReplies) => readSaved path (fun (j : Json) => option (stopWith "invalid-replies") k (readReplies f qs j))
+def withLabels : FrameSpec -> Questions -> Text -> (Labels -> Script ExitCode) -> Script ExitCode := fun (f : FrameSpec) (qs : Questions) (path : Text) (k : Labels -> Script ExitCode) => readJSON path (fun (j : Json) => option (stopWith "invalid-labels") k (readLabels f qs j))
+
+-- Use M1's frozen decision, source generators and checker gates. Keep
+-- checker failures as observations so a later trial still runs.
+def Receive : Type 0 := Outcome -> Script ExitCode
+def certify : Source -> FrameSpec -> Bool -> Receive -> Task -> Script ExitCode := fun (core : Source) (f : FrameSpec) (full : Bool) (k : Receive) (t : Task) => withGroup (grouped (second (second t))) core (fun (base : Source) => scriptBind CheckedSource ExitCode (checkSource "{base}{errandProgram f (first (first t)) (second (first t)) (second t)}") (resultCase Text Source (Script ExitCode) (fun (e : Text) => k (errandFailed e)) (fun (e : Source) => verifyRzk (rzkProgram (first (first t)) (second (first t)) (second t)) (fun (r : CheckedSource) => k (afterRzk full t e r)))))
+def evaluate : Source -> FrameSpec -> Bool -> Question -> Json -> Receive -> Script ExitCode := fun (core : Source) (f : FrameSpec) (full : Bool) (q : Question) (j : Json) (k : Receive) => resultCase Halt Task (Script ExitCode) (fun (h : Halt) => k (blocked (inl h))) (certify core f full k) (prepare f q j)
+def WithResults : Type 0 := Results -> Script ExitCode
+def note : Source -> FrameSpec -> Question -> WithResults -> Results -> Json -> Script ExitCode := fun (core : Source) (f : FrameSpec) (q : Question) (k : WithResults) (rs : Results) (j : Json) => evaluate core f false q j (fun (o : Outcome) => k (listAppend rs [pair (first q) (pair j o)]))
+def step : Source -> FrameSpec -> Response -> WithResults -> WithResults := fun (core : Source) (f : FrameSpec) (x : Response) (k : WithResults) (rs : Results) => note core f (first x) k rs (asObject (second x))
+def runBatch : Source -> FrameSpec -> Replies -> WithResults -> Script ExitCode := fun (core : Source) (f : FrameSpec) (xs : Replies) (k : WithResults) => fold (step core f) k xs []
+def play : Text -> WithBatch := fun (path : Text) (f : FrameSpec) (qs : Questions) => withReplies f qs path (fun (xs : Replies) => kit (fun (core : Source) => runBatch core f xs (fun (rs : Results) => emit (replayed f rs))))
+def exportCase : FrameSpec -> Response -> Script ExitCode := fun (f : FrameSpec) (x : Response) => kit (fun (core : Source) => evaluate core f true (first x) (asObject (second x)) (fun (o : Outcome) => resultCase Text Json (Script ExitCode) stopWith emit (exportResult o)))
+def exhibit : Text -> CaseId -> WithBatch := fun (path : Text) (name : CaseId) (f : FrameSpec) (qs : Questions) => boolIf (symbol name) (withReplies f qs path (fun (xs : Replies) => option (stopWith "unknown-case") (exportCase f) (selectResponse name xs))) (stopWith "usage")
+def replay : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 3 (play (arg xs 2)) xs)) onStop
+def bundle : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 4 (exhibit (arg xs 2) (arg xs 3)) xs)) onStop
+
+-- Both arms use the same runner. Only scoring reads the reference labels.
+def measure : Source -> FrameSpec -> Labels -> Replies -> (Json -> Script ExitCode) -> Script ExitCode := fun (core : Source) (f : FrameSpec) (ls : Labels) (xs : Replies) (k : Json -> Script ExitCode) => runBatch core f xs (fun (rs : Results) => option (stopWith "incomplete-batch") k (assessAll f ls rs))
+def publish : FrameSpec -> Json -> List (Prod Text Json) -> Script ExitCode := fun (f : FrameSpec) (control : Json) (extra : List (Prod Text Json)) => emit (objectOf (listAppend [pair "schema" (jsonText "path-study-v1"), pair "frame" (jsonText (first f)), pair "supplied" control] extra))
+def study : FrameSpec -> Labels -> Option Replies -> Script ExitCode := fun (f : FrameSpec) (ls : Labels) (auto : Option Replies) => kit (fun (core : Source) => measure core f ls (suppliedReplies ls) (fun (baseline : Json) => option (publish f baseline []) (fun (xs : Replies) => measure core f ls xs (fun (result : Json) => publish f baseline [pair "automatic" result])) auto))
+def baseline : Text -> WithBatch := fun (labels : Text) (f : FrameSpec) (qs : Questions) => withLabels f qs labels (fun (ls : Labels) => study f ls none)
+def experiment : Text -> Text -> WithBatch := fun (path labels : Text) (f : FrameSpec) (qs : Questions) => withReplies f qs path (fun (xs : Replies) => withLabels f qs labels (fun (ls : Labels) => study f ls (some xs)))
+def control : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 3 (baseline (arg xs 2)) xs)) onStop
+def score : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 4 (experiment (arg xs 2) (arg xs 3)) xs)) onStop

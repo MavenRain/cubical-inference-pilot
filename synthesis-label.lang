@@ -1,0 +1,26 @@
+import "frame-model.lang"
+import "frame-output.lang" (conflictName, denialReport)
+import "frame-route.lang" (project, lookupTag)
+import "synthesis-input.lang" (Question, Questions, PairInput, packet, readBatch)
+import "synthesis-record.lang" (sameQuestions)
+import "synthesis-plan.lang" (prepare, Plan, Halt, Task)
+import "synthesis-ground.lang" (Reason)
+import "checking.lang" (strField, fieldAt, objectOf)
+import "inference.lang" (sizedObject)
+
+def Label : Type 0 := Prod Question (Prod Json Json)
+def Labels : Type 0 := List Label
+def reference : Label -> Json := fun (l : Label) => first (second l)
+def expected : Label -> Json := fun (l : Label) => second (second l)
+def sameJSON : Json -> Json -> Bool := fun (a b : Json) => textEq (jsonPrint a) (jsonPrint b)
+def grantValue : Grant -> Json := fun (g : Grant) => objectOf [pair "transfer" (jsonText (second (second g)))]
+def fieldOutcome : Verdict -> Prod Text Json := fun (v : Verdict) => pair (first v) (resultCase Denial Grant Json denialReport grantValue (second v))
+def successes : Transport -> Json := fun (t : Transport) => objectOf [pair "alignment" (jsonText "aligned"), pair "fields" (objectOf (project Verdict (Prod Text Json) fieldOutcome (second t)))]
+def mismatch : Conflict -> Json := fun (c : Conflict) => objectOf [pair "alignment" (jsonText (conflictName c))]
+
+-- Require complete, independently stated outcomes, including refused fields.
+-- Any discrepancy invalidates the batch before either arm is scored.
+def agrees : Json -> Plan -> Bool := fun (j : Json) => resultCase Halt Task Bool (either (fun (_ : Reason) => false) (fun (c : Conflict) => sameJSON (mismatch c) j)) (fun (t : Task) => sameJSON (successes (second t)) j)
+def validate : FrameSpec -> Question -> Json -> Option Label := fun (f : FrameSpec) (q : Question) (j : Json) => boolIf (boolAnd (sizedObject j 3) (agrees (fieldAt j "expected") (prepare f q (fieldAt j "proposal")))) (some (pair q (pair (fieldAt j "proposal") (fieldAt j "expected")))) none
+def readLabel : FrameSpec -> Questions -> Json -> Option Label := fun (f : FrameSpec) (qs : Questions) (j : Json) => bind (lookupTag PairInput (strField j "id") qs) (fun (p : PairInput) => validate f (pair (strField j "id") p) j)
+def readLabels : FrameSpec -> Questions -> Json -> Option Labels := fun (f : FrameSpec) (qs : Questions) (j : Json) => boolIf (boolAnd (sizedObject j 3) (packet (first f) "path-labels-v1" j)) (bind (readBatch Label (readLabel f qs) (fieldAt j "labels")) (fun (xs : Labels) => boolIf (sameQuestions qs (project Label Question (fun (x : Label) => first x) xs)) (some xs) none)) none

@@ -1,0 +1,30 @@
+import "synthesis-input.lang" (CaseId)
+import "synthesis-record.lang" (Response, Replies)
+import "synthesis-label.lang" (Label, Labels, reference)
+import "synthesis-ground.lang" (Reason, reasonName)
+import "synthesis-plan.lang" (Block, Checked, Outcome)
+import "synthesis-score.lang" (Counts, counts, totals, countJSON, number, stage)
+import "frame-model.lang" (FrameSpec, Conflict)
+import "frame-route.lang" (project, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "frame-output.lang" (conflictName)
+import "checking.lang" (objectOf)
+
+def Observation : Type 0 := Prod Json Outcome
+def CaseResult : Type 0 := Prod CaseId Observation
+def Results : Type 0 := List CaseResult
+def Grade : Type 0 := Prod Counts Json
+def abstain : Text -> Json := fun (s : Text) => objectOf [pair "status" (jsonText "abstained"), pair "reason" (jsonText s)]
+def failure : Text -> Text -> Json := fun (tool s : Text) => objectOf [pair "status" (jsonText "checker-error"), pair "checker" (jsonText tool), pair "reason" (jsonText s)]
+def render : Outcome -> Json := resultCase Block Checked Json (either (either (fun (r : Reason) => abstain (reasonName r)) (fun (c : Conflict) => abstain (conflictName c))) (either (failure "errand") (failure "rzk"))) (fun (x : Checked) => second x)
+def showCase : CaseId -> Outcome -> List (Prod Text Json) -> Json := fun (name : CaseId) (o : Outcome) (extra : List (Prod Text Json)) => objectOf (listAppend [pair "id" (jsonText name), pair "stage" (jsonText (stage o)), pair "result" (render o)] extra)
+def unlabelled : CaseResult -> Json := fun (x : CaseResult) => showCase (first x) (second (second x)) []
+def replayed : FrameSpec -> Results -> Json := fun (f : FrameSpec) (rs : Results) => objectOf [pair "schema" (jsonText "path-replay-v1"), pair "frame" (jsonText (first f)), pair "cases" (jsonArray (project CaseResult Json unlabelled rs))]
+
+def suppliedReplies : Labels -> Replies := project Label Response (fun (l : Label) => pair (first l) (jsonPrint (reference l)))
+def flag : Counts -> Text -> Json := fun (cs : Counts) (key : Text) => jsonBool (intEq (number cs key) 1)
+def errors : Counts -> Json := fun (cs : Counts) => jsonArray (fold (fun (key : Text) (xs : List Json) => boolIf (intEq (number cs key) 0) xs (cons (jsonText key) xs)) nil ["roleErrors", "mentionErrors", "statusErrors", "mapErrors", "incorrectTransfers", "missingTransfers"])
+def graded : CaseId -> Outcome -> Counts -> Grade := fun (name : CaseId) (o : Outcome) (cs : Counts) => pair cs (showCase name o [pair "exactProposal" (flag cs "exactProposals"), pair "correctDecision" (flag cs "correctDecisions"), pair "errors" (errors cs)])
+def assess : FrameSpec -> Results -> Label -> Option Grade := fun (f : FrameSpec) (rs : Results) (l : Label) => bind (lookupTag Observation (first (first l)) rs) (fun (x : Observation) => some (graded (first (first l)) (second x) (counts f l (first x) (second x))))
+def summary : List Grade -> Json := fun (gs : List Grade) => objectOf [pair "totals" (countJSON (totals (project Grade Counts (fun (g : Grade) => first g) gs))), pair "cases" (jsonArray (project Grade Json (fun (g : Grade) => second g) gs))]
+def assessAll : FrameSpec -> Labels -> Results -> Option Json := fun (f : FrameSpec) (ls : Labels) (rs : Results) => boolIf (intEq (natToInt (listLen ls)) (natToInt (listLen rs))) (bind (decodeList Label Grade (assess f rs) ls) (fun (gs : List Grade) => some (summary gs))) none

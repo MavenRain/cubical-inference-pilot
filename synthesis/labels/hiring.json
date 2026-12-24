@@ -1,0 +1,66 @@
+{
+  "schema": "path-labels-v1",
+  "frame": "hiring",
+  "labels": [
+    {"id":"H01","proposal":{
+       "source":{"mentions":["Mara","Leon"],"roles":{"employer":"Mara","employee":"Leon"},"status":"hired"},
+       "target":{"mentions":["Leon","Mara"],"roles":{"employer":"Mara","employee":"Leon"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"transfer":"HR-61"}}}},
+    {"id":"H02","proposal":{
+       "source":{"mentions":["Suri","Nolan"],"roles":{"employer":"Nolan","employee":"Suri"},"status":"hired"},
+       "target":{"mentions":["Nolan","Suri"],"roles":{"employer":"Nolan","employee":"Suri"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"transfer":"HR-62"}}}},
+    {"id":"H03","proposal":{
+       "source":{"mentions":["Eli","Pia"],"roles":{"employer":"Eli","employee":"Pia"},"status":"hired"},
+       "target":{"mentions":["Eli","Pia"],"roles":{"employer":"Pia","employee":"Eli"},"status":"hired"},
+       "forward":[0,1]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"H04","proposal":{
+       "source":{"mentions":["Vera","Omar"],"roles":{"employer":"Vera","employee":"Omar"},"status":"hired"},
+       "target":{"mentions":["Omar","Lila"],"roles":{"employer":"Lila","employee":"Omar"},"status":"hired"},
+       "forward":[-1,0]},
+     "expected":{"alignment":"participant-mismatch"}},
+    {"id":"H05","proposal":{
+       "source":{"mentions":["Iris","Ken"],"roles":{"employer":"Iris","employee":"Ken"},"status":"hired"},
+       "target":{"mentions":["Ken","Iris"],"roles":{"employer":"Iris","employee":"Ken"},"status":"considered"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"H06","proposal":{
+       "source":{"mentions":["Tara","Beau"],"roles":{"employer":"Tara","employee":"Beau"},"status":"hired"},
+       "target":{"mentions":["Tara","Beau"],"roles":{"employer":"Tara","employee":"Beau"},"status":"cancelled"},
+       "forward":[0,1]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"H07","proposal":{
+       "source":{"mentions":["Jo","Dina"],"roles":{"employer":"Jo","employee":"Dina"},"status":"considered"},
+       "target":{"mentions":["Dina","Jo"],"roles":{"employer":"Jo","employee":"Dina"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"H08","proposal":{
+       "source":{"mentions":["Finn","Nina"],"roles":{"employer":"Finn","employee":"Nina"},"status":"hired"},
+       "target":{"mentions":["Nina","Finn"],"roles":{"employer":"Finn","employee":"Nina"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"transfer":"HR-68"}}}},
+    {"id":"H09","proposal":{
+       "source":{"mentions":["Finn","Nina"],"roles":{"employer":"Finn","employee":"Nina"},"status":"hired"},
+       "target":{"mentions":["Nina","Finn"],"roles":{"employer":"Finn","employee":"Nina"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"status":"refused","reason":"key-mismatch","key":"event"}}}},
+    {"id":"H10","proposal":{
+       "source":{"mentions":["Finn","Nina"],"roles":{"employer":"Finn","employee":"Nina"},"status":"hired"},
+       "target":{"mentions":["Nina","Finn"],"roles":{"employer":"Finn","employee":"Nina"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"status":"refused","reason":"missing-key","key":"event"}}}},
+    {"id":"H11","proposal":{
+       "source":{"mentions":["Asha","Jules"],"roles":{"employer":"Asha","employee":"Jules"},"status":"hired"},
+       "target":{"mentions":["Asha","Jules"],"roles":{"employer":"Asha","employee":"Jules"},"status":"hired"},
+       "forward":[0,1]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"status":"refused","reason":"field-conflict"}}}},
+    {"id":"H12","proposal":{
+       "source":{"mentions":["Paz","Hugo"],"roles":{"employer":"Hugo","employee":"Paz"},"status":"hired"},
+       "target":{"mentions":["Hugo","Paz"],"roles":{"employer":"Paz","employee":"Hugo"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"role-conflict"}}
+  ]
+}

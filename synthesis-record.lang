@@ -1,0 +1,17 @@
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (project, lookupTag)
+import "synthesis-input.lang" (Question, Questions, PairInput, identifiers, readBatch, packet)
+import "synthesis-prompt.lang" (userPrompt, settings, strings)
+import "checking.lang" (strField, fieldAt, objectOf, every)
+import "inference.lang" (sizedObject)
+
+def Response : Type 0 := Prod Question Text
+def Replies : Type 0 := List Response
+def replySize : Int -> Bool := fun (n : Int) => boolAnd (intLt 0 n) (intLe n 8192)
+def recorded : FrameSpec -> Response -> Json := fun (f : FrameSpec) (x : Response) => objectOf [pair "id" (jsonText (first (first x))), pair "prompt" (jsonText (userPrompt f (first x))), pair "response" (jsonText (second x))]
+def recording : FrameSpec -> Replies -> Json := fun (f : FrameSpec) (xs : Replies) => objectOf [pair "schema" (jsonText "path-replies-v1"), pair "frame" (jsonText (first f)), pair "settings" (objectOf (settings f)), pair "replies" (jsonArray (project Response Json (recorded f) xs))]
+
+-- Replay accepts only the exact requests in this batch. Leave the answers opaque.
+def sameQuestions : Questions -> Questions -> Bool := fun (xs ys : Questions) => textEq (jsonPrint (strings (identifiers xs))) (jsonPrint (strings (identifiers ys)))
+def readResponse : FrameSpec -> Questions -> Json -> Option Response := fun (f : FrameSpec) (qs : Questions) (j : Json) => bind (lookupTag PairInput (strField j "id") qs) (fun (p : PairInput) => boolIf (every [sizedObject j 3, replySize (natToInt (textByteLen (strField j "response"))), textEq (strField j "prompt") (userPrompt f (pair (strField j "id") p))]) (some (pair (pair (strField j "id") p) (strField j "response"))) none)
+def readReplies : FrameSpec -> Questions -> Json -> Option Replies := fun (f : FrameSpec) (qs : Questions) (j : Json) => boolIf (every [sizedObject j 4, packet (first f) "path-replies-v1" j, textEq (jsonPrint (fieldAt j "settings")) (jsonPrint (objectOf (settings f)))]) (bind (readBatch Response (readResponse f qs) (fieldAt j "replies")) (fun (xs : Replies) => boolIf (sameQuestions qs (project Response Question (fun (x : Response) => first x) xs)) (some xs) none)) none

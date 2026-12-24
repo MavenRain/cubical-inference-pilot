@@ -1,0 +1,22 @@
+import "frame-model.lang"
+import "frame-fields.lang" (decide)
+import "frame-output.lang" (alignedReport, comparison, slotsReport)
+import "synthesis-input.lang" (Question)
+import "synthesis-ground.lang" (Reason, Endpoints, Proposed, interpret, correspondenceJSON, badMap)
+import "checking.lang" (Source, CheckedSource)
+
+-- Invalid model proposals, valid conflicts and checker failures are distinct.
+def Halt : Type 0 := Sum Reason Conflict
+def Task : Type 0 := Prod Endpoints Transport
+def Plan : Type 0 := Result Halt Task
+def Failure : Type 0 := Sum Text Text
+def Block : Type 0 := Sum Halt Failure
+def Checked : Type 0 := Prod Transport Json
+def Outcome : Type 0 := Result Block Checked
+def halted : Halt -> Plan := resErr Halt Task
+def blocked : Block -> Outcome := resErr Block Checked
+def requireMap : Proposed -> Transport -> Plan := fun (p : Proposed) (t : Transport) => boolIf (textEq (jsonPrint (correspondenceJSON (second p))) (jsonPrint (slotsReport (first (first t))))) (resOk Halt Task (pair (first p) t)) (halted (inl badMap))
+def propose : FrameSpec -> Proposed -> Plan := fun (f : FrameSpec) (p : Proposed) => resultCase Conflict Transport Plan (fun (c : Conflict) => halted (inr c)) (requireMap p) (decide f (first (first p)) (second (first p)))
+def prepare : FrameSpec -> Question -> Json -> Plan := fun (f : FrameSpec) (q : Question) (j : Json) => resultCase Reason Proposed Plan (fun (r : Reason) => halted (inl r)) (propose f) (interpret f q j)
+def errandFailed : Text -> Outcome := fun (e : Text) => blocked (inr (inl e))
+def afterRzk : Bool -> Task -> Source -> CheckedSource -> Outcome := fun (full : Bool) (t : Task) (e : Source) => resultCase Text Source Outcome (fun (r : Text) => blocked (inr (inr r))) (fun (r : Source) => resOk Block Checked (pair (second t) (comparison full (alignedReport (first (first t)) (second (first t)) (second t)) e r)))

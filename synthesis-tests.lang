@@ -1,0 +1,14 @@
+import "checking.lang" (asObject, fieldAt, intField, strField, every)
+import "test-runner.lang" (Case, Transcript, denied, cleanRun, stdoutText)
+import "frame-tests.lang" (command)
+import "tests.lang" (runAll, interruptTests)
+
+def smoke : List Bytes := [b"synthesis.lang", b"control", b"frames/hiring.json", b"synthesis/questions/smoke.json", b"synthesis/labels/smoke.json"]
+def checkTotals : Json -> Bool := fun (j : Json) => every [intEq (intField j "pairs") 3, intEq (intField j "exactEndToEnd") 3, intEq (intField j "correctTransfers") 1, intEq (intField j "alignmentAbstentions") 1, intEq (intField j "refusedFields") 1, intEq (intField j "checked") 2]
+def supplied : Transcript -> Bool := fun (t : Transcript) => boolAnd (cleanRun t) (checkTotals (fieldAt (fieldAt (asObject (stdoutText t)) "supplied") "totals"))
+def bad : Bytes := b"synthesis/tests/diagnostic.json"
+def saved : List Bytes := [b"synthesis.lang", b"score", b"frames/hiring.json", b"synthesis/questions/smoke.json", bad, b"synthesis/labels/smoke.json"]
+def diagnostics : Json -> Bool := fun (j : Json) => every [intEq (intField j "pairs") 3, intEq (intField j "checkedWrongReading") 1, intEq (intField j "invalidProposals") 2, intEq (intField j "incorrectTransfers") 1, intEq (intField j "missingTransfers") 1, intEq (intField j "checkerFailures") 0, intEq (intField j "correctDecisions") 0]
+def classified : Transcript -> Bool := fun (t : Transcript) => boolAnd (supplied t) (diagnostics (fieldAt (fieldAt (asObject (stdoutText t)) "automatic") "totals"))
+def cases : List Case := [command "invalid map, checked false grant and malformed reply" saved classified, command "wrong prompt batch" [b"synthesis.lang", b"replay", b"frames/hiring.json", b"synthesis/questions/hiring.json", bad] (denied (exitCodeOf 3) "invalid-replies"), command "unknown bundle" [b"synthesis.lang", b"bundle", b"frames/hiring.json", b"synthesis/questions/smoke.json", bad, b"absent"] (denied (exitCodeOf 3) "unknown-case"), command "no bundle for bad map" [b"synthesis.lang", b"bundle", b"frames/hiring.json", b"synthesis/questions/smoke.json", bad, b"S01"] (denied (exitCodeOf 3) "invalid-correspondence"), command "supplied hiring contrasts" smoke supplied, command "reject labels as replies" [b"synthesis.lang", b"replay", b"frames/hiring.json", b"synthesis/questions/smoke.json", b"synthesis/labels/smoke.json"] (denied (exitCodeOf 3) "invalid-replies"), command "capture cannot take labels" [b"synthesis.lang", b"capture", b"frames/hiring.json", b"synthesis/labels/smoke.json", b"synthesis/labels/smoke.json"] (denied (exitCodeOf 1) "usage"), command "reject swapped frame" [b"synthesis.lang", b"control", b"frames/loan.json", b"synthesis/questions/smoke.json", b"synthesis/labels/smoke.json"] (denied (exitCodeOf 3) "invalid-questions")]
+def checks : Entry := entryOf 8388608 4 (runAll cases) interruptTests

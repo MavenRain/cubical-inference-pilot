@@ -1,0 +1,36 @@
+import "frame-model.lang"
+import "frame-route.lang" (project, rulesOf, lookupTag)
+import "frame-bound.lang" (fieldNames)
+import "synthesis-label.lang" (Label, expected, reference, sameJSON, successes, mismatch)
+import "synthesis-plan.lang" (Outcome, Block, Failure, Checked)
+import "synthesis-ground.lang" (Reason, reasonName)
+import "checking.lang" (fieldAt, strField, objectOf)
+
+def Count : Type 0 := Prod Text Int
+def Counts : Type 0 := List Count
+def TransferCounts : Type 0 := Prod Int (Prod Int Int)
+def noTransfers : TransferCounts := pair 0 (pair 0 0)
+
+-- Compare field and value together. A wrong value both invents one transfer
+-- and loses the expected one. Abstentions and checker failures grant nothing.
+def compareValues : Option Value -> Option Value -> TransferCounts := fun (x y : Option Value) => option (option noTransfers (fun (_ : Value) => pair 0 (pair 1 0)) y) (fun (a : Value) => option (pair 0 (pair 0 1)) (fun (b : Value) => boolIf (textEq a b) (pair 1 (pair 0 0)) (pair 0 (pair 1 1))) y) x
+def plus : TransferCounts -> TransferCounts -> TransferCounts := fun (x y : TransferCounts) => pair (intAdd (first x) (first y)) (pair (intAdd (first (second x)) (first (second y))) (intAdd (second (second x)) (second (second y))))
+def atField : Json -> Field -> Json := fun (j : Json) (name : Field) => fieldAt (fieldAt j "fields") name
+def transferred : Json -> Field -> Option Value := fun (j : Json) (name : Field) => jsonAsText (fieldAt (atField j name) "transfer")
+def transfers : List Field -> Json -> Json -> TransferCounts := fun (fs : List Field) (x y : Json) => fold (fun (name : Field) (rest : TransferCounts) => plus (compareValues (transferred x name) (transferred y name)) rest) noTransfers fs
+def one : Bool -> Int := fun (b : Bool) => boolIf b 1 0
+def refused : List Field -> Json -> Int := fun (fs : List Field) (j : Json) => fold (fun (name : Field) (n : Int) => intAdd n (one (textEq (strField (atField j name) "status") "refused"))) 0 fs
+def transferMetrics : TransferCounts -> Int -> Counts := fun (t : TransferCounts) (n : Int) => ([pair "expectedTransfers" (intAdd (first t) (second (second t))), pair "correctTransfers" (first t), pair "incorrectTransfers" (first (second t)), pair "missingTransfers" (second (second t)), pair "refusedFields" n])
+
+def actual : Outcome -> Json := resultCase Block Checked Json (either (either (fun (_ : Reason) => jsonNull) mismatch) (fun (_ : Failure) => jsonNull)) (fun (x : Checked) => successes (first x))
+def stage : Outcome -> Text := resultCase Block Checked Text (either (either (fun (r : Reason) => boolIf (textEq (reasonName r) "model-abstained") "model-abstained" "invalid") (fun (_ : Conflict) => "conflict")) (fun (_ : Failure) => "checker-failure")) (fun (_ : Checked) => "checked")
+def samePart : Text -> Text -> Json -> Json -> Bool := fun (side key : Text) (a b : Json) => sameJSON (fieldAt (fieldAt a side) key) (fieldAt (fieldAt b side) key)
+def eitherDiffers : Text -> Json -> Json -> Int := fun (key : Text) (a b : Json) => one (boolNot (boolAnd (samePart "source" key a b) (samePart "target" key a b)))
+def readingMetrics : Json -> Json -> Counts := fun (a b : Json) => ([pair "pairs" 1, pair "roleErrors" (eitherDiffers "roles" a b), pair "mentionErrors" (eitherDiffers "mentions" a b), pair "statusErrors" (eitherDiffers "status" a b), pair "mapErrors" (one (boolNot (sameJSON (fieldAt a "forward") (fieldAt b "forward")))), pair "exactProposals" (one (sameJSON a b))])
+def decisionMetrics : Text -> Bool -> Bool -> Counts := fun (s : Text) (exact correct : Bool) => ([pair "modelAbstentions" (one (textEq s "model-abstained")), pair "invalidProposals" (one (textEq s "invalid")), pair "alignmentAbstentions" (one (textEq s "conflict")), pair "checkerFailures" (one (textEq s "checker-failure")), pair "checked" (one (textEq s "checked")), pair "checkedWrongReading" (one (boolAnd (textEq s "checked") (boolNot exact))), pair "correctDecisions" (one correct), pair "exactEndToEnd" (one (boolAnd exact correct))])
+def stats : List Field -> Label -> Json -> Text -> Json -> Counts := fun (fs : List Field) (l : Label) (j : Json) (s : Text) (a : Json) => listAppend (readingMetrics (reference l) j) (listAppend (decisionMetrics s (sameJSON (reference l) j) (sameJSON (expected l) a)) (transferMetrics (transfers fs (expected l) a) (refused fs a)))
+def counts : FrameSpec -> Label -> Json -> Outcome -> Counts := fun (f : FrameSpec) (l : Label) (j : Json) (o : Outcome) => stats (fieldNames (rulesOf f)) l j (stage o) (actual o)
+def number : Counts -> Text -> Int := fun (cs : Counts) (k : Text) => option 0 (fun (n : Int) => n) (lookupTag Int k cs)
+def addCounts : Counts -> Counts -> Counts := fun (cs ds : Counts) => project Count Count (fun (x : Count) => pair (first x) (intAdd (second x) (number ds (first x)))) cs
+def totals : List Counts -> Counts := fun (xs : List Counts) => fold addCounts nil xs
+def countJSON : Counts -> Json := fun (cs : Counts) => objectOf (project Count (Prod Text Json) (fun (c : Count) => pair (first c) (jsonInt (second c))) cs)

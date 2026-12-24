@@ -1,0 +1,13 @@
+import "synthesis-report.lang"
+import "synthesis-score-laws.lang" (positive, negative, ok, different)
+import "synthesis-ground-laws.lang" (answer)
+import "synthesis-ground.lang" (unknown)
+import "synthesis-plan.lang" (blocked)
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (fieldAt, strField, intField, asObject)
+
+def supplied : Results := [pair "Q1" (pair (asObject answer) ok)]
+def missing : Results := [pair "Q2" (pair (asObject answer) ok)]
+def inspect : Option Json -> Option (Prod Int Int) := fun (j : Option Json) => bind j (fun (x : Json) => some (pair (intField (fieldAt x "totals") "exactEndToEnd") (intField (fieldAt x "totals") "incorrectTransfers")))
+def scoreLaw : Path (List (Option (Prod Int Int))) [inspect (assessAll sampleSpec [positive] supplied), inspect (assessAll sampleSpec [negative] supplied), inspect (assessAll sampleSpec [positive] []), inspect (assessAll sampleSpec [positive] missing), inspect (assessAll sampleSpec [positive] (listAppend supplied missing))] [some (pair 1 0), some (pair 0 1), none, none, none] := refl
+def disclosureLaw : Path (List Json) [render different, render (blocked (inl (inl unknown))), render (blocked (inr (inr "timeout")))] [asObject "\{\"status\":\"abstained\",\"reason\":\"role-conflict\"}", asObject "\{\"status\":\"abstained\",\"reason\":\"model-abstained\"}", asObject "\{\"status\":\"checker-error\",\"checker\":\"rzk\",\"reason\":\"timeout\"}"] := refl

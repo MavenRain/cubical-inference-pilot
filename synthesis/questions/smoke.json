@@ -1,0 +1,15 @@
+{
+  "schema": "path-questions-v1",
+  "frame": "hiring",
+  "pairs": [
+    {"id":"S01",
+     "source":{"text":"Alice hired Bob.","keys":{"event":"H-42"},"interval":null,"fields":{"hiringRecordId":"HR-17"}},
+     "target":{"text":"Bob was hired by Alice.","keys":{"event":"H-42"},"interval":null,"fields":{}}},
+    {"id":"S02",
+     "source":{"text":"Alice hired Bob.","keys":{"event":"H-42"},"interval":null,"fields":{"hiringRecordId":"HR-17"}},
+     "target":{"text":"Bob hired Alice.","keys":{"event":"H-42"},"interval":null,"fields":{}}},
+    {"id":"S03",
+     "source":{"text":"Alice hired Bob.","keys":{"event":"H-42"},"interval":null,"fields":{"hiringRecordId":"HR-17"}},
+     "target":{"text":"Alice considered hiring Bob.","keys":{"event":"H-42"},"interval":null,"fields":{}}}
+  ]
+}

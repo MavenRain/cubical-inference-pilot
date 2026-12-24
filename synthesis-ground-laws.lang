@@ -1,0 +1,18 @@
+import "synthesis-ground.lang"
+import "synthesis-input.lang" (Sentence)
+import "synthesis-input-laws.lang" (sentence, question)
+import "frame-model.lang"
+import "frame-schema-laws.lang" (sampleSpec)
+import "frame-bound-laws.lang" (row)
+import "checking.lang" (asObject)
+
+def who : Text := "\{\"roles\":\{\"actor\":\"Mo\",\"witness\":\"Ivy\"},\"mentions\":[\"Ivy\",\"Mo\"],\"status\":\"seen\"}"
+def answer : Text := "\{\"source\":{who},\"target\":{who},\"forward\":[0,1]}"
+def evidence : Evidence := pair (pair [pair "id" "K-1"] (pair none (some "seen"))) [pair "label" "V-7"]
+def record : Record := pair "sample" (pair row evidence)
+def try : Text -> Attempt := fun (s : Text) => interpret sampleSpec question (asObject s)
+def change : Text -> Text -> Attempt := fun (a b : Text) => try (textReplace a b answer)
+def candidateLaw : Path (List Attempt) [try answer, try "not-json", change "seen" "guessed", change "seen" "?", change "Mo" "?", change "Mo" "Jo", change "\"Ivy\",\"Mo\"" "\"Mo\",\"Ivy\"", change "\"Ivy\",\"Mo\"" "\"Ivy\",\"Ivy\"", change "\"roles\":" "\"fields\":\{},\"roles\":", change "\"forward\":" "\"expected\":true,\"forward\":"] [resOk Reason Proposed (pair (pair record record) [some 0, some 1]), reject malformed, reject malformed, reject unknown, reject unknown, reject ungrounded, reject ungrounded, reject malformed, reject malformed, reject malformed] := refl
+def mapLaw : Path (List Attempt) [change "[0,1]" "[1,0]", change "[0,1]" "[0,0]", change "[0,1]" "[0]", change "[0,1]" "[0,2]", change "[0,1]" "[0,-2]", change "[0,1]" "[0,-1]", change "[0,1]" "[0,\"1\"]", change "[0,1]" "[0,1,0]"] [reject badMap, reject badMap, reject badMap, reject badMap, reject badMap, reject badMap, reject badMap, reject badMap] := refl
+def spellingLaw : Path (List Bool) [grounded "Ivy saw Mo." row, grounded "Ivy and Ivy saw Mo." row, grounded "Ivy saw Mona." row, grounded "Mo saw Ivy." row, grounded "Ivy's note reached Mo." row, grounded "IVA met Iva." [pair "x" "IVA", pair "y" "Iva"]] [true, false, false, false, true, false] := refl
+def referenceLaw : Path (List Correspondence) [matchNames ["Ivy", "Mo"] ["Mo", "Ivy"], matchNames ["Ivy", "Mo"] ["Mo", "Jo"], matchNames ["Ivy", "Mo", "Jo"] ["Jo", "Ivy", "Mo"]] [[some 1, some 0], [none, some 0], [some 1, some 2, some 0]] := refl

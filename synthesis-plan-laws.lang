@@ -1,0 +1,16 @@
+import "synthesis-plan.lang"
+import "synthesis-ground.lang" (badMap, malformed, unknown)
+import "synthesis-input-laws.lang" (question)
+import "synthesis-ground-laws.lang" (who, answer, record)
+import "frame-model.lang"
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (asObject, Source)
+
+def seen : Reading := pair (pair "item" (pair [pair "id" "K-1"] (pair none (some "seen")))) "V-7"
+def moveLabel : Transport := pair (pair [0, 1] [0, 1]) [pair "label" (resOk Denial Grant (pair seen seen))]
+def proofTask : Task := pair (pair record record) moveLabel
+def plan : Text -> Plan := fun (s : Text) => prepare sampleSpec question (asObject s)
+def swap : Text := "\{\"roles\":\{\"actor\":\"Ivy\",\"witness\":\"Mo\"},\"mentions\":[\"Ivy\",\"Mo\"],\"status\":\"seen\"}"
+def conflict : Text := "\{\"source\":{who},\"target\":{swap},\"forward\":[0,1]}"
+def prepareLaw : Path (List Plan) [plan answer, plan conflict, plan "bad", plan (textReplace "seen" "?" answer), plan (textReplace "[0,1]" "[1,0]" answer)] [resOk Halt Task proofTask, halted (inr wrongRoles), halted (inl malformed), halted (inl unknown), halted (inl badMap)] := refl
+def checkLaw : Path (List Outcome) [errandFailed "rejected", afterRzk false proofTask "source" (resErr Text Source "timeout")] [blocked (inr (inl "rejected")), blocked (inr (inr "timeout"))] := refl

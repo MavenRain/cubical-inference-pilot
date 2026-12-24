@@ -1,0 +1,66 @@
+{
+  "schema": "path-labels-v1",
+  "frame": "loan",
+  "labels": [
+    {"id":"L01","proposal":{
+       "source":{"mentions":["Cleo","Max"],"roles":{"lender":"Cleo","borrower":"Max"},"status":"active"},
+       "target":{"mentions":["Max","Cleo"],"roles":{"lender":"Cleo","borrower":"Max"},"status":"active"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"transfer":"AG-41"}}}},
+    {"id":"L02","proposal":{
+       "source":{"mentions":["Uma","Rene"],"roles":{"lender":"Rene","borrower":"Uma"},"status":"active"},
+       "target":{"mentions":["Rene","Uma"],"roles":{"lender":"Rene","borrower":"Uma"},"status":"active"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"transfer":"AG-42"}}}},
+    {"id":"L03","proposal":{
+       "source":{"mentions":["Noel","Petra"],"roles":{"lender":"Noel","borrower":"Petra"},"status":"active"},
+       "target":{"mentions":["Noel","Petra"],"roles":{"lender":"Petra","borrower":"Noel"},"status":"active"},
+       "forward":[0,1]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"L04","proposal":{
+       "source":{"mentions":["Rita","Yuri"],"roles":{"lender":"Yuri","borrower":"Rita"},"status":"active"},
+       "target":{"mentions":["Yuri","Rita"],"roles":{"lender":"Rita","borrower":"Yuri"},"status":"active"},
+       "forward":[1,0]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"L05","proposal":{
+       "source":{"mentions":["Luz","Graham"],"roles":{"lender":"Luz","borrower":"Graham"},"status":"active"},
+       "target":{"mentions":["Milo","Luz"],"roles":{"lender":"Luz","borrower":"Milo"},"status":"active"},
+       "forward":[1,-1]},
+     "expected":{"alignment":"participant-mismatch"}},
+    {"id":"L06","proposal":{
+       "source":{"mentions":["Tess","Otto"],"roles":{"lender":"Tess","borrower":"Otto"},"status":"active"},
+       "target":{"mentions":["Otto","Tess"],"roles":{"lender":"Tess","borrower":"Otto"},"status":"proposed"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"L07","proposal":{
+       "source":{"mentions":["Gus","Frida"],"roles":{"lender":"Frida","borrower":"Gus"},"status":"active"},
+       "target":{"mentions":["Frida","Gus"],"roles":{"lender":"Frida","borrower":"Gus"},"status":"cancelled"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"L08","proposal":{
+       "source":{"mentions":["Rosa","Eric"],"roles":{"lender":"Rosa","borrower":"Eric"},"status":"proposed"},
+       "target":{"mentions":["Eric","Rosa"],"roles":{"lender":"Rosa","borrower":"Eric"},"status":"active"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"L09","proposal":{
+       "source":{"mentions":["Ivan","Ada"],"roles":{"lender":"Ivan","borrower":"Ada"},"status":"active"},
+       "target":{"mentions":["Ada","Ivan"],"roles":{"lender":"Ivan","borrower":"Ada"},"status":"active"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"transfer":"AG-49"}}}},
+    {"id":"L10","proposal":{
+       "source":{"mentions":["Ivan","Ada"],"roles":{"lender":"Ivan","borrower":"Ada"},"status":"active"},
+       "target":{"mentions":["Ada","Ivan"],"roles":{"lender":"Ivan","borrower":"Ada"},"status":"active"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"status":"refused","reason":"key-mismatch","key":"loan"}}}},
+    {"id":"L11","proposal":{
+       "source":{"mentions":["Kit","Inez"],"roles":{"lender":"Kit","borrower":"Inez"},"status":"active"},
+       "target":{"mentions":["Kit","Inez"],"roles":{"lender":"Kit","borrower":"Inez"},"status":"active"},
+       "forward":[0,1]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"status":"refused","reason":"missing-field"}}}},
+    {"id":"L12","proposal":{
+       "source":{"mentions":["Oona","Bruno"],"roles":{"lender":"Bruno","borrower":"Oona"},"status":"active"},
+       "target":{"mentions":["Oona","Bruno"],"roles":{"lender":"Bruno","borrower":"Oona"},"status":"active"},
+       "forward":[0,1]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"transfer":"AG-52"}}}}
+  ]
+}

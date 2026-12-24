@@ -1,0 +1,14 @@
+import "synthesis-input.lang" (Question, Questions)
+import "synthesis-record.lang"
+import "synthesis-input-laws.lang" (question, sentence)
+import "synthesis-ground-laws.lang" (answer)
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (asObject)
+
+def another : Question := pair "Q2" (pair sentence sentence)
+def tasks : Questions := [question, another]
+def replies : Replies := [pair question answer, pair another "  bad json\n"]
+def capture : Json := recording sampleSpec replies
+def changed : Text -> Text -> Option Replies := fun (a b : Text) => readReplies sampleSpec tasks (asObject (textReplace a b (jsonPrint capture)))
+def replayLaw : Path (List (Option Replies)) [readReplies sampleSpec tasks capture, readReplies sampleSpec [another, question] capture, readReplies sampleSpec [question] capture, changed "Q1" "Q2", changed "Ivy saw Mo." "Ivy saw Bo.", changed "4096" "4097", changed "path-replies-v1" "other", changed "  bad json\\n" "", changed "\"response\":" "\"expected\":true,\"response\":"] [some replies, none, none, none, none, none, none, none, none] := refl
+def limitLaw : Path (List Bool) [replySize (intSub 0 1), replySize 0, replySize 1, replySize 8191, replySize 8192, replySize 8193] [false, false, true, true, true, false] := refl

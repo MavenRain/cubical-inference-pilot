@@ -1,0 +1,14 @@
+import "synthesis-prompt.lang"
+import "synthesis-input-laws.lang" (sentence, raw, question)
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (asObject, fieldAt, strField, intField, boolField)
+import "local-model.lang" (allowedModel)
+
+def expected : Json := asObject "\{\"frame\":\"sample\",\"roles\":[\"actor\",\"witness\"],\"states\":[\"seen\"],\"source\":{raw},\"target\":{raw}}"
+def contentLaw : Path (Prod Json Json) (pair (sentenceJSON sentence) (asObject (userPrompt sampleSpec question))) (pair (asObject raw) expected) := refl
+def body : Json := request sampleSpec question
+def fixedLaw : Path (List Text) [strField body "model", strField body "system", strField body "prompt", jsonPrint (fieldAt body "stream"), jsonPrint (fieldAt body "options")] [allowedModel, instructions, jsonPrint expected, "false", jsonPrint (asObject "\{\"seed\":11,\"temperature\":0,\"num_ctx\":4096,\"num_predict\":384}")] := refl
+def props : Json -> Json := fun (j : Json) => fieldAt j "properties"
+def side : Json := fieldAt (props (fieldAt body "format")) "source"
+def mapSpec : Json := fieldAt (props (fieldAt body "format")) "forward"
+def vocabularyLaw : Path (List Json) [fieldAt (fieldAt (props side) "roles") "required", fieldAt (fieldAt (props side) "status") "enum", fieldAt (fieldAt (props side) "mentions") "minItems", fieldAt mapSpec "maxItems", fieldAt mapSpec "items"] [asObject "[\"actor\",\"witness\"]", asObject "[\"seen\",\"?\"]", jsonInt 2, jsonInt 2, asObject "\{\"type\":\"integer\",\"minimum\":-1,\"maximum\":1}"] := refl

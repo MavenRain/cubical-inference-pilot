@@ -1,0 +1,16 @@
+import "synthesis-input.lang"
+import "frame-model.lang"
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (asObject)
+
+def raw : Text := "\{\"text\":\"Ivy saw Mo.\",\"keys\":\{\"id\":\"K-1\"},\"interval\":null,\"fields\":\{\"label\":\"V-7\"}}"
+def sentence : Sentence := pair "Ivy saw Mo." (pair [pair "id" "K-1"] (pair none [pair "label" "V-7"]))
+def read : Text -> Option Sentence := fun (s : Text) => parseSentence sampleSpec (asObject s)
+def change : Text -> Text -> Option Sentence := fun (a b : Text) => read (textReplace a b raw)
+def sentenceLaw : Path (List (Option Sentence)) [read raw, change "\"text\":" "\"status\":\"seen\",\"text\":", change "text" "roles", change "Ivy saw Mo." "  ", change "K-1" "?", change "id" "unseen", change "label" "other", change "null" "false", change "interval" "extra"] [some sentence, none, none, none, none, none, none, none, none] := refl
+def row : Text := "\{\"id\":\"Q1\",\"source\":{raw},\"target\":{raw}}"
+def group : Text -> Text := fun (xs : Text) => "\{\"schema\":\"path-questions-v1\",\"frame\":\"sample\",\"pairs\":[{xs}]}"
+def parse : Text -> Option Questions := fun (xs : Text) => readQuestions sampleSpec (asObject xs)
+def question : Question := pair "Q1" (pair sentence sentence)
+def questionsLaw : Path (List (Option Questions)) [parse (group row), parse (group ""), parse (group "{row},{row}"), parse (group (textReplace "\"id\":\"Q1\"" "\"id\":\"Q1\",\"expected\":false" row)), parse (textReplace "sample" "other" (group row)), parse (group (textReplace "Q1" "!" row))] [some [question], none, none, none, none, none] := refl
+def boundLaw : Path (List Bool) [inBatch (intSub 0 1), inBatch 0, inBatch 1, inBatch 11, inBatch 12, inBatch 13, fitsText 0, fitsText 1, fitsText 511, fitsText 512, fitsText 513] [false, false, true, true, true, false, false, true, true, true, false] := refl

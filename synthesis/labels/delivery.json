@@ -1,0 +1,66 @@
+{
+  "schema": "path-labels-v1",
+  "frame": "delivery",
+  "labels": [
+    {"id":"D01","proposal":{
+       "source":{"mentions":["Lina","Abel","Wren"],"roles":{"sender":"Lina","courier":"Abel","recipient":"Wren"},"status":"completed"},
+       "target":{"mentions":["Wren","Lina","Abel"],"roles":{"sender":"Lina","courier":"Abel","recipient":"Wren"},"status":"completed"},
+       "forward":[1,2,0]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-51"},"receipt":{"transfer":"R-51"}}}},
+    {"id":"D02","proposal":{
+       "source":{"mentions":["Kai","Mei","Zoe"],"roles":{"sender":"Mei","courier":"Kai","recipient":"Zoe"},"status":"completed"},
+       "target":{"mentions":["Mei","Zoe","Kai"],"roles":{"sender":"Mei","courier":"Kai","recipient":"Zoe"},"status":"completed"},
+       "forward":[2,0,1]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-52"},"receipt":{"transfer":"R-52"}}}},
+    {"id":"D03","proposal":{
+       "source":{"mentions":["Luis","Cora","Alma"],"roles":{"sender":"Alma","courier":"Cora","recipient":"Luis"},"status":"completed"},
+       "target":{"mentions":["Cora","Luis","Alma"],"roles":{"sender":"Alma","courier":"Cora","recipient":"Luis"},"status":"completed"},
+       "forward":[1,0,2]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-53"},"receipt":{"transfer":"R-53"}}}},
+    {"id":"D04","proposal":{
+       "source":{"mentions":["Zara","Erik","Tess"],"roles":{"sender":"Zara","courier":"Erik","recipient":"Tess"},"status":"completed"},
+       "target":{"mentions":["Zara","Erik","Tess"],"roles":{"sender":"Zara","courier":"Tess","recipient":"Erik"},"status":"completed"},
+       "forward":[0,1,2]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"D05","proposal":{
+       "source":{"mentions":["Dale","Min","Vera"],"roles":{"sender":"Dale","courier":"Min","recipient":"Vera"},"status":"completed"},
+       "target":{"mentions":["Vera","Min","Dale"],"roles":{"sender":"Vera","courier":"Min","recipient":"Dale"},"status":"completed"},
+       "forward":[2,1,0]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"D06","proposal":{
+       "source":{"mentions":["Fay","Ian","Suzi"],"roles":{"sender":"Fay","courier":"Ian","recipient":"Suzi"},"status":"completed"},
+       "target":{"mentions":["Suzi","Otto","Fay"],"roles":{"sender":"Fay","courier":"Otto","recipient":"Suzi"},"status":"completed"},
+       "forward":[2,-1,0]},
+     "expected":{"alignment":"participant-mismatch"}},
+    {"id":"D07","proposal":{
+       "source":{"mentions":["Nora","Ezra","Hal"],"roles":{"sender":"Nora","courier":"Ezra","recipient":"Hal"},"status":"completed"},
+       "target":{"mentions":["Ezra","Hal","Nora"],"roles":{"sender":"Nora","courier":"Ezra","recipient":"Hal"},"status":"planned"},
+       "forward":[2,0,1]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-57"},"receipt":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"D08","proposal":{
+       "source":{"mentions":["Raj","Fran","Gita"],"roles":{"sender":"Raj","courier":"Fran","recipient":"Gita"},"status":"completed"},
+       "target":{"mentions":["Raj","Gita","Fran"],"roles":{"sender":"Raj","courier":"Fran","recipient":"Gita"},"status":"cancelled"},
+       "forward":[0,2,1]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-58"},"receipt":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"D09","proposal":{
+       "source":{"mentions":["Kim","Jules","Theo"],"roles":{"sender":"Jules","courier":"Theo","recipient":"Kim"},"status":"completed"},
+       "target":{"mentions":["Theo","Jules","Kim"],"roles":{"sender":"Jules","courier":"Theo","recipient":"Kim"},"status":"completed"},
+       "forward":[2,1,0]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-59"},"receipt":{"transfer":"R-59"}}}},
+    {"id":"D10","proposal":{
+       "source":{"mentions":["Kim","Jules","Theo"],"roles":{"sender":"Jules","courier":"Theo","recipient":"Kim"},"status":"completed"},
+       "target":{"mentions":["Theo","Jules","Kim"],"roles":{"sender":"Jules","courier":"Theo","recipient":"Kim"},"status":"completed"},
+       "forward":[2,1,0]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-59"},"receipt":{"status":"refused","reason":"key-mismatch","key":"event"}}}},
+    {"id":"D11","proposal":{
+       "source":{"mentions":["Kim","Jules","Theo"],"roles":{"sender":"Jules","courier":"Theo","recipient":"Kim"},"status":"completed"},
+       "target":{"mentions":["Theo","Jules","Kim"],"roles":{"sender":"Jules","courier":"Theo","recipient":"Kim"},"status":"completed"},
+       "forward":[2,1,0]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-59"},"receipt":{"status":"refused","reason":"interval-overlap"}}}},
+    {"id":"D12","proposal":{
+       "source":{"mentions":["Greta","Sid","Rosa"],"roles":{"sender":"Sid","courier":"Greta","recipient":"Rosa"},"status":"completed"},
+       "target":{"mentions":["Greta","Sid","Rosa"],"roles":{"sender":"Sid","courier":"Greta","recipient":"Rosa"},"status":"completed"},
+       "forward":[0,1,2]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"status":"refused","reason":"key-mismatch","key":"carrier"},"receipt":{"status":"refused","reason":"key-mismatch","key":"carrier"}}}}
+  ]
+}

@@ -1,0 +1,43 @@
+import "synthesis-input.lang" (Sentence, Question, sourceOf, targetOf)
+import "frame-model.lang"
+import "frame-route.lang" (project, people, surface, roleOrder, vocabulary, unique, has)
+import "frame-schema.lang" (decodeList)
+import "frame-bound.lang" (readRow)
+import "frame-literal.lang" (numbered)
+import "spans.lang" (Slot, uniqueHit, tokenHits, precedes)
+import "inference.lang" (sizedObject)
+import "checking.lang" (fieldAt, strField, every)
+
+def Reason : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def malformed : Reason := inl (inl unit)
+def unknown : Reason := inl (inr unit)
+def ungrounded : Reason := inr (inl unit)
+def badMap : Reason := inr (inr unit)
+def reasonName : Reason -> Text := either (either (fun (_ : Unit) => "invalid-proposal") (fun (_ : Unit) => "model-abstained")) (either (fun (_ : Unit) => "ungrounded-mentions") (fun (_ : Unit) => "invalid-correspondence"))
+def Correspondence : Type 0 := List (Option SlotIndex)
+def Endpoints : Type 0 := Prod Record Record
+def Proposed : Type 0 := Prod Endpoints Correspondence
+def Attempt : Type 0 := Result Reason Proposed
+def reject : Reason -> Attempt := resErr Reason Proposed
+
+-- Accept a mention exactly once, at a token boundary and in surface order.
+def Located : Type 0 := Prod (Option Slot) Bool
+def addSlot : Slot -> Located -> Located := fun (s : Slot) (tail : Located) => pair (some s) (boolAnd (second tail) (option true (precedes s) (first tail)))
+def noHits : Located := pair none true
+def ordered : List Slot -> Bool := fun (xs : List Slot) => second (fold addSlot noHits xs)
+def grounded : Text -> Row -> Bool := fun (s : Text) (xs : Row) => boolAnd (unique (project Person Text textLower (people xs))) (option false ordered (decodeList Person Slot (uniqueHit (tokenHits s)) (people xs)))
+
+-- An unmatched participant has no image. It can still be compared by the
+-- frame interpreter, which will then abstain on participant mismatch.
+def imageOf : List (Prod Int Person) -> Person -> Option SlotIndex := fun (xs : List (Prod Int Person)) (p : Person) => fold (fun (entry : Prod Int Person) (rest : Option SlotIndex) => boolIf (textEq (second entry) p) (intToNat (first entry)) rest) none xs
+def matchNames : List Person -> List Person -> Correspondence := fun (xs ys : List Person) => project Person (Option SlotIndex) (imageOf (numbered Person ys)) xs
+def correspondenceJSON : Correspondence -> Json := fun (xs : Correspondence) => jsonArray (project (Option SlotIndex) Json (fun (m : Option SlotIndex) => option (jsonInt (intSub 0 1)) (fun (n : SlotIndex) => jsonInt (natToInt n)) m) xs)
+def confirm : Record -> Record -> Json -> Correspondence -> Attempt := fun (a b : Record) (j : Json) (m : Correspondence) => boolIf (textEq (jsonPrint j) (jsonPrint (correspondenceJSON m))) (resOk Reason Proposed (pair (pair a b) m)) (reject badMap)
+def compareMap : Json -> Record -> Record -> Attempt := fun (j : Json) (a b : Record) => confirm a b (fieldAt j "forward") (matchNames (people (surface a)) (people (surface b)))
+
+-- Evidence comes exclusively from the caller. The proposal contributes
+-- bindings and status, never identifiers, intervals or values.
+def bindReading : FrameName -> Sentence -> Row -> Status -> Record := fun (name : FrameName) (s : Sentence) (xs : Row) (st : Status) => pair name (pair xs (pair (pair (first (second s)) (pair (first (second (second s))) (some st))) (second (second (second s)))))
+def abstaining : Roles -> Json -> Bool := fun (rs : Roles) (j : Json) => boolOr (textEq (strField j "status") "?") (has "?" (project Role Text (strField (fieldAt j "roles")) rs))
+def parseSide : FrameSpec -> Sentence -> Json -> (Record -> Attempt) -> Attempt := fun (f : FrameSpec) (s : Sentence) (j : Json) (k : Record -> Attempt) => boolIf (abstaining (roleOrder f) j) (reject unknown) (boolIf (every [sizedObject j 3, has (strField j "status") (vocabulary f)]) (option (reject malformed) (fun (xs : Row) => boolIf (grounded (first s) xs) (fun (_ : Unit) => k (bindReading (first f) s xs (strField j "status"))) (fun (_ : Unit) => reject ungrounded) unit) (readRow (roleOrder f) j)) (reject malformed))
+def interpret : FrameSpec -> Question -> Json -> Attempt := fun (f : FrameSpec) (q : Question) (j : Json) => boolIf (sizedObject j 3) (parseSide f (sourceOf q) (fieldAt j "source") (fun (a : Record) => parseSide f (targetOf q) (fieldAt j "target") (compareMap j a))) (reject malformed)
