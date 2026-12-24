@@ -1,0 +1,18 @@
+import "ranking-search.lang" (Block, Results, Index, confirmedPage, indices, invocation, pageCommand)
+import "ranking-order.lang" (Plan, primary, intervention, supplied, replay, path, disabled, header)
+import "checking.lang" (objectOf, asObject, strField)
+
+def control : Plan := pair (pair primary supplied) path
+def other : Plan := pair (pair intervention replay) disabled
+def ids : Block := cons "Q1" (cons "Q2" nil)
+def sample : Text -> Text -> Json := fun (q f : Text) => objectOf [pair "query" (jsonText q), pair "field" (jsonText f)]
+def t1 : Json := sample "Q1" "tracking"
+def s1 : Json := sample "Q1" "receipt"
+def t2 : Json := sample "Q2" "tracking"
+def s2 : Json := sample "Q2" "receipt"
+def records : Results := [t1, s1, t2, s2]
+def accepted : Json -> Option Results := confirmedPage control ids
+def indicesLaw : Path (List Index) (indices ids) [pair "Q1" "tracking", pair "Q1" "receipt", pair "Q2" "tracking", pair "Q2" "receipt"] := refl
+def pageLaw : Path (List (Option Results)) [accepted (header control 48 records), accepted (header other 48 records), accepted (header control 47 records), accepted (header control 48 [t1, s1, t1, s1]), accepted (header control 48 [t1, s1, s2, t2]), accepted (header control 48 [t1, s1]), accepted jsonNull] [some records, none, none, none, none, none, none] := refl
+def argsLaw : Path (Prod (Option Plan) (Option Plan)) (pair (invocation [b"primary", b"supplied", b"path"]) (invocation [b"primary", b"supplied", b"path", b"2"])) (pair (some control) none) := refl
+def commandLaw : Path (List Bytes) (pageCommand other 5) [b"/usr/bin/env", b"langc", b"run", b"ranking.lang", b"batch", b"field", b"qwen", b"off", b"5"] := refl

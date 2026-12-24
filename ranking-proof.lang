@@ -1,0 +1,49 @@
+import "ranking-candidates.lang" (Proposal, Proposals)
+import "ranking-order.lang" (Agreement, confirmed, contradicted)
+import "route-admit.lang" (Pass, Certificate, agrees)
+import "route-graph.lang" (Family, Route, routes)
+import "route-errand.lang" (errandIndex, joinedErrandFields, sideName)
+import "route-paths.lang" (comparisons, Side, describe)
+import "field-proof.lang" (fieldSource, fieldSourceBy)
+import "alignment-proof.lang" (alignmentDelivery)
+import "field-policy.lang" (Transfer, transferReference, KeyPair, ValuePair, Occurrence)
+import "field-match.lang" (ProposedMove)
+import "field-types.lang" (referenceKind, ParcelClaim)
+import "field-data.lang" (Evidence, noEvent)
+import "bench-data.lang" (SampleId)
+import "checking.lang" (Source, checkCommand, asObject, strField, fieldAt, every, intField, receipt, noItems)
+import "output.lang" (moduleText, deliveryModules, standalone, stopWith)
+
+def Footprint : Type 0 := Prod Nat Nat
+def Witness : Type 0 := Prod Agreement (Prod Footprint Nat)
+def Trial : Type 0 := Prod SampleId Witness
+def Trials : Type 0 := List Trial
+-- Use the same Errand builders as the final route checker. The path
+-- comparison only needs the Errand half, including every distinct shortcut.
+def dimensions : Family -> Footprint := fun (ps : Family) => pair (listLen (routes ps)) (listLen (second (comparisons ps)))
+def sizeOf : Pass -> Footprint := either (fun (_ : Unit) => pair 1 0) (fun (c : Certificate) => dimensions (second c))
+def alongFamily : Certificate -> Transfer -> Source := fun (c : Certificate) (t : Transfer) => "{fieldSourceBy (errandIndex (first c) (first (second c))) t}\n{joinedErrandFields (second c) (referenceKind (transferReference t))}"
+def onOffer : Pass -> ProposedMove -> Source := fun (p : Pass) (m : ProposedMove) => "{second (alignmentDelivery (first m))}\n{either (fun (_ : Unit) => fieldSource) alongFamily p (second m)}"
+def term : Proposal -> Source := fun (p : Proposal) => onOffer (first p) (second (second p))
+def loadPrefix : (Source -> Script ExitCode) -> Script ExitCode := fun (k : Source -> Script ExitCode) => moduleText b"positive.lang" (fun (core : Source) => deliveryModules (fun (frame : Source) => moduleText b"field-types.lang" (fun (fields : Source) => moduleText b"bridge-types.lang" (fun (marks : Source) => moduleText b"route-types.lang" (fun (paths : Source) => k (standalone core "{frame}\n{fields}\n{marks}" paths))))))
+
+-- A rejection counts as a conflicting transport only when the checker
+-- pinpoints a field endpoint with an independently conflicting claim.
+def eventEvidence : Occurrence -> Text -> Evidence := fun (o : Occurrence) (r : Text) => pair (some (first o)) (pair (pair (some (first (second o))) (pair (some (first (second (second o)))) (some (second (second (second o)))))) (pair none (some r)))
+def carried : Transfer -> Evidence := either (fun (p : Prod (KeyPair ParcelClaim) ValuePair) => pair (some (second (first p))) (pair noEvent (pair (some (second (second p))) none))) (fun (p : Prod (KeyPair Occurrence) ValuePair) => eventEvidence (second (first p)) (second (second p)))
+def mismatch : Transfer -> Route -> Bool := fun (t : Transfer) (r : Route) => boolNot (agrees (referenceKind (transferReference t)) (carried t) (second (second r)))
+def locate : Transfer -> Text -> Side -> Route -> Source := fun (t : Transfer) (name : Text) (s : Side) (r : Route) => boolIf (boolAnd (textEq name "shortField{first (sideName s)}") (mismatch t r)) "found" ""
+def corroborated : Transfer -> Text -> Family -> Bool := fun (t : Transfer) (name : Text) (ps : Family) => boolIf (textEq name "certifiedField") (mismatch t (first ps)) (textEq (describe (locate t name) ps) "found")
+def endpointError : Proposal -> Json -> Bool := fun (p : Proposal) (d : Json) => boolAnd (textEq (strField d "code") "TYPE_MISMATCH") (either (fun (_ : Unit) => false) (fun (c : Certificate) => corroborated (second (second (second p))) (strField d "def") (second c)) (first p))
+def soleError : Proposal -> List Json -> Bool := fun (p : Proposal) (ds : List Json) => boolAnd (intEq (natToInt (listLen ds)) 1) (option false (endpointError p) (listGet ds 0))
+def explained : Proposal -> Json -> Bool := fun (p : Proposal) (j : Json) => every [textEq (strField j "schema") "errand-check-v1", option false boolNot (jsonAsBool (fieldAt j "ok")), noItems (fieldAt j "entries"), intLt 0 (intField (fieldAt j "counts") "typed"), intLt (intField (fieldAt j "counts") "typed") (intField (fieldAt j "counts") "parsed"), option false (soleError p) (jsonAsArray (fieldAt j "diagnostics"))]
+def assess : Proposal -> Nat -> Json -> Option Agreement := fun (p : Proposal) (rc : Nat) (j : Json) => boolIf (intEq (natToInt rc) 0) (boolIf (receipt j) (some confirmed) none) (boolIf (boolAnd (intEq (natToInt rc) 1) (explained p j)) (some contradicted) none)
+
+def measure : Proposal -> Source -> Agreement -> Trial := fun (p : Proposal) (s : Source) (a : Agreement) => pair (first (second p)) (pair a (pair (sizeOf (first p)) (textByteLen s)))
+def bySource : Trials -> SampleId -> Option Agreement := fun (xs : Trials) (id : SampleId) => fold (fun (x : Trial) (rest : Option Agreement) => boolIf (textEq (first x) id) (some (first (second x))) rest) none xs
+def Continue : Type 0 := (Trials -> Script ExitCode) -> Script ExitCode
+def invalid : Script ExitCode := stopWith "checker-invalid-transport"
+def checkedTrial : Proposal -> Source -> (Trial -> Script ExitCode) -> Nat -> Bytes -> Bytes -> Script ExitCode := fun (p : Proposal) (s : Source) (k : Trial -> Script ExitCode) (n : Nat) (out err : Bytes) => boolIf (boolOr (intEq (natToInt n) 1) (bytesEq err b"")) (option invalid (fun (a : Agreement) => k (measure p s a)) (bind (bytesToText out) (fun (t : Text) => assess p n (asObject t)))) invalid
+def tryOne : Proposal -> Source -> (Trial -> Script ExitCode) -> Script ExitCode := fun (p : Proposal) (s : Source) (k : Trial -> Script ExitCode) => option invalid (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd (textToBytes s)) (fun (r : ProcResult) => fold (checkedTrial p s k) (fun (_ : Nat) (_ _ : Bytes) => invalid) (fun (_ : FsErr) => invalid) (fun (_ _ : Bytes) => invalid) invalid r)) checkCommand
+def extend : Source -> Proposal -> Continue -> Continue := fun (s : Source) (p : Proposal) (next : Continue) (k : Trials -> Script ExitCode) => tryOne p "{s}\n{term p}" (fun (trial : Trial) => next (fun (xs : Trials) => k (cons trial xs)))
+def checkProposals : Source -> Proposals -> Continue := fun (s : Source) (ps : Proposals) => fold (extend s) (fun (k : Trials -> Script ExitCode) => k nil) ps

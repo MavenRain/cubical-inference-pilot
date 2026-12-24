@@ -1,0 +1,55 @@
+import "ranking-order.lang" (Register, Plan, Arm, Condition, header, method, buildsPaths, usesGraph)
+import "ranking-key.lang" (QuestionKey, Sources, sourceCases)
+import "bridge-gold.lang" (labels)
+import "route-gold.lang" (challengeLabels)
+import "hybrid-gold.lang" (Label, Expectation, resolve)
+import "bench-data.lang" (SampleId)
+import "bench-score.lang" (Answer)
+import "bench-search.lang" (zipExact, mapList, collect, answerJSON)
+import "bench-sim.lang" (validCosine)
+import "field-types.lang" (ReferenceKind, Reference, receiptKind, trackingKind, validCode)
+import "retrieval.lang" (sameReference)
+import "hybrid-input.lang" (unique)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (every, objectOf, strField, intField, boolField, fieldAt, noItems)
+import "inference.lang" (sizedObject)
+
+-- The only module that brings the source table and answer keys into scoring.
+def Goal : Type 0 := Prod SampleId ReferenceKind
+def Expected : Type 0 := Prod Sources Answer
+def Key : Type 0 := Prod Goal Expected
+def Keys : Type 0 := List Key
+def Pairing : Type 0 := Prod Label QuestionKey
+def Prediction : Type 0 := Prod SampleId Answer
+def Outcome : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def correct : Outcome := inl (inl unit)
+def wrong : Outcome := inl (inr unit)
+def missed : Outcome := inr (inl unit)
+def refused : Outcome := inr (inr unit)
+def Grade : Type 0 := Prod (Option Bool) Outcome
+def allowed : Sources -> SampleId -> Bool := fun (xs : Sources) (s : SampleId) => fold (fun (x : SampleId) (b : Bool) => boolOr (textEq x s) b) false xs
+def judge : Answer -> Bool -> Reference -> Grade := fun (a : Answer) (ok : Bool) (v : Reference) => pair (some ok) (option missed (fun (answer : Reference) => boolIf (boolAnd ok (sameReference v answer)) correct wrong) a)
+def grade : Expected -> Prediction -> Grade := fun (e : Expected) (p : Prediction) => option (pair none (option refused (fun (_ : Reference) => wrong) (second p))) (judge (second p) (allowed (first e) (first p))) (second e)
+
+def reference : Register -> List Label := either (fun (_ : Unit) => labels) (fun (_ : Unit) => challengeLabels)
+def entryFor : Pairing -> ReferenceKind -> Expectation -> Key := fun (p : Pairing) (k : ReferenceKind) (e : Expectation) => pair (pair (first (first p)) k) (pair (second (second p)) (resolve e))
+def expand : Pairing -> Option Keys -> Option Keys := fun (p : Pairing) (rest : Option Keys) => boolIf (textEq (first (first p)) (first (second p))) (bind rest (fun (ks : Keys) => some (cons (entryFor p trackingKind (first (second (first p)))) (cons (entryFor p receiptKind (second (second (first p)))) ks)))) none
+def keys : Register -> Option Keys := fun (g : Register) => bind (zipExact Label QuestionKey (reference g) sourceCases) (fun (ps : List Pairing) => fold expand (some nil) ps)
+
+def Input : Type 0 := Prod Key Json
+def Evaluated : Type 0 := Prod Json Grade
+def Evaluation : Type 0 := List Evaluated
+def nameOf : ReferenceKind -> Text := either (fun (_ : Unit) => "tracking") (fun (_ : Unit) => "receipt")
+def payloadFor : ReferenceKind -> Text -> Reference := either (fun (_ : Unit) => inl) (fun (_ : Unit) => inr)
+def declined : Text -> Bool := fun (s : Text) => boolOr (textEq s "unbound") (boolOr (textEq s "no-match") (textEq s "disputed"))
+def prediction : ReferenceKind -> Json -> Option Answer := fun (k : ReferenceKind) (j : Json) => (fun (s t : Text) => boolIf (textEq s "transfer") (boolIf (validCode t) (some (some (payloadFor k t))) none) (boolIf (boolAnd (declined s) (sameJSON (fieldAt j "value") jsonNull)) (some none) none)) (strField j "status") (strField j "value")
+def source : Json -> SampleId := fun (j : Json) => strField j "source"
+def hasBool : Json -> Bool := fun (j : Json) => option false (fun (_ : Bool) => true) (jsonAsBool j)
+def nonnegative : Json -> Bool := fun (j : Json) => option false (fun (n : Int) => intLe 0 n) (jsonAsInt j)
+def validTrial : Json -> Bool := fun (t : Json) => every [sizedObject t 5, validCode (source t), hasBool (fieldAt t "agrees"), intLt 0 (intField t "routes"), nonnegative (fieldAt t "shortcuts"), intLt 0 (intField t "bytes")]
+def validWork : Arm -> Json -> List Json -> Bool := fun (a : Arm) (j : Json) (xs : List Json) => boolIf (boolAnd (buildsPaths a) (boolNot (textEq (strField j "status") "unbound"))) (boolAnd (unique (mapList Json SampleId source xs)) (every (mapList Json Bool validTrial xs))) (intEq (natToInt (listLen xs)) 0)
+-- A missing key differs from an explicit null, even with eight members.
+def present : Json -> Text -> Bool := fun (j : Json) (name : Text) => option false (fun (_ : Json) => true) (jsonField j name)
+def validRecord : Arm -> Goal -> Json -> Bool := fun (a : Arm) (g : Goal) (j : Json) => every [sizedObject j 8, present j "value", present j "eligible", textEq (strField j "query") (first g), textEq (strField j "field") (nameOf (second g)), validCode (source j), option false validCosine (jsonAsInt (fieldAt j "cosine")), boolIf (usesGraph a) (hasBool (fieldAt j "eligible")) (sameJSON (fieldAt j "eligible") jsonNull), option false (validWork a j) (jsonAsArray (fieldAt j "paths"))]
+def evaluate : Arm -> Input -> Option Evaluated := fun (a : Arm) (p : Input) => boolIf (validRecord a (first (first p)) (second p)) (bind (prediction (second (first (first p))) (second p)) (fun (v : Answer) => some (pair (second p) (grade (second (first p)) (pair (source (second p)) v))))) none
+def score : Plan -> Keys -> Json -> Option Evaluation := fun (p : Plan) (ks : Keys) (j : Json) => bind (jsonAsArray (fieldAt j "requests")) (fun (xs : List Json) => boolIf (sameJSON (header p 48 xs) j) (bind (zipExact Key Json ks xs) (collect Input Evaluated (evaluate (second p)))) none)

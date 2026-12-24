@@ -1,0 +1,26 @@
+import "ranking-order.lang" (Arm, vector, structured, path, disabled, Nominee, Slot, eligible, ineligible, confirmed, contradicted, nominate, winner, usesGraph, buildsPaths)
+import "bench-sim.lang" (Cosine)
+import "bench-search.lang" (mapList)
+
+def methods : List Arm := [vector, structured, path, disabled]
+def choices : List Nominee -> List Slot := fun (ns : List Nominee) => mapList Arm Slot (fun (a : Arm) => winner a ns) methods
+def near : Nominee := nominate "S-near" 1000000000 ineligible none
+def ready : Nominee := nominate "S-ready" 12 eligible (some contradicted)
+def carried : Nominee := nominate "S-carried" (intSub 0 1000000000) eligible (some confirmed)
+def disputed : Nominee := nominate "S-veto" 19 ineligible (some confirmed)
+def alternate : Nominee := nominate "S-alt" 23 eligible (some confirmed)
+def armsLaw : Path (List (Prod Bool Bool)) (mapList Arm (Prod Bool Bool) (fun (a : Arm) => pair (usesGraph a) (buildsPaths a)) methods) [pair false false, pair true false, pair true true, pair true true] := refl
+def ablationLaw : Path (List Slot) (choices [near, ready, carried]) [some near, some ready, some carried, some ready] := refl
+def prioritiesLaw : Path (Prod (List Slot) (List Slot)) (pair (choices [disputed, carried, alternate]) (choices [disputed, ready])) (pair [some alternate, some alternate, some alternate, some alternate] [some disputed, some ready, some disputed, some ready]) := refl
+def emptyLaw : (a : Arm) -> Path Slot (winner a nil) none := fun (a : Arm) => refl
+
+-- Int comparisons reduce only on numerals. Keep the reduction law for
+-- every raw score and use its order witness to close the tie for every arm.
+def earlier : Cosine -> Nominee := fun (s : Cosine) => nominate "Z" s eligible (some confirmed)
+def later : Cosine -> Nominee := fun (s : Cosine) => nominate "A" s eligible (some confirmed)
+def equalScores : Arm -> Cosine -> Slot := fun (a : Arm) (s : Cosine) => winner a [earlier s, later s]
+def tieReduction : (a : Arm) -> (s : Cosine) -> Path Slot (equalScores a s) (boolIf (intLe s s) (some (earlier s)) (some (later s))) := fun (a : Arm) (s : Cosine) => refl
+def OrderedScore : Type 0 := fiber Cosine Bool (fun (s : Cosine) => intLe s s) true
+def tiesLaw : (a : Arm) -> (s : OrderedScore) -> Path Slot (equalScores a (witness s)) (some (earlier (witness s))) := fun (a : Arm) (s : OrderedScore) (i : I) => boolIf (payload s @ i) (some (earlier (witness s))) (some (later (witness s)))
+def extremes : (a : Arm) -> Path (List Slot) [equalScores a (intSub 0 1000000000), equalScores a 0, equalScores a 1000000000] [some (earlier (intSub 0 1000000000)), some (earlier 0), some (earlier 1000000000)] := fun (a : Arm) => refl
+def noCertificateLaw : Path (List Slot) (choices [near, disputed]) [some near, some near, some disputed, some near] := refl

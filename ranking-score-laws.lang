@@ -1,0 +1,34 @@
+import "ranking-score.lang" (validTrial, validRecord, Grade, grade, Key, keys, Keys, score, evaluate, Evaluated, Evaluation, Expected, correct, wrong, missed, refused)
+import "ranking-order.lang" (Arm, vector, structured, primary, intervention, Plan, supplied, path, disabled, header)
+import "checking.lang" (objectOf)
+import "bench-score.lang" (Answer)
+import "bench-search.lang" (mapList)
+import "field-types.lang" (trackingKind)
+
+def shipment : Answer := some (inl "T-701")
+def accounts : Expected := pair (cons "C-1" (cons "C-2" nil)) shipment
+def absent : Expected := pair (cons "C-1" nil) none
+def transferLaw : Path (List Grade) [grade accounts (pair "C-2" shipment), grade accounts (pair "C-3" shipment), grade accounts (pair "C-1" (some (inl "T-702"))), grade accounts (pair "C-1" (some (inr "T-701"))), grade accounts (pair "C-2" none), grade accounts (pair "C-3" none)] [pair (some true) correct, pair (some false) wrong, pair (some true) wrong, pair (some true) wrong, pair (some true) missed, pair (some false) missed] := refl
+def refusalLaw : Path (Prod Grade Grade) (pair (grade absent (pair "C-1" shipment)) (grade absent (pair "C-1" none))) (pair (pair none wrong) (pair none refused)) := refl
+def counts : Keys -> Prod Nat Int := fun (xs : Keys) => pair (listLen xs) (fold (fun (k : Key) (n : Int) => option n (fun (_ : Sum Text Text) => intAdd n 1) (second (second k))) 0 xs)
+def totals : Option Keys -> Option (Prod Nat Int) := fun (xs : Option Keys) => bind xs (fun (ys : Keys) => some (counts ys))
+def denominatorsLaw : Path (Prod (Option (Prod Nat Int)) (Option (Prod Nat Int))) (pair (totals (keys primary)) (totals (keys intervention))) (pair (some (pair 192 100)) (some (pair 192 84))) := refl
+
+def testKey : Key := pair (pair "Q-1" trackingKind) accounts
+def trial : Json := objectOf [pair "source" (jsonText "C-1"), pair "agrees" (jsonBool true), pair "routes" (jsonInt 2), pair "shortcuts" (jsonInt 1), pair "bytes" (jsonInt 1234)]
+def field : Text -> Text -> Json -> List Json -> Json := fun (q outcome : Text) (v : Json) (ps : List Json) => objectOf [pair "query" (jsonText q), pair "source" (jsonText "C-1"), pair "field" (jsonText "tracking"), pair "status" (jsonText outcome), pair "value" v, pair "eligible" (jsonBool (textEq outcome "transfer")), pair "cosine" (jsonInt 100), pair "paths" (jsonArray ps)]
+def good : Json := field "Q-1" "transfer" (jsonText "T-701") [trial]
+def scored : Json -> Option Grade := fun (j : Json) => bind (evaluate path (pair testKey j)) (fun (x : Evaluated) => some (second x))
+def recordLaw : Path (List (Option Grade)) [scored good, scored (field "Q-2" "transfer" (jsonText "T-701") [trial]), scored (field "Q-1" "transfer" jsonNull [trial]), scored (field "Q-1" "transfer" (jsonText "T-702") [trial]), scored (field "Q-1" "unbound" jsonNull nil), scored (field "Q-1" "no-match" (jsonText "T-701") nil), scored (field "Q-1" "transfer" (jsonText "T-701") [trial, trial]), scored jsonNull] [some (pair (some true) correct), none, none, some (pair (some true) wrong), some (pair (some true) missed), none, none, none] := refl
+def original : Plan := pair (pair primary supplied) path
+def scoredReport : Json -> Option Evaluation := score original [testKey]
+def completeLaw : Path (List (Option Evaluation)) [scoredReport (header original 48 [good]), scoredReport (header original 48 nil), scoredReport (header original 48 [good, good]), scoredReport (header original 47 [good]), scoredReport (header (pair (pair primary supplied) disabled) 48 [good])] [some [pair good (pair (some true) correct)], none, none, none, none] := refl
+def claim : Text -> Text -> Text -> Json -> Json -> Json -> Json := fun (valueKey vflag tag : Text) (price offered checks : Json) => objectOf [pair "query" (jsonText "Q-1"), pair "source" (jsonText "C-1"), pair "field" (jsonText "tracking"), pair "status" (jsonText tag), pair valueKey jsonNull, pair vflag offered, pair "cosine" price, pair "paths" checks]
+def noOffer : Text -> Text -> Json -> Json := fun (v g : Text) (e : Json) => claim v g "no-match" (jsonInt 0) e (jsonArray nil)
+def valid : Arm -> Json -> Bool := fun (a : Arm) => validRecord a (first testKey)
+def nullFieldsLaw : Path (List Bool) [valid vector (noOffer "value" "eligible" jsonNull), valid vector (noOffer "value" "spare" jsonNull), valid path (noOffer "spare" "eligible" (jsonBool false)), valid path (noOffer "value" "eligible" (jsonBool false)), valid path (claim "value" "eligible" "no-match" jsonNull (jsonBool false) (jsonArray nil)), valid path (claim "value" "eligible" "no-match" (jsonInt 0) (jsonBool false) jsonNull)] [true, false, false, true, false, false] := refl
+def evidence : Int -> Json -> Int -> Json -> Json := fun (n : Int) (skipped : Json) (bytesUsed : Int) (confirmation : Json) => objectOf [pair "source" (jsonText "C-1"), pair "agrees" confirmation, pair "routes" (jsonInt n), pair "shortcuts" skipped, pair "bytes" (jsonInt bytesUsed)]
+def witnessLaw : Path (List Bool) [validTrial (evidence 1 (jsonInt 0) 1 (jsonBool false)), validTrial (evidence 0 (jsonInt 0) 1 (jsonBool false)), validTrial (evidence 1 (jsonInt 0) 0 (jsonBool false)), validTrial (evidence 1 (jsonInt (intSub 0 1)) 1 (jsonBool false)), validTrial (evidence 1 jsonNull 1 (jsonBool false)), validTrial (evidence 1 (jsonInt 0) 1 jsonNull)] [true, false, false, false, false, false] := refl
+def abstained : Text -> List Json -> Json := fun (s : Text) (ts : List Json) => field "Q-1" s jsonNull ts
+def refusalReportLaw : Path (List (Option Grade)) [scored (abstained "no-match" [trial]), scored (abstained "disputed" [trial]), scored (abstained "unbound" [trial]), scored (abstained "other" nil)] [some (pair (some true) missed), some (pair (some true) missed), none, none] := refl
+def methodLaw : Path (Prod Bool Bool) (pair (valid structured good) (valid disabled good)) (pair false true) := refl

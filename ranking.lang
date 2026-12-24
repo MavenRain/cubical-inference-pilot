@@ -1,0 +1,88 @@
+import "ranking-order.lang" (Arm, vector, structured, path, disabled, buildsPaths, Register, primary, intervention, Reading, supplied, replay, Condition, Plan, Inputs, groupName, roleName, method, registry, readings, files, lookup, plan, header)
+import "ranking-run.lang" (Goal, Store, Request, Pool, request, Report, Reports, execute)
+import "ranking-proof.lang" (loadPrefix)
+import "route-admit.lang" (Registry, parseRegistry, registryTable, Ledger, EntryRow, ledger, catalog, index)
+import "route-wire.lang" (verify, squares, exportFor, Tasks)
+import "bridge-input.lang" (Corpus, withCorpus)
+import "hybrid-input.lang" (Bank, Question, question)
+import "field-data.lang" (noEvidence)
+import "hybrid-vectors.lang" (readJson, emitJSON, usage, useCache)
+import "hybrid-roles.lang" (Binding, decline)
+import "hybrid-index.lang" (buildIndex)
+import "hybrid-run.lang" (useBindings, ModelRun, aligned)
+import "hybrid-check.lang" (fieldKind, kindText)
+import "hybrid-certify.lang" (WorkItem, WorkList, packGroups)
+import "bench-data.lang" (SampleId)
+import "bench-sim.lang" (Matrix, Similarities)
+import "bench-search.lang" (mapList, zipExact)
+import "bench-input.lang" (cancelledRun)
+import "retrieval.lang" (witnesses)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "checking.lang" (Source, objectOf, every, checkSource, CheckedSource)
+import "output.lang" (stopWith)
+
+def Invocation : Type 0 := Prod Plan (Option Goal)
+def Row : Type 0 := Prod ModelRun Similarities
+def Rows : Type 0 := List Row
+
+def chooseGoal : List Bytes -> Option Goal := fun (bs : List Bytes) => bind (bind (listGet bs 3) bytesToText) (fun (q : Text) => bind (bind (bind (listGet bs 4) bytesToText) fieldKind) (fun (k : ReferenceKind) => some (pair q k)))
+def parse : Bool -> List Bytes -> Option Invocation := fun (one : Bool) (bs : List Bytes) => boolIf (intEq (natToInt (listLen bs)) (boolIf one 5 3)) (bind (plan bs) (fun (p : Plan) => boolIf one (bind (chooseGoal bs) (fun (g : Goal) => some (pair p (some g)))) (some (pair p none)))) none
+def selected : Option Goal -> Goal -> Bool := fun (want : Option Goal) (g : Goal) => option true (fun (q : Goal) => boolAnd (textEq (first q) (first g)) (textEq (kindText (second q)) (kindText (second g)))) want
+
+def setupLaw : Path (Prod Inputs Inputs) (pair (files (pair primary supplied)) (files (pair intervention replay))) (pair (pair b"branches/registry.json" (pair b"bridges/labeled.json" none)) (pair b"branches/field-registry.json" (pair b"bridges/blind.json" (some b"bridges/qwen.json")))) := refl
+def parsingLaw : Path (List (Option Invocation)) [parse false [b"primary", b"supplied", b"vector"], parse false [b"field", b"qwen", b"structured"], parse false [b"field", b"supplied", b"path"], parse true [b"primary", b"qwen", b"off", b"Q-B01", b"receipt"]] [some (pair (pair (pair primary supplied) vector) none), some (pair (pair (pair intervention replay) structured) none), some (pair (pair (pair intervention supplied) path) none), some (pair (pair (pair primary replay) disabled) (some (pair "Q-B01" receiptKind)))] := refl
+def rejectLaw : Path (List (Option Invocation)) [parse false [b"field", b"qwen", b"path", b"extra"], parse true [b"primary", b"qwen", b"path"], parse false [b"primary", b"unknown", b"path"], parse false [b"primary", b"supplied", b"other"], parse false [b"linear", b"qwen", b"off"], parse true [b"field", b"qwen", b"path", b"Q-A01", b"unknown"]] [none, none, none, none, none, none] := refl
+def targetLaw : Path (List Bool) [selected none (pair "Q-A01" trackingKind), selected (some (pair "Q-B03" receiptKind)) (pair "Q-B03" receiptKind), selected (some (pair "Q-B03" trackingKind)) (pair "Q-B03" receiptKind), selected (some (pair "Q-C03" receiptKind)) (pair "Q-B03" receiptKind)] [true, true, false, false] := refl
+
+def numeral : Int -> Source := fun (n : Int) => boolIf (intLt n 0) "(intNeg {intToText (intNeg n)})" (intToText n)
+def packScore : Int -> Source -> Source := fun (s : Int) (rest : Source) => "cons (pack {numeral s} refl) ({rest})"
+def tieInput : Similarities -> Source := fun (ss : Similarities) => "def CheckedScore : Type 0 := fiber Int Bool (fun (x : Int) => intLe x x) true\ndef scores : List CheckedScore := {fold packScore "nil" ss}\n"
+def zipRows : List Question -> List Binding -> Matrix -> Option Rows := fun (qs : List Question) (bs : List Binding) (m : Matrix) => bind (zipExact Question Binding qs bs) (fun (xs : List ModelRun) => boolIf (fold (fun (q : ModelRun) (ok : Bool) => boolAnd (aligned q) ok) true xs) (zipExact ModelRun Similarities xs m) none)
+def programLaw : Path Source (tieInput [intSub 0 1, 0, 1]) "def CheckedScore : Type 0 := fiber Int Bool (fun (x : Int) => intLe x x) true\ndef scores : List CheckedScore := cons (pack (intNeg 1) refl) (cons (pack 0 refl) (cons (pack 1 refl) (nil)))\n" := refl
+def lengthsLaw : Path (Prod (Option Rows) (Option Rows)) (pair (zipRows nil nil nil) (zipRows nil nil [[2]])) (pair (some nil) none) := refl
+
+def jobs : Reports -> WorkList := fun (xs : Reports) => fold (fun (x : Report) (ws : WorkList) => listAppend (second x) ws) nil xs
+def fields : Reports -> List Json := mapList Report Json (fun (x : Report) => first x)
+def envelope : Plan -> Ledger -> Reports -> Json := fun (p : Plan) (ds : Ledger) (xs : Reports) => header p (listLen ds) (fields xs)
+def proofAllowed : Reports -> Bool := fun (xs : Reports) => boolAnd (intEq (natToInt (listLen xs)) 1) (intEq (natToInt (listLen (jobs xs))) 1)
+def reportLaw : Path (Prod Json Bool) (pair (envelope (pair (pair primary supplied) path) nil [pair jsonNull nil]) (proofAllowed [pair jsonNull nil])) (pair (objectOf [pair "schema" (jsonText "path-ranking-v1"), pair "registry" (jsonText "primary"), pair "roles" (jsonText "supplied"), pair "ranking" (jsonText "path"), pair "budget" (jsonInt 1), pair "catalog" (jsonInt 0), pair "verification" (jsonText "dual"), pair "requests" (jsonArray [jsonNull])]) false) := refl
+
+-- An export names one request with one approved transfer.
+def exportLaw : (x y : WorkItem) -> Path (List Bool) [proofAllowed nil, proofAllowed [pair jsonNull nil], proofAllowed [pair jsonNull [x]], proofAllowed [pair jsonNull [x, y]], proofAllowed [pair jsonNull [x], pair jsonNull nil]] [false, false, true, false, false] := fun (x y : WorkItem) => refl
+
+-- No report is emitted before every selected transfer passes both checkers.
+def bundle : Json -> Tasks -> List Json -> Script ExitCode := fun (j : Json) (_ : Tasks) (ps : List Json) => option (stopWith "checker-empty-bundle") (fun (p : Json) => emitJSON (objectOf [pair "selection" j, pair "proof" p])) (listGet ps 0)
+def export : Registry -> Ledger -> Reports -> Json -> Script ExitCode := fun (g : Registry) (ds : Ledger) (xs : Reports) (j : Json) => boolIf (proofAllowed xs) (exportFor squares g ds (some (jobs xs)) (bundle j)) (stopWith "no-selected-transfer")
+def publish : Invocation -> Registry -> Ledger -> Reports -> Script ExitCode := fun (v : Invocation) (g : Registry) (ds : Ledger) (xs : Reports) => option (verify witnesses g ds (some (jobs xs)) (emitJSON (envelope (first v) ds xs))) (fun (_ : Goal) => export g ds xs (envelope (first v) ds xs)) (second v)
+
+def addField : Option Goal -> SampleId -> Binding -> Pool -> ReferenceKind -> List Request -> List Request := fun (want : Option Goal) (q : SampleId) (b : Binding) (xs : Pool) (k : ReferenceKind) (rs : List Request) => boolIf (selected want (pair q k)) (cons (pair (pair (pair q k) b) xs) rs) rs
+def prepareRow : Option Goal -> Ledger -> Row -> Option (List Request) -> Option (List Request) := fun (want : Option Goal) (ds : Ledger) (x : Row) (rest : Option (List Request)) => bind rest (fun (rs : List Request) => bind (request (pair (first (first (first x))) trackingKind) (second (first x)) ds (second x)) (fun (r : Request) => some (fold (addField want (first (first (first x))) (second (first x)) (second r)) rs [trackingKind, receiptKind])))
+def requests : Option Goal -> Ledger -> Rows -> Option (List Request) := fun (want : Option Goal) (ds : Ledger) (xs : Rows) => fold (prepareRow want ds) (some nil) xs
+def bothLaw : (q : Question) -> (b : Binding) -> Path (Option (List Request)) (requests none nil [pair (pair q b) nil]) (some [pair (pair (pair (first q) trackingKind) b) nil, pair (pair (pair (first q) receiptKind) b) nil]) := fun (q : Question) (b : Binding) => refl
+def pairWidthLaw : (q : Question) -> (b : Binding) -> Path (Option (List Request)) (requests none nil [pair (pair q b) [1]]) none := fun (q : Question) (b : Binding) => refl
+def prefix : Arm -> (Source -> Script ExitCode) -> Script ExitCode := fun (a : Arm) (k : Source -> Script ExitCode) => boolIf (buildsPaths a) (loadPrefix k) (k "")
+def partition : (A : Type 0) -> Int -> Nat -> List A -> Option (List A) := fun (A : Type 0) (n : Int) (i : Nat) (xs : List A) => listGet (packGroups A n xs) i
+def partitionLaw : Path (List (Option (List Int))) [partition Int 2 0 [1, 2, 3, 4], partition Int 2 1 [1, 2, 3, 4], partition Int 2 2 [1, 2, 3, 4]] [some [1, 2], some [3, 4], none] := refl
+
+def rank : Invocation -> Registry -> Ledger -> Rows -> Script ExitCode := fun (v : Invocation) (g : Registry) (ds : Ledger) (xs : Rows) => option (stopWith "invalid-row-width") (fun (rs : List Request) => prefix (second (first v)) (fun (s : Source) => execute (second (first v)) (pair ds (pair (index ds) (buildIndex (catalog ds)))) s rs (publish v g ds))) (requests (second v) ds xs)
+
+def Ready : Type 0 := Registry -> Ledger -> Rows -> Script ExitCode
+def cached : Inputs -> Ready -> Registry -> Ledger -> Bank -> Script ExitCode := fun (f : Inputs) (k : Ready) (g : Registry) (ds : Ledger) (b : Bank) => useBindings b (second (second f)) (fun (bs : List Binding) => useCache b b"bridges/nomic.json" b"bridges/seal.json" (fun (m : Matrix) => option (stopWith "misaligned-queries") (k g ds) (zipRows (second b) bs m)))
+def resolve : Inputs -> Ready -> Corpus -> Registry -> Script ExitCode := fun (f : Inputs) (k : Ready) (c : Corpus) (g : Registry) => option (stopWith "invalid-assignment") (fun (ds : Ledger) => cached f k g ds (pair (catalog ds) (second c))) (ledger (registryTable g) (first c))
+def load : Inputs -> Ready -> Script ExitCode := fun (f : Inputs) (k : Ready) => withCorpus (first (second f)) (fun (c : Corpus) => readJson (first f) (fun (j : Json) => option (stopWith "invalid-registry") (resolve f k c) (parseRegistry j)))
+def pages : List Nat := [0, 1, 2, 3, 4, 5, 6, 7]
+def pageOf : List Bytes -> Option (Prod Plan Nat) := fun (bs : List Bytes) => boolIf (intEq (natToInt (listLen bs)) 4) (bind (plan bs) (fun (p : Plan) => bind (bind (listGet bs 3) (lookup Nat (fun (n : Nat) => intToText (natToInt n)) pages)) (fun (i : Nat) => some (pair p i)))) none
+def matchRows : Goal -> Rows -> Rows := fun (g : Goal) (rs : Rows) => fold (fun (x : Row) (xs : Rows) => boolIf (textEq (first (first (first x))) (first g)) (cons x xs) xs) nil rs
+def demoRow : SampleId -> Row := fun (id : SampleId) => pair (pair (question id "sample" noEvidence none) (decline "unbound")) nil
+def matchesLaw : Path (Prod Rows Rows) (pair (matchRows (pair "B" receiptKind) [demoRow "A", demoRow "B", demoRow "C"]) (matchRows (pair "D" trackingKind) [demoRow "A"])) (pair [demoRow "B"] nil) := refl
+def pageLaw : Path (List (Option (Prod Plan Nat))) [pageOf [b"primary", b"supplied", b"path", b"0"], pageOf [b"field", b"qwen", b"off", b"7"], pageOf [b"primary", b"qwen", b"path", b"8"], pageOf [b"field", b"qwen", b"off", b"2", b"0"]] [some (pair (pair (pair primary supplied) path) 0), some (pair (pair (pair intervention replay) disabled) 7), none, none] := refl
+
+def runPage : Prod Plan Nat -> Script ExitCode := fun (p : Prod Plan Nat) => load (files (first (first p))) (fun (g : Registry) (ds : Ledger) (xs : Rows) => option (stopWith "invalid-batch") (rank (pair (first p) none) g ds) (partition Row 12 (second p) xs))
+def single : Invocation -> Script ExitCode := fun (v : Invocation) => option usage (fun (q : Goal) => load (files (first (first v))) (fun (g : Registry) (ds : Ledger) (xs : Rows) => rank v g ds (matchRows q xs))) (second v)
+def batch : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage runPage (pageOf args))) cancelledRun
+def exportProof : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage single (parse true args))) cancelledRun
+
+-- Verify the order witness used by tiesLaw for every cached score.
+def checkRow : Row -> Script ExitCode -> Script ExitCode := fun (r : Row) (next : Script ExitCode) => scriptBind CheckedSource ExitCode (checkSource (tieInput (second r))) (resultCase Text Source (Script ExitCode) stopWith (fun (_ : Source) => next))
+def checkAll : Ready := fun (_ : Registry) (ds : Ledger) (rs : Rows) => fold checkRow (emitJSON (objectOf [pair "queries" (jsonInt (natToInt (listLen rs))), pair "cards" (jsonInt (natToInt (listLen ds)))])) rs
+def checkScores : Entry := entryOf 134217728 4 (load (files (pair primary supplied)) checkAll) cancelledRun

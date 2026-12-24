@@ -1,0 +1,36 @@
+import "ranking-candidates.lang" (proposals, Proposal, suitability, decide, Decision)
+import "ranking-order.lang" (Eligibility, eligible, ineligible)
+import "route-admit.lang" (EntryRow, review, visible)
+import "route-graph.lang" (Network, Claim, networkTable)
+import "branch-graph-laws.lang" (splitRoot, end)
+import "route-graph-laws.lang" (grant, depot, hub)
+import "route-input-laws.lang" (signed)
+import "route-admit-laws.lang" (badTracking, badReceipt, endorsement)
+import "bridge-input.lang" (printedJSON, readCard, attach, blank)
+import "field-data.lang" (noValues)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "bench-search.lang" (SourceRow, Hit, Hits, rowOf, answer, mapList)
+import "bench-score.lang" (Answer)
+import "hybrid-index.lang" (DisputeIndex, emptyIndex, indexField)
+import "hybrid-roles.lang" (Binding, decline)
+import "bench-data.lang" (facts, supplied, makeRow, people, lineOf)
+
+def EvidenceView : Type 0 := Prod Answer (Prod Eligibility (Result Text (Option Answer)))
+def observe : DisputeIndex -> ReferenceKind -> Binding -> EntryRow -> EvidenceView := fun (d : DisputeIndex) (k : ReferenceKind) (q : Binding) (x : EntryRow) => pair (answer (mapList Proposal Hit (fun (p : Proposal) => second p) (proposals k q [x]))) (pair (suitability d k q x) (resultCase Text (Option Hits) (Result Text (Option Answer)) (resErr Text (Option Answer)) (fun (hs : Option Hits) => resOk Text (Option Answer) (bind hs (fun (xs : Hits) => some (answer xs)))) (decide d k q x)))
+def PairView : Type 0 := Prod EvidenceView EvidenceView
+def target : Option SourceRow := rowOf (attach blank (some (first grant)) noValues)
+def cardAt : Network -> Option EntryRow := fun (n : Network) => bind (readCard printedJSON) (review (networkTable n))
+def readBoth : DisputeIndex -> Binding -> EntryRow -> PairView := fun (d : DisputeIndex) (q : Binding) (x : EntryRow) => pair (observe d trackingKind q x) (observe d receiptKind q x)
+def sample : Network -> Option PairView := fun (g : Network) => bind target (fun (q : SourceRow) => bind (cardAt g) (fun (x : EntryRow) => some (readBoth emptyIndex (resOk Text SourceRow q) x)))
+def branch : Claim -> Network := fun (c : Claim) => ([splitRoot, end depot signed, end hub c])
+def track : Answer := some (inl "T-71")
+def slip : Answer := some (inr "R-98")
+def kept : Answer -> EvidenceView := fun (v : Answer) => pair v (pair eligible (resOk Text (Option Answer) (some v)))
+def withheld : Answer -> EvidenceView := fun (v : Answer) => pair v (pair ineligible (resOk Text (Option Answer) (some none)))
+def changesLaw : Path (List (Option PairView)) [sample (branch grant), sample (branch badTracking), sample (branch badReceipt), sample (branch (endorsement "D-8" 67 "R-98")), sample [splitRoot, end depot signed]] [some (pair (kept track) (kept slip)), some (pair (withheld track) (kept slip)), some (pair (kept track) (withheld slip)), some (pair (kept track) (withheld slip)), some (pair (withheld none) (withheld none))] := refl
+
+def noRoles : EvidenceView := pair none (pair ineligible (resErr Text (Option Answer) "unbound"))
+def declinedLaw : (d : DisputeIndex) -> (x : EntryRow) -> Path PairView (readBoth d (decline "unbound") x) (pair noRoles noRoles) := fun (d : DisputeIndex) (x : EntryRow) => refl
+def collision : EntryRow -> DisputeIndex := fun (x : EntryRow) => (fun (d : SourceRow) => indexField trackingKind (first d) (indexField trackingKind (makeRow "S-else" (lineOf (first d)) (people (first d)) (supplied "T-72" "R-98" (facts (first d)))) emptyIndex)) (visible x)
+def withheldByIndex : EvidenceView := pair track (pair ineligible (resOk Text (Option Answer) none))
+def vetoLaw : Path (Option PairView) (bind target (fun (q : SourceRow) => bind (cardAt (branch signed)) (fun (x : EntryRow) => some (readBoth (collision x) (resOk Text SourceRow q) x)))) (some (pair withheldByIndex (kept slip))) := refl

@@ -1,0 +1,48 @@
+import "ranking-proof.lang" (Footprint, term, sizeOf, assess, Trial, measure, bySource, Trials, checkProposals, loadPrefix)
+import "bench-input.lang" (cancelledRun)
+import "output.lang" (stopWith)
+import "hybrid-vectors.lang" (emitJSON)
+import "ranking-order.lang" (Agreement, confirmed, contradicted)
+import "ranking-candidates.lang" (Proposal)
+import "route-admit.lang" (Pass, certified, native)
+import "route-graph.lang" (Family, Route, Claim)
+import "bridge-links.lang" (printed, other, Mark)
+import "field-data.lang" (parcelA, windowA)
+import "field-policy.lang" (receiptA, trackingA, Transfer)
+import "alignment.lang" (parcelViews)
+import "delivery-proof.lang" (appears)
+import "checking.lang" (Source, objectOf, asObject, mockCheck, every)
+
+def left : Mark := pair "D-01" (pair (pair "EAST" "L-3") "V-30")
+def right : Mark := pair "D-01" (pair (pair "WEST" "L-4") "V-30")
+def statement : Text -> Claim := fun (t : Text) => pair parcelA (pair (some t) (some (pair (pair "D-7" windowA) "R-28")))
+def okClaim : Claim := statement "T-17"
+def via : Mark -> Claim -> Route := fun (m : Mark) (c : Claim) => pair [pair printed (pair m none), pair m (pair other (some okClaim))] (pair other c)
+def both : Claim -> Pass := fun (c : Claim) => certified (pair printed (pair (via left okClaim) [via right c]))
+def testOffer : Pass -> Transfer -> Proposal := fun (p : Pass) (t : Transfer) => pair p (pair "D-01" (pair parcelViews t))
+def broken : Proposal := testOffer (both (statement "T-18")) trackingA
+def sizesLaw : Path (Prod Footprint Footprint) (pair (sizeOf native) (sizeOf (both okClaim))) (pair (pair 1 0) (pair 2 2)) := refl
+def includes : Source -> Source -> Bool := fun (s needle : Source) => appears needle s
+def showMarks : Source -> List Bool := fun (s : Source) => ([includes s "def indexedField : PathP", includes s "def fieldSquareBranch1", includes s "def fieldSquareShortcut1", includes s "T-18"])
+def pathLaw : Path (Prod (List Bool) (List Bool)) (pair (showMarks (term broken)) (showMarks (term (testOffer native receiptA)))) (pair [true, true, true, true] [true, false, false, false]) := refl
+
+def rejection : Text -> Text -> Json := fun (d c : Text) => asObject "\{\"schema\":\"errand-check-v1\",\"ok\":false,\"entries\":[],\"counts\":\{\"typed\":153,\"parsed\":165},\"diagnostics\":[\{\"code\":\"{c}\",\"def\":\"{d}\"}]}"
+def mismatch : Json := rejection "shortFieldBranch1" "TYPE_MISMATCH"
+def good : Proposal := testOffer (both okClaim) trackingA
+def statusLaw : Path (List (Option Agreement)) [assess good 0 (asObject mockCheck), assess broken 1 mismatch, assess good 1 mismatch, assess broken 2 mismatch, assess broken 1 (rejection "certifiedField" "TYPE_MISMATCH"), assess broken 1 (rejection "shortFieldBranch1" "PARSE_EXPECT"), assess broken 1 jsonNull, assess good 0 jsonNull, assess good 1 (asObject mockCheck)] [some confirmed, some contradicted, none, none, none, none, none, none, none] := refl
+def diagnostic : Json := objectOf [pair "def" (jsonText "shortFieldBranch1"), pair "code" (jsonText "TYPE_MISMATCH")]
+def report : Json -> Int -> Int -> Json -> Json := fun (status : Json) (typed parsed : Int) (ds : Json) => objectOf [pair "schema" (jsonText "errand-check-v1"), pair "ok" status, pair "entries" (jsonArray nil), pair "counts" (objectOf [pair "typed" (jsonInt typed), pair "parsed" (jsonInt parsed)]), pair "diagnostics" ds]
+def failed : Json := jsonBool false
+def only : Json := jsonArray [diagnostic]
+def classify : Json -> Option Agreement := assess broken 1
+def malformedLaw : Path (List (Option Agreement)) [classify (report failed 1 2 only), classify (report failed 0 2 only), classify (report failed 2 2 only), classify (report jsonNull 1 2 only), classify (report failed 1 2 jsonNull), classify (report failed 1 2 (jsonArray nil)), classify (report failed 1 2 (jsonArray [diagnostic, diagnostic])), assess (testOffer native trackingA) 1 mismatch] [some contradicted, none, none, none, none, none, none, none] := refl
+def wrongValue : Claim := pair parcelA (pair none (some (pair (pair "D-7" windowA) "R-29")))
+def earlierEnd : Claim := pair parcelA (pair none (some (pair (pair "D-7" (pair 1797840000 1797843599)) "R-28")))
+def inspect : Claim -> Option Agreement := fun (c : Claim) => assess (testOffer (both c) receiptA) 1 mismatch
+def receiptLaw : Path (List (Option Agreement)) [inspect wrongValue, inspect earlierEnd, inspect okClaim, inspect (statement "T-19")] [some contradicted, some contradicted, none, none] := refl
+def measured : Trial := pair "D-01" (pair contradicted (pair (pair 2 2) 3))
+def attributionLaw : Path (Prod Trial (List (Option Agreement))) (pair (measure broken "abc" contradicted) [bySource [measured] "D-01", bySource [measured] "D-11", bySource nil "D-01"]) (pair measured [some contradicted, none, none]) := refl
+
+def matching : Agreement -> Trial -> Bool := either (fun (_ : Unit) (x : Trial) => either (fun (_ : Unit) => true) (fun (_ : Unit) => false) (first (second x))) (fun (_ : Unit) (x : Trial) => either (fun (_ : Unit) => false) (fun (_ : Unit) => true) (first (second x)))
+def testBatch : Trials -> Script ExitCode := fun (xs : Trials) => boolIf (every [intEq (natToInt (listLen xs)) 4, option false (matching confirmed) (listGet xs 0), option false (matching contradicted) (listGet xs 1), option false (matching contradicted) (listGet xs 2), option false (matching confirmed) (listGet xs 3)]) (emitJSON (jsonText "four preselection checks passed")) (stopWith "unexpected-transport-result")
+def checks : Entry := entryOf 16777216 4 (loadPrefix (fun (s : Source) => checkProposals s [good, broken, testOffer (both earlierEnd) receiptA, testOffer native receiptA] testBatch)) cancelledRun

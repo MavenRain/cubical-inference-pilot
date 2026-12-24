@@ -1,0 +1,49 @@
+import "ranking-order.lang" (Arm, Slot, Nominee, nominate, winner, usesGraph, buildsPaths, ineligible, Agreement, usable)
+import "ranking-candidates.lang" (suitability, Decision, decide, proposals, Proposals)
+import "ranking-proof.lang" (bySource, Trials, Trial, checkProposals)
+import "bench-data.lang" (SampleId, sid)
+import "bench-sim.lang" (Cosine, Similarities)
+import "bench-search.lang" (SourceRow, Hits, answer, answerJSON, zipExact, mapList, collect)
+import "hybrid-roles.lang" (Binding)
+import "hybrid-index.lang" (DisputeIndex)
+import "hybrid-certify.lang" (prependJobs, WorkList)
+import "hybrid-check.lang" (kindText)
+import "hybrid-core.lang" (accepted)
+import "field-types.lang" (ReferenceKind)
+import "route-admit.lang" (EntryRow, Ledger, Index, visible, identity)
+import "checking.lang" (Source, objectOf)
+import "output.lang" (stopWith)
+
+def Goal : Type 0 := Prod SampleId ReferenceKind
+def Scored : Type 0 := Prod EntryRow Cosine
+def Pool : Type 0 := List Scored
+def Request : Type 0 := Prod (Prod Goal Binding) Pool
+def Report : Type 0 := Prod Json WorkList
+def Reports : Type 0 := List Report
+def Store : Type 0 := Prod Ledger (Prod Index DisputeIndex)
+def request : Goal -> Binding -> Ledger -> Similarities -> Option Request := fun (g : Goal) (b : Binding) (ds : Ledger) (ss : Similarities) => bind (zipExact EntryRow Cosine ds ss) (fun (cs : Pool) => some (pair (pair g b) cs))
+def goal : Request -> Goal := fun (r : Request) => first (first r)
+def binding : Request -> Binding := fun (r : Request) => second (first r)
+def field : Request -> ReferenceKind := fun (r : Request) => second (goal r)
+def signals : Arm -> DisputeIndex -> Request -> Trials -> Scored -> Nominee := fun (a : Arm) (d : DisputeIndex) (r : Request) (ts : Trials) (c : Scored) => (fun (id : SampleId) => nominate id (second c) (boolIf (usesGraph a) (suitability d (field r) (binding r) (first c)) ineligible) (bySource ts id)) (identity (first (first c)))
+def rankFor : Arm -> DisputeIndex -> Request -> Trials -> Slot := fun (a : Arm) (d : DisputeIndex) (r : Request) (ts : Trials) => winner a (mapList Scored Nominee (signals a d r ts) (second r))
+
+def trialJSON : Trial -> Json := fun (t : Trial) => objectOf [pair "source" (jsonText (first t)), pair "agrees" (jsonBool (either (fun (_ : Unit) => true) (fun (_ : Unit) => false) (first (second t)))), pair "routes" (jsonInt (natToInt (first (first (second (second t)))))), pair "shortcuts" (jsonInt (natToInt (second (first (second (second t)))))), pair "bytes" (jsonInt (natToInt (second (second (second t)))))]
+def status : Decision -> Text := resultCase Text (Option Hits) Text (fun (_ : Text) => "unbound") (option "disputed" (fun (hs : Hits) => boolIf (intEq (natToInt (listLen hs)) 0) "no-match" "transfer"))
+def hits : Decision -> Hits := resultCase Text (Option Hits) Hits (fun (_ : Text) => nil) accepted
+def jobsFor : Request -> EntryRow -> Hits -> Option WorkList := fun (r : Request) (x : EntryRow) (hs : Hits) => resultCase Text SourceRow (Option WorkList) (fun (_ : Text) => some nil) (fun (q : SourceRow) => prependJobs (field r) q [visible x] hs (some nil)) (binding r)
+def record : Arm -> Request -> Trials -> Nominee -> Decision -> Json := fun (a : Arm) (r : Request) (ts : Trials) (n : Nominee) (d : Decision) => objectOf [pair "query" (jsonText (first (goal r))), pair "field" (jsonText (kindText (field r))), pair "source" (jsonText (first (first n))), pair "cosine" (jsonInt (second (first n))), pair "eligible" (boolIf (usesGraph a) (jsonBool (usable n)) jsonNull), pair "paths" (jsonArray (mapList Trial Json trialJSON ts)), pair "status" (jsonText (status d)), pair "value" (answerJSON (answer (hits d)))]
+def finish : Arm -> Request -> Trials -> Nominee -> EntryRow -> Decision -> Option Report := fun (a : Arm) (r : Request) (ts : Trials) (n : Nominee) (x : EntryRow) (d : Decision) => bind (jobsFor r x (hits d)) (fun (ws : WorkList) => some (pair (record a r ts n d) ws))
+
+-- Only the winner reaches decide. A refusal never triggers a second pick.
+def choose : Arm -> Store -> Request -> Trials -> Option Report := fun (a : Arm) (ds : Store) (r : Request) (ts : Trials) => bind (rankFor a (second (second ds)) r ts) (fun (n : Nominee) => bind (mapLookup (first (second ds)) (first (first n))) (fun (x : EntryRow) => finish a r ts n x (decide (second (second ds)) (field r) (binding r) x)))
+def Docket : Type 0 := Prod Request Proposals
+def prepare : Arm -> Ledger -> Request -> Docket := fun (a : Arm) (ds : Ledger) (r : Request) => pair r (boolIf (buildsPaths a) (proposals (field r) (binding r) ds) nil)
+def Checked : Type 0 := Prod Request Trials
+def assemble : Arm -> Store -> List Checked -> Option Reports := fun (a : Arm) (ds : Store) => collect Checked Report (fun (c : Checked) => choose a ds (first c) (second c))
+
+-- Keep allocation-heavy matching inside pure folds. The script carries
+-- only requests, their proposals and the corresponding checker receipts.
+def Continue : Type 0 := (List Checked -> Script ExitCode) -> Script ExitCode
+def inspect : Source -> Docket -> Continue -> Continue := fun (s : Source) (d : Docket) (next : Continue) (k : List Checked -> Script ExitCode) => checkProposals s (second d) (fun (ts : Trials) => next (fun (xs : List Checked) => k (cons (pair (first d) ts) xs)))
+def execute : Arm -> Store -> Source -> List Request -> (Reports -> Script ExitCode) -> Script ExitCode := fun (a : Arm) (ds : Store) (s : Source) (rs : List Request) (k : Reports -> Script ExitCode) => fold (inspect s) (fun (send : List Checked -> Script ExitCode) => send nil) (mapList Request Docket (prepare a (first ds)) rs) (fun (xs : List Checked) => option (stopWith "invalid-ranking") k (assemble a ds xs))

@@ -1,0 +1,33 @@
+import "ranking-verify.lang" (Run, replayOne)
+import "ranking-order.lang" (Plan, primary, intervention, supplied, replay, path, vector, roleName, groupName, method)
+import "ranking-score.lang" (Goal, nameOf)
+import "bench-input.lang" (cancelledRun)
+import "field-types.lang" (receiptKind, trackingKind)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "checking.lang" (objectOf, every)
+import "output.lang" (stopWith)
+
+def Example : Type 0 := Prod Plan Goal
+def mainPath : Plan := pair (pair primary supplied) path
+def fieldPath : Plan := pair (pair intervention supplied) path
+def frozenPath : Plan := pair (pair primary replay) path
+def changedPath : Plan := pair (pair intervention replay) path
+def cosine : Plan := pair (pair primary supplied) vector
+def sample : Example := pair changedPath (pair "Q-A03" receiptKind)
+def lost : Example := pair cosine (pair "Q-A02" receiptKind)
+def positives : List Example := [pair mainPath (pair "Q-A02" receiptKind), pair fieldPath (pair "Q-A02" trackingKind), pair mainPath (pair "Q-A11" receiptKind), sample, pair frozenPath (pair "Q-A10" receiptKind)]
+def negatives : List Example := [pair fieldPath (pair "Q-A02" receiptKind), pair fieldPath (pair "Q-A03" trackingKind), pair fieldPath (pair "Q-A09" receiptKind), pair mainPath (pair "Q-A01" receiptKind), lost, pair frozenPath (pair "Q-D22" trackingKind), pair mainPath (pair "Q-UNKNOWN" receiptKind)]
+def refusal : Bytes := b"{\"reason\":\"no-selected-transfer\",\"status\":\"error\"}\n"
+
+def command : Example -> List Bytes := fun (e : Example) => ([b"/usr/bin/env", b"langc", b"run", b"ranking.lang", b"exportProof", textToBytes (groupName (first (first (first e)))), textToBytes (roleName (second (first (first e)))), textToBytes (method (second (first e))), textToBytes (first (second e)), textToBytes (nameOf (second (second e)))])
+def pathName : Example -> Bytes := fun (e : Example) => (fun (suffix : Text) => textToBytes "ranking/{first (second e)}-{groupName (first (first (first e)))}{suffix}-{nameOf (second (second e))}.json") (either (fun (_ : Unit) => "") (fun (_ : Unit) => "-qwen") (second (first (first e))))
+def saved : Example -> Run := fun (e : Example) => pair (pathName e) (command e)
+def denied : Nat -> Bytes -> Bytes -> Bool := fun (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 3, bytesEq out b"", bytesEq err refusal]
+
+def exampleLaw : Path (Prod Run (List Bytes)) (pair (saved sample) (command lost)) (pair (pair b"ranking/Q-A03-field-qwen-receipt.json" [b"/usr/bin/env", b"langc", b"run", b"ranking.lang", b"exportProof", b"field", b"qwen", b"path", b"Q-A03", b"receipt"]) [b"/usr/bin/env", b"langc", b"run", b"ranking.lang", b"exportProof", b"primary", b"supplied", b"vector", b"Q-A02", b"receipt"]) := refl
+def denialLaw : Path (List Bool) [denied 3 b"" refusal, denied 0 b"" refusal, denied 3 b"proof" refusal, denied 3 b"" b"checker failure"] [true, false, false, false] := refl
+
+def checked : Example -> Script ExitCode -> Script ExitCode := fun (e : Example) => replayOne (saved e)
+def rejected : Example -> Script ExitCode -> Script ExitCode := fun (e : Example) (next : Script ExitCode) => (fun (bad : Script ExitCode) => option bad (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd b"") (fun (r : ProcResult) => fold (fun (n : Nat) (out err : Bytes) => boolIf (denied n out err) next bad) (fun (_ : Nat) (_ _ : Bytes) => bad) (fun (_ : FsErr) => bad) (fun (_ _ : Bytes) => bad) bad r)) (cmdSpec (command e) (durationOf 180000000000) 131072 8192)) (stopWith "unexpected-export-{first (second e)}-{nameOf (second (second e))}")
+def finished : Script ExitCode := emitJSON (objectOf [pair "bundles" (jsonInt (natToInt (listLen positives))), pair "refusals" (jsonInt (natToInt (listLen negatives)))])
+def checks : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (bs : List Bytes) => boolIf (intEq (natToInt (listLen bs)) 0) (fold checked (fold rejected finished negatives) positives) usage)) cancelledRun

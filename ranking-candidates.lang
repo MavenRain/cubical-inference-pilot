@@ -1,0 +1,25 @@
+import "ranking-order.lang" (Eligibility, eligible, ineligible)
+import "route-admit.lang" (EntryRow, Ledger, Pass, Certificate, visible, permit)
+import "route-graph.lang" (owner)
+import "bridge-input.lang" (Card, Attachment, attach)
+import "bench-search.lang" (SourceRow, Hit, Hits, rowOf, attempt, scanField)
+import "bench-data.lang" (sid)
+import "hybrid-index.lang" (DisputeIndex, disputed)
+import "hybrid-core.lang" (applyVeto)
+import "hybrid-roles.lang" (Binding)
+import "field-types.lang" (ReferenceKind)
+
+def Proposal : Type 0 := Prod Pass Hit
+def Proposals : Type 0 := List Proposal
+def Decision : Type 0 := Result Text (Option Hits)
+-- Start with the original offer, after resolving the parcel but before
+-- masking a field. Otherwise the path test would inherit the graph answer.
+def original : Card -> Pass -> Option SourceRow := fun (d : Card) => either (fun (_ : Unit) => some (first d)) (fun (c : Certificate) => bind (second d) (fun (a : Attachment) => rowOf (attach (first (first d)) (some (owner (first (second c)))) (second a))))
+def proposal : ReferenceKind -> SourceRow -> EntryRow -> Option Proposal := fun (k : ReferenceKind) (q : SourceRow) (x : EntryRow) => bind (permit x) (fun (p : Pass) => bind (original (first x) p) (fun (d : SourceRow) => bind (attempt k q d) (fun (h : Hit) => some (pair p h))))
+def proposals : ReferenceKind -> Binding -> Ledger -> Proposals := fun (k : ReferenceKind) (b : Binding) (xs : Ledger) => resultCase Text SourceRow Proposals (fun (_ : Text) => nil) (fun (q : SourceRow) => fold (fun (x : EntryRow) (ps : Proposals) => option ps (fun (p : Proposal) => cons p ps) (proposal k q x)) nil xs) b
+
+-- Ordinary record matching uses the full branch mask and global veto.
+def graphMatch : ReferenceKind -> SourceRow -> EntryRow -> Eligibility := fun (k : ReferenceKind) (q : SourceRow) (x : EntryRow) => option ineligible (fun (_ : Hit) => eligible) (bind (permit x) (fun (_ : Pass) => attempt k q (visible x)))
+def suitability : DisputeIndex -> ReferenceKind -> Binding -> EntryRow -> Eligibility := fun (d : DisputeIndex) (k : ReferenceKind) (b : Binding) (x : EntryRow) => resultCase Text SourceRow Eligibility (fun (_ : Text) => ineligible) (fun (q : SourceRow) => boolIf (disputed d k (first q)) ineligible (graphMatch k q x)) b
+def single : ReferenceKind -> SourceRow -> EntryRow -> Option Hits := fun (k : ReferenceKind) (q : SourceRow) (x : EntryRow) => option (some nil) (fun (_ : Pass) => scanField k [visible x] q) (permit x)
+def decide : DisputeIndex -> ReferenceKind -> Binding -> EntryRow -> Decision := fun (d : DisputeIndex) (k : ReferenceKind) (b : Binding) (x : EntryRow) => resultCase Text SourceRow Decision (resErr Text (Option Hits)) (fun (q : SourceRow) => resOk Text (Option Hits) (applyVeto d q k (single k q x))) b

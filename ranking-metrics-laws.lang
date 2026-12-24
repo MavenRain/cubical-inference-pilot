@@ -1,0 +1,31 @@
+import "ranking-metrics.lang" (Count, Counts, Cost, counts, cost, summarize, comparison)
+import "bench-search.lang" (mapList)
+import "ranking-score.lang" (Evaluation, correct, wrong, refused, missed)
+import "checking.lang" (objectOf, intField, fieldAt, strField)
+
+def p : Json := objectOf [pair "source" (jsonText "C-1"), pair "routes" (jsonInt 1), pair "shortcuts" (jsonInt 0), pair "bytes" (jsonInt 21), pair "agrees" (jsonBool true)]
+def q : Json := objectOf [pair "source" (jsonText "C-2"), pair "routes" (jsonInt 2), pair "shortcuts" (jsonInt 2), pair "bytes" (jsonInt 48), pair "agrees" (jsonBool false)]
+def line : Json := objectOf [pair "source" (jsonText "C-1"), pair "paths" (jsonArray [p, q])]
+def cases : Evaluation := [pair line (pair (some true) correct), pair jsonNull (pair (some false) missed), pair jsonNull (pair (some true) missed), pair jsonNull (pair (some false) wrong), pair jsonNull (pair none wrong), pair jsonNull (pair none refused)]
+def scoreLaw : Path (Prod Counts Cost) (pair (counts cases) (cost cases)) (pair (pair (pair 2 4) (pair (pair 1 2) (pair 2 1))) (pair (pair 2 (pair 1 1)) (pair 3 (pair 2 69)))) := refl
+def emptyLaw : Path (Prod Counts Cost) (pair (counts nil) (cost nil)) (pair (pair (pair 0 0) (pair (pair 0 0) (pair 0 0))) (pair (pair 0 (pair 0 0)) (pair 0 (pair 0 0)))) := refl
+
+def statusView : Json -> Text -> Int := fun (j : Json) (field : Text) => intField (fieldAt j "all") field
+def readout : Json -> List Int := fun (j : Json) => ([statusView j "candidateHits", statusView j "answerable", statusView j "correct", statusView j "false", statusView j "abstentions", statusView j "missed", statusView j "correctRefusals", intField j "dualChecks", intField (fieldAt j "preselection") "losers", intField (fieldAt j "preselection") "bytes"])
+def readoutLaw : Path (List Int) (readout (summarize cases)) [2, 4, 1, 2, 3, 2, 1, 3, 1, 69] := refl
+def named : Text -> Json := fun (id : Text) => objectOf [pair "query" (jsonText "Q"), pair "field" (jsonText "receipt"), pair "source" (jsonText id), pair "status" (jsonText "no-match"), pair "value" jsonNull, pair "paths" (jsonArray nil)]
+def changes : List Json -> List Text := fun (xs : List Json) => mapList Json Text (fun (j : Json) => strField j "to") xs
+def toIds : Json -> Option (List Text) := fun (j : Json) => bind (jsonAsArray (fieldAt j "sourceChanges")) (fun (xs : List Json) => some (changes xs))
+def changedLaw : Path (Option (List Text)) (bind (comparison [named "A", named "B", named "C"] [named "D", named "B", named "E"]) toIds) (some (cons "D" (cons "E" nil))) := refl
+def address : Text -> Text -> Json := fun (q k : Text) => objectOf [pair "query" (jsonText q), pair "field" (jsonText k)]
+def alignmentLaw : Path (List (Option Json)) [comparison [named "A"] nil, comparison [named "A"] [address "Other" "receipt"], comparison [named "A"] [address "Q" "tracking"]] [none, none, none] := refl
+
+def varied : Text -> Text -> Json -> Json := fun (id reason : Text) (v : Json) => objectOf [pair "query" (jsonText "Q"), pair "field" (jsonText "receipt"), pair "source" (jsonText id), pair "status" (jsonText reason), pair "value" v, pair "paths" (jsonArray nil)]
+def several : List Json := [named "A", varied "B" "transfer" (jsonText "R-1"), named "C"]
+def modified : List Json := [varied "A" "disputed" jsonNull, varied "B" "transfer" (jsonText "R-2"), named "D"]
+def CountsChanged : Type 0 := Prod Count (Prod Count Count)
+def deltas : Json -> Option CountsChanged := fun (j : Json) => some (pair (intField j "changedSources") (pair (intField j "changedDecisions") (intField j "changedTrials")))
+def changesLaw : Path (Prod (Option CountsChanged) (Option CountsChanged)) (pair (bind (comparison several modified) deltas) (bind (comparison several several) deltas)) (pair (some (pair 1 (pair 2 0))) (some (pair 0 (pair 0 0)))) := refl
+def refusals : Evaluation := [pair (named "A") (pair none refused), pair (varied "B" "unbound" jsonNull) (pair (some false) missed), pair (named "C") (pair none refused)]
+def reasons : Json -> CountsChanged := fun (j : Json) => pair (intField j "unbound") (pair (intField j "disputed") (intField j "noMatch"))
+def reasonLaw : Path CountsChanged (reasons (summarize refusals)) (pair 1 (pair 0 2)) := refl

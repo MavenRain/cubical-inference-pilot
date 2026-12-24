@@ -1,0 +1,52 @@
+import "checking.lang" (objectOf)
+import "bench-data.lang" (SampleId)
+import "bench-sim.lang" (Cosine)
+
+def Arm : Type 0 := Sum Unit (Sum Unit (Sum Unit Unit))
+def vector : Arm := inl unit
+def structured : Arm := inr (inl unit)
+def path : Arm := inr (inr (inl unit))
+def disabled : Arm := inr (inr (inr unit))
+
+def Eligibility : Type 0 := Sum Unit Unit
+def eligible : Eligibility := inl unit
+def ineligible : Eligibility := inr unit
+def Agreement : Type 0 := Sum Unit Unit
+def confirmed : Agreement := inl unit
+def contradicted : Agreement := inr unit
+def Signals : Type 0 := Prod Eligibility (Option Agreement)
+def Nominee : Type 0 := Prod (Prod SampleId Cosine) Signals
+def Slot : Type 0 := Option Nominee
+def nominate : SampleId -> Cosine -> Eligibility -> Option Agreement -> Nominee := fun (i : SampleId) (s : Cosine) (g : Eligibility) (a : Option Agreement) => pair (pair i s) (pair g a)
+
+def usesGraph : Arm -> Bool := either (fun (_ : Unit) => false) (fun (_ : Sum Unit (Sum Unit Unit)) => true)
+def buildsPaths : Arm -> Bool := either (fun (_ : Unit) => false) (either (fun (_ : Unit) => false) (fun (_ : Sum Unit Unit) => true))
+def prefersPaths : Arm -> Bool := either (fun (_ : Unit) => false) (either (fun (_ : Unit) => false) (either (fun (_ : Unit) => true) (fun (_ : Unit) => false)))
+def local : Nominee -> Bool := fun (n : Nominee) => option false (either (fun (_ : Unit) => true) (fun (_ : Unit) => false)) (second (second n))
+def usable : Nominee -> Bool := fun (n : Nominee) => either (fun (_ : Unit) => true) (fun (_ : Unit) => false) (first (second n))
+def prioritize : Bool -> Bool -> Bool -> Bool -> Bool := fun (enabled x y next : Bool) => boolIf (boolEq x y) next (boolIf enabled x next)
+def prefer : Arm -> Nominee -> Nominee -> Bool := fun (a : Arm) (x y : Nominee) => prioritize (prefersPaths a) (local x) (local y) (prioritize (usesGraph a) (usable x) (usable y) (intLe (second (first y)) (second (first x))))
+
+-- A right fold encounters the earlier catalog row last. It wins a tie.
+def retain : Arm -> Nominee -> Slot -> Slot := fun (a : Arm) (n : Nominee) (s : Slot) => option (some n) (fun (other : Nominee) => boolIf (prefer a n other) (some n) s) s
+def winner : Arm -> List Nominee -> Slot := fun (a : Arm) (xs : List Nominee) => fold (retain a) none xs
+
+-- Both the batch worker and the driver use these fixed inputs and tags.
+def Register : Type 0 := Sum Unit Unit
+def primary : Register := inl unit
+def intervention : Register := inr unit
+def Reading : Type 0 := Sum Unit Unit
+def supplied : Reading := inl unit
+def replay : Reading := inr unit
+def Condition : Type 0 := Prod Register Reading
+def Plan : Type 0 := Prod Condition Arm
+def Inputs : Type 0 := Prod Bytes (Prod Bytes (Option Bytes))
+def groupName : Register -> Text := either (fun (_ : Unit) => "primary") (fun (_ : Unit) => "field")
+def roleName : Reading -> Text := either (fun (_ : Unit) => "supplied") (fun (_ : Unit) => "qwen")
+def method : Arm -> Text := either (fun (_ : Unit) => "vector") (either (fun (_ : Unit) => "structured") (either (fun (_ : Unit) => "path") (fun (_ : Unit) => "off")))
+def registry : Register -> Bytes := either (fun (_ : Unit) => b"branches/registry.json") (fun (_ : Unit) => b"branches/field-registry.json")
+def readings : Reading -> Prod Bytes (Option Bytes) := either (fun (_ : Unit) => pair b"bridges/labeled.json" none) (fun (_ : Unit) => pair b"bridges/blind.json" (some b"bridges/qwen.json"))
+def files : Condition -> Inputs := fun (c : Condition) => pair (registry (first c)) (readings (second c))
+def lookup : (A : Type 0) -> (A -> Text) -> List A -> Bytes -> Option A := fun (A : Type 0) (name : A -> Text) (xs : List A) (b : Bytes) => fold (fun (x : A) (r : Option A) => boolIf (bytesEq b (textToBytes (name x))) (some x) r) none xs
+def plan : List Bytes -> Option Plan := fun (bs : List Bytes) => bind (bind (listGet bs 0) (lookup Register groupName [primary, intervention])) (fun (g : Register) => bind (bind (listGet bs 1) (lookup Reading roleName [supplied, replay])) (fun (r : Reading) => bind (bind (listGet bs 2) (lookup Arm method [vector, structured, path, disabled])) (fun (a : Arm) => some (pair (pair g r) a))))
+def header : Plan -> Nat -> List Json -> Json := fun (p : Plan) (n : Nat) (xs : List Json) => objectOf [pair "schema" (jsonText "path-ranking-v1"), pair "registry" (jsonText (groupName (first (first p)))), pair "roles" (jsonText (roleName (second (first p)))), pair "ranking" (jsonText (method (second p))), pair "budget" (jsonInt 1), pair "catalog" (jsonInt (natToInt n)), pair "verification" (jsonText "dual"), pair "requests" (jsonArray xs)]

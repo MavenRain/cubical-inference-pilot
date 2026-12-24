@@ -19,6 +19,8 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Cross-domain generalization](domains/README.md) tests the same frozen pipeline on ownership and scheduling. Requiring agreement yielded 15 exact decisions on 24 sales pairs and eight on 24 lesson pairs. It transferred 25 of 44 expected values without a false transfer. [Replay the four batches](domains/REPLAY.md) or compare the same violin sale with [matching](domains/ownership-O11.json) and [different](domains/ownership-O14.json) sale IDs.
 
+[Path-native retrieval](ranking/README.md) gives each field one candidate slot. On the primary synthetic delivery bank with supplied roles, cosine recovered 80 of 100 fields. Structured and path ranking both recovered all 100. With frozen Qwen roles, both recovered 95. No false transfers occurred. Preselection path checks changed no decisions relative to structured matching. [Replay the four comparisons](ranking/REPLAY.md) or inspect how a changed receipt leaves [tracking intact](ranking/Q-A02-field-tracking.json).
+
 ## Try it offline
 
 Use the [Errand compiler build instructions](https://github.com/MavenRain/errand-lang/blob/2d780b6979a82f694330d180a5b9863e51c69ec1/README.md#building-the-compiler) and put `build/langc` on `PATH`. Run these commands from the root of this repository. They need no model server.

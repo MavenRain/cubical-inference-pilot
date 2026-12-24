@@ -1,0 +1,39 @@
+import "ranking-order.lang" (Arm, path, structured, disabled, Nominee, Slot, Agreement, nominate, prefer, winner, eligible, ineligible, confirmed, contradicted)
+import "bench-sim.lang" (Cosine)
+import "bench-data.lang" (SampleId)
+
+-- This is about the selector on the same input. The experiment separately
+-- checks the data that each method actually supplies to the selector.
+def ablationLaw : Path (List Nominee -> Slot) (winner disabled) (winner structured) := refl
+
+-- Three possible signals when graph eligibility and path support agree.
+-- Compare every ordered pair of signals at arbitrary signed scores.
+def Cases : Type 0 := Prod Nominee (Prod Nominee Nominee)
+def cases : SampleId -> Cosine -> Cases := fun (id : SampleId) (x : Cosine) => pair (nominate id x eligible (some confirmed)) (pair (nominate id x ineligible none) (nominate id x ineligible (some contradicted)))
+def Column : Type 0 := Prod Bool (Prod Bool Bool)
+def Grid : Type 0 := Prod Column (Prod Column Column)
+def column : Arm -> Nominee -> Cases -> Column := fun (a : Arm) (x : Nominee) (ys : Cases) => pair (prefer a x (first ys)) (pair (prefer a x (first (second ys))) (prefer a x (second (second ys))))
+def grid : Arm -> Cases -> Cases -> Grid := fun (a : Arm) (xs ys : Cases) => pair (column a (first xs) ys) (pair (column a (first (second xs)) ys) (column a (second (second xs)) ys))
+def rankings : Arm -> SampleId -> Cosine -> SampleId -> Cosine -> Grid := fun (a : Arm) (i : SampleId) (x : Cosine) (j : SampleId) (y : Cosine) => grid a (cases i x) (cases j y)
+def coincidenceLaw : Path (SampleId -> Cosine -> SampleId -> Cosine -> Grid) (rankings path) (rankings structured) := refl
+
+-- A local transport can succeed even on a globally disputed key. In that
+-- case the selected source can change. The final veto still applies.
+def closer : Nominee := nominate "S-01" 90 ineligible none
+def disputed : Nominee := nominate "S-02" 70 ineligible (some confirmed)
+def separatedLaw : Path (Prod Slot Slot) (pair (winner structured [closer, disputed]) (winner path [closer, disputed])) (pair (some closer) (some disputed)) := refl
+
+-- Give Structured its actual inputs, without trial results. For Path,
+-- challenge a supported eligible card with all three ineligible states,
+-- including a locally confirmed card under a catalog veto.
+def ScoredCard : Type 0 := Prod SampleId Cosine
+def BothOrders : Type 0 := Prod Slot Slot
+def Contest : Type 0 := Prod BothOrders (Prod BothOrders (Prod BothOrders BothOrders))
+def duel : Arm -> Nominee -> Nominee -> BothOrders := fun (a : Arm) (x y : Nominee) => pair (winner a [x, y]) (winner a [y, x])
+def backed : ScoredCard -> Nominee := fun (x : ScoredCard) => pair x (pair eligible (some confirmed))
+def ordinary : ScoredCard -> Nominee := fun (x : ScoredCard) => pair x (pair eligible none)
+def blocked : ScoredCard -> Option Agreement -> Nominee := fun (x : ScoredCard) (a : Option Agreement) => pair x (pair ineligible a)
+def contest : ScoredCard -> ScoredCard -> Contest := fun (x y : ScoredCard) => pair (duel structured (ordinary x) (blocked y none)) (pair (duel path (backed x) (blocked y none)) (pair (duel path (backed x) (blocked y (some contradicted))) (duel path (backed x) (blocked y (some confirmed)))))
+def twice : Nominee -> BothOrders := fun (x : Nominee) => pair (some x) (some x)
+def retained : ScoredCard -> ScoredCard -> Contest := fun (x _ : ScoredCard) => (fun (p : BothOrders) => pair (twice (ordinary x)) (pair p (pair p p))) (twice (backed x))
+def dominanceLaw : Path (ScoredCard -> ScoredCard -> Contest) contest retained := refl

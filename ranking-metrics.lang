@@ -1,0 +1,45 @@
+import "ranking-score.lang" (Grade, Outcome, Evaluated, Evaluation, source)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (mapList, zipExact)
+import "checking.lang" (every, fieldAt, strField, boolField, intField, objectOf)
+import "bridge-input.lang" (sameJSON)
+
+def Count : Type 0 := Int
+def Recall : Type 0 := Prod Count Count
+def Transfers : Type 0 := Prod Count Count
+def Abstentions : Type 0 := Prod Count Count
+def Counts : Type 0 := Prod Recall (Prod Transfers Abstentions)
+def Check : Type 0 := Prod SampleId Json
+def Checks : Type 0 := List Check
+def Attempts : Type 0 := Prod Count (Prod Count Count)
+def Volume : Type 0 := Prod Count (Prod Count Count)
+def Cost : Type 0 := Prod Attempts Volume
+def add : Bool -> Count -> Count := fun (yes : Bool) (n : Count) => boolIf yes (intAdd n 1) n
+def credit : Option Bool -> Recall -> Recall := fun (found : Option Bool) (r : Recall) => option r (fun (yes : Bool) => pair (add yes (first r)) (intAdd 1 (second r))) found
+def increment : Sum Unit Unit -> Prod Count Count -> Prod Count Count := fun (x : Sum Unit Unit) (p : Prod Count Count) => either (fun (_ : Unit) => pair (intAdd 1 (first p)) (second p)) (fun (_ : Unit) => pair (first p) (intAdd 1 (second p))) x
+def decisions : Outcome -> Prod Transfers Abstentions -> Prod Transfers Abstentions := fun (x : Outcome) (ds : Prod Transfers Abstentions) => either (fun (t : Sum Unit Unit) => pair (increment t (first ds)) (second ds)) (fun (a : Sum Unit Unit) => pair (first ds) (increment a (second ds))) x
+def accumulate : Evaluated -> Counts -> Counts := fun (x : Evaluated) (c : Counts) => pair (credit (first (second x)) (first c)) (decisions (second (second x)) (second c))
+def counts : Evaluation -> Counts := fun (xs : Evaluation) => fold accumulate (pair (pair 0 0) (pair (pair 0 0) (pair 0 0))) xs
+
+-- Count every candidate checked before the cutoff, including losing cards.
+def trials : Evaluated -> Checks -> Checks := fun (x : Evaluated) (rest : Checks) => option rest (fun (ts : List Json) => fold (fun (t : Json) (cs : Checks) => cons (pair (source (first x)) t) cs) rest ts) (jsonAsArray (fieldAt (first x) "paths"))
+def attempts : Check -> Attempts -> Attempts := fun (x : Check) (a : Attempts) => pair (intAdd 1 (first a)) (pair (add (boolNot (boolField (second x) "agrees")) (first (second a))) (add (boolNot (textEq (first x) (source (second x)))) (second (second a))))
+def volume : Json -> Volume -> Volume := fun (x : Json) (v : Volume) => pair (intAdd (first v) (intField x "routes")) (pair (intAdd (first (second v)) (intField x "shortcuts")) (intAdd (second (second v)) (intField x "bytes")))
+def allTrials : Evaluation -> Checks := fun (xs : Evaluation) => fold trials nil xs
+def cost : Evaluation -> Cost := fun (xs : Evaluation) => fold (fun (x : Check) (c : Cost) => pair (attempts x (first c)) (volume (second x) (second c))) (pair (pair 0 (pair 0 0)) (pair 0 (pair 0 0))) (allTrials xs)
+def total : Prod Count Count -> Count := fun (x : Prod Count Count) => intAdd (first x) (second x)
+def table : Counts -> Json := fun (c : Counts) => objectOf [pair "candidateHits" (jsonInt (first (first c))), pair "answerable" (jsonInt (second (first c))), pair "correct" (jsonInt (first (first (second c)))), pair "false" (jsonInt (second (first (second c)))), pair "abstentions" (jsonInt (total (second (second c)))), pair "missed" (jsonInt (first (second (second c)))), pair "correctRefusals" (jsonInt (second (second (second c))))]
+def work : Cost -> Json := fun (c : Cost) => objectOf [pair "attempts" (jsonInt (first (first c))), pair "contradictions" (jsonInt (first (second (first c)))), pair "losers" (jsonInt (second (second (first c)))), pair "routes" (jsonInt (first (second c))), pair "shortcuts" (jsonInt (first (second (second c)))), pair "bytes" (jsonInt (second (second (second c))))]
+def column : Text -> Evaluation -> Evaluation := fun (f : Text) (xs : Evaluation) => fold (fun (x : Evaluated) (rest : Evaluation) => boolIf (textEq f (strField (first x) "field")) (cons x rest) rest) nil xs
+def statusCount : Text -> Evaluation -> Count := fun (s : Text) (xs : Evaluation) => fold (fun (x : Evaluated) (n : Count) => add (textEq s (strField (first x) "status")) n) 0 xs
+def summarize : Evaluation -> Json := fun (xs : Evaluation) => (fun (c : Counts) => objectOf [pair "all" (table c), pair "tracking" (table (counts (column "tracking" xs))), pair "receipt" (table (counts (column "receipt" xs))), pair "unbound" (jsonInt (statusCount "unbound" xs)), pair "disputed" (jsonInt (statusCount "disputed" xs)), pair "noMatch" (jsonInt (statusCount "no-match" xs)), pair "preselection" (work (cost xs)), pair "dualChecks" (jsonInt (total (first (second c))))]) (counts xs)
+
+def Pair : Type 0 := Prod Json Json
+def same : Text -> Pair -> Bool := fun (k : Text) (p : Pair) => sameJSON (fieldAt (first p) k) (fieldAt (second p) k)
+def change : Pair -> Json := fun (p : Pair) => objectOf [pair "query" (fieldAt (first p) "query"), pair "field" (fieldAt (first p) "field"), pair "from" (fieldAt (first p) "source"), pair "to" (fieldAt (second p) "source"), pair "before" (fieldAt (first p) "value"), pair "after" (fieldAt (second p) "value")]
+def moves : List Pair -> List Json := fun (ps : List Pair) => fold (fun (p : Pair) (xs : List Json) => boolIf (same "source" p) xs (cons (change p) xs)) nil ps
+def different : (Pair -> Bool) -> List Pair -> Count := fun (test : Pair -> Bool) (ps : List Pair) => fold (fun (p : Pair) (n : Count) => add (boolNot (test p)) n) 0 ps
+def sameGrant : Pair -> Bool := fun (p : Pair) => boolAnd (same "value" p) (same "status" p)
+def sameRequest : Pair -> Bool := fun (p : Pair) => boolAnd (same "query" p) (same "field" p)
+def difference : List Pair -> Json := fun (ps : List Pair) => objectOf [pair "sourceChanges" (jsonArray (moves ps)), pair "changedSources" (jsonInt (different (same "source") ps)), pair "changedDecisions" (jsonInt (different sameGrant ps)), pair "changedTrials" (jsonInt (different (same "paths") ps))]
+def comparison : List Json -> List Json -> Option Json := fun (a b : List Json) => bind (zipExact Json Json a b) (fun (ps : List Pair) => boolIf (every (mapList Pair Bool sameRequest ps)) (some (difference ps)) none)

@@ -1,0 +1,28 @@
+import "ranking-order.lang" (Plan, Condition, primary, intervention, supplied, replay, groupName, roleName, method, vector, structured, path, disabled)
+import "ranking-study.lang" (arguments, logPath)
+import "bench-sim.lang" (readAsset)
+import "bench-input.lang" (cancelledRun)
+import "bench-search.lang" (mapList)
+import "hybrid-vectors.lang" (usage, emitJSON)
+import "checking.lang" (objectOf, every)
+import "output.lang" (stopWith)
+
+def Target : Type 0 := Sum Condition Plan
+def Run : Type 0 := Prod Bytes (List Bytes)
+def Archive : Type 0 := List Target
+def conditions : List Condition := [pair primary supplied, pair intervention supplied, pair primary replay, pair intervention replay]
+def reports : Archive := mapList Condition Target (fun (c : Condition) => inl c) conditions
+def arms : Condition -> Archive -> Archive := fun (c : Condition) (xs : Archive) => cons (inr (pair c vector)) (cons (inr (pair c structured)) (cons (inr (pair c path)) (cons (inr (pair c disabled)) xs)))
+def allRuns : Archive := fold arms nil conditions
+def summary : Condition -> Run := fun (c : Condition) => pair (textToBytes "ranking/{groupName (first c)}-{roleName (second c)}.json") [b"/usr/bin/env", b"langc", b"run", b"ranking-study.lang", b"compare", textToBytes (groupName (first c)), textToBytes (roleName (second c))]
+def rerun : Plan -> Run := fun (p : Plan) => pair (logPath p) [b"/usr/bin/env", b"langc", b"run", b"ranking-search.lang", b"search", textToBytes (groupName (first (first p))), textToBytes (roleName (second (first p))), textToBytes (method (second p))]
+def job : Target -> Run := either summary rerun
+def matches : Bytes -> Nat -> Bytes -> Bytes -> Bool := fun (saved : Bytes) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, bytesEq err b"", boolNot (bytesEq saved b""), bytesEq saved out]
+def name : Run -> Text := fun (r : Run) => option "unknown" (fun (s : Text) => s) (bytesToText (first r))
+def validate : Run -> Script ExitCode -> Bytes -> Nat -> Bytes -> Bytes -> Script ExitCode := fun (r : Run) (next : Script ExitCode) (saved : Bytes) (n : Nat) (out err : Bytes) => boolIf (matches saved n out err) next (stopWith "mismatch-{name r}")
+def replayOne : Run -> Script ExitCode -> Script ExitCode := fun (r : Run) (next : Script ExitCode) => readAsset (first r) (fun (saved : Bytes) => option (stopWith "checker-setup") (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd b"") (fun (p : ProcResult) => fold (validate r next saved) (fun (_ : Nat) (_ _ : Bytes) => stopWith "checker-interrupted") (fun (_ : FsErr) => stopWith "checker-unavailable") (fun (_ _ : Bytes) => stopWith "checker-timeout-{name r}") (stopWith "checker-cap") p)) (cmdSpec (second r) (durationOf 1800000000000) 131072 8192))
+def verifySet : Archive -> Script ExitCode := fun (xs : Archive) => fold (fun (x : Target) (next : Script ExitCode) => replayOne (job x) next) (emitJSON (objectOf [pair "verified" (jsonInt (natToInt (listLen xs)))])) xs
+def only : Archive -> Script ExitCode := fun (xs : Archive) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifySet xs) usage)
+def summaries : Entry := entryOf 134217728 4 (only reports) cancelledRun
+def replayOneArm : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (bs : List Bytes) => option usage (fun (p : Plan) => verifySet [inr p]) (arguments bs))) cancelledRun
+def replayAll : Entry := entryOf 134217728 4 (only (listAppend allRuns reports)) cancelledRun

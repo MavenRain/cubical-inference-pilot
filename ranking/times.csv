@@ -1,0 +1,17 @@
+registry,roles,arm,wall_seconds,user_seconds,system_seconds,stdout_bytes
+primary,supplied,vector,114.68,65.64,28.48,25827
+primary,supplied,structured,168.14,80.92,40.93,25983
+primary,supplied,path,300.19,116.09,64.13,34797
+primary,supplied,off,226.97,106.83,59.89,34796
+field,supplied,vector,125.08,71.69,31.39,25813
+field,supplied,structured,134.85,69.36,32.13,25949
+field,supplied,path,220.57,108.09,58.36,34779
+field,supplied,off,167.31,92.85,45.43,34778
+primary,qwen,vector,83.28,52.55,21.77,25795
+primary,qwen,structured,134.28,74.53,32.88,25953
+primary,qwen,path,200.71,110.77,55.89,34412
+primary,qwen,off,116.70,72.22,38.37,34411
+field,qwen,vector,73.93,45.32,19.89,25781
+field,qwen,structured,120.98,64.42,27.60,25921
+field,qwen,path,112.88,69.03,35.03,34395
+field,qwen,off,131.98,74.92,37.32,34394

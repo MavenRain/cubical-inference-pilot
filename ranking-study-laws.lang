@@ -1,0 +1,16 @@
+import "ranking-study.lang" (logPath, arguments, differences, Run, Arms, Comparisons, setting, report)
+import "ranking-order.lang" (primary, intervention, supplied, replay, vector, structured, path, disabled, Plan, Condition)
+import "checking.lang" (objectOf, fieldAt, intField)
+def pathsLaw : Path (Prod Bytes Bytes) (pair (logPath (pair (pair primary supplied) path)) (logPath (pair (pair intervention replay) disabled))) (pair b"ranking/primary-supplied-path.json" b"ranking/field-qwen-off.json") := refl
+def argumentsLaw : Path (List (Option Plan)) [arguments [b"primary", b"supplied", b"vector"], arguments [b"field", b"qwen", b"structured"], arguments [b"primary", b"qwen"], arguments [b"field", b"supplied", b"path", b"more"]] [some (pair (pair primary supplied) vector), some (pair (pair intervention replay) structured), none, none] := refl
+def runOf : Text -> Run := fun (s : Text) => pair jsonNull [objectOf [pair "query" (jsonText "Q"), pair "field" (jsonText "receipt"), pair "source" (jsonText s)]]
+def arms : Arms := pair (pair (runOf "C-1") (runOf "C-2")) (pair (runOf "C-3") (runOf "C-2"))
+def directions : Comparisons -> List Text := fun (c : Comparisons) => ([jsonPrint (fieldAt (first (first c)) "changedSources"), jsonPrint (fieldAt (second (first c)) "changedSources"), jsonPrint (fieldAt (first (second c)) "changedSources"), jsonPrint (fieldAt (second (second c)) "changedSources")])
+def comparisonsLaw : Path (Option (List Text)) (bind (differences arms) (fun (c : Comparisons) => some (directions c))) (some (cons "1" (cons "1" (cons "0" (cons "1" nil))))) := refl
+
+def planLaw : Path (Prod (Option Condition) (Option Condition)) (pair (setting [b"field", b"qwen"]) (setting [b"field", b"qwen", b"off"])) (pair (some (pair intervention replay)) none) := refl
+def unchanged : Run := runOf "C-2"
+def stable : Arms := pair (pair (runOf "C-1") unchanged) (pair unchanged unchanged)
+def extract : Json -> List Int := fun (j : Json) => ([intField (fieldAt j "vectorToStructured") "changedSources", intField (fieldAt j "structuredToPath") "changedSources", intField (fieldAt j "structuredToOff") "changedSources", intField (fieldAt j "offToPath") "changedSources"])
+def projection : Arms -> Option (List Int) := fun (a : Arms) => bind (report (pair primary supplied) a) (fun (j : Json) => some (extract j))
+def contrastLaw : Path (Prod (Option (List Int)) (Option (List Int))) (pair (projection arms) (projection stable)) (pair (some [1, 1, 0, 1]) (some [1, 0, 0, 0])) := refl

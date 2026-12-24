@@ -1,0 +1,47 @@
+import "ranking-run.lang" (rankFor, request, Request, Report, choose, prepare, Docket, assemble)
+import "checking.lang" (strField)
+import "ranking-candidates.lang" (Decision, decide, Proposal)
+import "ranking-order.lang" (Arm, vector, structured, path, disabled, Slot, Nominee, confirmed, contradicted)
+import "ranking-proof.lang" (Trials, Trial)
+import "bench-corpus.lang" (firstStored, rowC02)
+import "bench-search.lang" (SourceRow, rowOf, correctTarget, laterTarget, mapList, Hits, hitReference)
+import "bench-data.lang" (SampleId, Example)
+import "bench-sim.lang" (Similarities)
+import "bench-score.lang" (Answer)
+import "hybrid-index.lang" (emptyIndex)
+import "hybrid-roles.lang" (Binding, decline)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "route-admit.lang" (Ledger, EntryRow, granted, native, index)
+import "hybrid-certify.lang" (WorkList)
+
+def direct : SourceRow -> EntryRow := fun (x : SourceRow) => pair (pair x none) (pair x (granted native))
+def cards : Option Ledger := bind (rowOf rowC02) (fun (a : SourceRow) => bind (rowOf firstStored) (fun (b : SourceRow) => some [direct a, direct b]))
+def arms : List Arm := [vector, structured, path, disabled]
+def TrialId : Type 0 := Option SampleId
+def selected : Slot -> TrialId := fun (x : Slot) => bind x (fun (c : Nominee) => some (first (first c)))
+def proposed : Trials := [pair "C01" (pair confirmed (pair (pair 1 0) 42))]
+def choices : Binding -> ReferenceKind -> Similarities -> List TrialId := fun (b : Binding) (k : ReferenceKind) (scores : Similarities) => mapList Arm TrialId (fun (a : Arm) => bind cards (fun (ds : Ledger) => bind (request (pair "A" k) b ds scores) (fun (r : Request) => selected (rankFor a emptyIndex r proposed)))) arms
+-- Inject one synthetic vote even where the real matcher would offer none.
+-- This isolates the ranking bit from proposal generation.
+def withRoles : Example -> ReferenceKind -> List TrialId := fun (x : Example) (k : ReferenceKind) => option nil (fun (q : SourceRow) => choices (resOk Text SourceRow q) k [10, 8]) (rowOf x)
+def slotsLaw : Path (Prod (List TrialId) (List TrialId)) (pair (withRoles correctTarget trackingKind) (withRoles laterTarget receiptKind)) (pair [some "C02", some "C01", some "C01", some "C01"] [some "C02", some "C02", some "C01", some "C02"]) := refl
+def missing : Binding := decline "absent"
+def noRolesLaw : Path (List TrialId) (choices missing receiptKind [9, 9]) [some "C02", some "C02", some "C01", some "C02"] := refl
+def shortLaw : Path (Prod (List TrialId) (List TrialId)) (pair (choices missing trackingKind [1]) (choices missing trackingKind [1, 2, 3])) (pair [none, none, none, none] [none, none, none, none]) := refl
+
+def Summary : Type 0 := Prod (Prod SampleId Text) (Prod Text Nat)
+def readSummary : Report -> Summary := fun (v : Report) => pair (pair (strField (first v) "source") (strField (first v) "status")) (pair (strField (first v) "value") (listLen (second v)))
+def outcomes : Binding -> Trials -> List (Option Summary) := fun (b : Binding) (ps : Trials) => mapList Arm (Option Summary) (fun (a : Arm) => bind cards (fun (ds : Ledger) => bind (request (pair "A" receiptKind) b ds [20, 17]) (fun (r : Request) => bind (choose a (pair ds (pair (index ds) emptyIndex)) r ps) (fun (v : Report) => some (readSummary v))))) arms
+def example : Example -> List (Option Summary) := fun (x : Example) => option nil (fun (q : SourceRow) => outcomes (resOk Text SourceRow q) proposed) (rowOf x)
+def nearMiss : Option Summary := some (pair (pair "C02" "no-match") (pair "" 0))
+def hit : Option Summary := some (pair (pair "C01" "transfer") (pair "R-901" 1))
+def noBinding : Option Summary := some (pair (pair "C02" "unbound") (pair "" 0))
+def endLaw : Path (List (Option Summary)) (example correctTarget) [nearMiss, hit, hit, hit] := refl
+def overrideLaw : Path (List (Option Summary)) (example laterTarget) [nearMiss, nearMiss, some (pair (pair "C01" "no-match") (pair "" 0)), nearMiss] := refl
+def unboundLaw : Path (List (Option Summary)) (outcomes missing nil) [noBinding, noBinding, noBinding, noBinding] := refl
+
+def assigned : Arm -> Binding -> List SampleId := fun (a : Arm) (b : Binding) => option nil (fun (ds : Ledger) => option nil (fun (r : Request) => mapList Proposal SampleId (fun (p : Proposal) => first (second p)) (second (prepare a ds r))) (request (pair "A" trackingKind) b ds [5, 1])) cards
+def workLaw : Path (List (List SampleId)) (option nil (fun (q : SourceRow) => mapList Arm (List SampleId) (fun (a : Arm) => assigned a (resOk Text SourceRow q)) arms) (rowOf correctTarget)) [nil, nil, cons "C01" nil, cons "C01" nil] := refl
+def emptyWorkLaw : Path (List (List SampleId)) (mapList Arm (List SampleId) (fun (a : Arm) => assigned a missing) arms) [nil, nil, nil, nil] := refl
+def ordered : Option (List Summary) := bind cards (fun (ds : Ledger) => bind (rowOf correctTarget) (fun (q : SourceRow) => bind (request (pair "A" receiptKind) (resOk Text SourceRow q) ds [20, 17]) (fun (r : Request) => bind (request (pair "B" receiptKind) missing ds [20, 17]) (fun (u : Request) => bind (assemble path (pair ds (pair (index ds) emptyIndex)) [pair r proposed, pair u nil]) (fun (vs : List Report) => some (mapList Report Summary readSummary vs))))))
+def batchLaw : Path (Option (List Summary)) ordered (some [pair (pair "C01" "transfer") (pair "R-901" 1), pair (pair "C02" "unbound") (pair "" 0)]) := refl

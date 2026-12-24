@@ -1,0 +1,36 @@
+import "ranking-order.lang" (Arm, vector, path, structured, disabled, groupName, roleName, method, Plan, plan, header, files, primary, intervention, supplied, replay)
+import "bridge-input.lang" (Corpus, withCorpus, sameJSON)
+import "hybrid-input.lang" (Question)
+import "hybrid-certify.lang" (packGroups)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "bench-data.lang" (SampleId)
+import "bench-search.lang" (mapList, collect, zipExact)
+import "bench-input.lang" (cancelledRun)
+import "checking.lang" (objectOf, asObject, every, strField, fieldAt)
+import "output.lang" (stopWith)
+
+def Block : Type 0 := List SampleId
+def Page : Type 0 := Prod Nat Block
+def Pages : Type 0 := List Page
+def Results : Type 0 := List Json
+def Index : Type 0 := Prod SampleId Text
+
+def indices : Block -> List Index := fun (qs : Block) => fold (fun (q : SampleId) (xs : List Index) => cons (pair q "tracking") (cons (pair q "receipt") xs)) nil qs
+def matches : Prod Index Json -> Bool := fun (p : Prod Index Json) => boolAnd (textEq (first (first p)) (strField (second p) "query")) (textEq (second (first p)) (strField (second p) "field"))
+def inOrder : Block -> Results -> Bool := fun (qs : Block) (xs : Results) => option false (fun (ps : List (Prod Index Json)) => every (mapList (Prod Index Json) Bool matches ps)) (zipExact Index Json (indices qs) xs)
+def confirmedPage : Plan -> Block -> Json -> Option Results := fun (p : Plan) (qs : Block) (j : Json) => bind (jsonAsArray (fieldAt j "requests")) (fun (xs : Results) => boolIf (boolAnd (inOrder qs xs) (sameJSON (header p 48 xs) j)) (some xs) none)
+
+def invocation : List Bytes -> Option Plan := fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 3) (plan args) none
+def pageCommand : Plan -> Nat -> List Bytes := fun (p : Plan) (i : Nat) => ([b"/usr/bin/env", b"langc", b"run", b"ranking.lang", b"batch", textToBytes (groupName (first (first p))), textToBytes (roleName (second (first p))), textToBytes (method (second p)), textToBytes (intToText (natToInt i))])
+def positions : List Nat := [0, 1, 2, 3, 4, 5, 6, 7]
+def pages : Corpus -> Option Pages := fun (c : Corpus) => boolIf (boolAnd (intEq (natToInt (listLen (first c))) 48) (intEq (natToInt (listLen (second c))) 96)) (zipExact Nat Block positions (packGroups SampleId 12 (mapList Question SampleId (fun (q : Question) => first q) (second c)))) none
+
+def Emit : Type 0 := Results -> Script ExitCode
+def Batch : Type 0 := Emit -> Script ExitCode
+def failure : Nat -> Text -> Script ExitCode := fun (i : Nat) (reason : Text) => stopWith "checker-batch-{intToText (natToInt i)}-{reason}"
+def received : Plan -> Page -> Emit -> Nat -> Bytes -> Bytes -> Script ExitCode := fun (p : Plan) (a : Page) (k : Emit) (n : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt n) 0) (bytesEq err b"")) (option (failure (first a) "invalid-output") k (bind (bytesToText out) (fun (s : Text) => confirmedPage p (second a) (asObject s)))) (failure (first a) "exit-{intToText (natToInt n)}")
+def runPage : Plan -> Page -> Emit -> Script ExitCode := fun (p : Plan) (a : Page) (k : Emit) => option (failure (first a) "setup") (fun (spec : CmdSpec) => scriptBind ProcResult ExitCode (procRun spec b"") (fun (r : ProcResult) => fold (received p a k) (fun (_ : Nat) (_ _ : Bytes) => failure (first a) "interrupted") (fun (_ : FsErr) => failure (first a) "missing") (fun (_ _ : Bytes) => failure (first a) "timeout") (failure (first a) "cap") r)) (cmdSpec (pageCommand p (first a)) (durationOf 600000000000) 32768 8192)
+def advance : Plan -> Page -> Batch -> Batch := fun (p : Plan) (a : Page) (next : Batch) (k : Emit) => runPage p a (fun (here : Results) => next (fun (rest : Results) => k (listAppend here rest)))
+def allPages : Plan -> Pages -> Script ExitCode := fun (p : Plan) (xs : Pages) => fold (advance p) (fun (k : Emit) => k nil) xs (fun (vs : Results) => emitJSON (header p 48 vs))
+def retrieve : Plan -> Script ExitCode := fun (p : Plan) => withCorpus (first (second (files (first p)))) (fun (c : Corpus) => option (stopWith "invalid-study-size") (allPages p) (pages c))
+def search : Entry := entryOf 16777216 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage retrieve (invocation xs))) cancelledRun

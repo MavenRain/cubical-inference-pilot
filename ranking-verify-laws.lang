@@ -1,0 +1,10 @@
+import "ranking-verify.lang" (Target, Run, reports, allRuns, job, matches)
+import "ranking-order.lang" (primary, supplied, intervention, replay, path)
+
+def one : Target := inl (pair primary supplied)
+def two : Target := inr (pair (pair intervention replay) path)
+def summaryJob : Run := pair b"ranking/primary-supplied.json" [b"/usr/bin/env", b"langc", b"run", b"ranking-study.lang", b"compare", b"primary", b"supplied"]
+def pathJob : Run := pair b"ranking/field-qwen-path.json" [b"/usr/bin/env", b"langc", b"run", b"ranking-search.lang", b"search", b"field", b"qwen", b"path"]
+def choicesLaw : Path (Prod Run Run) (pair (job one) (job two)) (pair summaryJob pathJob) := refl
+def censusLaw : Path (Prod Nat Nat) (pair (listLen reports) (listLen allRuns)) (pair 4 16) := refl
+def compareLaw : Path (List Bool) [matches b"ok" 0 b"ok" b"", matches b"ok" 0 b"changed" b"", matches b"ok" 1 b"ok" b"", matches b"ok" 0 b"ok" b"warning", matches b"" 0 b"" b""] [true, false, false, false, false] := refl

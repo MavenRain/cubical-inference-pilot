@@ -1,0 +1,27 @@
+import "ranking-order.lang" (Arm, Register, Reading, Plan, Condition, groupName, roleName, method, plan, files, primary, intervention, supplied, replay, vector, structured, path, disabled)
+import "ranking-score.lang" (Keys, Evaluation, score, keys)
+import "ranking-metrics.lang" (summarize, comparison)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (readJson, emitJSON, usage)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (objectOf, fieldAt, every, strField)
+import "output.lang" (stopWith)
+
+def Traces : Type 0 := List Json
+def Run : Type 0 := Prod Json Traces
+def Arms : Type 0 := Prod (Prod Run Run) (Prod Run Run)
+def Comparisons : Type 0 := Prod (Prod Json Json) (Prod Json Json)
+
+def logPath : Plan -> Bytes := fun (p : Plan) => textToBytes "ranking/{groupName (first (first p))}-{roleName (second (first p))}-{method (second p)}.json"
+def arguments : List Bytes -> Option Plan := fun (bs : List Bytes) => boolIf (intEq (natToInt (listLen bs)) 3) (plan bs) none
+def differences : Arms -> Option Comparisons := fun (a : Arms) => bind (comparison (second (first (first a))) (second (second (first a)))) (fun (vs : Json) => bind (comparison (second (second (first a))) (second (first (second a)))) (fun (sp : Json) => bind (comparison (second (second (first a))) (second (second (second a)))) (fun (so : Json) => bind (comparison (second (second (second a))) (second (first (second a)))) (fun (op : Json) => some (pair (pair vs sp) (pair so op))))))
+def grade : Plan -> Keys -> Json -> Option Run := fun (p : Plan) (ks : Keys) (j : Json) => bind (score p ks j) (fun (xs : Evaluation) => bind (jsonAsArray (fieldAt j "requests")) (fun (js : Traces) => some (pair (summarize xs) js)))
+def readRun : Plan -> Keys -> (Run -> Script ExitCode) -> Script ExitCode := fun (p : Plan) (ks : Keys) (k : Run -> Script ExitCode) => readJson (logPath p) (fun (j : Json) => option (stopWith "invalid-ranking-report-{method (second p)}") k (grade p ks j))
+def display : Plan -> Script ExitCode := fun (p : Plan) => option (stopWith "invalid-key") (fun (ks : Keys) => readRun p ks (fun (r : Run) => emitJSON (first r))) (keys (first (first p)))
+def totals : Entry := entryOf 16777216 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option usage display (arguments args))) cancelledRun
+
+def setting : List Bytes -> Option Condition := fun (bs : List Bytes) => bind (arguments (listAppend bs [b"vector"])) (fun (p : Plan) => some (first p))
+def report : Condition -> Arms -> Option Json := fun (c : Condition) (a : Arms) => bind (differences a) (fun (d : Comparisons) => some (objectOf [pair "schema" (jsonText "path-ranking-study-v1"), pair "registry" (jsonText (groupName (first c))), pair "roles" (jsonText (roleName (second c))), pair "vector" (first (first (first a))), pair "structured" (first (second (first a))), pair "path" (first (first (second a))), pair "off" (first (second (second a))), pair "vectorToStructured" (first (first d)), pair "structuredToPath" (second (first d)), pair "structuredToOff" (first (second d)), pair "offToPath" (second (second d))]))
+def withArms : Condition -> Keys -> (Arms -> Script ExitCode) -> Script ExitCode := fun (c : Condition) (ks : Keys) (k : Arms -> Script ExitCode) => readRun (pair c vector) ks (fun (v : Run) => readRun (pair c structured) ks (fun (s : Run) => readRun (pair c path) ks (fun (p : Run) => readRun (pair c disabled) ks (fun (o : Run) => k (pair (pair v s) (pair p o))))))
+def measure : Condition -> (Json -> Script ExitCode) -> Script ExitCode := fun (c : Condition) (k : Json -> Script ExitCode) => option (stopWith "invalid-key") (fun (ks : Keys) => withArms c ks (fun (a : Arms) => option (stopWith "unaligned-requests") k (report c a))) (keys (first c))
+def compare : Entry := entryOf 16777216 4 (scriptBind (List Bytes) ExitCode argv (fun (bs : List Bytes) => option usage (fun (c : Condition) => measure c emitJSON) (setting bs))) cancelledRun
