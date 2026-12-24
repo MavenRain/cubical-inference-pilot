@@ -1,0 +1,37 @@
+import "scope-transport.lang" (SheetFor, Screened, screen)
+import "collection-transport.lang" (Register)
+import "collection-path.lang" (Tracking, Receipt, ReadingCell, ResultAt, Checked, Section, settle, RegisteredPath, carry)
+import "lineage-path.lang" (Reports)
+import "origin-path.lang" (Occurrence, Location, Base, Frames, depthAt)
+import "history-transport.lang" (Cell, Observation)
+import "history-slots.lang" (tagObservation)
+import "field-types.lang" (DeliveryIdentity, trackingKind, receiptKind)
+import "group-classes.lang" (Depth)
+import "group-rank.lang" (SourceHits)
+import "journey-frame.lang" (slotSpan)
+import "permutation.lang" (Position)
+
+def ScopedTracking : Type 0 := Screened trackingKind
+def ScopedReceipt : Type 0 := Screened receiptKind
+def ScopedCell : Type 0 := Cell ScopedTracking ScopedReceipt
+def Decisions : Type 0 := Option ScopedCell
+
+-- A check depends on the delivery at the current occurrence. Preserve
+-- the missing-report, center-slot and withdrawn-reading alternatives.
+def convert : DeliveryIdentity -> (b : Register) -> SheetFor b -> ReadingCell -> ScopedCell := fun (d : DeliveryIdentity) (b : Register) (s : SheetFor b) => either (fun (x : Observation Tracking) => inl (tagObservation Tracking ScopedTracking (screen trackingKind d b s) x)) (either (fun (_ : Unit) => inr (inl unit)) (fun (x : Observation Receipt) => inr (inr (tagObservation Receipt ScopedReceipt (screen receiptKind d b s) x))))
+def applyAt : DeliveryIdentity -> (b : Register) -> SheetFor b -> ResultAt -> Decisions := fun (d : DeliveryIdentity) (b : Register) (s : SheetFor b) (r : ResultAt) => bind r (fun (x : ReadingCell) => some (convert d b s x))
+def Verified : (H : Type 0) -> (k : Location H) -> (d : DeliveryIdentity) -> (b : Register) -> SheetFor b -> Type 0 := fun (H : Type 0) (k : Location H) (d : DeliveryIdentity) (b : Register) (s : SheetFor b) => Sigma (x : Checked H k d b) Sigma (r : Decisions) (Path Decisions r (applyAt d b s (witness (payload x))))
+def verify : (H : Type 0) -> (k : Location H) -> (d : DeliveryIdentity) -> (b : Register) -> (s : SheetFor b) -> Checked H k d b -> Verified H k d b s := fun (H : Type 0) (k : Location H) (d : DeliveryIdentity) (b : Register) (s : SheetFor b) (x : Checked H k d b) => pack x (pack (applyAt d b s (witness (payload x))) refl)
+def SectionAt : (H : Type 0) -> Base H -> (b : Register) -> SheetFor b -> Type 0 := fun (H : Type 0) (d : Base H) (b : Register) (s : SheetFor b) => (k : Location H) -> Position -> Verified H k (d k) b s
+def boundary : (H : Type 0) -> (d : Base H) -> (b : Register) -> (s : SheetFor b) -> Section H d b -> SectionAt H d b s := fun (H : Type 0) (d : Base H) (b : Register) (s : SheetFor b) (x : Section H d b) (k : Location H) (i : Position) => verify H k (d k) b s (x k i)
+
+def ScopedPath : (H : Type 0) -> (H -> Depth) -> (d e : Base H) -> Path (Base H) d e -> Reports H -> Frames H -> Frames H -> (b : Register) -> SheetFor b -> Type 0 := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) (s : SheetFor b) => PathP (fun (i : I) => (k : Location H) -> slotSpan (a k) (z k) @ i -> Verified H k ((p @ i) k) b s) (boundary H d b s (settle H depth d v a b)) (boundary H e b s (settle H depth e v z b))
+def lift : (H : Type 0) -> (depth : H -> Depth) -> (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a z : Frames H) -> (b : Register) -> (s : SheetFor b) -> RegisteredPath H depth d e p v a z b -> ScopedPath H depth d e p v a z b s := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) (s : SheetFor b) (w : RegisteredPath H depth d e p v a z b) (i : I) (k : Location H) (r : slotSpan (a k) (z k) @ i) => verify H k ((p @ i) k) b s ((w @ i) k r)
+def erase : (H : Type 0) -> (depth : H -> Depth) -> (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a z : Frames H) -> (b : Register) -> (s : SheetFor b) -> ScopedPath H depth d e p v a z b s -> RegisteredPath H depth d e p v a z b := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) (s : SheetFor b) (w : ScopedPath H depth d e p v a z b s) (i : I) (k : Location H) (r : slotSpan (a k) (z k) @ i) => witness ((w @ i) k r)
+def recover : (H : Type 0) -> (depth : H -> Depth) -> (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a z : Frames H) -> (b : Register) -> (s : SheetFor b) -> (w : RegisteredPath H depth d e p v a z b) -> Path (RegisteredPath H depth d e p v a z b) (erase H depth d e p v a z b s (lift H depth d e p v a z b s w)) w := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) (s : SheetFor b) (w : RegisteredPath H depth d e p v a z b) => refl
+
+def Lift : (H : Type 0) -> (H -> Depth) -> Type 0 := fun (H : Type 0) (depth : H -> Depth) => (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a z : Frames H) -> (b : Register) -> (s : SheetFor b) -> ScopedPath H depth d e p v a z b s
+def canonical : (H : Type 0) -> (depth : H -> Depth) -> Lift H depth := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) (s : SheetFor b) => lift H depth d e p v a z b s (carry H depth d e p v a z b)
+def ranked : (xs : SourceHits) -> Lift (Occurrence xs) (depthAt xs) := fun (xs : SourceHits) => canonical (Occurrence xs) (depthAt xs)
+
+def statesLaw : (d : DeliveryIdentity) -> (b : Register) -> (s : SheetFor b) -> Path (List Decisions) [applyAt d b s none, applyAt d b s (some (inl (inl unit))), applyAt d b s (some (inr (inl unit))), applyAt d b s (some (inr (inr (inl unit))))] [none, some (inl (inl unit)), some (inr (inl unit)), some (inr (inr (inl unit)))] := fun (d : DeliveryIdentity) (b : Register) (s : SheetFor b) => refl

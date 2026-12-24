@@ -1,0 +1,24 @@
+import "scope-input.lang" (FileSet, files, sheetJSON, readSheet)
+import "scope-resolution.lang" (Assignment, Sheet, Keys, registerKeys, scopeIndex, location, valid)
+import "scope-model.lang" (Visit, Target, visit, visitJSON)
+import "collection-record.lang" (Collection, EventKey, record)
+import "field-types.lang" (trackingKind, receiptKind, completed)
+import "checking.lang" (objectOf)
+
+def key : EventKey := pair "D-1" "K-1"
+def next : EventKey := pair "D-2" "K-1"
+def target : Visit := visit (pair "BIRD" "P-1") "E-2" (pair 30 50) completed
+def firstTrip : Visit := visit (pair "BIRD" "P-1") "E-1" (pair 10 20) completed
+def rows : Collection := [record key trackingKind (inr "T-1") "O-1" [], record next receiptKind (inr "R-1") "O-1" []]
+def line : Assignment := pair key target
+def both : Sheet := [line, pair next firstTrip]
+def read : Json -> Option Sheet := readSheet "digest" (registerKeys rows)
+def example : Json := objectOf [pair "schema" (jsonText "delivery-scopes-v1"), pair "registerSha256" (jsonText "digest"), pair "assignments" (jsonArray [objectOf [pair "collector" (jsonText "D-1"), pair "event" (jsonText "K-1"), pair "delivery" (visitJSON target)]])]
+def formatLaw : Path Json (sheetJSON "digest" [line]) example := refl
+def admissionLaw : Path (List (Option Sheet)) [read example, read (sheetJSON "digest" []), read (sheetJSON "digest" both), read (sheetJSON "else" both), read (sheetJSON "digest" [line, line]), read (sheetJSON "digest" [line, pair key firstTrip]), read (sheetJSON "digest" [pair (pair "D-1" "K-2") target]), read jsonNull] [some [line], some [], some both, none, none, none, none, none] := refl
+def wellFormedLaw : Path (List Bool) [valid (registerKeys rows) both, valid (registerKeys rows) [pair key (visit (pair "UNKNOWN" "P-1") "E-2" (pair 0 1) completed)], valid (registerKeys rows) [pair key (visit (pair "BIRD" "P-1") "BAD" (pair 0 1) completed)], valid (registerKeys rows) [pair key (visit (pair "BIRD" "P-1") "E-2" (pair 10 10) completed)]] [true, false, false, false] := refl
+def excess : Assignment -> Sheet := fun (x : Assignment) => fold (fun (xs : Sheet) => cons x xs) nil 385
+def overflowLaw : (ks : Keys) -> (x : Assignment) -> Path Bool (valid ks (excess x)) false := fun (ks : Keys) (x : Assignment) => refl
+def lookupLaw : Path (List Target) [location (scopeIndex both) next, location (scopeIndex both) key, location (scopeIndex [line]) next] [some firstTrip, some target, none] := refl
+def argsLaw : Path (List (Option FileSet)) [files [], files [b"q", b"events"], files [b"-", b"events", b"where"], files [b"q", b"-", b"where"], files [b"q", b"events", b"-"], files [b"q", b"events", b"where"], files [b"q", b"events", b"where", b"extra"]] [none, none, some (pair b"-" (pair b"events" b"where")), none, none, some (pair b"q" (pair b"events" b"where")), none] := refl
+def shortFilesLaw : (q r : Bytes) -> Path (List (Option FileSet)) [files [q], files [q, r]] [none, none] := fun (q r : Bytes) => refl

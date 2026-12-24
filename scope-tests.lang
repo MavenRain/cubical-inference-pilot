@@ -1,0 +1,41 @@
+import "collection-tests.lang" (query, pickup, separate)
+import "group-tests.lang" (fresh, check)
+import "group-controls.lang" (modify)
+import "history-tests.lang" (replace)
+import "hybrid-tests.lang" (run, asSaved, fails)
+import "test-runner.lang" (Case, Transcript, cleanRun, denied, stdoutText)
+import "bridge-input.lang" (sameJSON)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson)
+import "bench-sim.lang" (readAsset)
+import "checking.lang" (objectOf, asObject)
+import "bench-search.lang" (mapList)
+
+def trip : Bytes := b"delivery-scopes/trip.json"
+def previous : Bytes := b"delivery-scopes/previous.json"
+def depot : Bytes := b"delivery-scopes/depot.json"
+def saved : Bytes := b"delivery-scopes/result.json"
+def full : Bytes := b"delivery-scopes/audit.json"
+def compact : Bytes := b"delivery-scopes/study.json"
+def routed : Text := "O-S-A11-H3-DE"
+def plans : List Text := ["aligned", "mixed", "carrier", "borrowed", "previous", "shifted", "cancelled", "omitted"]
+def path : Text -> Bytes := fun (s : Text) => textToBytes "delivery-scopes/study/{s}.json"
+def command : Bytes -> List Bytes -> List Bytes := run b"delivery-scope.lang"
+def search : Bytes -> Bytes -> Bytes -> List Bytes := fun (q r s : Bytes) => command b"search" [q, r, s]
+def replay : Bytes -> Bytes -> Bytes -> List Bytes := fun (q r s : Bytes) => command b"replay" [q, r, s]
+def fixture : Bytes -> List Bytes := fun (b : Bytes) => run b"scope-fixtures.lang" b"generate" [b]
+def benchmark : List Bytes -> List Bytes := run b"scope-study.lang" b"benchmark"
+def audit : Bytes -> List Bytes := fun (p : Bytes) => run b"scope-oracle.lang" b"check" [p]
+def summary : Bytes -> List Bytes := fun (p : Bytes) => run b"scope-oracle.lang" b"summary" [p]
+def promptsLaw : Path (List (List Bytes)) [search b"-" pickup trip, replay query separate (path "previous")] [[b"run", b"delivery-scope.lang", b"search", b"-", pickup, trip], [b"run", b"delivery-scope.lang", b"replay", query, separate, b"delivery-scopes/study/previous.json"]] := refl
+
+def flags : List Case := [fails "no files" (command b"replay" []) "usage", fails "no scope file" (command b"search" [query, separate]) "usage", fails "extra file" (command b"replay" [query, pickup, trip, trip]) "usage", fails "register on stdin" (replay query b"-" trip) "usage", fails "scope on stdin" (search query pickup b"-") "usage", fails "register supplied as query" (replay pickup pickup trip) "invalid-lineage-query", fails "query supplied as register" (replay query query trip) "invalid-collection-register", fails "register supplied as scopes" (replay query pickup pickup) "invalid-delivery-scopes", fails "wrong register on replay" (replay query separate trip) "invalid-delivery-scopes", fails "wrong register before search" (search query pickup (path "aligned")) "invalid-delivery-scopes", fails "bad scope syntax" (replay query pickup b"wrong-delivery.negative") "invalid-json", fails "unknown fixture" (fixture b"n/a") "usage", fails "unknown switch" (benchmark [b"--unsealed"]) "usage", fails "repeated switch" (benchmark [b"--queries", b"--queries"]) "usage", fails "no audit" (run b"scope-oracle.lang" b"check" []) "usage", fails "cannot replay another delivery" (replay b"lineage/shared.json" b"collection/depot.json" depot) "invalid-scoped-binding"]
+def checks : Entry := entryOf 134217728 4 (runAll flags) interruptTests
+def reject : Text -> Json -> Text -> Case := fun (s : Text) (j : Json) (why : Text) => check s (replay b"-" pickup previous) (jsonPrint j) (denied (exitCodeOf 3) why)
+def inputCases : Json -> Bytes -> List Case := fun (j : Json) (b : Bytes) => ([check "query on stdin" (replay b"-" pickup previous) (jsonPrint j) (asSaved b), reject "cannot override catalogue" (replace "queryDelivery" jsonNull j) "invalid-lineage-query", reject "cannot override parcel" (modify "request" (replace "parcel" (jsonText "A-01")) j) "invalid-lineage-query", reject "cannot embed scope file" (replace "assignments" (jsonArray []) j) "invalid-lineage-query", reject "unknown query" (modify "request" (replace "query" (jsonText "Q-Z99")) j) "unknown-scope-query", reject "query and proof disagree" (modify "request" (replace "query" (jsonText "Q-A07")) j) "invalid-scoped-binding"])
+def inputs : Entry := entryOf 134217728 4 (readJson query (fun (q : Json) => readAsset saved (fun (b : Bytes) => runAll (inputCases q b)))) interruptTests
+def recreate : Text -> Case := fun (s : Text) => fresh "recreate {s}" (fixture (textToBytes s)) (path s)
+def fixtures : Entry := entryOf 134217728 4 (runAll (mapList Text Case recreate plans)) interruptTests
+def reports : Entry := entryOf 134217728 4 (runAll [fresh "compact study" (benchmark []) compact, fresh "full study" (benchmark [b"--queries"]) full, fresh "prior trip example" (replay query pickup previous) saved]) interruptTests
+def positive : Bool -> Transcript -> Bool := fun (detail : Bool) (t : Transcript) => boolAnd (cleanRun t) (sameJSON (asObject (stdoutText t)) (objectOf [pair "profiles" (jsonInt 10), pair "plans" (jsonInt 8), pair "comparedQueries" (jsonInt (boolIf detail 960 0)), pair "comparedFieldAssignments" (jsonInt (boolIf detail 30720 0))]))
+def verification : Entry := entryOf 134217728 4 (runAll [check "all 30,720 field assignments" (audit full) "" (positive true), check "summary only" (summary compact) "" (positive false), fails "summary as full audit" (audit compact) "scope-audit-mismatch", fails "audit as summary" (summary full) "scope-audit-mismatch"]) interruptTests

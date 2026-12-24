@@ -1,0 +1,39 @@
+import "checking.lang" (strField, fieldAt)
+import "bridge-input.lang" (sameJSON)
+import "bench-search.lang" (collect, mapList, zipExact)
+import "bench-input.lang" (arrayOf)
+
+-- Rebuild each credited event from the earlier label list and the raw
+-- register, with a nested dictionary instead of a combined key string.
+def Labels : Type 0 := List Text
+def Pickup : Type 0 := Prod Text Text
+def Index : Type 0 := Map Text Pickup
+def Register : Type 0 := Prod Index Index
+def Deliveries : Type 0 := Map Text (Map Text Json)
+def Claim : Type 0 := Prod Text Pickup
+def Claims : Type 0 := List Claim
+def Inputs : Type 0 := Prod (Prod Text Json) (List Claims)
+def Reading : Type 0 := Prod Labels Labels
+def Report : Type 0 := Prod Text (List Reading)
+
+def items : Json -> Text -> List Json := fun (j : Json) (s : Text) => option nil (fun (xs : List Json) => xs) (jsonAsArray (fieldAt j s))
+def texts : Labels -> Json := arrayOf Text jsonText
+def event : Json -> Pickup := fun (j : Json) => pair (strField j "collector") (strField j "event")
+def attach : Pickup -> Json -> Index -> Index := fun (e : Pickup) (r : Json) (m : Index) => option m (fun (s : Text) => mapInsert m s e) (jsonAsText r)
+def include : Json -> Register -> Register := fun (j : Json) (m : Register) => boolIf (textEq (strField j "field") "tracking") (pair (fold (attach (event j)) (first m) (items j "roots")) (second m)) (pair (first m) (fold (attach (event j)) (second m) (items j "roots")))
+def inspect : Json -> Register := fun (j : Json) => fold include (pair mapEmpty mapEmpty) (items j "events")
+def stations : Deliveries -> Text -> Map Text Json := fun (m : Deliveries) (c : Text) => option mapEmpty (fun (t : Map Text Json) => t) (mapLookup m c)
+def assign : Json -> Deliveries -> Deliveries := fun (j : Json) (m : Deliveries) => (fun (e : Pickup) => mapInsert m (first e) (mapInsert (stations m (first e)) (second e) (fieldAt j "delivery"))) (event j)
+def directory : Json -> Deliveries := fun (j : Json) => fold assign mapEmpty (items j "assignments")
+def complete : Json -> Bool := fun (j : Json) => boolAnd (boolNot (textEq (strField j "event") "")) (boolAnd (boolNot (sameJSON (fieldAt j "interval") jsonNull)) (boolAnd (boolNot (sameJSON (fieldAt j "parcel") jsonNull)) (boolNot (textEq (strField j "status") ""))))
+def finish : Json -> Bool := fun (j : Json) => textEq (strField j "status") "completed"
+def check : Json -> Json -> Text := fun (q d : Json) => boolIf (finish d) (boolIf (sameJSON (fieldAt q "parcel") (fieldAt d "parcel")) (boolIf (sameJSON (fieldAt q "event") (fieldAt d "event")) (boolIf (sameJSON (fieldAt q "interval") (fieldAt d "interval")) "matched" "wrong-interval") "wrong-occurrence") (boolIf (textEq (strField (fieldAt q "parcel") "carrier") (strField (fieldAt d "parcel") "carrier")) "wrong-parcel" "wrong-carrier")) "inactive-record"
+def compare : Json -> Option Json -> Text := fun (q : Json) (d : Option Json) => boolIf (complete q) (boolIf (finish q) (option "missing-scope" (check q) d) "inactive-query") "incomplete-query"
+def evaluate : Deliveries -> Json -> Claim -> Reading -> Reading := fun (m : Deliveries) (q : Json) (c : Claim) (r : Reading) => (fun (s : Text) => pair (cons s (first r)) (boolIf (textEq s "matched") (cons (first c) (second r)) (second r))) (compare q (mapLookup (stations m (first (second c))) (second (second c))))
+def predict : Deliveries -> Json -> Claims -> Reading := fun (m : Deliveries) (q : Json) (xs : Claims) => fold (evaluate m q) (pair nil nil) xs
+
+def claim : Index -> Json -> Option Claim := fun (m : Index) (j : Json) => bind (jsonAsText j) (fun (s : Text) => bind (mapLookup m s) (fun (k : Pickup) => some (pair s k)))
+def field : Index -> Json -> Option Claims := fun (m : Index) (j : Json) => bind (jsonAsArray j) (collect Json Claim (claim m))
+def fields : Register -> List Json -> Option (List Claims) := fun (m : Register) (xs : List Json) => bind (zipExact Index Json [first m, second m, first m, second m] xs) (collect (Prod Index Json) Claims (fun (p : Prod Index Json) => field (first p) (second p)))
+def select : Register -> Json -> Json -> Option Inputs := fun (m : Register) (ids j : Json) => (fun (s : Text) => bind (bind (jsonAsArray (fieldAt ids s)) (fields m)) (fun (cs : List Claims) => some (pair (pair s (fieldAt j "evidence")) cs))) (strField j "id")
+def forecast : Deliveries -> Inputs -> Report := fun (m : Deliveries) (x : Inputs) => pair (first (first x)) (mapList Claims Reading (predict m (second (first x))) (second x))

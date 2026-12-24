@@ -1,0 +1,71 @@
+import "scope-tests.lang" (trip, previous, depot, saved, full, plans, path, search, replay, routed)
+import "collection-tests.lang" (query, pickup, result, separate, binding, key, grid, unlinked, meta)
+import "group-tests.lang" (check, fresh, command)
+import "dual-tests.lang" (checkOne)
+import "provenance-tests.lang" (support, names, locate, sameNumber)
+import "lineage-tests.lang" (after, profile, copies, missing, overlapping, partial, example)
+import "group-controls.lang" (modify)
+import "history-tests.lang" (replace)
+import "hybrid-tests.lang" (run, asSaved)
+import "test-runner.lang" (Case, Outcome, Transcript, cleanRun, stdoutText)
+import "bridge-input.lang" (sameJSON)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson, digest)
+import "bench-sim.lang" (readAsset)
+import "association-audit.lang" (items, at)
+import "checking.lang" (objectOf, every, fieldAt, strField, asObject)
+import "bench-search.lang" (mapList)
+
+def pickup1 : Json := key "C-1" "R-1"
+def pickup2 : Json := key "C-1" "R-2"
+def sample : Json := objectOf [pair "bindings" (objectOf [pair "tracking" (objectOf [pair "R-1" (objectOf [pair "status" (jsonText "wrong-occurrence")]), pair "R-2" (objectOf [pair "status" (jsonText "matched")])])])]
+def Expected : Type 0 := Prod (List Json) (Prod (List Text) (List Text))
+-- Under the separate register each formerly credited event ID is the unique
+-- origin and root. Reconstruct all three ordered lists from the CLI bindings.
+def status : Json -> Text -> Json -> Text := fun (j : Json) (k : Text) (e : Json) => strField (binding j k (strField e "event")) "status"
+def reasons : Json -> Text -> List Json -> Json := fun (j : Json) (k : Text) (es : List Json) => names (mapList Json Text (status j k) es)
+def add : Json -> Text -> Json -> Expected -> Expected := fun (j : Json) (k : Text) (e : Json) (xs : Expected) => (fun (id : Text) => boolIf (textEq (status j k e) "matched") (pair (cons e (first xs)) (pair (cons id (first (second xs))) (second (second xs)))) (pair (first xs) (pair (first (second xs)) (cons id (second (second xs)))))) (strField e "event")
+def project : Json -> Text -> List Json -> Expected := fun (j : Json) (k : Text) (es : List Json) => fold (add j k) (pair [] (pair [] [])) es
+def projectionLaw : Path (Prod Json Expected) (pair (reasons sample "tracking" [pickup1, pickup2]) (project sample "tracking" [pickup1, pickup2])) (pair (names ["wrong-occurrence", "matched"]) (pair [pickup2] (pair ["R-2"] ["R-1"]))) := refl
+
+def scoped : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "delivery-scoped-retrieval-v1", textEq (strField j "basis") "catalogue-and-supplied-scopes", sameJSON (fieldAt j "independenceVerified") (jsonBool false), meta (fieldAt j "collectionResult")]
+def matches : Json -> Expected -> Json -> Bool := fun (s : Json) (v : Expected) (w : Json) => every [sameJSON (fieldAt s "events") (jsonArray (first v)), sameJSON (fieldAt s "fullyMatchedOrigins") (names (first (second v))), sameJSON (fieldAt s "unmatchedRootIds") (names (second (second v))), sameNumber s "distinctEvents" (natToInt (listLen (first v))), sameJSON (fieldAt s "atLeastTwoEvents") (jsonBool (intLt 1 (natToInt (listLen (first v))))), sameJSON (fieldAt s "disjointPair") w, sameJSON (fieldAt s "twoDisjointOrigins") (jsonBool (boolNot (sameJSON w jsonNull)))]
+def field : Json -> Text -> Text -> Json -> Bool := fun (j : Json) (role k : Text) (expected : Json) => (fun (es : List Json) => every [sameJSON (reasons j k es) (at expected 0), every (mapList Json Bool (fun (e : Json) => sameJSON (fieldAt (binding j k (strField e "event")) "candidate") e) es), matches (support j role k) (project j k es) (at expected 1)]) (items (fieldAt (support (fieldAt j "collectionResult") role k) "events"))
+def four : Json -> Json -> Bool := fun (j a : Json) => every [field j "supplied" "tracking" (at a 0), field j "supplied" "receipt" (at a 1), field j "qwenReplay" "tracking" (at a 2), field j "qwenReplay" "receipt" (at a 3)]
+def agrees : Json -> Json -> Text -> Transcript -> Bool := fun (prior a : Json) (m : Text) (t : Transcript) => (fun (j : Json) => every [cleanRun t, scoped j, sameJSON (fieldAt j "collectionResult") prior, textEq (strField j "catalogSha256") (strField a "catalogSha256"), textEq (strField j "scopesSha256") (strField (fieldAt a "scopesSha256") m), textEq (strField prior "registerSha256") (strField a "registerSha256"), four j (fieldAt (fieldAt (locate "plan" m (fieldAt (profile a) "plans")) "byQuery") "Q-A11")]) (asObject (stdoutText t))
+def compared : Json -> Json -> Text -> Case := fun (a prior : Json) (s : Text) => check "all positions and original response, {s}" (replay query separate (path s)) "" (agrees prior a s)
+def failed : Script ExitCode := runAll [pair "unscoped reference" (scriptPure Bool false)]
+def compare : Json -> Script ExitCode := fun (a : Json) => scriptBind Outcome ExitCode (checkOne (command (run b"collection.lang" b"replay" [query, separate])) "") (fun (out : Outcome) => option failed (fun (t : Transcript) => boolIf (cleanRun t) (runAll (mapList Text Case (compared a (asObject (stdoutText t))) plans)) failed) out)
+def coverage : Entry := entryOf 134217728 4 (readJson full compare) interruptTests
+
+def sameDecision : Json -> Text -> Json -> Json -> Bool := fun (j : Json) (v : Text) (e d : Json) => sameJSON j (objectOf [pair "status" (jsonText v), pair "candidate" e, pair "delivery" d])
+def observed : Json := objectOf [pair "status" (jsonText "matched"), pair "candidate" pickup2, pair "delivery" (jsonText "visit")]
+def statusesLaw : Path (List Bool) [sameDecision observed "matched" pickup2 (jsonText "visit"), sameDecision observed "wrong-parcel" pickup2 (jsonText "visit"), sameDecision observed "matched" pickup1 (jsonText "visit"), sameDecision observed "matched" pickup2 jsonNull] [true, false, false, false] := refl
+
+def live : Json := key "DEPOT-1" "O-S-A11"
+def nothingCredited : Expected := pair [] (pair [] [])
+def both : Json -> Expected -> Bool := fun (j : Json) (xs : Expected) => (fun (ok : Text -> Bool) => boolAnd (ok "supplied") (ok "qwenReplay")) (fun (s : Text) => boolAnd (matches (support j s "tracking") xs jsonNull) (matches (support j s "receipt") nothingCredited jsonNull))
+def firstVisit : Json -> Json := fun (j : Json) => fieldAt (at (fieldAt j "assignments") 0) "delivery"
+def inspect : Json -> Json -> Json -> Bytes -> Bool -> Transcript -> Bool := fun (prior current old : Json) (b : Bytes) (sameTrip : Bool) (t : Transcript) => (fun (j : Json) => every [cleanRun t, scoped j, sameJSON (fieldAt j "collectionResult") prior, textEq (strField j "scopesSha256") (digest b), sameJSON (fieldAt j "queryDelivery") (firstVisit current), sameDecision (binding j "tracking" routed) (boolIf sameTrip "matched" "wrong-occurrence") live (firstVisit (boolIf sameTrip current old)), sameDecision (binding j "receipt" routed) "missing-scope" (key "DEPOT-2" "O-S-A11") jsonNull, both prior (pair [live] (pair grid [])), both j (boolIf sameTrip (pair [live] (pair grid [])) (pair [] (pair [] grid)))]) (asObject (stdoutText t))
+def visits : Entry := entryOf 134217728 4 (readJson result (fun (prior : Json) => readJson trip (fun (current : Json) => readJson previous (fun (old : Json) => readAsset trip (fun (a : Bytes) => readAsset previous (fun (b : Bytes) => runAll [check "current delivery" (replay query pickup trip) "" (inspect prior current old a true), check "same parcel on earlier delivery" (replay query pickup previous) "" (inspect prior current old b false)])))))) interruptTests
+def equalFresh : Transcript -> Script Bool := fun (r : Transcript) => second (check "new search" (search query pickup trip) "" (asSaved (textToBytes (stdoutText r))))
+def proofs : Entry := entryOf 134217728 4 (runAll [fresh "new proof rejects previous delivery" (search query pickup previous) saved, pair "current delivery equals replay" (after (replay query pickup trip) "" equalFresh)]) interruptTests
+
+def source : Bytes := b"lineage/shared.json"
+def events : Bytes := b"collection/depot.json"
+def single : Json := key "DEPOT-1" "PICKUP-1"
+def expect : Expected -> Transcript -> Bool := fun (xs : Expected) (t : Transcript) => (fun (j : Json) => every [cleanRun t, scoped j, both j xs]) (asObject (stdoutText t))
+def checkPartial : Transcript -> Bool := fun (t : Transcript) => (fun (j : Json) => every [expect (pair [key "DEPOT-1" "PICKUP-2"] (pair [] ["P-2", "P-3"])) t, sameDecision (binding j "tracking" "P-1") "matched" (key "DEPOT-1" "PICKUP-2") (fieldAt j "queryDelivery"), sameDecision (binding j "tracking" "P-2") "unregistered" jsonNull jsonNull, sameDecision (binding j "tracking" "P-3") "missing-scope" (key "DEPOT-2" "PICKUP-2") jsonNull]) (asObject (stdoutText t))
+def nativeCases : Json -> List Case := fun (q : Json) => ([check "one parent, two copies" (search source events depot) "" (expect (pair [single] (pair copies []))), check "no ancestry link" (search unlinked events depot) "" (expect (pair [] (pair [] copies))), check "partially covered roots and same event number" (search b"-" events depot) (jsonPrint (overlapping q)) checkPartial, check "one attributed copy" (search b"-" events depot) (jsonPrint (partial q)) (expect (pair [single] (pair ["O-COPY-1"] []))), check "no attributed copy" (search b"-" events depot) (jsonPrint (missing q)) (expect nothingCredited)])
+def native : Entry := entryOf 134217728 4 (readJson source (fun (q : Json) => runAll (nativeCases q))) interruptTests
+
+def retarget : Text -> Json -> Json := fun (s : Text) => modify "request" (replace "query" (jsonText s))
+def testRequest : Text -> Json := fun (q : Text) => objectOf [pair "request" (objectOf [pair "query" (jsonText q), pair "observations" (names ["A"])]), pair "lineage" (jsonText "kept")]
+def retargetLaw : Path Json (retarget "Q-A13" (testRequest "Q-A11")) (testRequest "Q-A13") := refl
+
+def compareQuery : Json -> Text -> Text -> Transcript -> Bool := fun (a : Json) (q why : Text) (t : Transcript) => (fun (j : Json) => every [cleanRun t, scoped j, textEq (strField (binding j "tracking" routed) "status") why, boolIf (textEq why "incomplete-query") (sameJSON (fieldAt j "queryDelivery") jsonNull) (boolNot (sameJSON (fieldAt j "queryDelivery") jsonNull)), four j (fieldAt (fieldAt (locate "plan" "aligned" (fieldAt (profile a) "plans")) "byQuery") q)]) (asObject (stdoutText t))
+def other : Json -> Json -> Text -> Text -> Case := fun (a j : Json) (q why : Text) => check "new search for {q}, {why}" (search b"-" separate (path "aligned")) (jsonPrint (retarget q j)) (compareQuery a q why)
+def catalogue : Entry := entryOf 134217728 4 (readJson full (fun (a : Json) => readJson query (fun (j : Json) => runAll [other a j "Q-A13" "incomplete-query", other a j "Q-A14" "wrong-interval", other a j "Q-A15" "inactive-query"]))) interruptTests
+
+def generated : Text -> Bytes -> Bytes -> Bytes -> Expected -> Case := fun (s : Text) (plan register assignments : Bytes) (xs : Expected) => pair s (after (example plan) "" (fun (t : Transcript) => second (check "scope actual roots" (replay b"-" register assignments) (stdoutText t) (expect xs))))
+def ancestors : Entry := entryOf 134217728 4 (runAll [generated "diamond, one current pickup" b"diamond" pickup trip (pair [live] (pair grid [])), generated "overlap, one pickup under two names" b"overlap" pickup trip (pair [live] (pair grid [])), generated "both names refer to an earlier trip" b"overlap" pickup previous (pair [] (pair [] ["L-O-S-A11", "R-O-S-A11"])), generated "assignment to an intermediate cannot replace the root" b"renamed" separate (path "aligned") (pair [] (pair [] ["P-O-S-A11"]))]) interruptTests

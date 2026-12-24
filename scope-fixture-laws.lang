@@ -1,0 +1,17 @@
+import "scope-fixtures.lang" (Plan, aligned, mixed, carrier, borrowed, previous, shifted, stopped, omitted, plans, select, name, assignment, cases, targets)
+import "scope-model.lang" (Visit, Target, visit, Verdict, judge, agreed, absent, unfinished, wrongCarrier, wrongParcel, wrongOccurrence, wrongInterval)
+import "scope-resolution.lang" (Sheet)
+import "bridge-bank.lang" (amber)
+import "field-types.lang" (completed)
+import "bench-search.lang" (mapList)
+
+def currentTrip : Visit := visit (pair "PLOVER" "A-07") "E-A11" (pair 1880432000 1880435600) completed
+def earlierTrip : Visit := visit (pair "PLOVER" "A-07") "E-A07" (pair 1880086400 1880090000) completed
+def fixture : Plan -> Target := fun (m : Plan) => assignment m amber "H4-RW"
+def compare : Plan -> Verdict := fun (m : Plan) => judge (some currentTrip) (fixture m)
+def planLaw : Path (List (Option Plan)) [select b"aligned", select b"mixed", select b"carrier", select b"borrowed", select b"previous", select b"shifted", select b"cancelled", select b"omitted", select b"other"] [some aligned, some mixed, some carrier, some borrowed, some previous, some shifted, some stopped, some omitted, none] := refl
+def labelsLaw : Path (List Text) (mapList Plan Text name plans) ["aligned", "mixed", "carrier", "borrowed", "previous", "shifted", "cancelled", "omitted"] := refl
+def outcomesLaw : Path (List Verdict) (mapList Plan Verdict compare plans) [agreed, wrongOccurrence, wrongCarrier, wrongParcel, wrongOccurrence, wrongInterval, unfinished, absent] := refl
+def controlLaw : Path (List Target) [assignment mixed amber "H3-DE", assignment mixed amber "H3-DW", fixture aligned, fixture previous] [some currentTrip, some earlierTrip, some currentTrip, some earlierTrip] := refl
+def keyLaw : Path Sheet (cases "O-S-A11-H4-RW" (some earlierTrip)) [pair (pair "DEPOT-1" "O-S-A11-H4-RW") earlierTrip, pair (pair "DEPOT-2" "O-S-A11-H4-RW") earlierTrip] := refl
+def sizeLaw : Path (Prod Nat Nat) (pair (listLen (targets aligned amber)) (listLen (targets omitted amber))) (pair 38 22) := refl

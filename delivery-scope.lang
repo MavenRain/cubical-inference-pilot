@@ -1,0 +1,50 @@
+import "scope-input.lang" (FileSet, files, readSheet, audit)
+import "scope-model.lang" (Target, lookup, view)
+import "scope-resolution.lang" (Sheet, Scopes, registerKeys, scopeIndex, Findings, review, admitted)
+import "collection-record.lang" (Bindings, Collection, index)
+import "collection-credit.lang" (RegisterDigest, Audit, checked, both, reason, assess, evaluated)
+import "collection-input.lang" (readCollection)
+import "lineage-input.lang" (Query, Ledger, preflight, readQuery)
+import "lineage-credit.lang" (Attributed, withCredits, fields)
+import "origin-input.lang" (projection)
+import "origin-book.lang" (Natives, natives)
+import "origin-archive.lang" (sourceHash, proofHash, pinned, requestUsing)
+import "origin-process.lang" (runBranch)
+import "bench-input.lang" (cancelledRun)
+import "bench-sim.lang" (readAsset)
+import "hybrid-vectors.lang" (digest, parseInputJSON, emitJSON, usage)
+import "checking.lang" (objectOf, fieldAt)
+import "output.lang" (stopWith)
+
+def ScopeDigest : Type 0 := Text
+def Register : Type 0 := Prod RegisterDigest Bindings
+def Assignments : Type 0 := Prod ScopeDigest Scopes
+def Files : Type 0 := Prod Register Assignments
+def Job : Type 0 := Prod Query (Prod Target Files)
+def CheckedRoots : Type 0 := Prod Findings Findings
+
+def request : Job -> Json := fun (x : Job) => projection (first (first x))
+def examine : Target -> Scopes -> Audit -> CheckedRoots := fun (d : Target) (m : Scopes) (a : Audit) => pair (review d m (first a)) (review d m (second a))
+def counters : CheckedRoots -> Audit := fun (a : CheckedRoots) => pair (admitted (first a)) (admitted (second a))
+def assemble : Target -> ScopeDigest -> CheckedRoots -> Json -> Json -> Json := fun (d : Target) (h : ScopeDigest) (a : CheckedRoots) (j s : Json) => objectOf [pair "schema" (jsonText "delivery-scoped-retrieval-v1"), pair "basis" (jsonText "catalogue-and-supplied-scopes"), pair "independenceVerified" (jsonBool false), pair "catalogSha256" (jsonText sourceHash), pair "scopesSha256" (jsonText h), pair "queryDelivery" (view d), pair "collectionResult" j, pair "bindings" (fields (audit reason (first a)) (audit reason (second a))), pair "support" s]
+def requestLaw : (q : Query) -> (d : Target) -> (fs : Files) -> Path Json (request (pair q (pair d fs))) (projection (first q)) := fun (q : Query) (d : Target) (fs : Files) => refl
+def erasureLaw : (d : Target) -> (h : ScopeDigest) -> (a : CheckedRoots) -> (j s : Json) -> Path (Prod Json Json) (pair (fieldAt (assemble d h a j s) "collectionResult") (fieldAt (assemble d h a j s) "independenceVerified")) (pair j (jsonBool false)) := fun (d : Target) (h : ScopeDigest) (a : CheckedRoots) (j s : Json) => refl
+
+-- The two reports use the very same credits and traces. The inner one
+-- remains the complete result of collection.lang for this register.
+def extend : Target -> ScopeDigest -> CheckedRoots -> Ledger -> Attributed -> Json -> Option Json := fun (d : Target) (h : ScopeDigest) (a : CheckedRoots) (ts : Ledger) (r : Attributed) (base : Json) => bind (both (checked (counters a)) ts (first r)) (fun (s : Json) => some (assemble d h a base s))
+def combine : Target -> Assignments -> RegisterDigest -> Audit -> Ledger -> Attributed -> Option Json := fun (d : Target) (p : Assignments) (h : RegisterDigest) (a : Audit) (ts : Ledger) (r : Attributed) => bind (evaluated h a ts r) (extend d (first p) (examine d (second p) a) ts r)
+def describe : Job -> Natives -> Ledger -> Json -> Option Json := fun (x : Job) (ns : Natives) (ts : Ledger) (j : Json) => (fun (fs : Files) => bind (withCredits ns (first x) ts j) (combine (first (second x)) (second fs) (first (first fs)) (assess (second (first fs)) (second (first x))) ts)) (second (second x))
+def Handler : Type 0 := Job -> Natives -> Ledger -> Script ExitCode
+def fresh : Handler := fun (x : Job) (ns : Natives) (ts : Ledger) => runBranch (request x) "invalid-scoped-binding" (describe x ns ts)
+def archived : Handler := fun (x : Job) (ns : Natives) (ts : Ledger) => pinned b"branch-fields/result.json" proofHash (fun (j : Json) => option (stopWith "invalid-scoped-binding") emitJSON (describe x ns ts j))
+
+-- Resolve the expected delivery by query ID, before reading any claims
+-- about where pickups took place.
+def scopes : Handler -> Query -> Natives -> Ledger -> Target -> Collection -> RegisterDigest -> Bytes -> Script ExitCode := fun (k : Handler) (q : Query) (ns : Natives) (ts : Ledger) (d : Target) (rs : Collection) (h : RegisterDigest) (b : Bytes) => parseInputJSON b (fun (j : Json) => option (stopWith "invalid-delivery-scopes") (fun (xs : Sheet) => k (pair q (pair d (pair (pair h (index rs)) (pair (digest b) (scopeIndex xs))))) ns ts) (readSheet h (registerKeys rs) j))
+def inputs : Handler -> Query -> Natives -> Target -> Prod Bytes Bytes -> Ledger -> Script ExitCode := fun (k : Handler) (q : Query) (ns : Natives) (d : Target) (ps : Prod Bytes Bytes) (ts : Ledger) => readAsset (first ps) (fun (b : Bytes) => parseInputJSON b (fun (j : Json) => option (stopWith "invalid-collection-register") (fun (rs : Collection) => readAsset (second ps) (scopes k q ns ts d rs (digest b))) (readCollection j)))
+def prepare : Handler -> Prod Bytes Bytes -> Query -> Json -> Script ExitCode := fun (k : Handler) (ps : Prod Bytes Bytes) (q : Query) (j : Json) => option (stopWith "invalid-native-catalog") (fun (ns : Natives) => option (stopWith "unknown-scope-query") (fun (d : Target) => either stopWith (inputs k q ns d ps) (preflight ns q)) (lookup j (first (first q)))) (natives j)
+def openFiles : Handler -> FileSet -> Script ExitCode := fun (k : Handler) (fs : FileSet) => requestUsing (fun (j : Json) => option (stopWith "invalid-lineage-query") (fun (q : Query) => pinned b"bridges/labeled.json" sourceHash (prepare k (second fs) q)) (readQuery j)) (first fs)
+def command : Handler -> Script ExitCode := fun (k : Handler) => scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage (openFiles k) (files xs))
+def search : Entry := entryOf 134217728 4 (command fresh) cancelledRun
+def replay : Entry := entryOf 134217728 4 (command archived) cancelledRun

@@ -1,0 +1,26 @@
+import "group-controls.lang" (Edit, modify, changeFirst)
+import "group-tests.lang" (check)
+import "history-tests.lang" (replace, onProfile, named)
+import "hybrid-vectors.lang" (readJson)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Case, denied)
+import "scope-tests.lang" (audit, summary, full, compact, positive)
+import "provenance-tests.lang" (names, backwards)
+import "association-audit.lang" (at)
+
+def statuses : Edit -> Edit := fun (e : Edit) (j : Json) => jsonArray [e (at j 0), at j 1]
+def witnessPair : Json -> Edit := fun (w j : Json) => jsonArray [at j 0, w]
+def firstPair : Json := names ["O-S-A11-H3-DE", "O-S-A11-H3-DW"]
+def row : Json := jsonArray [names ["matched", "wrong-parcel"], jsonNull]
+def changeLaw : Path (List Json) [statuses backwards row, witnessPair firstPair row] [jsonArray [names ["wrong-parcel", "matched"], jsonNull], jsonArray [names ["matched", "wrong-parcel"], firstPair]] := refl
+
+def split : Text -> Edit -> Edit := fun (s : Text) (e : Edit) => onProfile "split" (modify "plans" (named "plan" s e))
+def forQuery : Text -> Edit -> Edit := fun (s : Text) (e : Edit) => split s (modify "byQuery" (modify "Q-A11" e))
+def evidence : Text -> Edit -> Edit := fun (s : Text) (e : Edit) => forQuery s (changeFirst e)
+def reject : Json -> Text -> Edit -> Case := fun (j : Json) (s : Text) (e : Edit) => check s (audit b"-") (jsonPrint (e j)) (denied (exitCodeOf 3) "scope-audit-mismatch")
+def altered : Json -> List Case := fun (j : Json) => ([check "compact audit through stdin" (audit b"-") (jsonPrint j) (positive true), reject j "unchanged counts, different root" (evidence "mixed" (statuses backwards)), reject j "borrowed parcel accepted" (evidence "borrowed" (statuses (changeFirst (fun (_ : Json) => jsonText "matched")))), reject j "wrong refusal reason" (evidence "previous" (statuses (changeFirst (fun (_ : Json) => jsonText "wrong-interval")))), reject j "hidden omissions" (evidence "omitted" (statuses (fun (_ : Json) => names []))), reject j "lost pair" (evidence "aligned" (witnessPair jsonNull)), reject j "invented pair" (evidence "mixed" (witnessPair firstPair)), reject j "alternative pair" (evidence "aligned" (witnessPair (names ["O-S-A11-H3-DE", "O-S-A11-H4-DE"]))), reject j "role and field order" (forQuery "mixed" backwards), reject j "missing query" (split "aligned" (modify "byQuery" (replace "Q-A11" jsonNull))), reject j "unexpected query" (split "aligned" (modify "byQuery" (replace "Q-X99" (jsonArray []))))])
+def tampering : Entry := entryOf 134217728 4 (readJson full (fun (j : Json) => runAll (altered j))) interruptTests
+
+def rejectSummary : Json -> Text -> Edit -> Case := fun (j : Json) (s : Text) (e : Edit) => check s (summary b"-") (jsonPrint (e j)) (denied (exitCodeOf 3) "scope-audit-mismatch")
+def reports : Json -> List Case := fun (j : Json) => ([check "compact summary through stdin" (summary b"-") (jsonPrint j) (positive false), rejectSummary j "claimed independence" (replace "independenceVerified" (jsonBool true)), rejectSummary j "basis" (replace "basis" (jsonText "verified")), rejectSummary j "renamed plan" (replace "collectionPlan" (jsonText "pickup")), rejectSummary j "scope hash" (modify "scopesSha256" (replace "mixed" (jsonText "other"))), rejectSummary j "catalogue hash" (replace "catalogSha256" (jsonText "other")), rejectSummary j "register hash" (replace "registerSha256" (jsonText "other")), rejectSummary j "audit hash" (replace "collectionAuditSha256" (jsonText "other")), rejectSummary j "swapped fields" (modify "fieldOrder" backwards), rejectSummary j "credit" (split "mixed" (modify "totals" (replace "eventCredits" (jsonInt 0)))), rejectSummary j "verdict total" (split "aligned" (modify "verdicts" (replace "matched" (jsonInt 0)))), rejectSummary j "missing column" (split "aligned" (replace "atLeastTwoByField" (jsonArray []))), rejectSummary j "missing plan" (onProfile "agreement" (replace "plans" (jsonArray []))), rejectSummary j "unexpected field" (replace "unchecked" jsonNull)])
+def metadata : Entry := entryOf 134217728 4 (readJson compact (fun (j : Json) => runAll (reports j))) interruptTests

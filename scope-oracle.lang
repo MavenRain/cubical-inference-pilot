@@ -1,0 +1,66 @@
+import "scope-archive.lang" (Document, Documents, references, hashes, registerHash, priorHash)
+import "scope-predict.lang" (Labels, Reading, Report, Inputs, Register, Deliveries, items, texts, inspect, select, directory, forecast)
+import "origin-archive.lang" (sourceHash)
+import "bench-search.lang" (mapList, collect)
+import "bench-sim.lang" (readAsset)
+import "bench-input.lang" (cancelledRun, arrayOf)
+import "checking.lang" (fieldAt, objectOf)
+import "hybrid-vectors.lang" (emitJSON, oneArgument)
+import "output.lang" (stopWith)
+
+def Panel : Type 0 := Prod Text Deliveries
+def Panels : Type 0 := List Panel
+def Readings : Type 0 := List Reading
+def Reports : Type 0 := List Report
+def Batch : Type 0 := List Inputs
+def nilCase : Reading := pair [] []
+def one : Reading := pair ["wrong-parcel", "matched"] ["L-1"]
+def three : Reading := pair ["matched", "matched", "matched"] ["L-1", "L-2", "L-3"]
+def noneLeft : Reading := pair ["missing-scope"] []
+
+def positive : Labels -> Bool := fun (xs : Labels) => option false (fun (_ : Text) => true) (listGet xs 0)
+def several : Labels -> Bool := fun (xs : Labels) => option false (fun (_ : Text) => true) (listGet xs 1)
+def retained : Reading -> Bool := fun (x : Reading) => positive (second x)
+def enough : Reading -> Bool := fun (x : Reading) => several (second x)
+def flags : Reading -> Prod Bool Bool := fun (x : Reading) => pair (retained x) (enough x)
+def rejected : Reading -> Bool := fun (x : Reading) => fold (fun (s : Text) (bad : Bool) => boolIf (textEq s "matched") bad true) false (first x)
+def count : (Reading -> Bool) -> Readings -> Json := fun (f : Reading -> Bool) (rs : Readings) => jsonInt (fold (fun (x : Reading) (n : Int) => boolIf (f x) (intAdd n 1) n) 0 rs)
+def allLabels : (Reading -> Labels) -> Readings -> Labels := fun (f : Reading -> Labels) (rs : Readings) => fold (fun (x : Reading) (xs : Labels) => listAppend (f x) xs) nil rs
+def reasons : Readings -> Labels := allLabels (fun (x : Reading) => first x)
+def survivors : Readings -> Labels := allLabels (fun (x : Reading) => second x)
+def two : Labels -> Json := fun (xs : Labels) => option jsonNull (fun (a : Text) => option jsonNull (fun (b : Text) => texts [a, b]) (listGet xs 1)) (listGet xs 0)
+def record : Reading -> Json := fun (x : Reading) => jsonArray [texts (first x), two (second x)]
+def pairFound : Reading -> Bool := fun (x : Reading) => option false (fun (_ : List Json) => true) (jsonAsArray (two (second x)))
+def totals : Readings -> Json := fun (xs : Readings) => objectOf [pair "before" (count (fun (x : Reading) => positive (first x)) xs), pair "beforeTwo" (count (fun (x : Reading) => several (first x)) xs), pair "beforeCredits" (jsonInt (natToInt (listLen (reasons xs)))), pair "withEvents" (count retained xs), pair "atLeastTwoEvents" (count enough xs), pair "twoDisjointOrigins" (count pairFound xs), pair "withRejections" (count rejected xs), pair "eventCredits" (jsonInt (natToInt (listLen (survivors xs))))]
+def column : Nat -> Reports -> Readings := fun (i : Nat) (rs : Reports) => mapList Report Reading (fun (x : Report) => option nilCase (fun (v : Reading) => v) (listGet (second x) i)) rs
+def columns : (Reading -> Bool) -> Reports -> Json := fun (f : Reading -> Bool) (rs : Reports) => arrayOf Nat (fun (i : Nat) => count f (column i rs)) [0, 1, 2, 3]
+def equal : Bytes -> Json -> Bool := fun (b : Bytes) (j : Json) => (fun (s : Text) => boolOr (bytesEq (textToBytes s) b) (bytesEq (textToBytes "{s}\n") b)) (jsonPrint j)
+
+def predicatesLaw : Path (List (Prod Bool Bool)) [flags nilCase, flags noneLeft, flags one, flags three] [pair false false, pair false false, pair true false, pair true true] := refl
+def scoreLaw : Path Json (totals [nilCase, noneLeft, one, three]) (objectOf [pair "before" (jsonInt 3), pair "beforeTwo" (jsonInt 2), pair "beforeCredits" (jsonInt 6), pair "withEvents" (jsonInt 2), pair "atLeastTwoEvents" (jsonInt 1), pair "twoDisjointOrigins" (jsonInt 1), pair "withRejections" (jsonInt 2), pair "eventCredits" (jsonInt 4)]) := refl
+def evidenceLaw : Path (List Json) [record one, record three, columns enough [pair "Q" [three, one, noneLeft, nilCase]]] [jsonArray [texts (first one), jsonNull], jsonArray [texts (first three), texts ["L-1", "L-2"]], jsonArray [jsonInt 1, jsonInt 0, jsonInt 0, jsonInt 0]] := refl
+def wireLaw : Path (List Bool) [equal b"[]" (jsonArray []), equal b"[]\n" (jsonArray []), equal b"[]\n\n" (jsonArray []), equal b"{}" (jsonArray [])] [true, true, false, false] := refl
+
+-- The register is fixed to one event for each root, with no shared
+-- aliases. The first two surviving labels therefore witness disjointness.
+def names : Labels := ["matched", "incomplete-query", "inactive-query", "missing-scope", "inactive-record", "wrong-carrier", "wrong-parcel", "wrong-occurrence", "wrong-interval"]
+def countStatus : Labels -> Text -> Prod Text Json := fun (vs : Labels) (s : Text) => pair s (jsonInt (fold (fun (v : Text) (n : Int) => intAdd n (boolIf (textEq s v) 1 0)) 0 vs))
+def statusTotals : Readings -> Json := fun (xs : Readings) => objectOf (mapList Text (Prod Text Json) (countStatus (reasons xs)) names)
+def queries : Bool -> Reports -> Json := fun (full : Bool) (rs : Reports) => boolIf full (fun (_ : Unit) => objectOf (mapList Report (Prod Text Json) (fun (x : Report) => pair (first x) (arrayOf Reading record (second x))) rs)) (fun (_ : Unit) => jsonNull) unit
+def details : Bool -> Text -> Reports -> Json := fun (full : Bool) (p : Text) (rs : Reports) => (fun (xs : Readings) => objectOf [pair "plan" (jsonText p), pair "totals" (totals xs), pair "verdicts" (statusTotals xs), pair "withEventsByField" (columns retained rs), pair "atLeastTwoByField" (columns enough rs), pair "byQuery" (queries full rs)]) (fold (fun (r : Report) (xs : Readings) => listAppend (second r) xs) nil rs)
+def estimate : Bool -> Batch -> Panel -> Json := fun (full : Bool) (xs : Batch) (p : Panel) => details full (first p) (mapList Inputs Report (forecast (second p)) xs)
+def scenario : Bool -> Register -> Panels -> List Json -> Json -> Option Json := fun (full : Bool) (m : Register) (ds : Panels) (qs : List Json) (j : Json) => bind (collect Json Inputs (select m (fieldAt j "originsByQuery")) qs) (fun (rs : Batch) => some (objectOf [pair "profile" (fieldAt j "profile"), pair "plans" (arrayOf Panel (estimate full rs) ds)]))
+def expected : Bool -> List Json -> Json := fun (full : Bool) (xs : List Json) => objectOf [pair "schema" (jsonText "delivery-scope-study-v1"), pair "basis" (jsonText "catalogue-and-supplied-scopes"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText sourceHash), pair "collectionAuditSha256" (jsonText priorHash), pair "collectionPlan" (jsonText "separate"), pair "registerSha256" (jsonText registerHash), pair "scopesSha256" hashes, pair "fieldOrder" (texts ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "evidenceOrder" (texts ["eventVerdicts", "disjointPair"]), pair "scenarios" (jsonArray xs)]
+def prepare : Document -> Panel := fun (d : Document) => pair (first d) (directory (second d))
+def recompute : Bool -> Json -> Json -> Json -> Documents -> Option Json := fun (full : Bool) (catalog events prior : Json) (ds : Documents) => bind (collect Json Json (scenario full (inspect events) (mapList Document Panel prepare ds) (items catalog "queries")) (items prior "scenarios")) (fun (rs : List Json) => some (expected full rs))
+
+def compare : Bool -> Bytes -> Json -> Script ExitCode := fun (full : Bool) (actual : Bytes) (goal : Json) => boolIf (equal actual goal) (emitJSON (objectOf [pair "profiles" (jsonInt 10), pair "plans" (jsonInt 8), pair "comparedQueries" (jsonInt (boolIf full 960 0)), pair "comparedFieldAssignments" (jsonInt (boolIf full 30720 0))])) (stopWith "scope-audit-mismatch")
+def verify : Bool -> Bytes -> Json -> Json -> Json -> Documents -> Script ExitCode := fun (full : Bool) (b : Bytes) (catalog events prior : Json) (ds : Documents) => option (stopWith "invalid-scope-baseline") (compare full b) (recompute full catalog events prior ds)
+def compareFile : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (b : Bytes) => references (verify full b)
+def stdin : Bool -> Capped StdioErr Bytes -> Script ExitCode := fun (full : Bool) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => compareFile full b) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def fromFile : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdin full)) (readAsset p (compareFile full))
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile true))) cancelledRun
+def summary : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile false))) cancelledRun
+
+def panelExample : Reports := [pair "Q-1" [nilCase, noneLeft, one, three]]
+def distributionLaw : Path (List Json) [statusTotals [nilCase, noneLeft, one, three], queries false panelExample, fieldAt (queries true panelExample) "Q-1"] [objectOf [pair "matched" (jsonInt 4), pair "incomplete-query" (jsonInt 0), pair "inactive-query" (jsonInt 0), pair "missing-scope" (jsonInt 1), pair "inactive-record" (jsonInt 0), pair "wrong-carrier" (jsonInt 0), pair "wrong-parcel" (jsonInt 1), pair "wrong-occurrence" (jsonInt 0), pair "wrong-interval" (jsonInt 0)], jsonNull, jsonArray [record nilCase, record noneLeft, record one, record three]] := refl

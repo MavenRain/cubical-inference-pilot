@@ -1,0 +1,49 @@
+import "scope-model.lang" (Visit, Target, visit)
+import "scope-input.lang" (sheetJSON, readSheet)
+import "scope-resolution.lang" (Sheet, registerKeys)
+import "collection-input.lang" (readCollection)
+import "collection-record.lang" (Collection, EventId)
+import "field-types.lang" (completed, cancelled)
+import "bridge-bank.lang" (Group, groups, sourceName, parcel, window)
+
+import "bench-search.lang" (mapList)
+import "origin-archive.lang" (pinned)
+import "scope-archive.lang" (registerHash)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (oneArgument, usage, emitJSON)
+import "output.lang" (stopWith)
+
+def Control : Type 0 := Sum Unit Unit
+def ParcelFault : Type 0 := Sum Unit Unit
+def TripFault : Type 0 := Sum Unit Unit
+def Availability : Type 0 := Sum Unit Unit
+def Plan : Type 0 := Sum Control (Sum ParcelFault (Sum TripFault Availability))
+def aligned : Plan := inl (inl unit)
+def mixed : Plan := inl (inr unit)
+def carrier : Plan := inr (inl (inl unit))
+def borrowed : Plan := inr (inl (inr unit))
+def previous : Plan := inr (inr (inl (inl unit)))
+def shifted : Plan := inr (inr (inl (inr unit)))
+def stopped : Plan := inr (inr (inr (inl unit)))
+def omitted : Plan := inr (inr (inr (inr unit)))
+def plans : List Plan := [aligned, mixed, carrier, borrowed, previous, shifted, stopped, omitted]
+
+def name : Plan -> Text := either (either (fun (_ : Unit) => "aligned") (fun (_ : Unit) => "mixed")) (either (either (fun (_ : Unit) => "carrier") (fun (_ : Unit) => "borrowed")) (either (either (fun (_ : Unit) => "previous") (fun (_ : Unit) => "shifted")) (either (fun (_ : Unit) => "cancelled") (fun (_ : Unit) => "omitted"))))
+def select : Bytes -> Option Plan := fun (s : Bytes) => fold (fun (p : Plan) (v : Option Plan) => boolIf (bytesEq s (textToBytes (name p))) (some p) v) none plans
+
+-- This synthetic schedule is fixed independently of query IDs, rankings,
+-- origin readers and audit rows. Both fields use the same delivery.
+def trip : Group -> Text -> Text -> Int -> Visit := fun (g : Group) (p n : Text) (day : Int) => visit (parcel g p) "E-{first g}{n}" (window day) completed
+def currentTrip : Group -> Visit := fun (g : Group) => trip g "07" "11" 5
+def earlierTrip : Group -> Visit := fun (g : Group) => trip g "07" "07" 1
+def assignment : Plan -> Group -> Text -> Target := fun (m : Plan) (g : Group) (b : Text) => either (either (fun (_ : Unit) => some (currentTrip g)) (fun (_ : Unit) => some (boolIf (textEq b "H3-DE") (currentTrip g) (earlierTrip g)))) (either (either (fun (_ : Unit) => some (visit (pair "CONDOR" "{first g}-07") "E-{first g}11" (window 5) completed)) (fun (_ : Unit) => some (trip g "01" "11" 5))) (either (either (fun (_ : Unit) => some (earlierTrip g)) (fun (_ : Unit) => some (visit (parcel g "07") "E-{first g}11" (pair 1880432000 1880435601) completed))) (either (fun (_ : Unit) => some (visit (parcel g "07") "E-{first g}11" (window 5) cancelled)) (fun (_ : Unit) => none)))) m
+def cases : EventId -> Target -> Sheet := fun (e : EventId) => option nil (fun (d : Visit) => ([pair (pair "DEPOT-1" e) d, pair (pair "DEPOT-2" e) d]))
+def native : Group -> Text -> Text -> Text -> Int -> Sheet := fun (g : Group) (id p n : Text) (day : Int) => cases "O-{sourceName g id}" (some (trip g p n day))
+def fixed : Group -> List Sheet := fun (g : Group) => ([native g "01" "01" "01" 0, native g "02" "732" "02" 0, native g "03" "481" "03" 0, native g "04" "655" "04" 0, native g "05" "843" "05" 0, native g "06" "291" "06" 0, native g "07" "07" "07" 1, native g "08" "07" "08" 2, native g "09" "07" "09" 3, native g "10" "07" "10" 4, native g "12" "01" "01" 0])
+def suffixes : List Text := ["H3-DE", "H3-DW", "H3-RE", "H3-RW", "H4-DE", "H4-DW", "H4-RE", "H4-RW"]
+def emptySheet : Sheet := []
+def targets : Plan -> Group -> Sheet := fun (m : Plan) (g : Group) => (fun (s : Text) => fold (fun (xs ys : Sheet) => listAppend xs ys) emptySheet (listAppend (fixed g) (mapList Text Sheet (fun (b : Text) => cases "O-{s}-{b}" (assignment m g b)) suffixes))) (sourceName g "11")
+def inventory : Plan -> Sheet := fun (m : Plan) => fold (fun (g : Group) (xs : Sheet) => listAppend (targets m g) xs) emptySheet groups
+def publish : Plan -> Collection -> Script ExitCode := fun (p : Plan) (rs : Collection) => (fun (j : Json) => option (stopWith "invalid-scope-inventory") (fun (_ : Sheet) => emitJSON j) (readSheet registerHash (registerKeys rs) j)) (sheetJSON registerHash (inventory p))
+def fixture : Plan -> Script ExitCode := fun (m : Plan) => pinned b"collection/separate.json" registerHash (fun (j : Json) => option (stopWith "invalid-collection-register") (publish m) (readCollection j))
+def generate : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fun (s : Bytes) => option usage fixture (select s)))) cancelledRun

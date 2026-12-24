@@ -339,6 +339,18 @@ langc run collection-totals.lang overview
 
 The first register lists one pickup under eight names. The second lists eight pickups. The answer and its proof stay the same. Across the same 1,606 eligible decisions, 496 had two or more registered events with separate records, 160 when each source shared a pickup and zero when the remaining agreeing sources also shared theirs. These are synthetic assignments. The register still has to be trusted.
 
+### Check which delivery a pickup belongs to
+
+Two deliveries of the same parcel can share a tracking number. [The delivery experiment](delivery-scopes/README.md) holds the query, ranked answer and pickup register fixed. Only the delivery assigned to the pickup changes.
+
+```sh
+langc run delivery-scope.lang replay collection/query.json collection/pickup.json delivery-scopes/trip.json
+langc run delivery-scope.lang replay collection/query.json collection/pickup.json delivery-scopes/previous.json
+langc run scope-totals.lang overview
+```
+
+For `Q-A11`, the first run credits one tracking pickup. The second finds the same parcel on an earlier delivery and credits zero. Both retain the complete collection response. Across ten synthetic profiles, the number of field decisions supported by at least two pickups fell from 496 to 316 when the delivery also had to match. The assignments are supplied claims. The experiment does not authenticate collectors or establish independence.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -414,7 +426,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [check which delivery a pickup belongs to](collection/README.md#next-experiment). Two parcels can have the same reading. Test whether an otherwise matching register entry belongs to the parcel and delivery in the request.
+Next, [count distinct collectors behind the pickups](delivery-scopes/README.md#next-experiment). Eight pickups can still come from one depot. Hold the pickup counts and delivery fixed, change who collected the evidence and check whether two fully supported labels still rely on different collectors.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

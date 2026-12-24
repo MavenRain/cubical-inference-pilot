@@ -1,0 +1,26 @@
+{
+  "schema": "delivery-scopes-v1",
+  "registerSha256": "43b55bd3ed500f0171f5a9ecba4541499c9c7a137107ff7c318ef9f47d07a21f",
+  "assignments": [
+    {
+      "collector": "DEPOT-1",
+      "event": "PICKUP-1",
+      "delivery": {
+        "parcel": {"carrier": "PLOVER", "id": "A-01"},
+        "event": "E-A01",
+        "interval": {"start": 1880000000, "end": 1880003600},
+        "status": "completed"
+      }
+    },
+    {
+      "collector": "DEPOT-1",
+      "event": "PICKUP-2",
+      "delivery": {
+        "parcel": {"carrier": "PLOVER", "id": "A-01"},
+        "event": "E-A01",
+        "interval": {"start": 1880000000, "end": 1880003600},
+        "status": "completed"
+      }
+    }
+  ]
+}

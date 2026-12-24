@@ -1,0 +1,52 @@
+import "field-types.lang" (ParcelClaim, OccurrenceCode, IntervalBounds, EventStatus, isCompleted)
+import "field-data.lang" (Evidence, noValues, parcelOf, eventOf, intervalOf, statusOf, evidenceJSON, parseEvidence)
+import "bench-search.lang" (collect)
+import "hybrid-input.lang" (unique)
+import "checking.lang" (fieldAt)
+
+-- An occurrence in the delivery catalogue is distinct from a pickup key.
+def Visit : Type 0 := Prod ParcelClaim (Prod OccurrenceCode (Prod IntervalBounds EventStatus))
+def Target : Type 0 := Option Visit
+def visit : ParcelClaim -> OccurrenceCode -> IntervalBounds -> EventStatus -> Visit := fun (p : ParcelClaim) (e : OccurrenceCode) (v : IntervalBounds) (s : EventStatus) => pair p (pair e (pair v s))
+def parcel : Visit -> ParcelClaim := fun (d : Visit) => first d
+def occurrence : Visit -> OccurrenceCode := fun (d : Visit) => first (second d)
+def window : Visit -> IntervalBounds := fun (d : Visit) => first (second (second d))
+def status : Visit -> EventStatus := fun (d : Visit) => second (second (second d))
+def QueryGap : Type 0 := Sum Unit Unit
+def RecordGap : Type 0 := Sum Unit Unit
+def SubjectGap : Type 0 := Sum Unit Unit
+def TripGap : Type 0 := Sum Unit Unit
+def Failure : Type 0 := Sum QueryGap (Sum RecordGap (Sum SubjectGap TripGap))
+def Verdict : Type 0 := Sum Failure Unit
+def agreed : Verdict := inr unit
+def incomplete : Verdict := inl (inl (inl unit))
+def inactive : Verdict := inl (inl (inr unit))
+def absent : Verdict := inl (inr (inl (inl unit)))
+def unfinished : Verdict := inl (inr (inl (inr unit)))
+def wrongCarrier : Verdict := inl (inr (inr (inl (inl unit))))
+def wrongParcel : Verdict := inl (inr (inr (inl (inr unit))))
+def wrongOccurrence : Verdict := inl (inr (inr (inr (inl unit))))
+def wrongInterval : Verdict := inl (inr (inr (inr (inr unit))))
+
+def sameWindow : IntervalBounds -> IntervalBounds -> Bool := fun (x y : IntervalBounds) => boolAnd (intEq (first x) (first y)) (intEq (second x) (second y))
+def compare : Visit -> Visit -> Verdict := fun (q d : Visit) => boolIf (isCompleted (status d)) (boolIf (textEq (first (parcel q)) (first (parcel d))) (boolIf (textEq (second (parcel q)) (second (parcel d))) (boolIf (textEq (occurrence q) (occurrence d)) (boolIf (sameWindow (window q) (window d)) agreed wrongInterval) wrongOccurrence) wrongParcel) wrongCarrier) unfinished
+def judge : Target -> Target -> Verdict := fun (q d : Target) => option incomplete (fun (v : Visit) => boolIf (isCompleted (status v)) (option absent (compare v) d) inactive) q
+
+def permits : Verdict -> Bool := either (fun (_ : Failure) => false) (fun (_ : Unit) => true)
+def issue : Failure -> Text := either (either (fun (_ : Unit) => "incomplete-query") (fun (_ : Unit) => "inactive-query")) (either (either (fun (_ : Unit) => "missing-scope") (fun (_ : Unit) => "inactive-record")) (either (either (fun (_ : Unit) => "wrong-carrier") (fun (_ : Unit) => "wrong-parcel")) (either (fun (_ : Unit) => "wrong-occurrence") (fun (_ : Unit) => "wrong-interval"))))
+def scopeName : Verdict -> Text := either issue (fun (_ : Unit) => "matched")
+
+def decode : Evidence -> Target := fun (e : Evidence) => bind (parcelOf e) (fun (p : ParcelClaim) => bind (eventOf e) (fun (o : OccurrenceCode) => bind (intervalOf e) (fun (v : IntervalBounds) => bind (statusOf e) (fun (s : EventStatus) => some (visit p o v s)))))
+def asEvidence : Visit -> Evidence := fun (d : Visit) => pair (some (parcel d)) (pair (pair (some (occurrence d)) (pair (some (window d)) (some (status d)))) noValues)
+def visitJSON : Visit -> Json := fun (d : Visit) => evidenceJSON (asEvidence d)
+def view : Target -> Json := option jsonNull visitJSON
+
+-- A known query may lack a complete occurrence. Keep it distinct from
+-- an unknown query. Read this index only from the pinned catalogue.
+def QueryId : Type 0 := Text
+def Subject : Type 0 := Prod QueryId Target
+def Targets : Type 0 := Map QueryId Target
+def evidenceFor : Json -> Option Subject := fun (j : Json) => bind (jsonAsText (fieldAt j "id")) (fun (s : QueryId) => bind (parseEvidence (fieldAt j "evidence")) (fun (e : Evidence) => some (pair s (decode e))))
+def enter : Subject -> Targets -> Targets := fun (x : Subject) (m : Targets) => mapInsert m (first x) (second x)
+def indexTargets : Json -> Option Targets := fun (j : Json) => bind (bind (jsonAsArray (fieldAt j "queries")) (collect Json Subject evidenceFor)) (fun (xs : List Subject) => boolIf (unique (fold (fun (x : Subject) (ys : List QueryId) => cons (first x) ys) nil xs)) (some (fold enter mapEmpty xs)) none)
+def lookup : Json -> QueryId -> Option Target := fun (j : Json) (s : QueryId) => bind (indexTargets j) (fun (m : Targets) => mapLookup m s)

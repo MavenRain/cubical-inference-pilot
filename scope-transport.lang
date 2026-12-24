@@ -1,0 +1,19 @@
+import "scope-model.lang" (Target, visit, Verdict, agreed, Failure, judge)
+import "scope-resolution.lang" (Scopes, Sheet, valid, scopeIndex, registerKeys, location, Finding, resolve, accepted)
+import "collection-record.lang" (EventKey, Decision, registered, missing)
+import "collection-transport.lang" (Register, Findings)
+import "field-types.lang" (DeliveryIdentity, ReferenceKind)
+import "origin-transport.lang" (Origin)
+import "bench-search.lang" (mapList)
+
+def SheetFor : Register -> Type 0 := fun (b : Register) => fiber Sheet Bool (valid (registerKeys (witness b))) true
+def target : DeliveryIdentity -> Target := fun (d : DeliveryIdentity) => some (visit (witness (first d)) (witness (first (second d))) (witness (first (second (second d)))) (witness (second (second (second d)))))
+def Observed : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Origin k) Finding
+def Screened : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Observed k) (List (Observed k))
+
+def permit : (d : DeliveryIdentity) -> (m : Scopes) -> (e : EventKey) -> Path Verdict (judge (target d) (location m e)) agreed -> Path Decision (accepted (resolve (target d) m (registered e))) (registered e) := fun (d : DeliveryIdentity) (m : Scopes) (e : EventKey) (p : Path Verdict (judge (target d) (location m e)) agreed) (i : I) => accepted (inr (pair e (pair (location m e) (p @ i))))
+def reject : (d : DeliveryIdentity) -> (m : Scopes) -> (e : EventKey) -> (r : Failure) -> Path Verdict (judge (target d) (location m e)) (inl r) -> Path Decision (accepted (resolve (target d) m (registered e))) missing := fun (d : DeliveryIdentity) (m : Scopes) (e : EventKey) (r : Failure) (p : Path Verdict (judge (target d) (location m e)) (inl r)) (i : I) => accepted (inr (pair e (pair (location m e) (p @ i))))
+
+def update : (k : ReferenceKind) -> DeliveryIdentity -> Scopes -> Prod (Origin k) Decision -> Observed k := fun (k : ReferenceKind) (d : DeliveryIdentity) (m : Scopes) (x : Prod (Origin k) Decision) => pair (first x) (resolve (target d) m (second x))
+def screen : (k : ReferenceKind) -> DeliveryIdentity -> (b : Register) -> SheetFor b -> Findings k -> Screened k := fun (k : ReferenceKind) (d : DeliveryIdentity) (b : Register) (s : SheetFor b) (xs : Findings k) => (fun (m : Scopes) => pair (update k d m (first xs)) (mapList (Prod (Origin k) Decision) (Observed k) (update k d m) (second xs))) (scopeIndex (witness s))
+def bindingLaw : (k : ReferenceKind) -> (d : DeliveryIdentity) -> (b : Register) -> (s : SheetFor b) -> (x : Findings k) -> Path (Observed k) (first (screen k d b s x)) (pair (first (first x)) (resolve (target d) (scopeIndex (witness s)) (second (first x)))) := fun (k : ReferenceKind) (d : DeliveryIdentity) (b : Register) (s : SheetFor b) (x : Findings k) => refl

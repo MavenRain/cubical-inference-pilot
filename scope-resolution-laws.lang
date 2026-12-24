@@ -1,0 +1,32 @@
+import "scope-resolution.lang" (Finding, resolve, review, admitted, Scopes, scopeIndex)
+import "scope-input.lang" (name, describe, audit)
+import "scope-model.lang" (Visit, visit, agreed, wrongOccurrence, wrongParcel, absent, visitJSON)
+import "collection-record.lang" (EventKey, Assessments, Decision, registered, wrongField, wrongReading, missing)
+import "collection-input.lang" (keyJSON)
+import "collection-credit.lang" (reason)
+import "collection-support.lang" (Support, report, checks, credit)
+import "lineage-graph.lang" (OriginId, Traces)
+import "field-types.lang" (completed)
+import "checking.lang" (objectOf)
+
+def currentTrip : Visit := visit (pair "BIRD" "P-1") "E-5" (pair 50 60) completed
+def priorTrip : Visit := visit (pair "BIRD" "P-1") "E-4" (pair 40 50) completed
+def other : Visit := visit (pair "BIRD" "P-2") "E-5" (pair 50 60) completed
+def a : EventKey := pair "D-1" "P-1"
+def b : EventKey := pair "D-1" "P-2"
+def c : EventKey := pair "D-2" "P-1"
+def d : EventKey := pair "D-2" "P-2"
+def e : EventKey := pair "D-3" "P-1"
+def loaded : Scopes := scopeIndex [pair a currentTrip, pair b priorTrip, pair c currentTrip, pair d other]
+def inspect : Decision -> Finding := resolve (some currentTrip) loaded
+def verdictLaw : Path (List Finding) [inspect (registered a), inspect (registered b), inspect (registered d), inspect (registered e)] [inr (pair a (pair (some currentTrip) agreed)), inr (pair b (pair (some priorTrip) wrongOccurrence)), inr (pair d (pair (some other) wrongParcel)), inr (pair e (pair none absent))] := refl
+def oldLaw : Path (List Text) [name reason (inspect missing), name reason (inspect wrongField), name reason (inspect wrongReading), name reason (inspect (registered a)), name reason (inspect (registered b))] ["unregistered", "wrong-field", "wrong-reading", "matched", "wrong-occurrence"] := refl
+def auditLaw : Path Json (describe reason (inspect (registered b))) (objectOf [pair "status" (jsonText "wrong-occurrence"), pair "candidate" (keyJSON b), pair "delivery" (visitJSON priorTrip)]) := refl
+def rows : Assessments := [pair "A-1" (registered a), pair "A-2" (registered b), pair "A-3" (registered c), pair "A-4" wrongReading, pair "A-5" (registered e)]
+def eligible : Assessments := admitted (review (some currentTrip) loaded rows)
+def eligibleLaw : Path Assessments eligible [pair "A-1" (registered a), pair "A-2" missing, pair "A-3" (registered c), pair "A-4" wrongReading, pair "A-5" missing] := refl
+def traces : Traces := mapInsert (mapInsert (mapInsert mapEmpty "L-1" (pair 1 ["A-1", "A-2"])) "L-2" (pair 0 ["A-3"])) "L-3" (pair 0 ["A-1"])
+def credits : List OriginId -> Option Support := credit (checks eligible) traces
+def disjointLaw : Path (List (Option Support)) [credits ["L-1", "L-2"], credits ["L-1", "L-2", "L-3"], credits ["L-1", "L-3"]] [some (report [a, c] ["A-2"] ["L-2"] none), some (report [a, c] ["A-2"] ["L-2", "L-3"] (some (pair "L-2" "L-3"))), some (report [a] ["A-2"] ["L-3"] none)] := refl
+
+def bindingsLaw : Path Json (audit reason (review (some currentTrip) loaded [pair "A-2" (registered b), pair "A-4" wrongReading, pair "A-5" (registered e)])) (objectOf [pair "A-2" (describe reason (inspect (registered b))), pair "A-4" (objectOf [pair "status" (jsonText "wrong-reading"), pair "candidate" jsonNull, pair "delivery" jsonNull]), pair "A-5" (objectOf [pair "status" (jsonText "missing-scope"), pair "candidate" (keyJSON e), pair "delivery" jsonNull])]) := refl

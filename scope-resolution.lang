@@ -1,0 +1,33 @@
+import "scope-model.lang" (Visit, Target, Verdict, judge, permits, parcel, occurrence, window)
+import "collection-record.lang" (Collection, Record, EventKey, keyTag, registerFits, Decision, Mismatch, Assessment, Assessments, missing, registered)
+import "field-types.lang" (validCode, validParcel, validWindow)
+import "lineage-graph.lang" (OriginId)
+import "checking.lang" (every)
+import "bench-search.lang" (mapList)
+import "hybrid-input.lang" (unique)
+
+def Assignment : Type 0 := Prod EventKey Visit
+def Sheet : Type 0 := List Assignment
+def Keys : Type 0 := Map Text Unit
+def Scopes : Type 0 := Map Text Visit
+def Candidate : Type 0 := Prod EventKey (Prod Target Verdict)
+def Finding : Type 0 := Sum Mismatch Candidate
+def EntryAtRoot : Type 0 := Prod OriginId Finding
+def Findings : Type 0 := List EntryAtRoot
+
+def registerKeys : Collection -> Keys := fun (rs : Collection) => fold (fun (r : Record) (m : Keys) => mapInsert m (keyTag (first r)) unit) mapEmpty rs
+def tag : Assignment -> Text := fun (x : Assignment) => keyTag (first x)
+def scopeIndex : Sheet -> Scopes := fun (xs : Sheet) => fold (fun (x : Assignment) (m : Scopes) => mapInsert m (tag x) (second x)) mapEmpty xs
+def location : Scopes -> EventKey -> Target := fun (m : Scopes) (e : EventKey) => mapLookup m (keyTag e)
+def known : Keys -> Assignment -> Bool := fun (ks : Keys) (x : Assignment) => every [validParcel (parcel (second x)), validCode (occurrence (second x)), validWindow (window (second x)), validCode (first (first x)), validCode (second (first x)), option false (fun (_ : Unit) => true) (mapLookup ks (tag x))]
+def valid : Keys -> Sheet -> Bool := fun (ks : Keys) (xs : Sheet) => boolIf (registerFits (listLen xs)) (fun (_ : Unit) => boolAnd (unique (mapList Assignment Text tag xs)) (every (mapList Assignment Bool (known ks) xs))) (fun (_ : Unit) => false) unit
+
+-- Only a successful field and reading join has a candidate pickup.
+def examine : Target -> EventKey -> Target -> Finding := fun (q : Target) (e : EventKey) (d : Target) => inr (pair e (pair d (judge q d)))
+def resolve : Target -> Scopes -> Decision -> Finding := fun (q : Target) (m : Scopes) => either (fun (x : Mismatch) => inl x) (fun (e : EventKey) => examine q e (location m e))
+def review : Target -> Scopes -> Assessments -> Findings := fun (q : Target) (m : Scopes) => mapList Assessment EntryAtRoot (fun (a : Assessment) => pair (first a) (resolve q m (second a)))
+
+-- The old counter needs only an event or an unresolved root. Preserve the
+-- full finding for the audit even when this projection drops a candidate.
+def accepted : Finding -> Decision := either (fun (m : Mismatch) => inl m) (fun (c : Candidate) => boolIf (permits (second (second c))) (registered (first c)) missing)
+def admitted : Findings -> Assessments := mapList EntryAtRoot Assessment (fun (x : EntryAtRoot) => pair (first x) (accepted (second x)))

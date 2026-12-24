@@ -1,0 +1,34 @@
+import "scope-archive.lang" (Document, Documents, references, hashes, priorHash, registerHash)
+import "scope-model.lang" (Subject, evidenceFor)
+import "scope-input.lang" (readSheet)
+import "scope-resolution.lang" (Sheet, Keys, Scopes, registerKeys, scopeIndex)
+import "scope-measure.lang" (Trial, Trials, Answer, Answers, trial, answer)
+import "scope-metrics.lang" (render)
+import "collection-input.lang" (readCollection)
+import "collection-record.lang" (Collection)
+import "origin-archive.lang" (sourceHash)
+import "checking.lang" (objectOf, fieldAt, strField, every)
+import "bench-search.lang" (collect)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "hybrid-vectors.lang" (usage, emitJSON)
+import "output.lang" (stopWith)
+
+def Subjects : Type 0 := List Subject
+def Plan : Type 0 := Prod Text Scopes
+def Plans : Type 0 := List Plan
+
+def dimensions : Nat -> Nat -> Nat -> Bool := fun (n q p : Nat) => every [intEq (natToInt n) 10, intEq (natToInt q) 96, intEq (natToInt p) 8]
+def verbose : List Bytes -> Option Bool := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 1) (option (some false) (fun (s : Bytes) => boolIf (bytesEq s b"--queries") (some true) none) (listGet xs 0)) none
+def dimensionsLaw : Path (List Bool) [dimensions 10 96 8, dimensions 9 96 8, dimensions 11 96 8, dimensions 10 95 8, dimensions 10 97 8, dimensions 10 96 7, dimensions 10 96 9] [true, false, false, false, false, false, false] := refl
+def flagLaw : Path (List (Option Bool)) [verbose [], verbose [b"--queries"], verbose [b"-"], verbose [b"--queries", b"--queries"]] [some false, some true, none, none] := refl
+
+def readPlan : Keys -> Document -> Option Plan := fun (ks : Keys) (doc : Document) => bind (readSheet registerHash ks (second doc)) (fun (xs : Sheet) => some (pair (first doc) (scopeIndex xs)))
+def evaluate : Bool -> Trials -> Plan -> Option Json := fun (full : Bool) (xs : Trials) (p : Plan) => bind (collect Trial Answer (answer (second p)) xs) (fun (rs : Answers) => some (render full (first p) rs))
+def results : Bool -> Subjects -> Plans -> Json -> Json -> Option Json := fun (full : Bool) (qs : Subjects) (ms : Plans) (profile original : Json) => bind (collect Subject Trial (trial (fieldAt original "evidenceByQuery") (fieldAt profile "originsByQuery")) qs) (fun (xs : Trials) => bind (collect Plan Json (evaluate full xs) ms) (fun (ps : List Json) => some (objectOf [pair "profile" (fieldAt profile "profile"), pair "plans" (jsonArray ps)])))
+def scenario : Bool -> Subjects -> Plans -> Json -> Option Json := fun (full : Bool) (qs : Subjects) (ms : Plans) (j : Json) => bind (bind (jsonAsArray (fieldAt j "plans")) (fun (ps : List Json) => listGet ps 0)) (fun (p : Json) => boolIf (textEq (strField p "plan") "separate") (results full qs ms j p) none)
+def study : Bool -> List Json -> Json := fun (full : Bool) (xs : List Json) => objectOf [pair "schema" (jsonText "delivery-scope-study-v1"), pair "basis" (jsonText "catalogue-and-supplied-scopes"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText sourceHash), pair "collectionAuditSha256" (jsonText priorHash), pair "collectionPlan" (jsonText "separate"), pair "registerSha256" (jsonText registerHash), pair "scopesSha256" hashes, pair "fieldOrder" (arrayOf Text jsonText ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "evidenceOrder" (arrayOf Text jsonText ["eventVerdicts", "disjointPair"]), pair "scenarios" (jsonArray xs)]
+def compare : Bool -> Subjects -> Plans -> List Json -> Option Json := fun (full : Bool) (qs : Subjects) (ps : Plans) (js : List Json) => boolIf (dimensions (listLen js) (listLen qs) (listLen ps)) (fun (_ : Unit) => bind (collect Json Json (scenario full qs ps) js) (fun (xs : List Json) => some (study full xs))) (fun (_ : Unit) => none) unit
+def runStudy : Bool -> Json -> Json -> Json -> Documents -> Option Json := fun (full : Bool) (catalog events prior : Json) (docs : Documents) => bind (bind (jsonAsArray (fieldAt catalog "queries")) (collect Json Subject evidenceFor)) (fun (qs : Subjects) => bind (readCollection events) (fun (xs : Collection) => bind (collect Document Plan (readPlan (registerKeys xs)) docs) (fun (ps : Plans) => bind (jsonAsArray (fieldAt prior "scenarios")) (compare full qs ps))))
+def execute : Bool -> Json -> Json -> Json -> Documents -> Script ExitCode := fun (full : Bool) (catalog events prior : Json) (docs : Documents) => option (stopWith "invalid-scope-study") emitJSON (runStudy full catalog events prior docs)
+def run : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (full : Bool) => references (execute full)) (verbose args)
+def benchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv run) cancelledRun

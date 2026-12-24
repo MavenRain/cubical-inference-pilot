@@ -154,4 +154,4 @@ As a negative control, `langc check --json wrong-collection.negative` must repor
 
 ## Next experiment
 
-**Bind a pickup to a particular delivery.** A register can still misattribute a matching reading to a different parcel. Supply the subject and delivery occurrence independently of the claimed roots. Hold the labels and field value fixed, then substitute a record from another parcel or an earlier delivery of the same parcel. Show the scope mismatch, withhold its event credit and check that the original ranked answer still projects out of the enriched path.
+[Bind a pickup to a particular delivery](../delivery-scopes/README.md). Keep the register and field value fixed. Assign the pickup to a different parcel or an earlier delivery of the same parcel and inspect which roots lose credit. The original ranked answer and evidence remain available in `collectionResult`.

@@ -1,0 +1,30 @@
+import "scope-archive.lang" (EntryHash, manifest)
+import "collection-totals.lang" (gather, locate, section)
+import "origin-archive.lang" (pinned)
+import "bench-search.lang" (collect)
+import "checking.lang" (objectOf, fieldAt)
+import "bench-input.lang" (cancelledRun)
+import "bridge-input.lang" (sameJSON)
+import "hybrid-vectors.lang" (usage, emitJSON)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Case)
+import "output.lang" (stopWith)
+
+def studyHash : Text := "7fb1d8ec7554100ff146bba8956cbc536d8231193b6949a0b6d7fda3f37dd72f"
+def totalsKeys : List Text := ["before", "beforeTwo", "beforeCredits", "withEvents", "atLeastTwoEvents", "twoDisjointOrigins", "withRejections", "eventCredits"]
+def verdictKeys : List Text := ["matched", "incomplete-query", "inactive-query", "missing-scope", "inactive-record", "wrong-carrier", "wrong-parcel", "wrong-occurrence", "wrong-interval"]
+def example : Int -> Int -> Json := fun (a b : Int) => objectOf [pair "totals" (objectOf [pair "withEvents" (jsonInt a)]), pair "verdicts" (objectOf [pair "matched" (jsonInt b)])]
+def combine : List Text -> List Text -> List Json -> Option Json := fun (ns ks : List Text) (xs : List Json) => bind (gather ns (section "totals" xs)) (fun (counts : Json) => bind (gather ks (section "verdicts" xs)) (fun (all : Json) => some (objectOf [pair "totals" counts, pair "verdicts" all])))
+def columnLaw : Path (List (Option Json)) [combine ["withEvents"] ["matched"] [example 2 3, example 4 5], combine ["withEvents"] ["missing"] [example 2 3]] [some (example 6 8), none] := refl
+
+def byPlan : List Json -> EntryHash -> Option (Prod Text Json) := fun (xs : List Json) (m : EntryHash) => bind (collect Json Json (locate (first m)) xs) (fun (rows : List Json) => bind (combine totalsKeys verdictKeys rows) (fun (j : Json) => some (pair (first m) j)))
+def results : Json -> Option Json := fun (j : Json) => bind (jsonAsArray (fieldAt j "scenarios")) (fun (xs : List Json) => bind (collect EntryHash (Prod Text Json) (byPlan xs) manifest) (fun (ps : List (Prod Text Json)) => some (objectOf ps)))
+def withResults : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => pinned b"delivery-scopes/study.json" studyHash (fun (j : Json) => option (stopWith "invalid-scope-summary") k (results j))
+def overview : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => boolIf (intEq 0 (natToInt (listLen xs))) (withResults emitJSON) usage)) cancelledRun
+
+def totals : Int -> Int -> Int -> Int -> Json := fun (kept two rejected n : Int) => objectOf [pair "before" (jsonInt 1606), pair "beforeTwo" (jsonInt 496), pair "beforeCredits" (jsonInt 4118), pair "withEvents" (jsonInt kept), pair "atLeastTwoEvents" (jsonInt two), pair "twoDisjointOrigins" (jsonInt two), pair "withRejections" (jsonInt rejected), pair "eventCredits" (jsonInt n)]
+def verdicts : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Json := fun (ok absent cancelled carrier parcel trip bounds : Int) => objectOf [pair "matched" (jsonInt ok), pair "incomplete-query" (jsonInt 400), pair "inactive-query" (jsonInt 480), pair "missing-scope" (jsonInt absent), pair "inactive-record" (jsonInt cancelled), pair "wrong-carrier" (jsonInt carrier), pair "wrong-parcel" (jsonInt parcel), pair "wrong-occurrence" (jsonInt trip), pair "wrong-interval" (jsonInt bounds)]
+def lost : Json := totals 1120 160 486 1280
+def control : Json -> Text -> Json -> Json -> Case := fun (j : Json) (s : Text) (a b : Json) => pair "ten profiles, {s}" (scriptPure Bool (sameJSON (fieldAt j s) (objectOf [pair "totals" a, pair "verdicts" b])))
+def verify : Json -> Script ExitCode := fun (j : Json) => runAll [control j "aligned" (totals 1276 316 330 2528) (verdicts 2528 0 0 0 0 390 320), control j "mixed" (totals 1276 160 486 1436) (verdicts 1436 0 0 0 0 1762 40), control j "carrier" lost (verdicts 1280 0 0 1888 0 70 0), control j "borrowed" lost (verdicts 1280 0 0 0 1888 70 0), control j "previous" lost (verdicts 1280 0 0 0 0 1958 0), control j "shifted" lost (verdicts 1280 0 0 0 0 390 1568), control j "cancelled" lost (verdicts 1280 0 1888 0 0 70 0), control j "omitted" lost (verdicts 1280 1888 0 0 0 70 0)]
+def checks : Entry := entryOf 134217728 4 (withResults verify) interruptTests

@@ -1,0 +1,55 @@
+import "scope-archive.lang" (EntryHash, manifest)
+import "scope-predict.lang" (items)
+import "collection-totals.lang" (locate, section)
+import "association-audit.lang" (at)
+import "origin-archive.lang" (pinned, sourceHash)
+import "bench-search.lang" (collect, mapList, zipExact)
+import "checking.lang" (every, fieldAt, strField, objectOf)
+import "bridge-input.lang" (sameJSON)
+import "test-runner.lang" (Case)
+import "output.lang" (stopWith)
+import "tests.lang" (runAll, interruptTests)
+
+-- Compare the same profile, query, role and field in all eight plans.
+def Before : Type 0 := Nat
+def Retained : Type 0 := Nat
+def Counts : Type 0 := Prod Before (List Retained)
+def Row : Type 0 := List Counts
+def Summaries : Type 0 := List Row
+
+def blank : Json := jsonArray [jsonArray [], jsonNull]
+def one : Json := jsonArray [jsonArray [jsonText "matched", jsonText "wrong-parcel"], jsonNull]
+def noneLeft : Json := jsonArray [jsonArray [jsonText "wrong-carrier", jsonText "wrong-carrier"], jsonNull]
+def allLeft : Json := jsonArray [jsonArray [jsonText "matched", jsonText "matched"], jsonArray [jsonText "L-1", jsonText "L-2"]]
+def same : Nat -> Nat -> Bool := fun (n m : Nat) => intEq (natToInt n) (natToInt m)
+def verdicts : Json -> Option (List Json) := fun (j : Json) => jsonAsArray (at j 0)
+def zero : List Unit := []
+def retained : Before -> Json -> Option Retained := fun (n : Before) (j : Json) => bind (verdicts j) (fun (vs : List Json) => boolIf (same n (listLen vs)) (some (listLen (fold (fun (v : Json) (xs : List Unit) => boolIf (sameJSON v (jsonText "matched")) (cons unit xs) xs) zero vs))) none)
+def join : List Json -> Option Counts := fun (xs : List Json) => bind (bind (listGet xs 0) verdicts) (fun (vs : List Json) => bind (collect Json Retained (retained (listLen vs)) xs) (fun (ns : List Retained) => some (pair (listLen vs) ns)))
+def joinLaw : Path (List (Option Counts)) [join [blank, blank], join [allLeft, one, noneLeft], join [allLeft, blank], join [], join [blank, jsonNull]] [some (pair 0 [0, 0]), some (pair 2 [2, 1, 0]), none, none, none] := refl
+def sample : Row := [pair 0 [0, 0], pair 2 [2, 1], pair 2 [0, 0], pair 2 [2, 2]]
+def noCredit : Counts -> Bool := fun (x : Counts) => same (first x) 0
+def allAt : Retained -> Counts -> Bool := fun (n : Retained) (x : Counts) => boolAnd (boolNot (noCredit x)) (every (mapList Retained Bool (same n) (second x)))
+def preserved : Counts -> Bool := fun (x : Counts) => allAt (first x) x
+def lost : Counts -> Bool := allAt 0
+def changed : Counts -> Bool := fun (x : Counts) => boolAnd (same (first x) 8) (option false (fun (xs : List (Prod Retained Retained)) => every (mapList (Prod Retained Retained) Bool (fun (p : Prod Retained Retained) => same (first p) (second p)) xs)) (zipExact Retained Retained (second x) [8, 1, 0, 0, 0, 0, 0, 0]))
+def classesLaw : Path (List (List Bool)) [mapList Counts Bool noCredit sample, mapList Counts Bool preserved sample, mapList Counts Bool lost sample, mapList Counts Bool changed [pair 8 [8, 1, 0, 0, 0, 0, 0, 0], pair 8 [8, 1, 0, 0, 1, 0, 0, 0], pair 8 [8, 1, 0], pair 9 [8, 1, 0, 0, 0, 0, 0, 0]]] [[true, false, false, false], [false, false, false, true], [false, false, true, false], [true, false, false, false]] := refl
+def count : (Counts -> Bool) -> Summaries -> Nat := fun (f : Counts -> Bool) (xs : Summaries) => listLen (fold (fun (r : Row) (ys : List Unit) => fold (fun (x : Counts) (zs : List Unit) => boolIf (f x) (cons unit zs) zs) ys r) zero xs)
+def countLaw : Path (Prod Nat Nat) (pair (count preserved [sample, sample]) (count lost [sample])) (pair 2 1) := refl
+
+def trial : List Json -> Json := fun (xs : List Json) => objectOf [pair "Q-1" (jsonArray xs)]
+def reference : Json := trial [allLeft, blank, one, noneLeft]
+def variation : Json := trial [one, blank, noneLeft, allLeft]
+def full : Json -> Bool := fun (j : Json) => option false (fun (xs : List Json) => same (listLen xs) 4) (jsonAsArray j)
+def fullLaw : Path (List Bool) [full jsonNull, full (jsonArray [blank, blank, blank]), full (jsonArray [blank, blank, blank, blank]), full (jsonArray [blank, blank, blank, blank, blank])] [false, false, true, false] := refl
+def field : List Json -> Nat -> Option Counts := fun (xs : List Json) (i : Nat) => join (mapList Json Json (fun (r : Json) => at r i) xs)
+def four : List Json -> Option Row := fun (xs : List Json) => boolIf (every (mapList Json Bool full xs)) (collect Nat Counts (field xs) [0, 1, 2, 3]) none
+def positions : List Json -> Text -> Option Row := fun (plans : List Json) (q : Text) => four (section q plans)
+def positionsLaw : Path (List (Option Row)) [positions [reference, variation] "Q-1", positions [reference, variation] "Q-2", positions [reference, trial [allLeft, blank, one]] "Q-1", positions [trial [one, blank, one, one, blank]] "Q-1"] [some [pair 2 [2, 1], pair 0 [0, 0], pair 2 [1, 0], pair 2 [0, 2]], none, none, none] := refl
+
+def byProfile : List Text -> Json -> Option Summaries := fun (qs : List Text) (p : Json) => bind (collect EntryHash Json (fun (m : EntryHash) => locate (first m) p) manifest) (fun (plans : List Json) => collect Text Row (positions (section "byQuery" plans)) qs)
+def table : Json -> Json -> Option Summaries := fun (catalog j : Json) => bind (collect Json Summaries (byProfile (mapList Json Text (fun (q : Json) => strField q "id") (items catalog "queries"))) (items j "scenarios")) (fun (xs : List Summaries) => some (fold (fun (x rest : Summaries) => listAppend x rest) nil xs))
+def tally : Summaries -> Text -> (Counts -> Bool) -> Int -> Case := fun (xs : Summaries) (name : Text) (p : Counts -> Bool) (n : Int) => pair name (scriptPure Bool (intEq (natToInt (count p xs)) n))
+def verify : Summaries -> Script ExitCode := fun (xs : Summaries) => runAll [tally xs "3840 decisions compared across all eight plans" (fun (_ : Counts) => true) 3840, tally xs "2234 had no pickup to check" noCredit 2234, tally xs "1120 retained every pickup across plans" preserved 1120, tally xs "330 lost all pickups across plans" lost 330, tally xs "156 went from eight to one to zero" changed 156]
+def auditHash : Text := "6ed3b58247f605c05cda7543a14e18c70e852592e24a794c477b61174b53af11"
+def checks : Entry := entryOf 134217728 4 (pinned b"bridges/labeled.json" sourceHash (fun (catalog : Json) => pinned b"delivery-scopes/audit.json" auditHash (fun (j : Json) => option (stopWith "invalid-scope-comparison") verify (table catalog j)))) interruptTests

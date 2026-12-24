@@ -665,6 +665,26 @@ langc run collection.lang replay collection/query.json collection/separate.json
 
 The tracking counts are 1, 2 and 8. The middle file reuses an event number at a different collector. Compare the full pairs in `events`. The [register format, proof checks and results](collection/README.md) explain why two different events alone need not give two disjoint accounts.
 
+## Check the delivery behind a reading
+
+Run the preceding example with a separate file assigning pickups to delivery occurrences. Use the same query and register both times.
+
+```sh
+langc run delivery-scope.lang replay collection/query.json collection/pickup.json delivery-scopes/trip.json
+langc run delivery-scope.lang replay collection/query.json collection/pickup.json delivery-scopes/previous.json
+```
+
+Compare `queryDelivery` with `bindings.tracking["O-S-A11-H3-DE"].delivery`. Both runs concern parcel `A-07` at `PLOVER`. The second file assigns the pickup to `E-A07`. The catalogue says the query concerns `E-A11`, so the status is `wrong-occurrence`. The earlier count of one remains in `collectionResult.support.supplied.tracking.distinctEvents`. The new count in `support.supplied.tracking.distinctEvents` is zero. All eight aliases are listed in `unmatchedRootIds`.
+
+To recompute the proof for a different query, try the smaller two-copy case.
+
+```sh
+langc run delivery-scope.lang search lineage/shared.json collection/depot.json delivery-scopes/depot.json
+langc run delivery-scope.lang search collection/unlinked.json collection/depot.json delivery-scopes/depot.json
+```
+
+With the parent links, both copies trace back to a single registered pickup on the right delivery. Without them, both roots are unregistered. [Read the file format and reproduce the eight comparisons](delivery-scopes/README.md).
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

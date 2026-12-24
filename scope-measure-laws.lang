@@ -1,0 +1,38 @@
+import "scope-measure.lang" (Fields, Trial, FieldScore, Answer, readPair, readEvents, exact, listed, trial, measure, answer)
+import "bench-search.lang" (mapList)
+import "scope-model.lang" (Visit, visit, agreed, wrongOccurrence, absent, incomplete)
+import "scope-resolution.lang" (Scopes, scopeIndex)
+import "collection-record.lang" (EventKey)
+import "collection-support.lang" (report, Events)
+import "field-types.lang" (completed)
+import "checking.lang" (objectOf)
+
+def key : EventKey := pair "D-1" "O-1"
+def other : EventKey := pair "D-1" "O-2"
+def orphan : EventKey := pair "D-1" "O-3"
+def third : EventKey := pair "D-1" "O-4"
+def a : Visit := visit (pair "BIRD" "P-1") "E-1" (pair 10 20) completed
+def b : Visit := visit (pair "BIRD" "P-1") "E-2" (pair 30 40) completed
+def assignments : Scopes := scopeIndex [pair key b, pair other a, pair third b]
+def check : Events -> Option FieldScore := measure (some b) assignments
+def quiet : FieldScore := pair [] (report [] [] [] none)
+def solo : FieldScore := pair [agreed] (report [key] [] ["O-1"] none)
+def measureLaw : Path (List (Option FieldScore)) [check [], check [key], check [other, key, orphan, third], measure none assignments [key]] [some quiet, some solo, some (pair [wrongOccurrence, agreed, absent, agreed] (report [key, third] ["O-2", "O-3"] ["O-1", "O-4"] (some (pair "O-1" "O-4")))), some (pair [incomplete] (report [] ["O-1"] [] none))] := refl
+def row : Trial := pair (pair "Q-1" (some b)) [[key], [], [], [key]]
+def reportLaw : Path (Option Answer) (answer assignments row) (some (pair "Q-1" [solo, quiet, quiet, solo])) := refl
+def k : Json := jsonArray [jsonText "D-1", jsonText "O-1"]
+def slot : Json := jsonArray [jsonArray [k], jsonArray [], jsonNull]
+def blank : Json := jsonArray [jsonArray [], jsonArray [], jsonNull]
+def priorRows : Json := objectOf [pair "Q-1" (jsonArray [slot, blank, blank, slot])]
+def ids : Json := objectOf [pair "Q-1" (jsonArray [jsonArray [jsonText "O-1"], jsonArray [], jsonArray [], jsonArray [jsonText "O-1"]])]
+def joinLaw : Path (List (Option Trial)) [trial priorRows ids (first row), trial priorRows priorRows (first row), trial ids priorRows (first row), trial jsonNull ids (first row), trial priorRows jsonNull (first row)] [some row, none, none, none, none] := refl
+def sized : Fields -> Bool := fun (xs : Fields) => exact (jsonArray (mapList Events Json listed xs)) xs
+def widthLaw : Path (List Bool) [sized [[key], [], []], sized (second row), sized [[key], [], [], [key], []], sized [[key, key], [], [], [key]]] [false, true, false, false] := refl
+
+def secondKey : Json := jsonArray [jsonText "D-1", jsonText "O-2"]
+def eventKeys : Json := jsonArray [k, secondKey]
+def expected : Json := jsonArray [jsonText "O-1", jsonText "O-2"]
+def reversed : Json := jsonArray [jsonText "O-2", jsonText "O-1"]
+def pairLaw : Path (List (Option EventKey)) [readPair k, readPair (jsonArray [jsonText "bad", jsonText "O-1"]), readPair (jsonArray [jsonText "D-1", jsonText "bad"]), readPair (jsonArray [jsonText "D-1"]), readPair (jsonArray [jsonText "D-1", jsonText "O-1", jsonNull]), readPair (jsonArray [jsonNull, jsonText "O-1"])] [some key, none, none, none, none, none] := refl
+def evidenceLaw : Path (List (Option Events)) [readEvents blank, readEvents slot, readEvents (jsonArray [eventKeys, jsonArray [], expected]), readEvents (jsonArray [eventKeys, jsonArray [], reversed]), readEvents (jsonArray [eventKeys, jsonArray [], jsonNull]), readEvents (jsonArray [jsonArray [k], jsonArray [], expected]), readEvents (jsonArray [jsonArray [k], expected, jsonNull]), readEvents (jsonArray [jsonArray [k], jsonArray []]), readEvents (jsonArray [eventKeys, jsonArray [], expected, jsonNull])] [some [], some [key], some [key, other], none, none, none, none, none, none] := refl
+def shortKeyLaw : (s : Text) -> Path (List (Option EventKey)) [readPair (jsonArray []), readPair (jsonArray [jsonText s])] [none, none] := fun (s : Text) => refl

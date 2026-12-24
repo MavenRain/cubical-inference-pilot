@@ -1,0 +1,23 @@
+import "scope-model.lang" (Visit, visitJSON, decode, scopeName, view)
+import "scope-resolution.lang" (Assignment, Sheet, Keys, valid, Candidate, Finding, EntryAtRoot, Findings)
+import "collection-record.lang" (Mismatch, registerFits)
+import "collection-input.lang" (keyJSON)
+import "field-data.lang" (parseEvidence)
+import "checking.lang" (objectOf, fieldAt, strField)
+import "bench-input.lang" (arrayOf)
+import "bench-search.lang" (collect, mapList)
+import "bridge-input.lang" (sameJSON)
+
+def FileSet : Type 0 := Prod Bytes (Prod Bytes Bytes)
+
+def files : List Bytes -> Option FileSet := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 3) (bind (listGet xs 0) (fun (q : Bytes) => bind (listGet xs 1) (fun (r : Bytes) => bind (listGet xs 2) (fun (s : Bytes) => boolIf (boolOr (bytesEq r b"-") (bytesEq s b"-")) none (some (pair q (pair r s))))))) none
+
+def assignmentJSON : Assignment -> Json := fun (x : Assignment) => objectOf [pair "collector" (jsonText (first (first x))), pair "event" (jsonText (second (first x))), pair "delivery" (visitJSON (second x))]
+def sheetJSON : Text -> Sheet -> Json := fun (h : Text) (xs : Sheet) => objectOf [pair "schema" (jsonText "delivery-scopes-v1"), pair "registerSha256" (jsonText h), pair "assignments" (arrayOf Assignment assignmentJSON xs)]
+def readAssignment : Json -> Option Assignment := fun (j : Json) => bind (bind (parseEvidence (fieldAt j "delivery")) decode) (fun (d : Visit) => some (pair (pair (strField j "collector") (strField j "event")) d))
+def readAssignments : List Json -> Option Sheet := fun (xs : List Json) => boolIf (registerFits (listLen xs)) (fun (_ : Unit) => collect Json Assignment readAssignment xs) (fun (_ : Unit) => none) unit
+def readSheet : Text -> Keys -> Json -> Option Sheet := fun (h : Text) (ks : Keys) (j : Json) => bind (bind (jsonAsArray (fieldAt j "assignments")) readAssignments) (fun (xs : Sheet) => boolIf (boolAnd (valid ks xs) (sameJSON j (sheetJSON h xs))) (some xs) none)
+
+def name : (Mismatch -> Text) -> Finding -> Text := fun (reason : Mismatch -> Text) => either reason (fun (c : Candidate) => scopeName (second (second c)))
+def describe : (Mismatch -> Text) -> Finding -> Json := fun (reason : Mismatch -> Text) (x : Finding) => objectOf [pair "status" (jsonText (name reason x)), pair "candidate" (either (fun (_ : Mismatch) => jsonNull) (fun (c : Candidate) => keyJSON (first c)) x), pair "delivery" (either (fun (_ : Mismatch) => jsonNull) (fun (c : Candidate) => view (first (second c))) x)]
+def audit : (Mismatch -> Text) -> Findings -> Json := fun (reason : Mismatch -> Text) (xs : Findings) => objectOf (mapList EntryAtRoot (Prod Text Json) (fun (x : EntryAtRoot) => pair (first x) (describe reason (second x))) xs)

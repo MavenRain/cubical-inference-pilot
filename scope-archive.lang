@@ -1,0 +1,26 @@
+import "bench-sim.lang" (readAsset)
+import "hybrid-vectors.lang" (digest, parseInputJSON)
+import "origin-archive.lang" (pinned, sourceHash)
+import "checking.lang" (objectOf)
+import "bench-search.lang" (mapList)
+import "output.lang" (stopWith)
+
+-- The study holds both the original register and its credited events fixed.
+def registerHash : Text := "105abaa5b7f1cfc8345c261210b1d57faab8480220e87be5c3a3cdbd624f96d3"
+def priorHash : Text := "4a337d19312306cddcfe2465ccf544a41636c84a385c99ce3c156a50eae938ef"
+def EntryHash : Type 0 := Prod Text Text
+def Document : Type 0 := Prod Text Json
+def Documents : Type 0 := List Document
+def manifest : List EntryHash := [pair "aligned" "7c88cbdf7b96104a81231ad2006b82f470965061d9f06cddd150f3ab629dd12d", pair "mixed" "43ff5842b2fc81c44f5cc5394a802bf256cbef854c0063a1a083aa3b804fd3b9", pair "carrier" "90c04756ecd11e6913532d132683cef9eca581006e31bc1aa7c174f4815a2a38", pair "borrowed" "aaff141e1d6d930a45c250c13de46004fd6d344a2240f9e30626d6e131b9f8ed", pair "previous" "aa8aefb7148b264a64cf118f743036f81af42c11cda69b1c6bc40a8b9c0bf7ed", pair "shifted" "c0dd6b9ab6b9ab5b63bd4ce415cf25db80c646e93464be2658e83a442efd9707", pair "cancelled" "b1eeba0d9eae7214aa1db9ca6dcae85903a25253ad9903e45275751d9bd0383b", pair "omitted" "0a65e51b79940039fa2a4afc2cd481163f05a19daf67cf2d72e59395de6ee19f"]
+def sample : EntryHash := pair "aligned" (digest b"first")
+def matches : EntryHash -> Bytes -> Bool := fun (x : EntryHash) (b : Bytes) => textEq (second x) (digest b)
+def path : EntryHash -> Bytes := fun (x : EntryHash) => textToBytes "delivery-scopes/study/{first x}.json"
+def archiveLaw : Path (Prod Bytes (Prod Bool Bool)) (pair (path sample) (pair (matches sample b"first") (matches sample b"other"))) (pair b"delivery-scopes/study/aligned.json" (pair true false)) := refl
+
+def hashes : Json := objectOf (mapList EntryHash Document (fun (x : EntryHash) => pair (first x) (jsonText (second x))) manifest)
+def Consumer : Type 0 := Documents -> Script ExitCode
+def Reader : Type 0 := Consumer -> Script ExitCode
+def loadNext : EntryHash -> Reader -> Reader := fun (x : EntryHash) (rest : Reader) (k : Consumer) => readAsset (path x) (fun (b : Bytes) => boolIf (matches x b) (parseInputJSON b (fun (j : Json) => rest (fun (ds : Documents) => k (cons (pair (first x) j) ds)))) (stopWith "scope-file-changed"))
+def loadAll : Reader := fold loadNext (fun (k : Consumer) => k nil) manifest
+def Sources : Type 0 := Json -> Json -> Json -> Documents -> Script ExitCode
+def references : Sources -> Script ExitCode := fun (k : Sources) => pinned b"bridges/labeled.json" sourceHash (fun (catalog : Json) => pinned b"collection/separate.json" registerHash (fun (events : Json) => pinned b"collection/audit.json" priorHash (fun (base : Json) => loadAll (k catalog events base))))

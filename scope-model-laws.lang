@@ -1,0 +1,23 @@
+import "scope-model.lang" (Visit, Target, visit, Verdict, agreed, incomplete, inactive, absent, unfinished, wrongCarrier, wrongParcel, wrongOccurrence, wrongInterval, judge, decode, asEvidence, visitJSON, lookup, scopeName, permits)
+import "field-data.lang" (noEvidence, noEvent, noValues)
+import "checking.lang" (objectOf)
+import "field-types.lang" (ParcelClaim, OccurrenceCode, IntervalBounds, EventStatus, completed, planned, cancelled)
+
+def lot : ParcelClaim := pair "PLOVER" "A-07"
+def slot : IntervalBounds := pair 40 60
+def at : EventStatus -> Target := fun (s : EventStatus) => some (visit lot "E-11" slot s)
+def here : Target := at completed
+def sample : ParcelClaim -> OccurrenceCode -> IntervalBounds -> Target := fun (p : ParcelClaim) (e : OccurrenceCode) (w : IntervalBounds) => some (visit p e w completed)
+def earlier : Target := sample lot "E-07" (pair 10 30)
+def swapped : Target := sample (pair "PLOVER" "A-08") "E-11" slot
+def carrier : Target := sample (pair "CONDOR" "A-07") "E-11" slot
+def scopeLaw : Path (List Verdict) [judge here here, judge here carrier, judge here swapped, judge here earlier, judge here (sample lot "E-10" slot), judge here (sample lot "E-11" (pair 39 60)), judge here (sample lot "E-11" (pair 41 60)), judge here (sample lot "E-11" (pair 40 59)), judge here (sample lot "E-11" (pair 40 61)), judge here (sample lot "E-11" (pair 60 80)), judge here (at planned), judge here (at cancelled), judge here none, judge (at planned) here, judge (at cancelled) here, judge none here, judge none none] [agreed, wrongCarrier, wrongParcel, wrongOccurrence, wrongOccurrence, wrongInterval, wrongInterval, wrongInterval, wrongInterval, wrongInterval, unfinished, unfinished, absent, inactive, inactive, incomplete, incomplete] := refl
+
+def subject : Visit := visit lot "E-11" slot completed
+def package : Json := objectOf [pair "id" (jsonText "Q-1"), pair "evidence" (objectOf [])]
+def trip : Json := objectOf [pair "id" (jsonText "Q-2"), pair "evidence" (visitJSON subject)]
+def catalog : Json := objectOf [pair "queries" (jsonArray [package, trip])]
+def indexLaw : Path (List (Option Target)) [lookup catalog "Q-1", lookup catalog "Q-2", lookup catalog "Q-3", lookup (objectOf [pair "queries" (jsonArray [trip, trip])]) "Q-2"] [some none, some here, none, none] := refl
+def visitLaw : Path (List Target) [decode noEvidence, decode (pair (some lot) (pair noEvent noValues)), decode (asEvidence subject)] [none, none, here] := refl
+def message : Verdict -> Prod Text Bool := fun (v : Verdict) => pair (scopeName v) (permits v)
+def explainLaw : Path (List (Prod Text Bool)) [message agreed, message incomplete, message inactive, message absent, message unfinished, message wrongCarrier, message wrongParcel, message wrongOccurrence, message wrongInterval] [pair "matched" true, pair "incomplete-query" false, pair "inactive-query" false, pair "missing-scope" false, pair "inactive-record" false, pair "wrong-carrier" false, pair "wrong-parcel" false, pair "wrong-occurrence" false, pair "wrong-interval" false] := refl

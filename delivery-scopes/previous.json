@@ -1,0 +1,16 @@
+{
+  "schema": "delivery-scopes-v1",
+  "registerSha256": "e5cac85afba9bf7a2687d8c53ec74bce1d71573c5ee1c2610976358c77453c24",
+  "assignments": [
+    {
+      "collector": "DEPOT-1",
+      "event": "O-S-A11",
+      "delivery": {
+        "parcel": {"carrier": "PLOVER", "id": "A-07"},
+        "event": "E-A07",
+        "interval": {"start": 1880086400, "end": 1880090000},
+        "status": "completed"
+      }
+    }
+  ]
+}

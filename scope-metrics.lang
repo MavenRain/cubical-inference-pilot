@@ -1,0 +1,27 @@
+import "scope-measure.lang" (FieldScore, Answer, Answers)
+import "scope-model.lang" (Verdict, scopeName)
+import "collection-support.lang" (eventCount, twoEvents, disjoint, eventPair, unmatched)
+import "lineage-support.lang" (Witness)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (objectOf)
+
+def Scores : Type 0 := List FieldScore
+
+def categories : List Text := ["matched", "incomplete-query", "inactive-query", "missing-scope", "inactive-record", "wrong-carrier", "wrong-parcel", "wrong-occurrence", "wrong-interval"]
+def prior : FieldScore -> Int := fun (x : FieldScore) => natToInt (listLen (first x))
+def withEvents : FieldScore -> Bool := fun (x : FieldScore) => intLt 0 (eventCount (second x))
+def multiple : FieldScore -> Bool := fun (x : FieldScore) => twoEvents (second x)
+def affected : FieldScore -> Bool := fun (x : FieldScore) => intLt 0 (natToInt (listLen (unmatched (second x))))
+def total : (FieldScore -> Int) -> Scores -> Json := fun (f : FieldScore -> Int) (xs : Scores) => jsonInt (fold (fun (x : FieldScore) (n : Int) => intAdd n (f x)) 0 xs)
+def count : (FieldScore -> Bool) -> Scores -> Json := fun (f : FieldScore -> Bool) => total (fun (x : FieldScore) => boolIf (f x) 1 0)
+def summary : Scores -> Json := fun (xs : Scores) => objectOf [pair "before" (count (fun (x : FieldScore) => intLt 0 (prior x)) xs), pair "beforeTwo" (count (fun (x : FieldScore) => intLe 2 (prior x)) xs), pair "beforeCredits" (total prior xs), pair "withEvents" (count withEvents xs), pair "atLeastTwoEvents" (count multiple xs), pair "twoDisjointOrigins" (count (fun (x : FieldScore) => disjoint (second x)) xs), pair "withRejections" (count affected xs), pair "eventCredits" (total (fun (x : FieldScore) => eventCount (second x)) xs)]
+def column : (FieldScore -> Bool) -> Answers -> Nat -> Json := fun (f : FieldScore -> Bool) (rs : Answers) (i : Nat) => jsonInt (fold (fun (r : Answer) (n : Int) => boolIf (option false f (listGet (second r) i)) (intAdd 1 n) n) 0 rs)
+def columns : (FieldScore -> Bool) -> Answers -> Json := fun (f : FieldScore -> Bool) (rs : Answers) => arrayOf Nat (column f rs) [0, 1, 2, 3]
+def reasons : Scores -> List Text := fun (xs : Scores) => fold (fun (x : FieldScore) (ys : List Text) => listAppend (mapList Verdict Text scopeName (first x)) ys) nil xs
+def frequencies : List Text -> Json := fun (vs : List Text) => objectOf (mapList Text (Prod Text Json) (fun (s : Text) => pair s (jsonInt (fold (fun (v : Text) (n : Int) => boolIf (textEq s v) (intAdd n 1) n) 0 vs))) categories)
+def tally : Scores -> Json := fun (xs : Scores) => frequencies (reasons xs)
+def evidence : FieldScore -> Json := fun (x : FieldScore) => jsonArray [arrayOf Verdict (fun (v : Verdict) => jsonText (scopeName v)) (first x), option jsonNull (fun (w : Witness) => jsonArray [jsonText (first w), jsonText (second w)]) (eventPair (second x))]
+def byQuery : Bool -> Answers -> Json := fun (full : Bool) (rs : Answers) => boolIf full (fun (_ : Unit) => objectOf (mapList Answer (Prod Text Json) (fun (r : Answer) => pair (first r) (arrayOf FieldScore evidence (second r))) rs)) (fun (_ : Unit) => jsonNull) unit
+def flatten : Answers -> Scores := fun (rs : Answers) => fold (fun (r : Answer) (xs : Scores) => listAppend (second r) xs) nil rs
+def render : Bool -> Text -> Answers -> Json := fun (full : Bool) (p : Text) (rs : Answers) => (fun (xs : Scores) => objectOf [pair "plan" (jsonText p), pair "totals" (summary xs), pair "verdicts" (tally xs), pair "withEventsByField" (columns withEvents rs), pair "atLeastTwoByField" (columns multiple rs), pair "byQuery" (byQuery full rs)]) (flatten rs)

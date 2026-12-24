@@ -1,0 +1,6 @@
+import "scope-certificate.lang" (trip11, subject, shared, firstTrip, credit, pickup)
+import "field-types.lang" (tagTracking)
+import "collection-record.lang" (Decision, registered)
+
+-- Valid for this parcel, collected on another delivery.
+def borrowedTrip : Path Decision (credit trip11 (tagTracking subject shared) firstTrip) (registered pickup) := refl

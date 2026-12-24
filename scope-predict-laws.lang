@@ -1,0 +1,27 @@
+import "scope-predict.lang" (Labels, Inputs, Register, Deliveries, Claims, Reading, inspect, directory, predict, compare, field, select)
+import "checking.lang" (objectOf)
+
+def bounds : Json := objectOf [pair "start" (jsonInt 1), pair "end" (jsonInt 2)]
+def evidence : Text -> Text -> Text -> Json -> Text -> Json := fun (c p n : Text) (w : Json) (s : Text) => objectOf [pair "parcel" (objectOf [pair "id" (jsonText p), pair "carrier" (jsonText c)]), pair "event" (jsonText n), pair "interval" w, pair "status" (jsonText s)]
+def d : Json := evidence "ONE" "P-1" "E-1" bounds "completed"
+def past : Json := evidence "ONE" "P-1" "E-2" bounds "completed"
+def idle : Json := evidence "ONE" "P-1" "E-1" bounds "cancelled"
+def other : Json := evidence "TWO" "P-1" "E-1" bounds "completed"
+def borrowed : Json := evidence "ONE" "P-2" "E-1" bounds "completed"
+def shifted : Json := evidence "ONE" "P-1" "E-1" (objectOf [pair "start" (jsonInt 1), pair "end" (jsonInt 3)]) "completed"
+def compareLaw : Path Labels [compare d (some d), compare d (some past), compare d (some idle), compare d (some shifted), compare d (some other), compare d (some borrowed), compare d none, compare idle none, compare jsonNull (some d)] ["matched", "wrong-occurrence", "inactive-record", "wrong-interval", "wrong-carrier", "wrong-parcel", "missing-scope", "inactive-query", "incomplete-query"] := refl
+def missingSubject : Json := objectOf [pair "event" (jsonText "E-1"), pair "interval" bounds, pair "status" (jsonText "completed")]
+def gapLaw : Path Labels [compare missingSubject (some d), compare (evidence "ONE" "P-1" "" bounds "completed") (some d), compare (evidence "ONE" "P-1" "E-1" jsonNull "completed") (some d), compare (evidence "ONE" "P-1" "E-1" bounds "") (some d)] ["incomplete-query", "incomplete-query", "incomplete-query", "incomplete-query"] := refl
+def row : Text -> Text -> Json -> Json := fun (c n : Text) (j : Json) => objectOf [pair "collector" (jsonText c), pair "event" (jsonText n), pair "delivery" j]
+def book : Deliveries := directory (objectOf [pair "assignments" (jsonArray [row "D-1" "P-1" d, row "D-2" "P-1" past, row "D-1" "P-2" d])])
+def named : Claims := [pair "O-1" (pair "D-1" "P-1"), pair "O-2" (pair "D-2" "P-1"), pair "O-3" (pair "D-1" "P-2"), pair "O-4" (pair "D-1" "P-3")]
+def forecastLaw : Path Reading (predict book d named) (pair ["matched", "wrong-occurrence", "matched", "missing-scope"] ["O-1", "O-3"]) := refl
+def entry : Text -> Text -> Json := fun (f c : Text) => objectOf [pair "collector" (jsonText c), pair "event" (jsonText "X-1"), pair "field" (jsonText f), pair "roots" (jsonArray [jsonText "O-1"])]
+def keys : Register := inspect (objectOf [pair "events" (jsonArray [entry "tracking" "D-1", entry "receipt" "D-2"])])
+def a : Json := jsonArray [jsonText "O-1"]
+def fieldLaw : Path (List (Option Claims)) [field (first keys) a, field (second keys) a, field (first keys) (jsonArray [jsonText "O-0"]), field (first keys) (jsonArray [])] [some [pair "O-1" (pair "D-1" "X-1")], some [pair "O-1" (pair "D-2" "X-1")], none, some []] := refl
+
+def q : Json := objectOf [pair "id" (jsonText "Q-1"), pair "evidence" d]
+def choose : List Json -> Option Inputs := fun (xs : List Json) => select keys (objectOf [pair "Q-1" (jsonArray xs)]) q
+def chosen : Inputs := pair (pair "Q-1" d) [[pair "O-1" (pair "D-1" "X-1")], [pair "O-1" (pair "D-2" "X-1")], [pair "O-1" (pair "D-1" "X-1")], [pair "O-1" (pair "D-2" "X-1")]]
+def orderLaw : Path (List (Option Inputs)) [choose [a, a, a], choose [a, a, a, a], choose [a, a, a, a, a]] [none, some chosen, none] := refl

@@ -1,0 +1,34 @@
+import "scope-model.lang" (visit)
+import "field-types.lang" (trackingKind, planned)
+import "collection-record.lang" (Record, record)
+import "scope-resolution.lang" (Assignment, Sheet, registerKeys, valid)
+import "scope-input.lang" (readSheet, sheetJSON, readAssignments, assignmentJSON)
+import "scope-input-laws.lang" (target, firstTrip, key, line, both, rows, read, example)
+import "checking.lang" (objectOf, every)
+import "bench-search.lang" (mapList)
+
+import "group-controls.lang" (Edit, modify, changeFirst)
+import "history-tests.lang" (replace)
+import "test-runner.lang" (Case)
+import "tests.lang" (runAll, interruptTests)
+
+def Batch : Type 0 := Prod (List Record) Sheet
+def Counts : Type 0 := Prod Nat (Prod Nat Nat)
+def counts : List Bytes -> Option Counts := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 0) (some (pair 383 (pair 384 385))) none
+def countLaw : Path (List (Option Counts)) [counts [], counts [b"x"]] [some (pair 383 (pair 384 385)), none] := refl
+def addEvent : Text -> Batch -> Batch := fun (s : Text) (b : Batch) => pair (cons (record (pair "C-1" s) trackingKind (inr "T-1") s []) (first b)) (cons (pair (pair "C-1" s) target) (second b))
+def makeBatch : Nat -> Batch := fun (n : Nat) => fold (fun (b : Batch) => addEvent "ID-{intToText (natToInt (listLen (second b)))}" b) (pair [] []) n
+def observedLaw : Path (List Sheet) [second (makeBatch 0), second (makeBatch 2)] [[], [pair (pair "C-1" "ID-1") target, pair (pair "C-1" "ID-0") target]] := refl
+def present : Option Sheet -> Bool := option false (fun (_ : Sheet) => true)
+def observations : Batch -> Prod Bool (Prod Bool Bool) := fun (b : Batch) => (fun (xs : Sheet) => pair (valid (registerKeys (first b)) xs) (pair (present (readAssignments (mapList Assignment Json assignmentJSON xs))) (present (readSheet "digest" (registerKeys (first b)) (sheetJSON "digest" xs))))) (second b)
+def limitLaw : Path (List (Prod Bool (Prod Bool Bool))) [observations (makeBatch 0), observations (makeBatch 2), observations (pair rows both), observations (pair rows [line, line]), observations (pair [] [line])] [pair true (pair true true), pair true (pair true true), pair true (pair true true), pair false (pair true false), pair false (pair true false)] := refl
+def changeLine : Edit -> Edit := fun (e : Edit) => modify "assignments" (changeFirst e)
+def changeVisit : Edit -> Edit := fun (e : Edit) => changeLine (modify "delivery" e)
+def editLaw : Path (List (Option Sheet)) [read (changeVisit (replace "status" (jsonText "planned")) example), read (changeVisit (replace "event" jsonNull) example)] [some [pair key (visit (pair "BIRD" "P-1") "E-2" (pair 30 50) planned)], none] := refl
+
+def boundary : Text -> Nat -> Bool -> Case := fun (s : Text) (n : Nat) (ok : Bool) => pair s (scriptPure Bool ((fun (v : Prod Bool (Prod Bool Bool)) => every [boolIf ok (first v) (boolNot (first v)), boolIf ok (first (second v)) (boolNot (first (second v))), boolIf ok (second (second v)) (boolNot (second (second v)))]) (observations (makeBatch n))))
+def invalid : Text -> Json -> Case := fun (s : Text) (j : Json) => pair s (scriptPure Bool (boolNot (present (read j))))
+def refuse : Text -> Edit -> Case := fun (s : Text) (e : Edit) => invalid s (e example)
+def cases : Counts -> List Case := fun (ns : Counts) => ([boundary "empty assignments" 0 true, boundary "383 keys" (first ns) true, boundary "384 keys" (first (second ns)) true, boundary "385 keys" (second (second ns)) false, invalid "duplicate" (sheetJSON "digest" [line, line]), invalid "conflicting delivery" (sheetJSON "digest" [line, pair key firstTrip]), invalid "additional unused key" (sheetJSON "digest" [line, pair (pair "D-3" "K-1") target]), refuse "unknown schema" (replace "schema" (jsonText "other")), refuse "no pin" (replace "registerSha256" jsonNull), refuse "wrong pin" (replace "registerSha256" (jsonText "other")), refuse "unexpected property" (replace "override" jsonNull), refuse "missing delivery" (changeLine (fun (_ : Json) => objectOf [pair "collector" (jsonText "D-1"), pair "event" (jsonText "K-1")])), refuse "null row" (changeLine (fun (_ : Json) => jsonNull)), refuse "null delivery" (changeLine (replace "delivery" jsonNull)), refuse "extra root" (changeLine (replace "root" (jsonText "O-1"))), refuse "no collector" (changeLine (replace "collector" jsonNull)), refuse "unknown carrier" (changeVisit (modify "parcel" (replace "carrier" (jsonText "UNKNOWN")))), refuse "malformed identifier" (changeVisit (modify "parcel" (replace "id" (jsonText "bad")))), refuse "missing occurrence" (changeVisit (replace "event" jsonNull)), refuse "inverted interval" (changeVisit (modify "interval" (replace "end" (jsonInt 10)))), refuse "zero length interval" (changeVisit (modify "interval" (replace "end" (jsonInt 30)))), refuse "incomplete interval" (changeVisit (modify "interval" (replace "start" jsonNull))), refuse "wrong status" (changeVisit (replace "status" (jsonText "done"))), refuse "no status" (changeVisit (replace "status" jsonNull)), refuse "extra reading" (changeVisit (replace "tracking" (jsonText "T-1"))), refuse "null reading" (changeVisit (replace "receipt" jsonNull))])
+def refused : Script ExitCode := scriptPure ExitCode (exitCodeOf 2)
+def checks : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option refused (fun (ns : Counts) => runAll (cases ns)) (counts args))) interruptTests

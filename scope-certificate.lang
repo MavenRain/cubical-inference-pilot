@@ -1,0 +1,22 @@
+import "scope-transport.lang" (SheetFor, screen)
+import "scope-resolution.lang" (accepted)
+import "scope-model.lang" (visit)
+import "collection-record.lang" (Decision, registered, missing, EventKey, record, index, decide)
+import "collection-transport.lang" (Register, Findings, number)
+import "origin-transport.lang" (origin)
+import "field-types.lang" (TrackingNumber, TrackingAt, tagTracking, DeliveryIdentity, ParcelIdentity, trackingKind, completed)
+
+-- One tracking number is valid for this parcel on both visits. A pickup
+-- recorded on its first visit cannot corroborate the later delivery.
+def subject : ParcelIdentity := pack (pair "PLOVER" "A-07") refl
+def trip7 : DeliveryIdentity := pair subject (pair (pack "E-A07" refl) (pair (pack (pair 1880086400 1880090000) refl) (pack completed refl)))
+def trip11 : DeliveryIdentity := pair subject (pair (pack "E-A11" refl) (pair (pack (pair 1880432000 1880435600) refl) (pack completed refl)))
+def shared : TrackingNumber := pack (inl "T-A07") refl
+def pickup : EventKey := pair "DEPOT-1" "O-S-A11"
+def archive : Register := pack [record pickup trackingKind (inr "T-A07") "O-S-A11-H3-DE" ["O-S-A11-H3-DW"]] refl
+def firstTrip : SheetFor archive := pack [pair pickup (visit (pair "PLOVER" "A-07") "E-A07" (pair 1880086400 1880090000) completed)] refl
+def lastTrip : SheetFor archive := pack [pair pickup (visit (pair "PLOVER" "A-07") "E-A11" (pair 1880432000 1880435600) completed)] refl
+def fromRegister : (d : DeliveryIdentity) -> TrackingAt (first d) -> Decision := fun (d : DeliveryIdentity) (n : TrackingAt (first d)) => decide (index (witness archive)) trackingKind "O-S-A11-H3-DE" (inr (number d n))
+def roots : (d : DeliveryIdentity) -> TrackingAt (first d) -> Findings trackingKind := fun (d : DeliveryIdentity) (n : TrackingAt (first d)) => pair (pair (origin trackingKind "O-S-A11-H3-DE") (fromRegister d n)) []
+def credit : (d : DeliveryIdentity) -> TrackingAt (first d) -> SheetFor archive -> Decision := fun (d : DeliveryIdentity) (n : TrackingAt (first d)) (s : SheetFor archive) => accepted (second (first (screen trackingKind d archive s (roots d n))))
+def visitsLaw : Path (List Decision) [credit trip7 (tagTracking subject shared) firstTrip, credit trip11 (tagTracking subject shared) firstTrip, credit trip11 (tagTracking subject shared) lastTrip, credit trip7 (tagTracking subject shared) lastTrip] [registered pickup, missing, registered pickup, missing] := refl

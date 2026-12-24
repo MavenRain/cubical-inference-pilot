@@ -1,0 +1,19 @@
+import "scope-metrics.lang" (summary, byQuery, evidence, withEvents, affected, columns, tally)
+import "scope-model.lang" (agreed, absent, wrongOccurrence)
+import "scope-measure.lang" (FieldScore, Answer)
+import "collection-support.lang" (report)
+import "checking.lang" (objectOf, fieldAt)
+
+def silent : FieldScore := pair [] (report [] [] [] none)
+def lost : FieldScore := pair [wrongOccurrence] (report [] ["O-1"] [] none)
+def partial : FieldScore := pair [absent, agreed] (report [pair "C-1" "O-2"] ["O-1"] ["O-2"] none)
+def dual : FieldScore := pair [agreed, agreed] (report [pair "C-1" "O-1", pair "C-1" "O-2"] [] ["O-1", "O-2"] (some (pair "O-1" "O-2")))
+def row : Answer := pair "Q-1" [silent, lost, partial, dual]
+def totalsLaw : Path Json (summary (second row)) (objectOf [pair "before" (jsonInt 3), pair "beforeTwo" (jsonInt 2), pair "beforeCredits" (jsonInt 5), pair "withEvents" (jsonInt 2), pair "atLeastTwoEvents" (jsonInt 1), pair "twoDisjointOrigins" (jsonInt 1), pair "withRejections" (jsonInt 2), pair "eventCredits" (jsonInt 3)]) := refl
+def reasonsLaw : Path Json (tally (second row)) (objectOf [pair "matched" (jsonInt 3), pair "incomplete-query" (jsonInt 0), pair "inactive-query" (jsonInt 0), pair "missing-scope" (jsonInt 1), pair "inactive-record" (jsonInt 0), pair "wrong-carrier" (jsonInt 0), pair "wrong-parcel" (jsonInt 0), pair "wrong-occurrence" (jsonInt 1), pair "wrong-interval" (jsonInt 0)]) := refl
+def auditLaw : Path (List Json) [columns withEvents [row], byQuery false [row], fieldAt (byQuery true [row]) "Q-1", evidence dual] [jsonArray [jsonInt 0, jsonInt 0, jsonInt 1, jsonInt 1], jsonNull, jsonArray [evidence silent, evidence lost, evidence partial, evidence dual], jsonArray [jsonArray [jsonText "matched", jsonText "matched"], jsonArray [jsonText "O-1", jsonText "O-2"]]] := refl
+def rejectedLaw : Path (List Bool) [affected silent, affected lost, affected partial, affected dual] [false, true, true, false] := refl
+def columnLaw : Path Json (columns withEvents [row, pair "Q-2" [dual, silent, partial, dual], pair "Q-3" []]) (jsonArray [jsonInt 1, jsonInt 0, jsonInt 2, jsonInt 2]) := refl
+
+def three : FieldScore := pair [agreed, agreed, wrongOccurrence] (report [pair "C-1" "O-1", pair "C-1" "O-2"] ["O-3"] ["O-1", "O-2"] (some (pair "O-1" "O-2")))
+def thresholdLaw : Path Json (summary [three]) (objectOf [pair "before" (jsonInt 1), pair "beforeTwo" (jsonInt 1), pair "beforeCredits" (jsonInt 3), pair "withEvents" (jsonInt 1), pair "atLeastTwoEvents" (jsonInt 1), pair "twoDisjointOrigins" (jsonInt 1), pair "withRejections" (jsonInt 1), pair "eventCredits" (jsonInt 2)]) := refl

@@ -1,0 +1,38 @@
+import "scope-model.lang" (Target, QueryId, Subject, Verdict)
+import "scope-resolution.lang" (Scopes, Candidate, EntryAtRoot, Findings, review, admitted)
+import "collection-record.lang" (EventKey, registered, Mismatch, Assessment)
+import "field-types.lang" (validCode)
+import "collection-support.lang" (Events, checks, credit, Support)
+import "lineage-graph.lang" (OriginId, Traces)
+import "bench-search.lang" (mapList, collect)
+import "checking.lang" (fieldAt, every)
+import "bridge-input.lang" (sameJSON)
+import "bench-input.lang" (arrayOf)
+import "hybrid-input.lang" (unique)
+
+def Fields : Type 0 := List Events
+def Trial : Type 0 := Prod Subject Fields
+def Trials : Type 0 := List Trial
+def FieldScore : Type 0 := Prod (List Verdict) Support
+def Answer : Type 0 := Prod QueryId (List FieldScore)
+def Answers : Type 0 := List Answer
+
+-- The separate plan is the special case in which each credited label
+-- names its own root and each event number is that root ID.
+def labels : Events -> List OriginId := mapList EventKey OriginId (fun (e : EventKey) => second e)
+def readPair : Json -> Option EventKey := fun (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (intEq (natToInt (listLen xs)) 2) (bind (bind (listGet xs 0) jsonAsText) (fun (c : Text) => bind (bind (listGet xs 1) jsonAsText) (fun (e : Text) => boolIf (boolAnd (validCode c) (validCode e)) (some (pair c e)) none))) none)
+def listed : Events -> Json := fun (xs : Events) => arrayOf OriginId jsonText (labels xs)
+-- With distinct singleton roots and one event per root, the earlier
+-- witness must be the first two labels in credit order, if present.
+def priorPair : Events -> Json := fun (es : Events) => option jsonNull (fun (p : Prod EventKey EventKey) => listed [first p, second p]) (bind (listGet es 0) (fun (a : EventKey) => bind (listGet es 1) (fun (b : EventKey) => some (pair a b))))
+def recover : Json -> Json -> Option Events := fun (row keys : Json) => bind (bind (jsonAsArray keys) (collect Json EventKey readPair)) (fun (es : Events) => boolIf (sameJSON row (jsonArray [keys, jsonArray [], priorPair es])) (some es) none)
+def readEvents : Json -> Option Events := fun (j : Json) => bind (bind (jsonAsArray j) (fun (xs : List Json) => listGet xs 0)) (recover j)
+def exact : Json -> Fields -> Bool := fun (ids : Json) (xs : Fields) => every [intEq (natToInt (listLen xs)) 4, sameJSON ids (arrayOf Events listed xs), every (mapList Events Bool (fun (es : Events) => unique (labels es)) xs)]
+def trial : Json -> Json -> Subject -> Option Trial := fun (base ids : Json) (q : Subject) => bind (bind (jsonAsArray (fieldAt base (first q))) (collect Json Events readEvents)) (fun (xs : Fields) => boolIf (exact (fieldAt ids (first q)) xs) (some (pair q xs)) none)
+
+def roots : Events -> Traces := fun (es : Events) => fold (fun (e : EventKey) (ts : Traces) => mapInsert ts (second e) (pair 0 [second e])) mapEmpty es
+def assessments : Events -> List Assessment := mapList EventKey Assessment (fun (e : EventKey) => pair (second e) (registered e))
+def verdict : EntryAtRoot -> Option Verdict := fun (r : EntryAtRoot) => either (fun (_ : Mismatch) => none) (fun (c : Candidate) => some (second (second c))) (second r)
+def score : Events -> Findings -> Option FieldScore := fun (es : Events) (xs : Findings) => bind (collect EntryAtRoot Verdict verdict xs) (fun (vs : List Verdict) => bind (credit (checks (admitted xs)) (roots es) (labels es)) (fun (c : Support) => some (pair vs c)))
+def measure : Target -> Scopes -> Events -> Option FieldScore := fun (q : Target) (m : Scopes) (es : Events) => score es (review q m (assessments es))
+def answer : Scopes -> Trial -> Option Answer := fun (m : Scopes) (r : Trial) => bind (collect Events FieldScore (measure (second (first r)) m) (second r)) (fun (xs : List FieldScore) => some (pair (first (first r)) xs))

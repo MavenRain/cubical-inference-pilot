@@ -1,0 +1,61 @@
+#lang rzk-1
+
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I)
+  : U := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+#define Subject (Carrier : U) (Parcel : Carrier -> U)
+  : U := Σ (c : Carrier) , Parcel c
+
+-- The occurrence belongs to this parcel. The window belongs to this
+-- occurrence, with completion witnessed for that very window.
+#define Delivery (S : U) (Occurrence : S -> U)
+    (Window : (s : S) -> Occurrence s -> U)
+    (Done : (s : S) -> (e : Occurrence s) -> Window s e -> U)
+  : U := Σ (s : S) , Σ (e : Occurrence s) ,
+         Σ (w : Window s e) , Done s e w
+
+#define Pickup (Collector : U) (Event : Collector -> U)
+  : U := Σ (c : Collector) , Event c
+
+-- A previously checked observation can refer to its pickup in any
+-- representation. The assignment and expected delivery are separate.
+#define Scoped (D K A : U) (assigned : K -> D) (key : A -> K) (d : D)
+  : U := Σ (x : A) , assigned (key x) = d
+
+#define extend (D K : U) (assigned : K -> D)
+    (A : (i : II) -> U) (key : (i : II) -> A i -> K) (d : (i : II) -> D)
+    (x : A 0_I) (y : A 1_I) (p : PathP A x y)
+    (u : (i : II) -> assigned (key i (p i)) = d i)
+  : PathP (\ i -> Scoped D K (A i) assigned (key i) (d i))
+      (x , u 0_I) (y , u 1_I)
+  := \ i -> (p i , u i)
+
+#define forget (D K : U) (assigned : K -> D)
+    (A : (i : II) -> U) (key : (i : II) -> A i -> K) (d : (i : II) -> D)
+    (x : Scoped D K (A 0_I) assigned (key 0_I) (d 0_I))
+    (y : Scoped D K (A 1_I) assigned (key 1_I) (d 1_I))
+    (p : PathP (\ i -> Scoped D K (A i) assigned (key i) (d i)) x y)
+  : PathP A (first x) (first y)
+  := \ i -> first (p i)
+
+#define recover (D K : U) (assigned : K -> D)
+    (A : (i : II) -> U) (key : (i : II) -> A i -> K) (d : (i : II) -> D)
+    (x : A 0_I) (y : A 1_I) (p : PathP A x y)
+    (u : (i : II) -> assigned (key i (p i)) = d i)
+  : forget D K assigned A key d (x , u 0_I) (y , u 1_I)
+      (extend D K assigned A key d x y p u) = p
+  := refl
+
+-- A parcel match alone is insufficient to build the scoped observation.
+#define accept (Carrier : U) (Parcel : Carrier -> U)
+    (O : Subject Carrier Parcel -> U)
+    (W : (s : Subject Carrier Parcel) -> O s -> U)
+    (C : (s : Subject Carrier Parcel) -> (e : O s) -> W s e -> U)
+    (Depot : U) (Number : Depot -> U) (A : U)
+    (assigned : Pickup Depot Number -> Delivery (Subject Carrier Parcel) O W C)
+    (key : A -> Pickup Depot Number)
+    (d : Delivery (Subject Carrier Parcel) O W C)
+    (x : A) (proof : assigned (key x) = d)
+  : Scoped (Delivery (Subject Carrier Parcel) O W C) (Pickup Depot Number)
+      A assigned key d
+  := (x , proof)
