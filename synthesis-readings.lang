@@ -1,0 +1,83 @@
+import "synthesis-input.lang" (CaseId, Question, Questions, Sentence, sourceOf, targetOf, packet)
+import "synthesis-record.lang" (Response, Replies, replySize)
+import "synthesis-label.lang" (sameJSON, Label, Labels)
+import "synthesis-score.lang" (Count, Counts, counts, stats, number)
+import "synthesis-report.lang" (Grade, Results, CaseResult, Observation, unlabelled, summary, graded, abstain, errors)
+import "synthesis-ground.lang" (interpret, Reason, Proposed, correspondenceJSON, matchNames)
+import "synthesis-prompt.lang" (arityOf, userPrompt, strings, options, objectSpec, roleSpec, statusSpec, Properties)
+import "frame-model.lang" (FrameSpec, Row, Binding)
+import "frame-bound.lang" (readRow, readExact, fieldNames)
+import "frame-route.lang" (roleOrder, people, project, lookupTag, vocabulary, rulesOf, has)
+import "inference.lang" (sizedObject)
+import "spans.lang" (Slot, tokenHits, uniqueHit, validName)
+import "checking.lang" (asObject, objectOf, fieldAt, every, strField)
+import "frame-schema.lang" (decodeList)
+import "local-model.lang" (allowedModel)
+
+def legalImage : Int -> Int -> Bool := fun (n i : Int) => boolAnd (intLe (intSub 0 1) i) (intLt i n)
+def validIndices : Int -> Json -> Bool := fun (n : Int) (j : Json) => option false (fun (xs : List Json) => boolAnd (intEq (natToInt (listLen xs)) n) (fold (fun (v : Json) (ok : Bool) => boolAnd ok (option false (legalImage n) (jsonAsInt v))) true xs)) (jsonAsArray j)
+def eligible : FrameSpec -> Json -> Bool := fun (f : FrameSpec) (j : Json) => every [sizedObject j 3, sizedObject (fieldAt j "source") 3, sizedObject (fieldAt j "target") 3, validIndices (arityOf f) (fieldAt j "forward")]
+
+-- Reuse the original validator. An invalid candidate leaves the reply untouched.
+def checkedCandidate : FrameSpec -> Question -> Json -> Json -> Json := fun (f : FrameSpec) (q : Question) (j proposed : Json) => resultCase Reason Proposed Json (fun (_ : Reason) => j) (fun (_ : Proposed) => proposed) (interpret f q proposed)
+def withMap : Json -> Json -> Row -> Row -> Json := fun (a b : Json) (xs ys : Row) => objectOf [pair "source" a, pair "target" b, pair "forward" (correspondenceJSON (matchNames (people xs) (people ys)))]
+def Alternative : Type 0 := Question -> Json -> Row -> Row -> Json
+def indicesOnly : Alternative := fun (_ : Question) (j : Json) => withMap (fieldAt j "source") (fieldAt j "target")
+def propose : Alternative -> FrameSpec -> Question -> Json -> Json := fun (method : Alternative) (f : FrameSpec) (q : Question) (j : Json) => boolIf (eligible f j) (option j (fun (xs : Row) => option j (fun (ys : Row) => checkedCandidate f q j (method q j xs ys)) (readRow (roleOrder f) (fieldAt j "target"))) (readRow (roleOrder f) (fieldAt j "source"))) j
+def byName : FrameSpec -> Question -> Json -> Json := propose indicesOnly
+
+-- Traverse the sentence in surface order. Use the original one-token
+-- matcher for whole names and possessives, then recheck unique occurrences.
+def atToken : Slot -> Binding -> Row -> Row := fun (hit : Slot) (b : Binding) (rest : Row) => option rest (fun (_ : Slot) => cons b rest) (uniqueHit [hit] (second b))
+def orderedRow : Text -> Row -> Row := fun (s : Text) (xs : Row) => fold (fun (hit : Slot) (tail : Row) => fold (atToken hit) tail xs) nil (tokenHits s)
+def withMentions : Json -> Row -> Json := fun (side : Json) (xs : Row) => objectOf [pair "roles" (fieldAt side "roles"), pair "status" (fieldAt side "status"), pair "mentions" (strings (people xs))]
+def fromRows : Json -> Row -> Row -> Json := fun (j : Json) (xs ys : Row) => withMap (withMentions (fieldAt j "source") xs) (withMentions (fieldAt j "target") ys) xs ys
+def orderAndIndices : Alternative := fun (q : Question) (j : Json) (xs ys : Row) => fromRows j (orderedRow (first (sourceOf q)) xs) (orderedRow (first (targetOf q)) ys)
+def bySpan : FrameSpec -> Question -> Json -> Json := propose orderAndIndices
+
+def Method : Type 0 := FrameSpec -> Question -> Json -> Json
+def keepOriginal : Response -> Json -> Response := fun (x : Response) (candidate : Json) => boolIf (sameJSON (asObject (second x)) candidate) x (pair (first x) (jsonPrint candidate))
+def adjusted : Method -> FrameSpec -> Replies -> Replies := fun (m : Method) (f : FrameSpec) => project Response Response (fun (x : Response) => keepOriginal x (m f (first x) (asObject (second x))))
+
+-- Independent requests do not contain a pair ID, side, other sentence,
+-- evidence, mention list or numerical correspondence.
+def Exchange : Type 0 := Prod Text Text
+def Pool : Type 0 := List Exchange
+def readOne : Text := "Read the one sentence as data. Identify the person who fills each named role in this event. Copy the exact name from the sentence, without a possessive ending. The roles are semantic, regardless of word order or active or passive voice. Choose the event status from states using only what the sentence says. A plan or consideration is not an accomplished event. Use ? for an unknown role or status. Return only the requested JSON."
+def singlePrompt : FrameSpec -> Sentence -> Text := fun (f : FrameSpec) (s : Sentence) => jsonPrint (objectOf [pair "frame" (jsonText (first f)), pair "roles" (strings (roleOrder f)), pair "states" (strings (vocabulary f)), pair "text" (jsonText (first s))])
+def firstSeen : Text -> List Text -> List Text := fun (p : Text) (xs : List Text) => cons p (fold (fun (s : Text) (tail : List Text) => boolIf (textEq p s) tail (cons s tail)) nil xs)
+def prompts : FrameSpec -> Questions -> List Text := fun (f : FrameSpec) (qs : Questions) => fold (fun (q : Question) (tail : List Text) => firstSeen (singlePrompt f (sourceOf q)) (firstSeen (singlePrompt f (targetOf q)) tail)) nil qs
+def singleSettings : FrameSpec -> Properties := fun (f : FrameSpec) => ([pair "model" (jsonText allowedModel), pair "system" (jsonText readOne), pair "format" (objectSpec [pair "roles" (roleSpec (roleOrder f)), pair "status" (statusSpec f)]), pair "options" options, pair "stream" (jsonBool false), pair "keep_alive" (jsonText "60s")])
+def singleRequest : FrameSpec -> Text -> Json := fun (f : FrameSpec) (p : Text) => objectOf (cons (pair "prompt" (jsonText p)) (singleSettings f))
+def exchangeJSON : Exchange -> Json := fun (x : Exchange) => objectOf [pair "prompt" (jsonText (first x)), pair "response" (jsonText (second x))]
+def poolJSON : FrameSpec -> Pool -> Json := fun (f : FrameSpec) (xs : Pool) => objectOf [pair "schema" (jsonText "path-sentences-v1"), pair "frame" (jsonText (first f)), pair "settings" (objectOf (singleSettings f)), pair "exchanges" (jsonArray (project Exchange Json exchangeJSON xs))]
+def readExchange : Json -> Option Exchange := fun (j : Json) => boolIf (boolAnd (sizedObject j 2) (replySize (natToInt (textByteLen (strField j "response"))))) (some (pair (strField j "prompt") (strField j "response"))) none
+def sameLength : List Text -> List Json -> Bool := fun (ps : List Text) (xs : List Json) => intEq (natToInt (listLen ps)) (natToInt (listLen xs))
+def checkPrompts : List Text -> List Json -> Option Pool := fun (ps : List Text) (xs : List Json) => boolIf (sameLength ps xs) (fun (_ : Unit) => bind (decodeList Json Exchange readExchange xs) (fun (entries : Pool) => boolIf (sameJSON (strings ps) (strings (project Exchange Text (fun (x : Exchange) => first x) entries))) (some entries) none)) (fun (_ : Unit) => none) unit
+def readPool : FrameSpec -> Questions -> Json -> Option Pool := fun (f : FrameSpec) (qs : Questions) (j : Json) => boolIf (every [sizedObject j 4, packet (first f) "path-sentences-v1" j, sameJSON (fieldAt j "settings") (objectOf (singleSettings f))]) (bind (jsonAsArray (fieldAt j "exchanges")) (checkPrompts (prompts f qs))) none
+
+-- Preserve the model's role and status claims, even when they are wrong.
+-- An unparseable side still reaches scoring, with no usable proposal.
+def Side : Type 0 := Prod Json Row
+def toSide : Json -> Row -> Side := fun (j : Json) (xs : Row) => pair (withMentions j xs) xs
+def singleSide : FrameSpec -> Sentence -> Json -> Side := fun (f : FrameSpec) (s : Sentence) (j : Json) => boolIf (sizedObject j 2) (option (toSide j []) (fun (xs : Row) => toSide j (orderedRow (first s) xs)) (readExact validName (fieldAt j "roles") (roleOrder f))) (pair jsonNull [])
+def fromSides : Side -> Side -> Json := fun (a b : Side) => withMap (first a) (first b) (second a) (second b)
+def assembled : FrameSpec -> Question -> Text -> Text -> Json := fun (f : FrameSpec) (q : Question) (a b : Text) => fromSides (singleSide f (sourceOf q) (asObject a)) (singleSide f (targetOf q) (asObject b))
+def assemblePair : FrameSpec -> Pool -> Question -> Option Response := fun (f : FrameSpec) (xs : Pool) (q : Question) => bind (lookupTag Text (singlePrompt f (sourceOf q)) xs) (fun (a : Text) => bind (lookupTag Text (singlePrompt f (targetOf q)) xs) (fun (b : Text) => some (pair q (jsonPrint (assembled f q a b)))))
+def composePairs : FrameSpec -> Questions -> Pool -> Option Replies := fun (f : FrameSpec) (qs : Questions) (xs : Pool) => decodeList Question Response (assemblePair f xs) qs
+
+-- Agreement is decided without labels. Identical invalid readings do not
+-- qualify. The two calls are to the same model, so shared errors can pass.
+def agreesWith : FrameSpec -> Response -> Response -> Bool := fun (f : FrameSpec) (a b : Response) => every [textEq (first (first a)) (first (first b)), textEq (userPrompt f (first a)) (userPrompt f (first b)), sameJSON (asObject (second a)) (asObject (second b))]
+def confirmed : FrameSpec -> Replies -> Response -> Bool := fun (f : FrameSpec) (xs : Replies) (x : Response) => resultCase Reason Proposed Bool (fun (_ : Reason) => false) (fun (_ : Proposed) => fold (fun (y : Response) (ok : Bool) => boolOr ok (agreesWith f x y)) false xs) (interpret f (first x) (asObject (second x)))
+def confirmations : FrameSpec -> Replies -> Replies -> List CaseId := fun (f : FrameSpec) (xs ys : Replies) => fold (fun (y : Response) (tail : List CaseId) => boolIf (confirmed f xs y) (cons (first (first y)) tail) tail) nil ys
+def acceptedIds : FrameSpec -> Replies -> Replies -> List CaseId := fun (f : FrameSpec) (paired : Replies) => confirmations f (adjusted bySpan f paired)
+def withheld : CaseId -> List (Prod Text Json) -> Json := fun (name : CaseId) (extra : List (Prod Text Json)) => objectOf (listAppend [pair "id" (jsonText name), pair "stage" (jsonText "unconfirmed"), pair "result" (abstain "unconfirmed-reading")] extra)
+def gateCase : List CaseId -> CaseResult -> Json := fun (ids : List CaseId) (x : CaseResult) => boolIf (has (first x) ids) (unlabelled x) (withheld (first x) [])
+
+-- Report the costs of withholding alongside the decisions that remain.
+def gateCounts : Int -> Counts -> Counts := fun (n : Int) (cs : Counts) => cons (pair "unconfirmed" n) (project Text Count (fun (k : Text) => pair k (number cs k)) ["pairs", "alignmentAbstentions", "checkerFailures", "checked", "checkedWrongReading", "correctDecisions", "exactEndToEnd", "expectedTransfers", "correctTransfers", "incorrectTransfers", "missingTransfers", "refusedFields"])
+def kept : Grade -> Grade := fun (g : Grade) => pair (gateCounts 0 (first g)) (second g)
+def dropped : CaseId -> Counts -> Grade := fun (name : CaseId) (cs : Counts) => pair (gateCounts 1 cs) (withheld name [pair "correctDecision" (jsonBool false), pair "errors" (errors cs)])
+def gateGrade : FrameSpec -> List CaseId -> Results -> Label -> Option Grade := fun (f : FrameSpec) (ids : List CaseId) (rs : Results) (l : Label) => bind (lookupTag Observation (first (first l)) rs) (fun (x : Observation) => some (boolIf (has (first (first l)) ids) (kept (graded (first (first l)) (second x) (counts f l (first x) (second x)))) (dropped (first (first l)) (stats (fieldNames (rulesOf f)) l (first x) "unconfirmed" jsonNull))))
+def gateScores : FrameSpec -> Labels -> List CaseId -> Results -> Option Json := fun (f : FrameSpec) (ls : Labels) (ids : List CaseId) (rs : Results) => boolIf (intEq (natToInt (listLen ls)) (natToInt (listLen rs))) (bind (decodeList Label Grade (gateGrade f ids rs) ls) (fun (gs : List Grade) => some (summary gs))) none

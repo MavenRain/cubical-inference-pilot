@@ -1,0 +1,17 @@
+import "synthesis-readings.lang" (acceptedIds, gateScores)
+import "synthesis-input.lang" (Question)
+import "synthesis-record.lang" (Replies)
+import "synthesis-names-laws.lang" (spec, q, raw, remap, wrongRole)
+import "synthesis-score-laws.lang" (positive, ok)
+import "synthesis-ground-laws.lang" (answer)
+import "synthesis-report.lang" (Results)
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (asObject, fieldAt, intField)
+
+def solo : Replies := [pair q (jsonPrint (remap raw))]
+def other : Question := pair "X" (second q)
+def ungrounded : Replies := [pair q "bad"]
+def agreeLaw : Path (List (List Text)) [acceptedIds spec [pair q raw] solo, acceptedIds spec [pair q wrongRole] solo, acceptedIds spec [pair other raw] solo, acceptedIds spec [] solo, acceptedIds spec ungrounded ungrounded] [["P"], [], [], [], []] := refl
+def result : Results := [pair "Q1" (pair (asObject answer) ok)]
+def observe : List Text -> Results -> Option (List Int) := fun (ids : List Text) (xs : Results) => bind (gateScores sampleSpec [positive] ids xs) (fun (j : Json) => some [intField (fieldAt j "totals") "unconfirmed", intField (fieldAt j "totals") "checked", intField (fieldAt j "totals") "correctDecisions", intField (fieldAt j "totals") "correctTransfers", intField (fieldAt j "totals") "missingTransfers"])
+def scoreLaw : Path (List (Option (List Int))) [observe ["Q1"] result, observe [] result, observe ["Q1"] [], observe [] (listAppend result result)] [some [0, 1, 1, 1, 0], some [1, 0, 0, 0, 1], none, none] := refl

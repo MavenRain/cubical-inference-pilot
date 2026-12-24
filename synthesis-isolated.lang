@@ -1,0 +1,41 @@
+import "synthesis.lang" (WithBatch, WithReplies, withQuestions, withReplies, readSaved, withLabels, emit, runBatch, exportCase, selectResponse)
+import "synthesis-input.lang" (CaseId, Questions)
+import "synthesis-record.lang" (Replies, Response, replySize)
+import "synthesis-readings.lang" (Pool, prompts, singleRequest, poolJSON, readPool, composePairs, acceptedIds, gateScores, gateCase)
+import "synthesis-report.lang" (Results, CaseResult, assessAll, unlabelled)
+import "synthesis-label.lang" (Labels)
+import "local-model.lang" (Reply, localCall)
+import "frame-model.lang" (FrameSpec)
+import "frame-kit.lang" (kit)
+import "frame-route.lang" (project, has)
+import "frame-schema.lang" (symbol)
+import "checking.lang" (objectOf, Source)
+import "pathc.lang" (dispatch, onStop, arg)
+import "output.lang" (stopWith)
+
+-- One fresh request per distinct sentence in this batch.
+def Continue : Type 0 := Pool -> Script ExitCode
+def appendAnswer : Text -> Continue -> Pool -> Text -> Script ExitCode := fun (p : Text) (k : Continue) (xs : Pool) (s : Text) => boolIf (replySize (natToInt (textByteLen s))) (k (listAppend xs [pair p s])) (stopWith "bad-response-length")
+def collect : FrameSpec -> Text -> Continue -> Continue := fun (f : FrameSpec) (p : Text) (k : Continue) (xs : Pool) => scriptBind Reply ExitCode (localCall (textToBytes (jsonPrint (singleRequest f p)))) (resultCase Text Text (Script ExitCode) stopWith (appendAnswer p k xs))
+def gather : WithBatch := fun (f : FrameSpec) (qs : Questions) => fold (collect f) (fun (xs : Pool) => emit (poolJSON f xs)) (prompts f qs) []
+def capture : Entry := entryOf 8388608 4 (dispatch (withQuestions 2 gather)) onStop
+
+def withSingles : FrameSpec -> Questions -> Text -> WithReplies -> Script ExitCode := fun (f : FrameSpec) (qs : Questions) (path : Text) (k : WithReplies) => readSaved path (fun (j : Json) => option (stopWith "invalid-sentences") k (bind (readPool f qs j) (composePairs f qs)))
+def Modes : Type 0 := Replies -> List CaseId -> Script ExitCode
+def withBoth : FrameSpec -> Questions -> Text -> Text -> Modes -> Script ExitCode := fun (f : FrameSpec) (qs : Questions) (a b : Text) (k : Modes) => withSingles f qs a (fun (xs : Replies) => withReplies f qs b (fun (ys : Replies) => k xs (acceptedIds f ys xs)))
+def play : FrameSpec -> Text -> (CaseResult -> Json) -> WithReplies := fun (f : FrameSpec) (schema : Text) (show : CaseResult -> Json) (xs : Replies) => kit (fun (core : Source) => runBatch core f xs (fun (rs : Results) => emit (objectOf [pair "schema" (jsonText schema), pair "frame" (jsonText (first f)), pair "cases" (jsonArray (project CaseResult Json show rs))])))
+def isolated : Text -> WithBatch := fun (a : Text) (f : FrameSpec) (qs : Questions) => withSingles f qs a (play f "path-isolated-replay-v1" unlabelled)
+def together : Text -> Text -> WithBatch := fun (a b : Text) (f : FrameSpec) (qs : Questions) => withBoth f qs a b (fun (xs : Replies) (ids : List CaseId) => play f "path-agreement-replay-v1" (gateCase ids) xs)
+def replay : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 3 (isolated (arg xs 2)) xs)) onStop
+def agree : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 4 (together (arg xs 2) (arg xs 3)) xs)) onStop
+
+def selected : FrameSpec -> CaseId -> Bool -> WithReplies := fun (f : FrameSpec) (name : CaseId) (ok : Bool) (xs : Replies) => boolIf (symbol name) (option (stopWith "unknown-case") (fun (x : Response) => boolIf ok (fun (_ : Unit) => exportCase f x) (fun (_ : Unit) => stopWith "unconfirmed-reading") unit) (selectResponse name xs)) (stopWith "usage")
+def singleProof : Text -> CaseId -> WithBatch := fun (a name : Text) (f : FrameSpec) (qs : Questions) => withSingles f qs a (selected f name true)
+def jointProof : Text -> Text -> CaseId -> WithBatch := fun (a b name : Text) (f : FrameSpec) (qs : Questions) => withBoth f qs a b (fun (xs : Replies) (ids : List CaseId) => selected f name (has name ids) xs)
+def bundle : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 4 (singleProof (arg xs 2) (arg xs 3)) xs)) onStop
+def confirmed : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 5 (jointProof (arg xs 2) (arg xs 3) (arg xs 4)) xs)) onStop
+
+-- Fix agreement before reading labels. Check the independent proposal once.
+def report : FrameSpec -> Labels -> List CaseId -> Results -> Script ExitCode := fun (f : FrameSpec) (ls : Labels) (ids : List CaseId) (rs : Results) => option (stopWith "incomplete-batch") (fun (a : Json) => option (stopWith "incomplete-batch") (fun (b : Json) => emit (objectOf [pair "schema" (jsonText "path-isolated-study-v1"), pair "frame" (jsonText (first f)), pair "isolated" a, pair "agreement" b])) (gateScores f ls ids rs)) (assessAll f ls rs)
+def study : Text -> Text -> Text -> WithBatch := fun (a b labels : Text) (f : FrameSpec) (qs : Questions) => withBoth f qs a b (fun (xs : Replies) (ids : List CaseId) => withLabels f qs labels (fun (ls : Labels) => kit (fun (core : Source) => runBatch core f xs (report f ls ids))))
+def score : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 5 (study (arg xs 2) (arg xs 3) (arg xs 4)) xs)) onStop

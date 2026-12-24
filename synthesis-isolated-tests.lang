@@ -1,0 +1,17 @@
+import "frame-tests.lang" (command)
+import "test-runner.lang" (Case, Transcript, denied, cleanRun, stdoutText)
+import "checking.lang" (asObject, fieldAt, intField, every)
+import "tests.lang" (runAll, interruptTests)
+import "dual-tests.lang" (containsPart)
+
+def frame : Bytes := b"frames/hiring.json"
+def questions : Bytes := b"synthesis/questions/smoke.json"
+def paired : Bytes := b"synthesis/replies/smoke.json"
+def singles : Bytes := b"synthesis/tests/isolated.json"
+def labels : Bytes := b"synthesis/labels/smoke.json"
+def summary : Json -> Json -> Bool := fun (a b : Json) => every [intEq (intField a "pairs") 3, intEq (intField a "exactEndToEnd") 3, intEq (intField a "correctTransfers") 1, intEq (intField b "unconfirmed") 1, intEq (intField b "checked") 1, intEq (intField b "alignmentAbstentions") 1, intEq (intField b "correctDecisions") 2, intEq (intField b "missingTransfers") 0]
+def checkReport : Json -> Bool := fun (j : Json) => summary (fieldAt (fieldAt j "isolated") "totals") (fieldAt (fieldAt j "agreement") "totals")
+def measured : Transcript -> Bool := fun (t : Transcript) => boolAnd (cleanRun t) (checkReport (asObject (stdoutText t)))
+def outputs : Text -> Transcript -> Bool := fun (s : Text) (t : Transcript) => boolAnd (cleanRun t) (containsPart s (stdoutText t))
+def cases : List Case := [command "isolated control and a withheld status disagreement" [b"synthesis-isolated.lang", b"score", frame, questions, singles, paired, labels] measured, command "isolated replay needs no paired replies" [b"synthesis-isolated.lang", b"replay", frame, questions, singles] (outputs "status-not-allowed"), command "withhold a status disagreement without labels" [b"synthesis-isolated.lang", b"agree", frame, questions, singles, paired] (outputs "unconfirmed-reading"), command "export isolated passive" [b"synthesis-isolated.lang", b"bundle", frame, questions, singles, b"S01"] (outputs "def movement0 : PathP"), command "withheld case cannot be exported" [b"synthesis-isolated.lang", b"confirmed", frame, questions, singles, paired, b"S03"] (denied (exitCodeOf 3) "unconfirmed-reading"), command "paired recordings cannot replace single replies" [b"synthesis-isolated.lang", b"replay", frame, questions, paired] (denied (exitCodeOf 3) "invalid-sentences"), command "no labels in single capture" [b"synthesis-isolated.lang", b"capture", frame, labels, questions] (denied (exitCodeOf 1) "usage")]
+def checks : Entry := entryOf 8388608 4 (runAll cases) interruptTests

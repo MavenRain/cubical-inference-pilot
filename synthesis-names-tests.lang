@@ -1,0 +1,18 @@
+import "frame-tests.lang" (command)
+import "test-runner.lang" (Case, Transcript, denied, cleanRun, stdoutText)
+import "checking.lang" (asObject, fieldAt, strField, intField, every)
+import "tests.lang" (runAll, interruptTests)
+import "dual-tests.lang" (containsPart)
+
+def diagnostic : Bytes := b"synthesis/tests/diagnostic.json"
+def questions : Bytes := b"synthesis/questions/smoke.json"
+def labels : Bytes := b"synthesis/labels/smoke.json"
+def smoke : Bytes := b"synthesis/replies/smoke.json"
+def expected : Json -> Bool := fun (t : Json) => every [intEq (intField t "pairs") 3, intEq (intField t "checked") 2, intEq (intField t "correctTransfers") 1, intEq (intField t "incorrectTransfers") 1, intEq (intField t "missingTransfers") 0, intEq (intField t "invalidProposals") 1, intEq (intField t "checkedWrongReading") 1, intEq (intField t "exactEndToEnd") 1]
+def inspect : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "path-grounding-study-v1", expected (fieldAt (fieldAt j "indicesOnly") "totals"), expected (fieldAt (fieldAt j "orderAndIndices") "totals")]
+def scored : Transcript -> Bool := fun (t : Transcript) => boolAnd (cleanRun t) (inspect (asObject (stdoutText t)))
+def proof : Json -> Bool := fun (j : Json) => every [textEq (jsonPrint (fieldAt j "checkedBy")) "[\"errand\",\"rzk\"]", textEq (jsonPrint (fieldAt (fieldAt j "decision") "forward")) "[1,0]", textEq (strField (fieldAt (fieldAt (fieldAt j "decision") "fields") "hiringRecordId") "value") "HR-17", containsPart "def movement0 : PathP" (strField j "errand"), containsPart "#define movement0" (strField j "rzk")]
+def exported : Transcript -> Bool := fun (t : Transcript) => boolAnd (cleanRun t) (proof (asObject (stdoutText t)))
+def reported : Transcript -> Bool := fun (t : Transcript) => every [cleanRun t, textEq (strField (asObject (stdoutText t)) "schema") "path-span-replay-v1", containsPart "role-conflict" (stdoutText t), containsPart "status-not-allowed" (stdoutText t), containsPart "HR-17" (stdoutText t)]
+def cases : List Case := [command "recover an index without repairing roles or malformed JSON" [b"synthesis-names.lang", b"score", b"frames/hiring.json", questions, diagnostic, labels] scored, command "passive bundle from saved names" [b"synthesis-names.lang", b"bundle", b"frames/hiring.json", questions, smoke, b"S01"] exported, command "role conflict has no bundle" [b"synthesis-names.lang", b"bundle", b"frames/hiring.json", questions, smoke, b"S02"] (denied (exitCodeOf 2) "role-conflict"), command "replay without labels" [b"synthesis-names.lang", b"replay", b"frames/hiring.json", questions, smoke] reported, command "reject tampered case set" [b"synthesis-names.lang", b"replay", b"frames/hiring.json", b"synthesis/questions/hiring.json", smoke] (denied (exitCodeOf 3) "invalid-replies")]
+def checks : Entry := entryOf 8388608 4 (runAll cases) interruptTests

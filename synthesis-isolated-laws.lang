@@ -1,0 +1,24 @@
+import "synthesis-readings.lang"
+import "synthesis-input.lang" (Question)
+import "synthesis-record.lang" (Replies)
+import "synthesis-names-laws.lang" (q, spec, sentence, remap, raw)
+import "synthesis-ground.lang" (Attempt, Reason, Proposed, interpret, reject, malformed, unknown)
+import "checking.lang" (asObject, fieldAt)
+import "local-model.lang" (allowedModel)
+import "synthesis-prompt.lang" (options)
+
+def firstPrompt : Text := jsonPrint (asObject "\{\"frame\":\"contact\",\"roles\":[\"caller\",\"receiver\"],\"states\":[\"called\"],\"text\":\"Jo called Kit.\"}")
+def secondPrompt : Text := textReplace "Jo called Kit." "Kit was called by Jo." firstPrompt
+def repeatPair : Question := pair "T" (pair (sentence "Kit was called by Jo.") (sentence "Jo called Kit."))
+def promptLaw : Path (List Text) (prompts spec [q, repeatPair]) [firstPrompt, secondPrompt] := refl
+def message : Json := singleRequest spec firstPrompt
+def noEvidenceLaw : Path (List Json) [fieldAt message "model", fieldAt message "options", fieldAt message "prompt", fieldAt message "system", fieldAt (fieldAt message "format") "required"] [jsonText allowedModel, options, jsonText firstPrompt, jsonText readOne, asObject "[\"roles\",\"status\"]"] := refl
+def response : Text := "\{\"roles\":\{\"caller\":\"Jo\",\"receiver\":\"Kit\"},\"status\":\"called\"}"
+def evidence : Pool := [pair firstPrompt response, pair secondPrompt response]
+def saved : Json := poolJSON spec evidence
+def change : Text -> Text -> Option Pool := fun (a b : Text) => readPool spec [q] (asObject (textReplace a b (jsonPrint saved)))
+def receiptLaw : Path (List (Option Pool)) [readPool spec [q] saved, readPool spec [repeatPair] saved, change "4096" "4097", change "Jo called Kit." "Kit called Jo.", change "path-sentences-v1" "different", change "\"response\":" "\"fields\":false,\"response\":", readPool spec [q] (poolJSON spec [pair firstPrompt response]), readPool spec [q] (poolJSON spec [pair firstPrompt response, pair firstPrompt response]), readPool spec [q] (poolJSON spec [pair firstPrompt "", pair secondPrompt response]), readPool spec [q] (poolJSON spec (listAppend evidence evidence))] [some evidence, none, none, none, none, none, none, none, none, none] := refl
+def joinLaw : Path (List (Option Replies)) [composePairs spec [q] evidence, composePairs spec [q] [pair firstPrompt response]] [some [pair q (jsonPrint (remap raw))], none] := refl
+def try : Text -> Attempt := fun (x : Text) => interpret spec q (assembled spec q response x)
+def invalidLaw : Path (List Attempt) [try "bad", try (textReplace "Jo" "?" response), try (textReplace "called" "?" response), try (textReplace "\"roles\":" "\"keys\":\{},\"roles\":" response), try (textReplace "Kit" "Kip" response), try (textReplace "Jo" "Kit" response)] [reject malformed, reject unknown, reject unknown, reject malformed, reject malformed, reject malformed] := refl
+def lengthLaw : Path (List Bool) [sameLength [firstPrompt, secondPrompt] [jsonNull], sameLength [firstPrompt, secondPrompt] [jsonNull, jsonNull], sameLength [firstPrompt, secondPrompt] [jsonNull, jsonNull, jsonNull]] [false, true, false] := refl

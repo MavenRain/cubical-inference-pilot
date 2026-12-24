@@ -1,0 +1,24 @@
+import "synthesis.lang" (withQuestions, WithBatch, withReplies, withLabels, emit, runBatch, measure, exportCase, selectResponse)
+import "synthesis-input.lang" (CaseId, Questions)
+import "synthesis-record.lang" (Replies)
+import "synthesis-label.lang" (Labels)
+import "synthesis-readings.lang" (adjusted, byName, bySpan)
+import "synthesis-report.lang" (Results, CaseResult, unlabelled)
+import "frame-kit.lang" (kit)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (project)
+import "frame-schema.lang" (symbol)
+import "checking.lang" (objectOf, Source)
+import "output.lang" (stopWith)
+import "pathc.lang" (dispatch, onStop, arg)
+
+-- This diagnostic reuses the frozen replies. It makes no model calls, has
+-- no label-dependent edits and never writes a replacement recording.
+def derive : FrameSpec -> Questions -> Text -> (Replies -> Script ExitCode) -> Script ExitCode := fun (f : FrameSpec) (qs : Questions) (path : Text) (k : Replies -> Script ExitCode) => withReplies f qs path (fun (xs : Replies) => k (adjusted bySpan f xs))
+def recovered : Text -> WithBatch := fun (path : Text) (f : FrameSpec) (qs : Questions) => derive f qs path (fun (xs : Replies) => kit (fun (core : Source) => runBatch core f xs (fun (rs : Results) => emit (objectOf [pair "schema" (jsonText "path-span-replay-v1"), pair "frame" (jsonText (first f)), pair "cases" (jsonArray (project CaseResult Json unlabelled rs))]))))
+def exhibit : Text -> CaseId -> WithBatch := fun (path : Text) (name : CaseId) (f : FrameSpec) (qs : Questions) => boolIf (symbol name) (derive f qs path (fun (xs : Replies) => option (stopWith "unknown-case") (exportCase f) (selectResponse name xs))) (stopWith "usage")
+def contrast : FrameSpec -> Replies -> Labels -> Script ExitCode := fun (f : FrameSpec) (xs : Replies) (ls : Labels) => kit (fun (core : Source) => measure core f ls (adjusted byName f xs) (fun (a : Json) => measure core f ls (adjusted bySpan f xs) (fun (b : Json) => emit (objectOf [pair "schema" (jsonText "path-grounding-study-v1"), pair "frame" (jsonText (first f)), pair "indicesOnly" a, pair "orderAndIndices" b]))))
+def diagnose : Text -> Text -> WithBatch := fun (path labels : Text) (f : FrameSpec) (qs : Questions) => withReplies f qs path (fun (xs : Replies) => withLabels f qs labels (contrast f xs))
+def replay : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 3 (recovered (arg xs 2)) xs)) onStop
+def bundle : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 4 (exhibit (arg xs 2) (arg xs 3)) xs)) onStop
+def score : Entry := entryOf 8388608 4 (dispatch (fun (xs : List Bytes) => withQuestions 4 (diagnose (arg xs 2) (arg xs 3)) xs)) onStop

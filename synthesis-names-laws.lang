@@ -1,0 +1,27 @@
+import "synthesis-readings.lang" (byName, legalImage, bySpan, orderedRow, adjusted)
+import "synthesis-record.lang" (Replies)
+import "synthesis-input.lang" (Sentence, Question)
+import "frame-model.lang" (FrameSpec, permute, Row)
+import "checking.lang" (asObject)
+
+def spec : FrameSpec := pair "contact" (pair ["caller", "receiver"] (pair permute (pair ["called"] [])))
+def sentence : Text -> Sentence := fun (s : Text) => pair s (pair [] (pair none []))
+def q : Question := pair "P" (pair (sentence "Jo called Kit.") (sentence "Kit was called by Jo."))
+def raw : Text := "\{\"source\":\{\"mentions\":[\"Jo\",\"Kit\"],\"roles\":\{\"caller\":\"Jo\",\"receiver\":\"Kit\"},\"status\":\"called\"},\"target\":\{\"mentions\":[\"Kit\",\"Jo\"],\"roles\":\{\"caller\":\"Jo\",\"receiver\":\"Kit\"},\"status\":\"called\"},\"forward\":[0,1]}"
+def recompute : Text -> Json := fun (s : Text) => byName spec q (asObject s)
+def wrongRole : Text := textReplace "\"caller\":\"Jo\",\"receiver\":\"Kit\"" "\"caller\":\"Kit\",\"receiver\":\"Jo\"" raw
+def remap : Text -> Json := fun (s : Text) => asObject (textReplace "[0,1]" "[1,0]" s)
+def mapLaw : Path (List Json) [recompute raw, recompute wrongRole, recompute (textReplace "[0,1]" "[1,0]" raw)] [remap raw, remap wrongRole, remap raw] := refl
+def intact : Text -> Bool := fun (s : Text) => textEq (jsonPrint (recompute s)) (jsonPrint (asObject s))
+def refusalLaw : Path (List Bool) [intact (textReplace "Jo" "Other" raw), intact (textReplace "called" "?" raw), intact (textReplace "forward" "keys" raw), intact (textReplace "[0,1]" "[2,0]" raw), intact (textReplace "[0,1]" "[0]" raw), intact (textReplace "[0,1]" "[0,true]" raw), intact (textReplace "\"forward\":" "\"code\":true,\"forward\":" raw), intact "bad"] [true, true, true, true, true, true, true, true] := refl
+def boundsLaw : Path (List Bool) [legalImage 3 (intSub 0 2), legalImage 3 (intSub 0 1), legalImage 3 0, legalImage 3 1, legalImage 3 2, legalImage 3 3, legalImage 3 4] [false, true, true, true, true, false, false] := refl
+
+def crossed : Text := textReplace "[\"Kit\",\"Jo\"]" "[\"Jo\",\"Kit\"]" raw
+def fromSpans : Text -> Json := fun (s : Text) => bySpan spec q (asObject s)
+def repeated : Question := pair "P" (pair (sentence "Jo called Kit and Jo answered.") (sentence "Kit was called by Jo."))
+def spanLaw : Path (List Json) [recompute crossed, fromSpans crossed, fromSpans wrongRole, fromSpans (textReplace "called" "?" crossed), fromSpans (textReplace "Jo" "Joe" crossed), fromSpans (textReplace "[0,1]" "[0]" crossed), bySpan spec repeated (asObject crossed)] [asObject crossed, remap raw, remap wrongRole, asObject (textReplace "called" "?" crossed), asObject (textReplace "Jo" "Joe" crossed), asObject (textReplace "[0,1]" "[0]" crossed), asObject crossed] := refl
+def sender : Row := [pair "speaker" "Zoe", pair "listener" "Art", pair "guest" "Eve"]
+def occurrenceLaw : Path Row (orderedRow "Eve's call to Arthur reached Art via Zoe." sender) [pair "guest" "Eve", pair "listener" "Art", pair "speaker" "Zoe"] := refl
+
+def original : Replies := [pair q crossed, pair q " broken\n"]
+def replayLaw : Path (Prod Replies Replies) (pair (adjusted byName spec original) (adjusted bySpan spec original)) (pair original [pair q (jsonPrint (remap raw)), pair q " broken\n"]) := refl
