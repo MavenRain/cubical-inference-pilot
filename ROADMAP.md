@@ -6,15 +6,17 @@ The [pilot](README.md) checks field transfers for [declarations](frames/README.m
 
 ## Current experiment
 
-**M5 is active.** Can a fixed neural circuit alongside frozen Qwen reproduce one exact operation, the change of coordinates between two three-person deliveries, without training?
+**M5 remains active.** Can frozen Qwen assign roles directly to mentions and recover more valid transfers without increasing false transfers?
 
-**Decision from M4.** [Path-native retrieval](ranking/README.md) gave the same first choices and decisions as ordinary structured matching in all four comparisons. With supplied roles, both recovered 100 of 100 fields on the primary registry, up from 80 for cosine. With frozen Qwen roles, both transferred 95. Checking local paths before selection added work without improving recall here. Keep the structured selector and independent proof checks. The experiment used a familiar synthetic bank. The advantage of path ranking on other tasks remains open.
+**Decision from the first M5 test.** The [fixed neural circuit](neural/README.md) matched the symbolic change of coordinates and disclosure action on all 110,592 bounded inputs and all 36 held-out pairs. It can serve as a checked alternative for this operation. Keep the symbolic reference, both proof checkers and the structured selector from [M4](ranking/README.md). No Qwen weights changed.
 
-**Next test.** Compile the [delivery change of coordinates](alignment.lang) and its action on a three-slot payload into a small network with fixed weights. Feed it two proposed role assignments in mention order. Keep the exact circuit as a separate reference. A correct permutation can still carry a field under an incorrect reading.
+The [held-out study](neural/summary.json) recovered 13 of 18 transfers and refused all 18 negatives. Qwen made errors on 14 of 72 sentences, including ten readings that failed name grounding. All five misses involved reading errors. In a separate [fixed-reply control](neural/control-results.json), two false transfers passed both checkers. Agreement on the computation still leaves the quality of the proposed reading open.
 
-1. Freeze the input encoding, weights, rejection rule and scoring criteria before evaluating fresh pairs. Give the network no expected permutation, field result or label. Keep Qwen frozen.
-2. Test all 36 pairs of valid orders, missing or repeated assignments, and held-out sentences with renamed or swapped participants. Run the same readings through the network and the exact circuit. Include a control that keeps the original order.
-3. Measure exact agreement on the permutation, transported payload and refusals. Score reading errors and end-to-end false transfers separately against independent labels. Require exact agreement on the bounded operation before substituting it in the pilot. Retain the proof checkers and report any counterexample.
+**Next test.** Compare name copying with assigning roles to numbered mentions on a new, balanced delivery set.
+
+1. Freeze a text-only mention extractor, both prompts, the scoring rule and independent keys before collection. Show both readers the same candidate mentions in order. Let one return names by role and the other return a role for each mention. Allow unknowns and score extraction failures.
+2. Keep Qwen, the network, refusal policy and proof checks fixed. Include all six changes of order, participant swaps, changed names and incomplete events. Do not repair a bad assignment into a permutation.
+3. Compare grounding failures, role and status errors, misses and false transfers. Prefer the new reader only if it increases correct transfers without increasing false transfers, with exact circuit agreement and both proofs on every issued transfer.
 
 ## Milestones in order
 
@@ -24,7 +26,7 @@ The [pilot](README.md) checks field transfers for [declarations](frames/README.m
 | M2 | **Automatic path synthesis** | [Measured on 57 synthetic pairs](synthesis/README.md). Frozen Qwen proposed readings and the external circuit built witnesses. Agreement prevented the observed false transfers at a cost in coverage. [Replay all scores](synthesis/REPLAY.md). |
 | M3 | **Cross-domain generalization** | [Measured in ownership and scheduling](domains/README.md). The frozen pipeline made useful transfers and explicit negative decisions in both. Agreement was exact on 23 of 48 pairs and withheld the rest. [Replay both domains](domains/REPLAY.md). |
 | M4 | **Path-native retrieval** | [Measured at one slot per field](ranking/README.md). Structured and path ranking recovered the same values and chose the same cards in all four conditions. The path preference added no gain here. [Replay all 16 runs](ranking/REPLAY.md). |
-| M5 | **Neural integration** | **Active.** Test whether a compiled circuit can reproduce a bounded part of the external computation without training. Compare against the exact circuit on held-out cases and retain independent checking. |
+| M5 | **Neural integration** | [Fixed circuit verified](neural/README.md). It matched the symbolic arm on all 110,592 bounded inputs and all 36 new pairs. The next test targets the frozen reader. [Replay the comparison](neural/REPLAY.md). |
 
 ## How to choose the next step
 

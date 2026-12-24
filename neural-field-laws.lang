@@ -1,0 +1,18 @@
+import "permutation.lang" (Permutation, abc, group, overGroup)
+import "neural-input.lang" (Disclosures, Routing)
+import "neural-audit.lang" (payloadSpace)
+import "neural-decode.lang" (Decoded, decodeSignals)
+import "neural-net.lang" (neuralRouting, carry)
+import "neural-net-laws.lang" (blankPlane)
+import "neural-agreement-laws.lang" (completeOrder)
+import "neural-reference.lang" (moveWith)
+
+-- Additional checks on the field layers. Vary all 27 inputs at each
+-- routing state, including the inactive state. Do not use text or labels.
+def FieldRow : Type 0 := List Decoded
+def FieldGrid : Type 0 := Prod FieldRow (List FieldRow)
+def allPayloads : (Disclosures -> Decoded) -> FieldRow := fun (f : Disclosures -> Decoded) => fold (fun (d : Disclosures) (xs : FieldRow) => cons (f d) xs) nil payloadSpace
+def deliveredFields : Routing -> FieldRow := fun (r : Routing) => allPayloads (fun (d : Disclosures) => decodeSignals (carry r d))
+def testedFields : FieldGrid := pair (deliveredFields (pair 0 blankPlane)) (overGroup FieldRow (fun (p : Permutation) => deliveredFields (neuralRouting (pair (completeOrder p) (completeOrder abc)))) group)
+def exactFields : FieldGrid := pair (allPayloads (fun (_ : Disclosures) => some none)) (overGroup FieldRow (fun (p : Permutation) => allPayloads (fun (d : Disclosures) => some (some (moveWith p d)))) group)
+def allFieldStates : Path FieldGrid testedFields exactFields := refl

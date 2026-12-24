@@ -1,0 +1,16 @@
+import "permutation.lang" (Permutation, Position, choose3, columns, destination)
+import "neural-input.lang" (Channels, Assignment3, Readings3, Routing)
+import "neural-net-laws.lang" (blankPlane, eSender, eCourier, eRecipient)
+import "neural-audit.lang" (assignmentSpace)
+import "neural-reference.lang" (exactMove, mentionCode)
+
+-- A raw layer-two check over the same 64 by 64 grid as the executable sweep.
+def RoutingGrid : Type 0 := List (List Routing)
+def observationRow : (Readings3 -> Routing) -> Assignment3 -> List Routing := fun (f : Readings3 -> Routing) (a : Assignment3) => fold (fun (b : Assignment3) (xs : List Routing) => cons (f (pair a b)) xs) nil assignmentSpace
+def expectedChannels : Position -> Channels := choose3 Channels eSender eCourier eRecipient
+def rawReference : Readings3 -> Routing := fun (x : Readings3) => option (pair 0 blankPlane) (fun (p : Permutation) => pair 1 (columns Channels (fun (s : Position) => expectedChannels (destination p s)))) (exactMove x)
+
+-- Normalize one first-mention group at a time under the compiler fuel cap.
+def groupByFirst : Text -> List Assignment3 := fun (s : Text) => fold (fun (a : Assignment3) (xs : List Assignment3) => boolIf (textEq (mentionCode (first a)) s) (cons a xs) xs) nil assignmentSpace
+def gridPart : Text -> (Readings3 -> Routing) -> RoutingGrid := fun (s : Text) (f : Readings3 -> Routing) => fold (fun (a : Assignment3) (xs : RoutingGrid) => cons (observationRow f a) xs) nil (groupByFirst s)
+def allSources : Path (List Assignment3) (listAppend (groupByFirst "_") (listAppend (groupByFirst "a") (listAppend (groupByFirst "b") (groupByFirst "c")))) assignmentSpace := refl

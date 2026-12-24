@@ -21,6 +21,8 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Path-native retrieval](ranking/README.md) gives each field one candidate slot. On the primary synthetic delivery bank with supplied roles, cosine recovered 80 of 100 fields. Structured and path ranking both recovered all 100. With frozen Qwen roles, both recovered 95. No false transfers occurred. Preselection path checks changed no decisions relative to structured matching. [Replay the four comparisons](ranking/REPLAY.md) or inspect how a changed receipt leaves [tracking intact](ranking/Q-A02-field-tracking.json).
 
+[A fixed neural circuit](neural/README.md) now computes the three-person change of coordinates and moves disclosure settings alongside frozen Qwen. It matched the symbolic reference on all 110,592 bounded inputs. On 36 fresh pairs both methods made 13 of 18 required transfers, refused all 18 negatives and missed five transfers after reading errors. [Replay all 12 outputs](neural/REPLAY.md) or inspect [two false transfers that passed both checkers with deliberately wrong readings](neural/control-results.json).
+
 ## Try it offline
 
 Use the [Errand compiler build instructions](https://github.com/MavenRain/errand-lang/blob/2d780b6979a82f694330d180a5b9863e51c69ec1/README.md#building-the-compiler) and put `build/langc` on `PATH`. Run these commands from the root of this repository. They need no model server.

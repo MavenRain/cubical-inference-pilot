@@ -1,0 +1,5 @@
+import "neural-net.lang" (neuralRouting)
+import "neural-routing-laws.lang" (RoutingGrid, gridPart, rawReference)
+
+def missingRoutes : Path RoutingGrid (gridPart "_" neuralRouting) (gridPart "_" rawReference) := refl
+def senderRoutes : Path RoutingGrid (gridPart "a" neuralRouting) (gridPart "a" rawReference) := refl
