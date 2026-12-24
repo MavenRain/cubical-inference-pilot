@@ -1,0 +1,26 @@
+import "lineage-graph.lang" (OriginId, Roots, Trace, Traces, unionRoots, lookup)
+import "bench-search.lang" (collect)
+
+-- Total roots and witnesses of disjoint ancestry answer different questions.
+-- A single merge can name many roots. Return an actual pair of credited
+-- labels when the two complete root sets do not intersect.
+def Bundle : Type 0 := Prod OriginId Roots
+def Bundles : Type 0 := List Bundle
+def Witness : Type 0 := Prod OriginId OriginId
+def Support : Type 0 := Prod (List OriginId) (Prod Roots (Option Witness))
+def labels : Support -> List OriginId := fun (s : Support) => first s
+def roots : Support -> Roots := fun (s : Support) => first (second s)
+def disjointPair : Support -> Option Witness := fun (s : Support) => second (second s)
+def size : List OriginId -> Int := fun (ids : List OriginId) => natToInt (listLen ids)
+def twoLabels : Support -> Bool := fun (s : Support) => intLe 2 (size (labels s))
+def twoRoots : Support -> Bool := fun (s : Support) => intLe 2 (size (roots s))
+def twoDisjoint : Support -> Bool := fun (s : Support) => option false (fun (_ : Witness) => true) (disjointPair s)
+def bundle : Traces -> OriginId -> Option Bundle := fun (ts : Traces) (id : OriginId) => bind (lookup ts id) (fun (t : Trace) => boolIf (intLt 0 (size (second t))) (some (pair id (second t))) none)
+def indexRoots : Roots -> Map OriginId Unit := fun (rs : Roots) => fold (fun (s : OriginId) (m : Map OriginId Unit) => mapInsert m s unit) mapEmpty rs
+def separate : Map OriginId Unit -> Roots -> Bool := fun (m : Map OriginId Unit) (rs : Roots) => fold (fun (s : OriginId) (ok : Bool) => option ok (fun (_ : Unit) => false) (mapLookup m s)) true rs
+def candidate : Bundle -> Map OriginId Unit -> Bundle -> Option Witness -> Option Witness := fun (x : Bundle) (m : Map OriginId Unit) (y : Bundle) (best : Option Witness) => boolIf (separate m (second y)) (some (pair (first x) (first y))) best
+def Scan : Type 0 := Prod Bundles (Option Witness)
+def compareNext : Bundle -> Scan -> Scan := fun (x : Bundle) (rest : Scan) => pair (cons x (first rest)) (fold (candidate x (indexRoots (second x))) (second rest) (first rest))
+def initial : Scan := pair [] none
+def score : List OriginId -> Bundles -> Support := fun (ids : List OriginId) (xs : Bundles) => pair ids (pair (unionRoots (fold (fun (x : Bundle) (rs : Roots) => listAppend (second x) rs) nil xs)) (second (fold compareNext initial xs)))
+def support : Traces -> List OriginId -> Option Support := fun (ts : Traces) (ids : List OriginId) => (fun (os : List OriginId) => bind (collect OriginId Bundle (bundle ts) os) (fun (xs : Bundles) => some (score os xs))) (unionRoots ids)

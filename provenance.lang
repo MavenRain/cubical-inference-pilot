@@ -5,23 +5,13 @@ import "origin-study.lang" (runBenchmark)
 import "origin-archive.lang" (catalog, requestUsing, archived)
 import "bench-input.lang" (cancelledRun)
 import "hybrid-vectors.lang" (oneArgument, emitJSON, usage)
-import "test-runner.lang" (recorded, Transcript, cleanRun, stdoutText, stderrText, denied)
-import "output.lang" (stopWith, problem, memberOf)
+import "origin-process.lang" (runBranch)
+import "output.lang" (stopWith)
 import "origin-routes.lang" (Register, Visits, visits)
 import "origin-synthetic.lang" (Scheme, byName, synthetic, copied)
-import "checking.lang" (strField, asObject)
+import "checking.lang" (strField)
 
--- The child receives a branch query. Origin declarations cannot change
--- proof admission, the shortlist, the bound roles, or the reconciliation.
-def invocation : List Bytes := cons b"/usr/bin/env" [b"langc", b"run", b"reconcile.lang", b"branchSearch", b"-"]
-def invocationLaw : Path (List Bytes) invocation [b"/usr/bin/env", b"langc", b"run", b"reconcile.lang", b"branchSearch", b"-"] := refl
-def failure : Transcript -> Text := fun (t : Transcript) => (fun (s : Text) => boolIf (boolAnd (memberOf s ["unknown-query", "invalid-branch-binding", "invalid-branch-query", "invalid-branch-routes", "invalid-branch-history", "invalid-field-evidence", "source-replay-mismatch", "invalid-source-plan", "invalid-certified-route", "proof-check-failed", "uncertified-presentation", "invalid-proof-response", "missing-source", "invalid-proof-command"]) (denied (exitCodeOf 3) s t)) s "branch-retrieval-failed") (strField (asObject (stderrText t)) "reason")
-def bounced : Text -> Transcript := fun (e : Text) => pair (exitCodeOf 3) (pair "" (first (problem e)))
-def childLaw : Path (List Text) [failure (bounced "unknown-query"), failure (bounced "invalid-branch-binding"), failure (bounced "proof-check-failed"), failure (bounced "invalid-branch-history"), failure (bounced "arbitrary"), failure (pair (exitCodeOf 3) (pair "partial" (first (problem "unknown-query"))))] ["unknown-query", "invalid-branch-binding", "proof-check-failed", "invalid-branch-history", "branch-retrieval-failed", "branch-retrieval-failed"] := refl
-def processProblem : ProcResult -> Text := fun (p : ProcResult) => fold (fun (_ : Nat) (_ _ : Bytes) => "branch-invalid-output") (fun (_ : Nat) (_ _ : Bytes) => "branch-interrupted") (fun (_ : FsErr) => "branch-start-failed") (fun (_ _ : Bytes) => "branch-timeout") "branch-output-limit" p
-def processLaw : (e : FsErr) -> Path (List Text) [processProblem (procSignaled 1 b"" b""), processProblem (procSpawnFailed e), processProblem (procTimedOut b"" b""), processProblem procOver] ["branch-interrupted", "branch-start-failed", "branch-timeout", "branch-output-limit"] := fun (e : FsErr) => refl
-def finish : Request -> Natives -> Transcript -> Script ExitCode := fun (q : Request) (ns : Natives) (t : Transcript) => boolIf (cleanRun t) (fun (_ : Unit) => option (stopWith "invalid-provenance-binding") emitJSON (bind (jsonDecode (stdoutText t)) (describe ns q))) (fun (_ : Unit) => stopWith (failure t)) unit
-def retrieve : Request -> Natives -> Pledges -> Script ExitCode := fun (q : Request) (ns : Natives) (_ : Pledges) => option (stopWith "invalid-branch-command") (fun (cmd : CmdSpec) => scriptBind ProcResult ExitCode (procRun cmd (textToBytes (jsonPrint (projection q)))) (fun (p : ProcResult) => option (stopWith (processProblem p)) (finish q ns) (recorded p))) (cmdSpec invocation (durationOf 1800000000000) 262144 8192)
+def retrieve : Request -> Natives -> Pledges -> Script ExitCode := fun (q : Request) (ns : Natives) (_ : Pledges) => runBranch (projection q) "invalid-provenance-binding" (describe ns q)
 def searchFor : Request -> Script ExitCode := fun (q : Request) => catalog (fun (ns : Natives) => option (stopWith "invalid-native-origin") (retrieve q ns) (bindNative ns (pledges q)))
 def parse : Json -> Script ExitCode := fun (j : Json) => option (stopWith "invalid-provenance-query") searchFor (readRequest j)
 def search : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (requestUsing parse))) cancelledRun

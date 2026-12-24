@@ -1,0 +1,27 @@
+import "lineage-predict.lang" (modes)
+import "origin-oracle.lang" (items)
+import "bench-search.lang" (collect)
+import "hybrid-vectors.lang" (emitJSON, readJson, usage)
+import "checking.lang" (fieldAt, objectOf, strField)
+import "bridge-input.lang" (sameJSON)
+import "bench-input.lang" (cancelledRun)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Case)
+import "output.lang" (stopWith)
+
+-- Add the independently checked per-profile counts. The same queries
+-- recur across profiles, so these are counts of field decisions.
+def total : Text -> List Json -> Option Int := fun (k : Text) (xs : List Json) => bind (collect Json Int (fun (x : Json) => jsonAsInt (fieldAt x k)) xs) (fun (ns : List Int) => some (fold intAdd 0 ns))
+def totalLaw : Path (List (Option Int)) [total "x" [objectOf [pair "x" (jsonInt 4)], objectOf [pair "x" (jsonInt 6)]], total "x" [objectOf [pair "y" (jsonInt 1)]], total "x" []] [some 10, none, some 0] := refl
+def locate : Text -> Json -> Option Json := fun (m : Text) (s : Json) => fold (fun (p : Json) (rest : Option Json) => boolIf (textEq (strField p "plan") m) (some (fieldAt p "totals")) rest) none (items s "plans")
+def sumField : List Json -> Text -> Option (Prod Text Json) := fun (xs : List Json) (k : Text) => bind (total k xs) (fun (n : Int) => some (pair k (jsonInt n)))
+def fields : List Text := ["originCredits", "rootCredits", "atLeastTwoOrigins", "atLeastTwoRoots", "twoDisjointOrigins", "lostAtTwo", "gainedAtTwo"]
+def byPlan : List Json -> Text -> Option (Prod Text Json) := fun (xs : List Json) (m : Text) => bind (collect Json Json (locate m) xs) (fun (vs : List Json) => bind (collect Text (Prod Text Json) (sumField vs) fields) (fun (ps : List (Prod Text Json)) => some (pair m (objectOf ps))))
+def decisions : List Json -> List Json := fun (xs : List Json) => fold (fun (j : Json) (rest : List Json) => cons (fieldAt j "decisions") rest) nil xs
+def totals : Json -> Option Json := fun (j : Json) => (fun (xs : List Json) => bind (total "eligible" (decisions xs)) (fun (n : Int) => bind (collect Text (Prod Text Json) (byPlan xs) modes) (fun (ps : List (Prod Text Json)) => some (objectOf [pair "eligible" (jsonInt n), pair "plans" (objectOf ps)])))) (items j "scenarios")
+def withTotals : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => readJson b"lineage/study.json" (fun (j : Json) => option (stopWith "invalid-lineage-study") k (totals j))
+def overview : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq 0 (natToInt (listLen args))) (withTotals emitJSON) usage)) cancelledRun
+def expected : Int -> Int -> Int -> Int -> Json := fun (roots multi disjoint loss : Int) => objectOf [pair "originCredits" (jsonInt 4118), pair "rootCredits" (jsonInt roots), pair "atLeastTwoOrigins" (jsonInt 496), pair "atLeastTwoRoots" (jsonInt multi), pair "twoDisjointOrigins" (jsonInt disjoint), pair "lostAtTwo" (jsonInt loss), pair "gainedAtTwo" (jsonInt 0)]
+def plan : Json -> Text -> Int -> Int -> Int -> Int -> Case := fun (j : Json) (s : Text) (a b c d : Int) => pair "ten profiles, {s}" (scriptPure Bool (sameJSON (fieldAt (fieldAt j "plans") s) (expected a b c d)))
+def examples : Json -> Script ExitCode := fun (j : Json) => runAll [pair "eligible across all profiles" (scriptPure Bool (sameJSON (fieldAt j "eligible") (jsonInt 1606))), plan j "separate" 4118 496 496 0, plan j "renamed" 1766 160 160 336, plan j "per-history" 2102 496 496 0, plan j "per-route" 2774 496 496 0, plan j "diamond" 1766 160 160 336, plan j "overlap" 2102 496 160 0, plan j "shared" 1686 80 80 416]
+def checks : Entry := entryOf 134217728 4 (withTotals examples) interruptTests

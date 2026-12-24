@@ -1,0 +1,45 @@
+import "lineage-graph.lang" (Node, Graph, OriginId, node, key, reading)
+import "lineage-input.lang" (Query, Tables, submitted)
+import "origin-input.lang" (Request, pledges)
+import "origin-synthetic.lang" (Scheme, GridMode, synthetic, copied, perBranch, branchId)
+import "origin-routes.lang" (Visit, Visits)
+import "origin-book.lang" (Natives)
+import "origin-ledger.lang" (sameReading)
+import "history-transport.lang" (Reading)
+import "group-classes.lang" (distinct)
+
+-- Synthetic interventions change ancestry only. Every plan uses exactly
+-- the same per-branch labels and native declarations.
+def Variant : Type 0 := Sum Unit (Sum Unit Unit)
+def Plan : Type 0 := Sum GridMode Variant
+def separate : Plan := inl (inr (inr unit))
+def renamed : Plan := inl (inl (inl unit))
+def byHistory : Plan := inl (inl (inr unit))
+def byRoute : Plan := inl (inr (inl unit))
+def diamond : Plan := inr (inl unit)
+def overlap : Plan := inr (inr (inl unit))
+def shared : Plan := inr (inr (inr unit))
+def plans : List Plan := [separate, renamed, byHistory, byRoute, diamond, overlap, shared]
+def name : Plan -> Text := either (either (either (fun (_ : Unit) => "renamed") (fun (_ : Unit) => "per-history")) (either (fun (_ : Unit) => "per-route") (fun (_ : Unit) => "separate"))) (either (fun (_ : Unit) => "diamond") (either (fun (_ : Unit) => "overlap") (fun (_ : Unit) => "shared")))
+def byName : Bytes -> Option Plan := fun (b : Bytes) => fold (fun (m : Plan) (v : Option Plan) => boolIf (bytesEq b (textToBytes (name m))) (some m) v) none plans
+def scheme : Plan -> Scheme := either (fun (m : GridMode) => inl m) (fun (_ : Variant) => copied)
+
+-- Group by fixed branch coordinates, never by a match on the reading.
+def Groups : Type 0 := Map OriginId OriginId
+def noGroups : Groups := mapEmpty
+def groups : Plan -> Visits -> Groups := fun (m : Plan) (vs : Visits) => boolIf (textEq (name m) "separate") (fun (_ : Unit) => noGroups) (fun (_ : Unit) => fold (fun (v : Visit) (mappings : Groups) => mapInsert mappings (branchId perBranch (first v)) (branchId (scheme m) (first v))) noGroups vs) unit
+def nativeGroups : Plan -> Groups -> Groups := fun (m : Plan) (gs : Groups) => boolIf (textEq (name m) "shared") (mapInsert (mapInsert (mapInsert (mapInsert gs "O-S-A01" "O-S-A01") "O-S-A12" "O-S-A01") "O-S-C01" "O-S-C01") "O-S-C12" "O-S-C01") gs
+
+-- Skip the entire proposed group on disagreement, including a mixture of
+-- disclosures and withdrawals. No parent ever explains away a conflict.
+def Readings : Type 0 := Map OriginId (Option Reading)
+def agree : Reading -> Option Reading -> Option Reading := fun (v : Reading) (prior : Option Reading) => bind prior (fun (w : Reading) => boolIf (sameReading v w) prior none)
+def add : Groups -> Node -> Readings -> Readings := fun (gs : Groups) (x : Node) (rs : Readings) => option rs (fun (p : OriginId) => mapInsert rs p (option (some (reading x)) (agree (reading x)) (mapLookup rs p))) (mapLookup gs (key x))
+def simple : OriginId -> OriginId -> Reading -> Graph := fun (id p : OriginId) (v : Reading) => ([node id v ["P-{p}"], node "P-{p}" v []])
+def forked : OriginId -> OriginId -> Reading -> Graph := fun (id p : OriginId) (v : Reading) => ([node id v ["L-{p}", "R-{p}"], node "L-{p}" v ["P-{p}"], node "R-{p}" v ["P-{p}"], node "P-{p}" v []])
+def merged : OriginId -> OriginId -> Reading -> Graph := fun (id p : OriginId) (v : Reading) => ([node id v ["L-{p}", "R-{p}"], node "L-{p}" v [], node "R-{p}" v []])
+def fragment : Plan -> OriginId -> OriginId -> Reading -> Graph := either (fun (_ : GridMode) => simple) (either (fun (_ : Unit) => forked) (either (fun (_ : Unit) => merged) (fun (_ : Unit) => simple)))
+def expand : Plan -> Groups -> Readings -> Node -> Graph := fun (m : Plan) (gs : Groups) (rs : Readings) (x : Node) => option [x] (fun (p : OriginId) => option [x] (fragment m (key x) p) (bind (mapLookup rs p) (fun (v : Option Reading) => v))) (mapLookup gs (key x))
+def generate : Plan -> Groups -> Graph -> Graph := fun (m : Plan) (gs : Groups) (xs : Graph) => (fun (rs : Readings) => distinct Node key (fold (fun (x : Node) (g : Graph) => listAppend (expand m gs rs x) g) nil xs)) (fold (add gs) mapEmpty xs)
+def tables : Plan -> Visits -> Tables -> Tables := fun (m : Plan) (vs : Visits) (xs : Tables) => (fun (gs : Groups) => pair (generate m (nativeGroups m gs) (first xs)) (generate m gs (second xs))) (groups m vs)
+def example : Plan -> Text -> Natives -> Visits -> Query := fun (m : Plan) (id : Text) (ns : Natives) (vs : Visits) => (fun (q : Request) => pair q (tables m vs (submitted ns q (pledges q)))) (synthetic perBranch id ns vs)

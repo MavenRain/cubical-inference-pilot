@@ -1,0 +1,39 @@
+import "lineage-graph.lang" (OriginId, Parents, Node, Graph, node, key, reading, parents, recordsFit, parentsFit, Traces, checkGraph, covers)
+import "origin-input.lang" (Request, readRequest, requestJSON, Pledges, Tagged, tags, pledges)
+import "origin-wire.lang" (Origin, Claim, label)
+import "origin-ledger.lang" (Facts, Fact, attested, valueOf)
+import "origin-book.lang" (Natives, Book, bindNative, indexNative, book)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "history-transport.lang" (Reading, showReading, readValue)
+import "checking.lang" (objectOf, fieldAt)
+import "bridge-input.lang" (sameJSON)
+import "bench-input.lang" (arrayOf)
+import "bench-search.lang" (collect)
+
+def Tables : Type 0 := Prod Graph Graph
+def Query : Type 0 := Prod Request Tables
+def nodeJSON : Node -> Json := fun (x : Node) => objectOf [pair "origin" (jsonText (key x)), pair "reading" (showReading (reading x)), pair "parents" (arrayOf OriginId jsonText (parents x))]
+def tablesJSON : Tables -> Json := fun (gs : Tables) => objectOf [pair "tracking" (arrayOf Node nodeJSON (first gs)), pair "receipt" (arrayOf Node nodeJSON (second gs))]
+def queryJSON : Query -> Json := fun (q : Query) => objectOf [pair "schema" (jsonText "lineage-query-v1"), pair "request" (requestJSON (first q)), pair "lineage" (tablesJSON (second q))]
+def readParents : List Json -> Option Parents := fun (xs : List Json) => boolIf (parentsFit (listLen xs)) (fun (_ : Unit) => collect Json OriginId jsonAsText xs) (fun (_ : Unit) => none) unit
+def readNode : Json -> Option Node := fun (j : Json) => bind (jsonAsText (fieldAt j "origin")) (fun (id : OriginId) => bind (readValue (fieldAt j "reading")) (fun (v : Reading) => bind (bind (jsonAsArray (fieldAt j "parents")) readParents) (fun (ps : Parents) => some (node id v ps))))
+def readGraph : List Json -> Option Graph := fun (xs : List Json) => boolIf (recordsFit (listLen xs)) (fun (_ : Unit) => collect Json Node readNode xs) (fun (_ : Unit) => none) unit
+def fieldGraph : Json -> Text -> Option Graph := fun (j : Json) (k : Text) => bind (jsonAsArray (fieldAt (fieldAt j "lineage") k)) readGraph
+def exact : Json -> Query -> Option Query := fun (j : Json) (q : Query) => boolIf (sameJSON j (queryJSON q)) (some q) none
+def readQuery : Json -> Option Query := fun (j : Json) => bind (readRequest (fieldAt j "request")) (fun (r : Request) => bind (fieldGraph j "tracking") (fun (t : Graph) => bind (fieldGraph j "receipt") (fun (s : Graph) => exact j (pair r (pair t s)))))
+
+-- Unattributed facts still participate in reconciliation, but never start
+-- a lineage. Keep every occurrence until its reading has been checked.
+def claims : (k : ReferenceKind) -> Facts k -> Graph := fun (k : ReferenceKind) (xs : Facts k) => fold (fun (x : Fact k) (g : Graph) => option g (fun (o : Origin k) => cons (node (label k o) (valueOf k x) []) g) (attested k x)) nil xs
+def observed : Book -> Tables := fun (b : Book) => pair (claims trackingKind (first b)) (claims receiptKind (second b))
+def declare : (k : ReferenceKind) -> Claim k Text -> Graph -> Graph := fun (k : ReferenceKind) (x : Claim k Text) (g : Graph) => cons (node (label k (first x)) (second x) []) g
+def includeTag : Tagged -> Tables -> Tables := fun (x : Tagged) (gs : Tables) => pair (declare trackingKind (first (second x)) (first gs)) (declare receiptKind (second (second x)) (second gs))
+def submitted : Natives -> Request -> Pledges -> Tables := fun (ns : Natives) (q : Request) (ps : Pledges) => fold includeTag (observed (book ns (indexNative ps) [])) (tags q)
+
+def Ledger : Type 0 := Prod Traces Traces
+def Verdict : Type 0 := Sum Text Ledger
+def invalid : Text -> Verdict := fun (s : Text) => inl s
+def verified : Traces -> Traces -> Verdict := fun (t r : Traces) => inr (pair t r)
+def validate : Tables -> Tables -> Verdict := fun (xs gs : Tables) => either invalid (fun (t : Traces) => either invalid (verified t) (checkGraph (second xs) (second gs))) (checkGraph (first xs) (first gs))
+def preflight : Natives -> Query -> Verdict := fun (ns : Natives) (q : Query) => option (invalid "invalid-native-origin") (fun (ps : Pledges) => validate (submitted ns (first q) ps) (second q)) (bindNative ns (pledges (first q)))
+def matchesBook : Book -> Tables -> Bool := fun (b : Book) (gs : Tables) => (fun (xs : Tables) => boolAnd (covers (first xs) (first gs)) (covers (second xs) (second gs))) (observed b)

@@ -131,4 +131,4 @@ langc run provenance-tests.lang native
 
 ## Next experiment
 
-**Follow renamed copies back to their roots.** Give each declared origin a record with optional parent observations. Check the field, reading and ancestry, reject missing parents and cycles, and count distinct roots alongside distinct labels. Start with eight labels derived from one observation and a control with eight separate roots. Make the remaining assumptions about the original observations explicit.
+[Follow renamed copies back to their roots](../lineage/README.md). The next experiment keeps eight labels fixed and varies their declared parents. It checks for missing records, changed readings and cycles, then counts both distinct roots and pairs of reports whose root sets are disjoint.

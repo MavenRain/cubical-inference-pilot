@@ -1,0 +1,8 @@
+import "lineage-certificate.lang" (track, value, diamond, Audit, actual, claimed)
+import "lineage-transport.lang" (Ancestry, derived)
+import "field-types.lang" (trackingKind)
+
+-- Correct claim, immediate parents, reading and depth, but a relay is
+-- presented as the root. The checker must reject this endpoint.
+def forged : Ancestry trackingKind := derived trackingKind (track "O-1") (pair (track "O-2") [track "O-3"]) (pair (track "O-3") [])
+def wrongRoot : Path (Option (Audit trackingKind)) (actual trackingKind diamond (track "O-1")) (some (claimed trackingKind value forged 2)) := refl

@@ -1,0 +1,22 @@
+import "lineage-input.lang" (Tables, Query, readQuery, Ledger, preflight)
+import "lineage-credit.lang" (describe)
+import "origin-input.lang" (Request, projection)
+import "origin-book.lang" (Natives)
+import "origin-archive.lang" (catalog, archived, requestUsing)
+import "origin-routes.lang" (Register)
+import "origin-process.lang" (runBranch)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (oneArgument, emitJSON)
+import "output.lang" (stopWith)
+
+-- No labels, parents or derived support can influence branch retrieval.
+def forRetrieval : Query -> Json := fun (x : Query) => projection (first x)
+def erasureLaw : (q : Request) -> (gs : Tables) -> Path Json (forRetrieval (pair q gs)) (projection q) := fun (q : Request) (gs : Tables) => refl
+
+def retrieve : Query -> Natives -> Ledger -> Script ExitCode := fun (q : Query) (ns : Natives) (ts : Ledger) => runBranch (forRetrieval q) "invalid-lineage-binding" (describe ns q ts)
+def searchFor : Query -> Script ExitCode := fun (q : Query) => catalog (fun (ns : Natives) => either stopWith (retrieve q ns) (preflight ns q))
+def replayFor : Query -> Script ExitCode := fun (q : Query) => archived (fun (ns : Natives) (j : Json) (_ : Register) => either stopWith (fun (ts : Ledger) => option (stopWith "invalid-lineage-binding") emitJSON (describe ns q ts j)) (preflight ns q))
+def parse : (Query -> Script ExitCode) -> Json -> Script ExitCode := fun (k : Query -> Script ExitCode) (j : Json) => option (stopWith "invalid-lineage-query") k (readQuery j)
+def command : (Query -> Script ExitCode) -> Script ExitCode := fun (k : Query -> Script ExitCode) => scriptBind (List Bytes) ExitCode argv (oneArgument (requestUsing (parse k)))
+def search : Entry := entryOf 134217728 4 (command searchFor) cancelledRun
+def replay : Entry := entryOf 134217728 4 (command replayFor) cancelledRun

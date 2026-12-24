@@ -1,0 +1,27 @@
+import "lineage-credit.lang" (countField, supportJSON, names, table, correctQuery)
+import "lineage-input.lang" (Query)
+import "origin-input.lang" (assignment)
+import "lineage-graph.lang" (Trace, Traces, node, Node)
+import "lineage-support.lang" (Support)
+import "origin-ledger.lang" (Credit, noCredit)
+import "origin-wire.lang" (origin)
+import "field-types.lang" (trackingKind, receiptKind)
+import "checking.lang" (fieldAt, objectOf)
+import "bridge-input.lang" (sameJSON)
+
+def tr : Trace := pair 1 ["O-1"]
+def bank : Traces := mapInsert (mapInsert mapEmpty "O-2" tr) "O-3" tr
+def acknowledged : Credit trackingKind := pair [] (pair [origin trackingKind "O-2", origin trackingKind "O-3"] (pair [origin trackingKind "O-4"] ["S-5"]))
+def blank : Support := pair [] (pair [] none)
+def shared : Support := pair ["O-2", "O-3"] (pair ["O-1"] none)
+def countLaw : Path (List (Option Support)) [countField trackingKind bank acknowledged, countField trackingKind mapEmpty acknowledged, countField receiptKind bank (noCredit receiptKind)] [some shared, none, some blank] := refl
+def check : Text -> Json -> Bool := fun (k : Text) (j : Json) => sameJSON (fieldAt (supportJSON shared) k) j
+def formatLaw : Path (List Bool) [check "distinctOrigins" (jsonInt 2), check "distinctRoots" (jsonInt 1), check "atLeastTwoOrigins" (jsonBool true), check "atLeastTwoRoots" (jsonBool false), check "twoDisjointOrigins" (jsonBool false), check "disjointPair" jsonNull] [true, true, true, true, true, true] := refl
+
+def child : Node := node "O-2" (inr "T-1") ["O-1"]
+def record : Option Json := table bank [child]
+def present : Text -> Json -> Bool := fun (k : Text) (v : Json) => option false (fun (j : Json) => sameJSON (fieldAt (fieldAt j "O-2") k) v) record
+def recordLaw : Path (List Bool) [present "depth" (jsonInt 1), present "reading" (jsonText "T-1"), present "rootIds" (names ["O-1"]), present "parents" (names ["O-1"]), option false (fun (_ : Json) => true) (table mapEmpty [child])] [true, true, true, true, false] := refl
+def example : Query := pair (assignment "Q-1" [] []) (pair [] [])
+def reply : Text -> Text -> Json := fun (schema id : Text) => objectOf [pair "schema" (jsonText schema), pair "query" (jsonText id)]
+def replyLaw : Path (List Bool) [correctQuery example (reply "branch-retrieval-v1" "Q-1"), correctQuery example (reply "branch-retrieval-v1" "Q-2"), correctQuery example (reply "lineage-query-v1" "Q-1")] [true, false, false] := refl

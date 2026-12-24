@@ -1,0 +1,83 @@
+#lang rzk-1
+
+-- A diamond has one root and two derivations. Each can name its own
+-- intermediate observation. Parent and Root are supplied relations.
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I)
+  : U := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+#define Via (Id : U) (Parent : Id -> Id -> U) (x : Id) (r : Id)
+  : U := Σ (m : Id) , Σ (child : Parent x m) , Parent m r
+
+#define Diamond (Id : U) (Parent : Id -> Id -> U) (Root : Id -> U) (x : Id)
+  : U := Σ (r : Id) , Σ (original : Root r) ,
+           Σ (left : Via Id Parent x r) , Via Id Parent x r
+
+-- Lift edges to labelled observations. A lifted parent edge also has to
+-- witness equality of the two readings.
+#define Claim (Id : U) (V : U) : U := Σ (name : Id) , V
+
+#define Edge (Id : U) (V : U) (Parent : Id -> Id -> U)
+  (a : Claim Id V) (b : Claim Id V)
+  : U := Σ (edge : Parent (first a) (first b)) , (second a = second b)
+
+#define Original (Id : U) (V : U) (Root : Id -> U) (o : Claim Id V)
+  : U := Root (first o)
+
+#define stamp-leg (Id : U) (V : U) (Parent : Id -> Id -> U)
+  (x : Id) (r : Id) (v : V) (leg : Via Id Parent x r)
+  : Via (Claim Id V) (Edge Id V Parent) (x , v) (r , v)
+  := ((first leg , v) ,
+      ((first (second leg) , refl) , (second (second leg) , refl)))
+
+#define Stamped (Id : U) (V : U) (Parent : Id -> Id -> U)
+  (Root : Id -> U) (x : Id) (v : V)
+  : U := Diamond (Claim Id V) (Edge Id V Parent) (Original Id V Root) (x , v)
+
+#define stamp (Id : U) (V : U) (Parent : Id -> Id -> U)
+  (Root : Id -> U) (x : Id) (v : V) (d : Diamond Id Parent Root x)
+  : Stamped Id V Parent Root x v
+  := ((first d , v) , (first (second d) ,
+      (stamp-leg Id V Parent x (first d) v (first (second (second d))) ,
+       stamp-leg Id V Parent x (first d) v (second (second (second d))))))
+
+-- Fix the field as the reading varies over the Dedekind interval.
+-- Both arms are carried by the same line, including the common root.
+#define carry (Kind : U) (Names : Kind -> U) (k : Kind)
+  (Parent : Names k -> Names k -> U) (Root : Names k -> U)
+  (x : Names k) (d : Diamond (Names k) Parent Root x)
+  (F : (i : II) -> U) (a : F 0_I) (b : F 1_I) (p : PathP F a b)
+  : PathP (\ i -> Stamped (Names k) (F i) Parent Root x (p i))
+      (stamp (Names k) (F 0_I) Parent Root x a d)
+      (stamp (Names k) (F 1_I) Parent Root x b d)
+  := \ i -> stamp (Names k) (F i) Parent Root x (p i) d
+
+#define root-along (Kind : U) (Names : Kind -> U) (k : Kind)
+  (Parent : Names k -> Names k -> U) (Root : Names k -> U)
+  (x : Names k) (d : Diamond (Names k) Parent Root x)
+  (F : (i : II) -> U) (a : F 0_I) (b : F 1_I) (p : PathP F a b) (i : II)
+  : first (carry Kind Names k Parent Root x d F a b p i) = (first d , p i)
+  := refl
+
+-- Reading erasure retains the complete graph witness, including which
+-- intermediate observation was on each arm.
+#define erase-leg (Id : U) (V : U) (Parent : Id -> Id -> U)
+  (x : Claim Id V) (r : Claim Id V)
+  (leg : Via (Claim Id V) (Edge Id V Parent) x r)
+  : Via Id Parent (first x) (first r)
+  := (first (first leg) ,
+      (first (first (second leg)) , first (second (second leg))))
+
+#define erase (Id : U) (V : U) (Parent : Id -> Id -> U) (Root : Id -> U)
+  (x : Id) (v : V) (d : Stamped Id V Parent Root x v)
+  : Diamond Id Parent Root x
+  := (first (first d) , (first (second d) ,
+      (erase-leg Id V Parent (x , v) (first d) (first (second (second d))) ,
+       erase-leg Id V Parent (x , v) (first d) (second (second (second d))))))
+
+#define recover (Kind : U) (Names : Kind -> U) (k : Kind)
+  (Parent : Names k -> Names k -> U) (Root : Names k -> U)
+  (x : Names k) (d : Diamond (Names k) Parent Root x)
+  (F : (i : II) -> U) (a : F 0_I) (b : F 1_I) (p : PathP F a b) (i : II)
+  : erase (Names k) (F i) Parent Root x (p i)
+      (carry Kind Names k Parent Root x d F a b p i) = d
+  := refl

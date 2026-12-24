@@ -1,0 +1,68 @@
+import "history-transport.lang" (Reading)
+import "origin-ledger.lang" (sameReading)
+import "field-types.lang" (validCode)
+import "group-classes.lang" (distinct)
+import "bench-search.lang" (mapList, collect)
+import "hybrid-input.lang" (unique)
+import "checking.lang" (every)
+
+-- A graph is local to one field. Edges point from a reported observation
+-- to its declared parents. A root has no parents.
+def OriginId : Type 0 := Text
+def Parents : Type 0 := List OriginId
+def Node : Type 0 := Prod OriginId (Prod Reading Parents)
+def Graph : Type 0 := List Node
+def Directory : Type 0 := Map OriginId Node
+def Roots : Type 0 := List OriginId
+def Trace : Type 0 := Prod Int Roots
+def Traces : Type 0 := Map OriginId Trace
+def node : OriginId -> Reading -> Parents -> Node := fun (id : OriginId) (v : Reading) (ps : Parents) => pair id (pair v ps)
+def key : Node -> OriginId := fun (n : Node) => first n
+def reading : Node -> Reading := fun (n : Node) => first (second n)
+def parents : Node -> Parents := fun (n : Node) => second (second n)
+def ids : Graph -> List OriginId := mapList Node OriginId key
+def directory : Graph -> Directory := fun (xs : Graph) => fold (fun (x : Node) (m : Directory) => mapInsert m (key x) x) mapEmpty xs
+
+def recordsFit : Nat -> Bool := fun (count : Nat) => intLe (natToInt count) 192
+def parentsFit : Nat -> Bool := fun (fanIn : Nat) => intLe (natToInt fanIn) 8
+def permitted : Node -> Bool := fun (x : Node) => every [validCode (key x), parentsFit (listLen (parents x)), unique (parents x), every (mapList Text Bool validCode (parents x))]
+def validShape : Graph -> Bool := fun (g : Graph) => boolIf (recordsFit (listLen g)) (fun (_ : Unit) => boolAnd (unique (ids g)) (every (mapList Node Bool permitted g))) (fun (_ : Unit) => false) unit
+
+-- Only parent lists need sorting. Tables are emitted as objects keyed by ID.
+def noParents : Parents := nil
+def insert : OriginId -> Parents -> Parents := fun (p : OriginId) (xs : Parents) => second (fold (fun (x : OriginId) (v : Prod Parents Parents) => pair (cons x (first v)) (boolIf (textLt p x) (cons p (cons x (first v))) (cons x (second v)))) (pair noParents [p]) xs)
+def canonical : Node -> Node := fun (n : Node) => node (key n) (reading n) (fold insert nil (parents n))
+def link : Directory -> Reading -> OriginId -> Bool := fun (m : Directory) (v : Reading) (id : OriginId) => option false (fun (x : Node) => sameReading v (reading x)) (mapLookup m id)
+def connected : Directory -> Node -> Bool := fun (m : Directory) (x : Node) => every (mapList OriginId Bool (link m (reading x)) (parents x))
+def validEdges : Graph -> Bool := fun (g : Graph) => every (mapList Node Bool (connected (directory g)) g)
+def matches : Directory -> Node -> Bool := fun (m : Directory) (x : Node) => link m (reading x) (key x)
+def referenced : Graph -> Graph -> Bool := fun (claims g : Graph) => (fun (names : Map OriginId Unit) => every (mapList Node Bool (fun (x : Node) => option false (fun (_ : Unit) => true) (mapLookup names (key x))) g)) (fold (fun (id : OriginId) (m : Map OriginId Unit) => mapInsert m id unit) mapEmpty (fold (fun (x : Node) (tail : Parents) => listAppend (parents x) tail) (ids claims) g))
+def covers : Graph -> Graph -> Bool := fun (claims g : Graph) => boolAnd (every (mapList Node Bool (matches (directory g)) claims)) (referenced claims g)
+
+-- The union preserves first occurrence in canonical parent order. Depth
+-- measures the longest parent chain, even if shorter paths share its root.
+def unionRoots : Roots -> Roots := distinct OriginId (fun (s : OriginId) => s)
+def combine : List Trace -> Trace := fun (xs : List Trace) => pair (intAdd 1 (fold (fun (x : Trace) (d : Int) => boolIf (intLt d (first x)) (first x) d) 0 xs)) (unionRoots (fold (fun (x : Trace) (rs : Roots) => listAppend (second x) rs) noParents xs))
+def lookup : Traces -> OriginId -> Option Trace := fun (ts : Traces) (p : OriginId) => mapLookup ts p
+def follow : Traces -> Node -> Option Trace := fun (ts : Traces) (n : Node) => boolIf (intEq (natToInt (listLen (parents n))) 0) (some (pair 0 [key n])) (bind (collect OriginId Trace (lookup ts) (parents n)) (fun (xs : List Trace) => some (combine xs)))
+
+-- One pass retires any node whose parents have already been resolved.
+-- A nonempty fixed point contains a cycle. After at most |V| productive
+-- passes nothing can remain, so the original graph supplies the fuel.
+def Work : Type 0 := Prod Graph Traces
+def begin : Graph -> Work := fun (g : Graph) => pair g mapEmpty
+def pending : Traces -> Work := fun (ts : Traces) => pair nil ts
+def advance : Node -> Work -> Work := fun (x : Node) (w : Work) => option (pair (cons x (first w)) (second w)) (fun (t : Trace) => pair (first w) (mapInsert (second w) (key x) t)) (follow (second w) x)
+def count : Work -> Int := fun (w : Work) => natToInt (listLen (first w))
+def progress : Work -> Work -> Option Work := fun (before after : Work) => boolIf (boolOr (intEq (count before) 0) (intLt (count after) (count before))) (some after) none
+def pass : Node -> Option Work -> Option Work := fun (_ : Node) (w : Option Work) => bind w (fun (todo : Work) => progress todo (fold advance (pending (second todo)) (first todo)))
+def finish : Work -> Option Traces := fun (w : Work) => boolIf (intEq (count w) 0) (some (second w)) none
+def resolve : Graph -> Option Traces := fun (g : Graph) => bind (fold pass (some (begin (mapList Node Node canonical g))) g) finish
+
+-- In an acyclic finite graph, if every unclaimed vertex has an incoming
+-- edge, following those edges backwards must reach a claim. Check all
+-- records, even disconnected cycles and claims outside the top hits.
+def Checked : Type 0 := Sum Text Traces
+def reject : Text -> Checked := fun (e : Text) => inl e
+def accept : Traces -> Checked := fun (ts : Traces) => inr ts
+def checkGraph : Graph -> Graph -> Checked := fun (claims g : Graph) => boolIf (validShape g) (fun (_ : Unit) => boolIf (validEdges g) (fun (_ : Unit) => boolIf (covers claims g) (fun (_ : Unit) => option (reject "lineage-cycle") accept (resolve g)) (fun (_ : Unit) => reject "invalid-lineage-coverage") unit) (fun (_ : Unit) => reject "invalid-lineage-edge") unit) (fun (_ : Unit) => reject "invalid-lineage-shape") unit

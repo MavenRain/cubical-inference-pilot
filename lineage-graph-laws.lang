@@ -1,0 +1,40 @@
+import "lineage-graph.lang" (Node, Graph, node, validShape, recordsFit, parentsFit, canonical, validEdges, covers, Trace, Traces, follow, OriginId, lookup, resolve, checkGraph, Work, progress, begin)
+import "history-transport.lang" (Reading, withheld)
+
+def a : Reading := inr "T-1"
+def b : Reading := inr "T-2"
+def start : Node := node "O-1" a []
+def step : Node := node "O-2" a ["O-1"]
+def within : Nat -> Nat -> Bool := fun (count fanIn : Nat) => boolAnd (recordsFit count) (parentsFit fanIn)
+def capacityLaw : Path (List Bool) [within 0 0, within 191 7, within 192 8, within 193 8, within 192 9, within 193 9] [true, true, true, false, false, false] := refl
+def shapeLaw : Path (List Bool) [validShape [], validShape [start, step], validShape [start, start], validShape [node "O-1" b [], start], validShape [node "O-1" a ["O-2", "O-2"]], validShape [node "NO" a []], validShape [node "O-1" a ["bad"]]] [true, true, false, false, false, false, false] := refl
+
+def other : Node := node "O-3" a []
+def merge : Node := node "O-4" a ["O-3", "O-2"]
+def quiet : Node := node "O-5" withheld []
+def edgeLaw : Path (List Bool) [validEdges [merge, start, step, other], validEdges [step], validEdges [node "O-1" b [], step], validEdges [node "O-1" withheld [], step], validEdges [quiet, node "O-6" withheld ["O-5"]], validEdges [node "O-6" a ["O-5"], quiet]] [true, false, false, false, true, false] := refl
+def canonicalLaw : Path (List Node) [canonical merge, canonical (node "O-7" a ["O-3", "O-1", "O-4", "O-2"])] [node "O-4" a ["O-2", "O-3"], node "O-7" a ["O-1", "O-2", "O-3", "O-4"]] := refl
+def reachLaw : Path (List Bool) [covers [step] [step, start], covers [step, step] [start, step], covers [step] [other, step, start], covers [step] [start], covers [node "O-2" b []] [step, start], covers [node "O-2" withheld []] [step, start], covers [] [], covers [] [quiet]] [true, true, false, false, false, false, true, false] := refl
+
+def t1 : Trace := pair 0 ["O-1"]
+def t2 : Trace := pair 1 ["O-1"]
+def t3 : Trace := pair 0 ["O-3"]
+def firstTwo : Traces := mapInsert (mapInsert mapEmpty "O-1" t1) "O-2" t2
+def completed : Traces := mapInsert firstTwo "O-3" t3
+def followLaw : Path (List (Option Trace)) [follow mapEmpty start, follow mapEmpty step, follow firstTwo step, follow firstTwo merge, follow completed (canonical merge), follow completed (node "O-7" a ["O-1", "O-2"])] [some t1, none, some t2, none, some (pair 2 ["O-1", "O-3"]), some (pair 2 ["O-1"])] := refl
+
+def rootQuery : Graph -> OriginId -> Option Trace := fun (g : Graph) (id : OriginId) => bind (resolve g) (fun (ts : Traces) => lookup ts id)
+def bridge : Node := node "O-3" a ["O-1"]
+def back : Node := node "O-1" a ["O-2"]
+def self : Node := node "O-1" a ["O-1"]
+def escaping : Node := node "O-1" a ["O-2", "O-3"]
+def works : Graph -> Bool := fun (g : Graph) => option false (fun (_ : Traces) => true) (resolve g)
+def resolutionLaw : Path (List (Option Trace)) [rootQuery [start, step, bridge, merge] "O-4", rootQuery [merge, bridge, step, start] "O-4", rootQuery [step, merge, other, start] "O-4", rootQuery [merge, step, start, other] "O-2"] [some (pair 2 ["O-1"]), some (pair 2 ["O-1"]), some (pair 2 ["O-1", "O-3"]), some t2] := refl
+def cycleLaw : Path (List Bool) [works [], works [self], works [step, back], works [step, back, other], works [step, escaping, other], works [start, step, other]] [true, false, false, false, false, true] := refl
+
+def verdict : Graph -> Graph -> Text := fun (claims g : Graph) => either (fun (s : Text) => s) (fun (_ : Traces) => "ok") (checkGraph claims g)
+def validationLaw : Path (List Text) [verdict [] [], verdict [step] [step, start], verdict [step] [start, step, step], verdict [step] [step], verdict [step] [step, node "O-1" b []], verdict [step] [step, start, other], verdict [step, node "O-2" b []] [step, start], verdict [step] [step, back], verdict [other] [other, step, back], verdict [self] [self], verdict [] [start]] ["ok", "ok", "invalid-lineage-shape", "invalid-lineage-edge", "invalid-lineage-edge", "invalid-lineage-coverage", "invalid-lineage-coverage", "lineage-cycle", "lineage-cycle", "lineage-cycle", "invalid-lineage-coverage"] := refl
+
+def pendingLaw : Path (List (Option Work)) [progress (begin []) (begin []), progress (begin [step]) (begin [step]), progress (begin [start, step]) (begin [step])] [some (begin []), none, some (begin [step])] := refl
+def full : Node -> Graph := fun (n : Node) => fold (fun (xs : Graph) => cons n xs) nil 193
+def overCapacity : (n : Node) -> Path Bool (validShape (full n)) false := fun (n : Node) => refl

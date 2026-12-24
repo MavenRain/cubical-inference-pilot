@@ -1,0 +1,32 @@
+import "lineage-support.lang" (Support, Witness, support, twoLabels, twoRoots, twoDisjoint, labels, roots, size, disjointPair)
+import "lineage-graph.lang" (OriginId, Graph, Node, Trace, Traces, lookup, key, reading, parents, canonical)
+import "lineage-input.lang" (Query, Tables, Ledger, matchesBook)
+import "origin-ledger.lang" (Credit, usable)
+import "origin-wire.lang" (Origin, label)
+import "origin-credit.lang" (FieldPair, BothRoles, grants, countBoth, response)
+import "origin-book.lang" (Natives, Bound, Indices, attach, indices)
+import "origin-routes.lang" (Register, Visits, visits, registry)
+import "history-transport.lang" (showReading)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "bench-search.lang" (mapList, collect)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (objectOf, strField)
+
+def names : List OriginId -> Json := arrayOf OriginId jsonText
+def pairJSON : Witness -> Json := fun (p : Witness) => names [first p, second p]
+def supportJSON : Support -> Json := fun (s : Support) => objectOf [pair "origins" (names (labels s)), pair "distinctOrigins" (jsonInt (size (labels s))), pair "atLeastTwoOrigins" (jsonBool (twoLabels s)), pair "rootIds" (names (roots s)), pair "distinctRoots" (jsonInt (size (roots s))), pair "atLeastTwoRoots" (jsonBool (twoRoots s)), pair "twoDisjointOrigins" (jsonBool (twoDisjoint s)), pair "disjointPair" (option jsonNull pairJSON (disjointPair s))]
+def countField : (k : ReferenceKind) -> Traces -> Credit k -> Option Support := fun (k : ReferenceKind) (ts : Traces) (c : Credit k) => support ts (mapList (Origin k) OriginId (label k) (usable k c))
+def fields : Json -> Json -> Json := fun (t r : Json) => objectOf [pair "tracking" t, pair "receipt" r]
+def role : Ledger -> FieldPair -> Option Json := fun (ts : Ledger) (cs : FieldPair) => bind (countField trackingKind (first ts) (first cs)) (fun (t : Support) => bind (countField receiptKind (second ts) (second cs)) (fun (r : Support) => some (fields (supportJSON t) (supportJSON r))))
+def both : Ledger -> BothRoles -> Option Json := fun (ts : Ledger) (cs : BothRoles) => bind (role ts (first cs)) (fun (a : Json) => bind (role ts (second cs)) (fun (b : Json) => some (objectOf [pair "supplied" a, pair "qwenReplay" b])))
+
+-- Expose each complete derivation once, including uncredited claims.
+def recordJSON : Node -> Trace -> Json := fun (x : Node) (t : Trace) => objectOf [pair "reading" (showReading (reading x)), pair "parents" (names (parents (canonical x))), pair "depth" (jsonInt (first t)), pair "rootIds" (names (second t))]
+def entry : Traces -> Node -> Option (Prod Text Json) := fun (ts : Traces) (x : Node) => bind (lookup ts (key x)) (fun (t : Trace) => some (pair (key x) (recordJSON x t)))
+def table : Traces -> Graph -> Option Json := fun (ts : Traces) (g : Graph) => bind (collect Node (Prod Text Json) (entry ts) g) (fun (xs : List (Prod Text Json)) => some (objectOf xs))
+def tables : Ledger -> Tables -> Option Json := fun (ts : Ledger) (gs : Tables) => bind (table (first ts) (first gs)) (fun (t : Json) => bind (table (second ts) (second gs)) (fun (r : Json) => some (fields t r)))
+def result : Json -> Json -> Json -> Json := fun (p g s : Json) => objectOf [pair "schema" (jsonText "lineage-retrieval-v1"), pair "basis" (jsonText "declared-ancestry"), pair "independenceVerified" (jsonBool false), pair "provenance" p, pair "lineage" g, pair "support" s]
+def explain : Json -> Ledger -> Tables -> Bound -> Indices -> BothRoles -> Option Json := fun (j : Json) (ts : Ledger) (gs : Tables) (b : Bound) (ms : Indices) (cs : BothRoles) => bind (both ts cs) (fun (s : Json) => bind (tables ts gs) (fun (g : Json) => some (result (response j b ms cs) g s)))
+def boundResult : Json -> Ledger -> Tables -> Bound -> Option Json := fun (j : Json) (ts : Ledger) (gs : Tables) (b : Bound) => boolIf (matchesBook (second b) gs) (fun (_ : Unit) => (fun (ms : Indices) => bind (bind (grants j) (countBoth ms)) (explain j ts gs b ms)) (indices (second b))) (fun (_ : Unit) => none) unit
+def correctQuery : Query -> Json -> Bool := fun (q : Query) (j : Json) => boolAnd (textEq (strField j "schema") "branch-retrieval-v1") (textEq (strField j "query") (first (first q)))
+def describe : Natives -> Query -> Ledger -> Json -> Option Json := fun (ns : Natives) (q : Query) (ts : Ledger) (j : Json) => boolIf (correctQuery q j) (bind (bind (registry j) (fun (rs : Register) => visits rs j)) (fun (vs : Visits) => bind (attach ns vs (first q)) (boundResult j ts (second q)))) none

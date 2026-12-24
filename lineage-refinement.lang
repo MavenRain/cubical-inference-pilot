@@ -1,0 +1,12 @@
+import "lineage-transport.lang" (ReportAt, forward, forget)
+import "origin-refinement.lang" (erase, routes)
+import "origin-wire.lang" (Encoded, runWire)
+import "history-transport.lang" (Four)
+import "permutation.lang" (cab, Controls)
+
+-- Running the original wire representation and forgetting ancestry after
+-- transport agree on each control word used by the two history lengths.
+def encode : (T R : Type 0) -> ReportAt T R -> Encoded T R := fun (T R : Type 0) (v : ReportAt T R) => erase T R (forget T R v)
+def wire : (T R : Type 0) -> ReportAt T R -> Controls -> Option (Encoded T R) := fun (T R : Type 0) (v : ReportAt T R) (ps : Controls) => runWire T R cab ps (encode T R v)
+def project : (T R : Type 0) -> ReportAt T R -> Controls -> Option (Encoded T R) := fun (T R : Type 0) (v : ReportAt T R) (ps : Controls) => bind (forward T R cab ps v) (fun (x : ReportAt T R) => some (encode T R x))
+def commute : (T R : Type 0) -> (v : ReportAt T R) -> Path (Four (Option (Encoded T R))) (routes (Option (Encoded T R)) (wire T R v)) (routes (Option (Encoded T R)) (project T R v)) := fun (T R : Type 0) (v : ReportAt T R) => refl

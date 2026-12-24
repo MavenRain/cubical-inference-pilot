@@ -1,0 +1,17 @@
+import "lineage-synthetic.lang" (Plan, separate, renamed, byHistory, byRoute, diamond, overlap, shared, plans, name, byName, nativeGroups, Groups, generate)
+import "lineage-graph.lang" (Node, Graph, node, checkGraph, Trace, Traces, lookup)
+import "history-transport.lang" (withheld)
+import "bench-search.lang" (mapList)
+
+def roundTrip : Plan -> Option Plan := fun (m : Plan) => byName (textToBytes (name m))
+def schemeLaw : Path (List (Option Plan)) (cons (byName b"bogus") (mapList Plan (Option Plan) roundTrip plans)) [none, some separate, some renamed, some byHistory, some byRoute, some diamond, some overlap, some shared] := refl
+def target : Plan -> Text -> Option Text := fun (m : Plan) (s : Text) => mapLookup (nativeGroups m mapEmpty) s
+def groupingLaw : Path (List (Option Text)) [target shared "O-S-A01", target shared "O-S-A12", target shared "O-S-C01", target shared "O-S-C12", target shared "O-S-B12", target shared "O-S-D12", target renamed "O-S-A01", target separate "O-S-C12"] [some "O-S-A01", some "O-S-A01", some "O-S-C01", some "O-S-C01", none, none, none, none] := refl
+
+def a : Node := node "O-1" (inr "T-1") []
+def b : Node := node "O-2" (inr "T-1") []
+def c : Node := node "O-3" withheld []
+def mapping : Groups := mapInsert (mapInsert (mapInsert mapEmpty "O-1" "G-1") "O-2" "G-1") "O-3" "G-1"
+def view : Plan -> Option Trace := fun (m : Plan) => either (fun (_ : Text) => none) (fun (ts : Traces) => lookup ts "O-1") (checkGraph [a, b] (generate m mapping [a, b]))
+def fixtureLaw : Path (List (Option Trace)) [view renamed, view diamond, view overlap] [some (pair 1 ["P-G-1"]), some (pair 2 ["P-G-1"]), some (pair 1 ["L-G-1", "R-G-1"])] := refl
+def skipLaw : Path (List Graph) [generate renamed mapping [a, b, c], generate diamond mapping [a, c, b], generate overlap mapping [c, a, b], generate separate mapEmpty [a, b]] [[a, b, c], [a, c, b], [c, a, b], [a, b]] := refl

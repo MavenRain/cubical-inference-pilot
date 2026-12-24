@@ -1,0 +1,19 @@
+import "lineage-input.lang" (Tables, Ledger, preflight, matchesBook)
+import "lineage-graph.lang" (node)
+import "origin-input.lang" (Pledge, Tagged, assignment)
+import "origin-book.lang" (Natives, book, indexNative)
+import "origin-wire.lang" (origin)
+import "field-types.lang" (trackingKind, receiptKind)
+import "history-transport.lang" (withheld)
+
+def catalog : Natives := [pair "S-1" (pair (inr "T-1") (inr "R-1")), pair "S-2" (pair withheld (inr "R-2"))]
+def pledge : Text -> Pledge := fun (id : Text) => pair id (pair (some (origin trackingKind "O-1")) none)
+def report : Tagged := pair (pair "B-1" "digest") (pair (pair (origin trackingKind "O-2") (inr "T-1")) (pair (origin receiptKind "O-1") withheld))
+def good : Tables := pair [node "O-1" (inr "T-1") [], node "O-2" (inr "T-1") ["O-1"]] [node "O-1" withheld []]
+def crossed : Tables := pair (first good) [node "O-1" withheld ["O-2"]]
+def test : Text -> Tables -> Text := fun (s : Text) (gs : Tables) => either (fun (e : Text) => e) (fun (_ : Ledger) => "ok") (preflight catalog (pair (assignment "Q-1" [report] [pledge s]) gs))
+def bindingLaw : Path (List Text) [test "S-1" good, test "S-1" crossed, test "S-2" good, test "S-3" good, test "S-1" (pair (first good) []), test "S-1" (pair [node "O-1" (inr "T-2") [], node "O-2" (inr "T-1") []] (second good))] ["ok", "invalid-lineage-edge", "invalid-native-origin", "invalid-native-origin", "invalid-lineage-coverage", "invalid-lineage-coverage"] := refl
+def actualLaw : Path (List Bool) [matchesBook (book catalog (indexNative [pledge "S-1"]) [pair "S-3" report]) good, matchesBook (book catalog (indexNative [pledge "S-1"]) []) good, matchesBook (book catalog mapEmpty []) (pair [] [])] [true, false, true] := refl
+
+def oneField : Tables -> Bool := fun (gs : Tables) => matchesBook (book catalog (indexNative [pledge "S-1"]) [pair "S-3" report]) gs
+def oneFieldLaw : Path (Prod Bool Bool) (pair (oneField (pair (first good) [])) (oneField (pair [] (second good)))) (pair false false) := refl

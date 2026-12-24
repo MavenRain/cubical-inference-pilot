@@ -1,0 +1,38 @@
+import "lineage-graph.lang" (Graph, Parents, Trace, Traces, node, checkGraph, lookup)
+import "bench-search.lang" (mapList)
+import "hybrid-input.lang" (unique)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Case)
+import "bridge-input.lang" (sameJSON)
+import "bench-input.lang" (arrayOf)
+import "history-transport.lang" (Reading)
+
+-- Put the root first. A right fold sees the furthest child first, forcing
+-- one productive round per level. The extra edges all lead back to N-0.
+def value : Reading := inr "T-1"
+def label : Int -> Text := fun (n : Int) => "N-{intToText n}"
+def edges : Bool -> Int -> Parents := fun (dense : Bool) (p : Int) => boolIf (boolAnd dense (intLe 7 p)) [label p, "N-0", "N-1", "N-2", "N-3", "N-4", "N-5", "N-6"] [label p]
+def chain : Bool -> Nat -> Graph := fun (dense : Bool) (depth : Nat) => second (fold (fun (s : Prod Int Graph) => (fun (p : Int) => pair (intAdd p 1) (listAppend (second s) [node (label (intAdd p 1)) value (edges dense p)])) (first s)) (pair 0 [node "N-0" value []]) depth)
+def makeLaw : Path (List Parents) [edges false 7, edges true 6, edges true 7, edges true 8] [["N-7"], ["N-6"], ["N-7", "N-0", "N-1", "N-2", "N-3", "N-4", "N-5", "N-6"], ["N-8", "N-0", "N-1", "N-2", "N-3", "N-4", "N-5", "N-6"]] := refl
+def chainLaw : Path Graph (chain false 2) [node "N-0" value [], node "N-1" value ["N-0"], node "N-2" value ["N-1"]] := refl
+def trace : Int -> Traces -> Bool := fun (n : Int) (ts : Traces) => option false (fun (t : Trace) => boolAnd (intEq n (first t)) (sameJSON (arrayOf Text jsonText (second t)) (jsonArray [jsonText "N-0"]))) (lookup ts (label n))
+def resolves : Bool -> Nat -> Bool := fun (dense : Bool) (d : Nat) => either (fun (_ : Text) => false) (trace (natToInt d)) (checkGraph [node (label (natToInt d)) value []] (chain dense d))
+def oversized : Nat -> Bool := fun (d : Nat) => either (textEq "invalid-lineage-shape") (fun (_ : Traces) => false) (checkGraph [node "N-192" value []] (chain false d))
+-- Sixty-four independent roots feed eight relays, then 120 more
+-- generations repeatedly merge overlapping sets of roots.
+def eight : Int -> Parents := fun (start : Int) => mapList Int Text (fun (i : Int) => label (intAdd start i)) [0, 1, 2, 3, 4, 5, 6, 7]
+def wideParents : Int -> Parents := fun (i : Int) => boolIf (intLt i 64) nil (boolIf (intLe i 72) (eight (intMul 8 (intSub i 64))) [label (intSub i 1), "N-64", "N-65", "N-66", "N-67", "N-68", "N-69", "N-70"])
+def wideLaw : Path (List Parents) [wideParents 63, wideParents 64, wideParents 71, wideParents 72, wideParents 73, wideParents 191] [[], eight 0, eight 56, eight 64, ["N-72", "N-64", "N-65", "N-66", "N-67", "N-68", "N-69", "N-70"], ["N-190", "N-64", "N-65", "N-66", "N-67", "N-68", "N-69", "N-70"]] := refl
+def noNodes : Graph := nil
+def wide : Nat -> Graph := fun (n : Nat) => second (fold (fun (s : Prod Int Graph) => pair (intAdd 1 (first s)) (listAppend (second s) [node (label (first s)) value (wideParents (first s))])) (pair 0 noNodes) n)
+def complete : Trace -> Bool := fun (t : Trace) => boolAnd (intEq (first t) 121) (boolAnd (intEq (natToInt (listLen (second t))) 64) (unique (second t)))
+def convergent : Nat -> Bool := fun (n : Nat) => either (fun (_ : Text) => false) (fun (ts : Traces) => option false complete (lookup ts "N-191")) (checkGraph [node "N-191" value []] (wide n))
+
+-- Read the test parameters through argv so the type checker does not
+-- expand the generated graphs while checking the script entry.
+def Depths : Type 0 := Prod Nat (Prod Nat Nat)
+def depths : List Bytes -> Option Depths := fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (some (pair 190 (pair 191 192))) none
+def depthLaw : Path (List (Option Depths)) [depths [], depths [b"other"]] [some (pair 190 (pair 191 192)), none] := refl
+def test : Text -> Bool -> Case := fun (name : Text) (ok : Bool) => pair name (scriptPure Bool ok)
+def cases : Depths -> List Case := fun (ds : Depths) => ([test "191 records" (resolves false (first ds)), test "192 records" (resolves false (first (second ds))), test "193 records" (oversized (second (second ds))), test "192 records with fan-in eight" (resolves true (first (second ds))), test "64 roots, 192 records and 121 levels" (convergent (second (second ds)))])
+def checks : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (scriptPure ExitCode (exitCodeOf 2)) (fun (ds : Depths) => runAll (cases ds)) (depths args))) interruptTests

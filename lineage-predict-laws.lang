@@ -1,0 +1,19 @@
+import "lineage-predict.lang" (branches, Block, Blocks, Pairing, pairFor, Prediction, predict, Forecasts, forecast, flatten, summary, columns, manyRoots, hasPair)
+import "checking.lang" (objectOf)
+import "origin-oracle.lang" (Decision)
+
+def gridLaw : Path (List Blocks) [branches "per-history" "S-A11", branches "per-route" "S-A11", branches "diamond" "S-A11", branches "overlap" "S-A11"] [[pair "O-S-A11-H3-DE" ["P-O-S-A11-H3"], pair "O-S-A11-H4-DE" ["P-O-S-A11-H4"]], [pair "O-S-A11-H3-DE" ["P-O-S-A11-DE"], pair "O-S-A11-H3-DW" ["P-O-S-A11-DW"], pair "O-S-A11-H3-RE" ["P-O-S-A11-RE"], pair "O-S-A11-H3-RW" ["P-O-S-A11-RW"]], [pair "O-S-A11-H3-DE" ["P-O-S-A11"]], [pair "O-S-A11-H3-DE" ["L-O-S-A11", "R-O-S-A11"]]] := refl
+def one : Block := pair "O-1" ["R-1"]
+def two : Block := pair "O-2" ["R-1"]
+def three : Block := pair "O-3" ["R-2"]
+def pairLaw : Path (List (Option Pairing)) [pairFor [], pairFor [one], pairFor [two, one], pairFor [one, two, three], pairFor [three, two, one]] [none, none, none, some (pair "O-1" "O-3"), some (pair "O-3" "O-2")] := refl
+def native : Text -> Decision := fun (k : Text) => pair k (pair "eligible" ["S-A12", "S-A01"])
+def nativeLaw : Path (List Prediction) [predict "shared" (native "tracking"), predict "shared" (native "receipt")] [pair ["O-S-A12", "O-S-A01"] (pair ["P-O-S-A01"] none), pair ["O-S-A12", "O-S-A01"] (pair ["O-S-A12", "O-S-A01"] (some (pair "O-S-A12" "O-S-A01")))] := refl
+
+def grid : Decision := pair "tracking" (pair "eligible" ["S-A11"])
+def withheld : Decision := pair "receipt" (pair "withheld" [])
+def trial : Forecasts := forecast "overlap" [pair "Q-1" [grid, withheld, native "tracking", withheld]]
+def countsLaw : Path (List Json) [summary (flatten trial), columns manyRoots trial, columns hasPair trial] [objectOf [pair "originCredits" (jsonInt 10), pair "rootCredits" (jsonInt 4), pair "atLeastTwoOrigins" (jsonInt 2), pair "atLeastTwoRoots" (jsonInt 2), pair "twoDisjointOrigins" (jsonInt 1), pair "lostAtTwo" (jsonInt 0), pair "gainedAtTwo" (jsonInt 0)], jsonArray [jsonInt 1, jsonInt 0, jsonInt 1, jsonInt 0], jsonArray [jsonInt 0, jsonInt 0, jsonInt 1, jsonInt 0]] := refl
+
+def renamed : Prediction := predict "renamed" grid
+def onlyOne : Path (List Bool) [manyRoots (predict "renamed" withheld), manyRoots renamed, manyRoots (predict "per-history" grid), manyRoots (predict "per-route" grid)] [false, false, true, true] := refl

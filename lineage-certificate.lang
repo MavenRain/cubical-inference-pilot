@@ -1,0 +1,31 @@
+import "lineage-graph.lang" (Node, node, canonical, Graph, Trace, Traces, directory, checkGraph, lookup)
+import "lineage-transport.lang" (Ancestry, Nonempty, root, derived, parentIds, rootIds, Evidence, attach)
+import "origin-transport.lang" (Origin, origin, label)
+import "history-transport.lang" (Reading, withheld)
+import "field-types.lang" (ReferenceKind, Indexed, atKey, trackingKind, receiptKind)
+import "bench-search.lang" (mapList)
+
+-- A certificate binds the proof-level ancestry to the same checker used
+-- by search. The subject must be observed, not just a transit vertex.
+def Context : ReferenceKind -> Type 0 := Indexed ReferenceKind (Prod Graph Graph)
+def context : (k : ReferenceKind) -> Graph -> Graph -> Context k := fun (k : ReferenceKind) (claims g : Graph) => atKey ReferenceKind (Prod Graph Graph) k (pair claims g)
+def Audit : ReferenceKind -> Type 0 := Indexed ReferenceKind (Prod Node Trace)
+def audit : (k : ReferenceKind) -> Node -> Trace -> Audit k := fun (k : ReferenceKind) (x : Node) (t : Trace) => atKey ReferenceKind (Prod Node Trace) k (pair (canonical x) t)
+def run : (k : ReferenceKind) -> Graph -> Graph -> Text -> Option (Audit k) := fun (k : ReferenceKind) (claims g : Graph) (id : Text) => bind (mapLookup (directory claims) id) (fun (_ : Node) => either (fun (_ : Text) => none) (fun (ts : Traces) => bind (mapLookup (directory g) id) (fun (x : Node) => bind (lookup ts id) (fun (t : Trace) => some (audit k x t)))) (checkGraph claims g))
+def actual : (k : ReferenceKind) -> Context k -> Origin k -> Option (Audit k) := fun (k : ReferenceKind) (c : Context k) (o : Origin k) => (fun (v : Prod Graph Graph) => run k (first v) (second v) (label k o)) (second (witness c))
+def encode : (k : ReferenceKind) -> List (Origin k) -> List Text := fun (k : ReferenceKind) => mapList (Origin k) Text (label k)
+def roots : (k : ReferenceKind) -> Nonempty k -> List Text := fun (k : ReferenceKind) (xs : Nonempty k) => cons (label k (first xs)) (encode k (second xs))
+def claimed : (k : ReferenceKind) -> Reading -> Ancestry k -> Nat -> Audit k := fun (k : ReferenceKind) (v : Reading) (a : Ancestry k) (d : Nat) => audit k (node (label k (first a)) v (encode k (parentIds k a))) (pair (natToInt d) (roots k (rootIds k a)))
+def Certificate : (k : ReferenceKind) -> Context k -> Reading -> Ancestry k -> Nat -> Type 0 := fun (k : ReferenceKind) (c : Context k) (v : Reading) (a : Ancestry k) (d : Nat) => Path (Option (Audit k)) (actual k c (first a)) (some (claimed k v a d))
+def Certified : (k : ReferenceKind) -> Context k -> Reading -> Type 0 := fun (k : ReferenceKind) (c : Context k) (v : Reading) => Sigma (a : Ancestry k) Sigma (d : Nat) (Certificate k c v a d)
+def evidence : (k : ReferenceKind) -> (c : Context k) -> (v : Reading) -> Certified k c v -> Evidence k Text := fun (k : ReferenceKind) (c : Context k) (v : Reading) (x : Certified k c v) => attach k Text (witness x) v
+
+def value : Reading := inr "T-1"
+def diamond : Context trackingKind := context trackingKind [node "O-1" value []] [node "O-1" value ["O-3", "O-2"], node "O-2" value ["O-4"], node "O-3" value ["O-4"], node "O-4" value []]
+def track : Text -> Origin trackingKind := origin trackingKind
+def copy : Ancestry trackingKind := derived trackingKind (track "O-1") (pair (track "O-2") [track "O-3"]) (pair (track "O-4") [])
+def diamondLaw : Path (Option (Audit trackingKind)) (actual trackingKind diamond (track "O-1")) (some (claimed trackingKind value copy 2)) := refl
+def certifiedCopy : Certified trackingKind diamond value := pack copy (pack 2 diamondLaw)
+def withdrawal : Context receiptKind := context receiptKind [node "O-1" withheld []] [node "O-1" withheld []]
+def certifiedWithdrawal : Certified receiptKind withdrawal withheld := pack (root receiptKind (origin receiptKind "O-1")) (pack 0 refl)
+def transitLaw : Path (Option (Audit trackingKind)) (actual trackingKind diamond (track "O-4")) none := refl

@@ -1,0 +1,39 @@
+import "field-types.lang" (ReferenceKind, Indexed, atKey, trackingKind, receiptKind)
+import "origin-transport.lang" (Origin, Claim, Report)
+import "history-transport.lang" (Observation, PairOfFields, arrive)
+import "permutation.lang" (Controls, Permutation)
+
+-- A root supplies its own singleton ancestry. A derived observation must
+-- name both an immediate parent and an ultimate root. Every identifier is
+-- indexed by the same field. A numeric depth is only a computed display.
+def Nonempty : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Origin k) (List (Origin k))
+def Descent : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Nonempty k) (Nonempty k)
+def Ancestry : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Origin k) (Option (Descent k))
+def root : (k : ReferenceKind) -> Origin k -> Ancestry k := fun (k : ReferenceKind) (o : Origin k) => pair o none
+def derived : (k : ReferenceKind) -> Origin k -> Nonempty k -> Nonempty k -> Ancestry k := fun (k : ReferenceKind) (o : Origin k) (ps rs : Nonempty k) => pair o (some (pair ps rs))
+def parentIds : (k : ReferenceKind) -> Ancestry k -> List (Origin k) := fun (k : ReferenceKind) (a : Ancestry k) => option nil (fun (v : Descent k) => cons (first (first v)) (second (first v))) (second a)
+def rootIds : (k : ReferenceKind) -> Ancestry k -> Nonempty k := fun (k : ReferenceKind) (a : Ancestry k) => option (pair (first a) []) (fun (v : Descent k) => second v) (second a)
+def View : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (List (Origin k)) (Nonempty k)
+def view : (k : ReferenceKind) -> Ancestry k -> View k := fun (k : ReferenceKind) (a : Ancestry k) => pair (parentIds k a) (rootIds k a)
+def ancestryLaw : (k : ReferenceKind) -> (o : Origin k) -> (ps rs : Nonempty k) -> Path (Prod (View k) (View k)) (pair (view k (root k o)) (view k (derived k o ps rs))) (pair (pair [] (pair o [])) (pair (cons (first ps) (second ps)) rs)) := fun (k : ReferenceKind) (o : Origin k) (ps rs : Nonempty k) => refl
+
+-- Bind the entire declared ancestry to the particular observation,
+-- including a withdrawal. There is no field-independent list of strings.
+def At : (k : ReferenceKind) -> (A : Type 0) -> Observation A -> Type 0 := fun (k : ReferenceKind) (A : Type 0) => Indexed (Observation A) (Ancestry k)
+def Evidence : ReferenceKind -> Type 0 -> Type 0 := fun (k : ReferenceKind) (A : Type 0) => Sigma (v : Observation A) (At k A v)
+def stamp : (k : ReferenceKind) -> (A : Type 0) -> (v : Observation A) -> Ancestry k -> At k A v := fun (k : ReferenceKind) (A : Type 0) => atKey (Observation A) (Ancestry k)
+def attach : (k : ReferenceKind) -> (A : Type 0) -> Ancestry k -> Observation A -> Evidence k A := fun (k : ReferenceKind) (A : Type 0) (a : Ancestry k) (v : Observation A) => pack v (stamp k A v a)
+def inspect : (k : ReferenceKind) -> (A : Type 0) -> Evidence k A -> Prod (Claim k A) (View k) := fun (k : ReferenceKind) (A : Type 0) (x : Evidence k A) => (fun (a : Ancestry k) => pair (pair (first a) (witness x)) (view k a)) (second (witness (payload x)))
+def recover : (k : ReferenceKind) -> (A : Type 0) -> (v : Observation A) -> (a : Ancestry k) -> Path (Prod (Claim k A) (View k)) (inspect k A (attach k A a v)) (pair (pair (first a) v) (view k a)) := fun (k : ReferenceKind) (A : Type 0) (v : Observation A) (a : Ancestry k) => refl
+def followReading : (k : ReferenceKind) -> (A : Type 0) -> (v w : Observation A) -> (p : Path (Observation A) v w) -> (a : Ancestry k) -> PathP (fun (i : I) => At k A (p @ i)) (stamp k A v a) (stamp k A w a) := fun (k : ReferenceKind) (A : Type 0) (v w : Observation A) (p : Path (Observation A) v w) (a : Ancestry k) (i : I) => stamp k A (p @ i) a
+
+def Family : Type 0 := Prod (Ancestry trackingKind) (Ancestry receiptKind)
+def ReportAt : Type 0 -> Type 0 -> Type 0 := fun (T R : Type 0) => Prod (Evidence trackingKind T) (Evidence receiptKind R)
+def packet : (T R : Type 0) -> Family -> PairOfFields T R -> ReportAt T R := fun (T R : Type 0) (a : Family) (v : PairOfFields T R) => pair (attach trackingKind T (first a) (first v)) (attach receiptKind R (second a) (second v))
+def Envelope : Type 0 -> Type 0 -> Type 0 := fun (T R : Type 0) => PairOfFields (Evidence trackingKind T) (Evidence receiptKind R)
+def wrap : (T R : Type 0) -> ReportAt T R -> Envelope T R := fun (T R : Type 0) (v : ReportAt T R) => pair (inr (first v)) (inr (second v))
+def forget : (T R : Type 0) -> ReportAt T R -> Report T R := fun (T R : Type 0) (v : ReportAt T R) => pair (first (inspect trackingKind T (first v))) (first (inspect receiptKind R (second v)))
+def projectionLaw : (T R : Type 0) -> (a : Family) -> (v : PairOfFields T R) -> Path (Report T R) (forget T R (packet T R a v)) (pair (pair (first (first a)) (first v)) (pair (first (second a)) (second v))) := fun (T R : Type 0) (a : Family) (v : PairOfFields T R) => refl
+def unpack : (T R : Type 0) -> Envelope T R -> Option (ReportAt T R) := fun (T R : Type 0) (v : Envelope T R) => either (fun (_ : Unit) => none) (fun (t : Evidence trackingKind T) => either (fun (_ : Unit) => none) (fun (r : Evidence receiptKind R) => some (pair t r)) (second v)) (first v)
+def unpackLaw : (T R : Type 0) -> (v : ReportAt T R) -> Path (List (Option (ReportAt T R))) [unpack T R (wrap T R v), unpack T R (pair (inl unit) (inr (second v))), unpack T R (pair (inr (first v)) (inl unit))] [some v, none, none] := fun (T R : Type 0) (v : ReportAt T R) => refl
+def forward : (T R : Type 0) -> Permutation -> Controls -> ReportAt T R -> Option (ReportAt T R) := fun (T R : Type 0) (p : Permutation) (ps : Controls) (v : ReportAt T R) => bind (arrive (Evidence trackingKind T) (Evidence receiptKind R) p ps (wrap T R v)) (unpack T R)

@@ -1,0 +1,39 @@
+import "origin-oracle.lang" (routed, listed, once, texts, gridLabels, original, sharing, Decision, supporters, declared, length, DecisionRow, Bank)
+import "checking.lang" (objectOf)
+import "bench-input.lang" (arrayOf)
+import "bench-search.lang" (mapList)
+
+-- A separate model of the seven fixtures. In each intervention two
+-- credited labels either have equal root lists or disjoint root lists.
+-- Build one representative per block directly from frozen source IDs.
+def Label : Type 0 := Text
+def RootIds : Type 0 := List Text
+def Block : Type 0 := Prod Label RootIds
+def Blocks : Type 0 := List Block
+def modes : List Text := ["separate", "renamed", "per-history", "per-route", "diamond", "overlap", "shared"]
+def separateRoot : Label -> Block := fun (s : Label) => pair s [s]
+def history : Text -> Text -> Block := fun (s h : Text) => pair "O-{s}-{h}-DE" ["P-O-{s}-{h}"]
+def route : Text -> Text -> Block := fun (s r : Text) => pair "O-{s}-H3-{r}" ["P-O-{s}-{r}"]
+def branches : Text -> Text -> Blocks := fun (m s : Text) => boolIf (textEq m "separate") (mapList Label Block separateRoot (gridLabels "per-branch" s)) (boolIf (textEq m "per-history") (mapList Text Block (history s) ["H3", "H4"]) (boolIf (textEq m "per-route") (mapList Text Block (route s) ["DE", "DW", "RE", "RW"]) [pair "O-{s}-H3-DE" (boolIf (textEq m "overlap") ["L-O-{s}", "R-O-{s}"] ["P-O-{s}"])]))
+def ordinary : Text -> Text -> Text -> Block := fun (m k s : Text) => boolIf (boolAnd (boolAnd (textEq m "shared") (textEq k "tracking")) (listed s ["S-A01", "S-A12", "S-C01", "S-C12"])) (pair (original s) ["P-O-{sharing s}"]) (separateRoot (original s))
+def blocks : Text -> Decision -> Blocks := fun (m : Text) (d : Decision) => fold (fun (s : Text) (xs : Blocks) => boolIf (listed s routed) (fun (_ : Unit) => listAppend (branches m s) xs) (fun (_ : Unit) => cons (ordinary m (first d) s) xs) unit) nil (supporters d)
+def ancestry : Blocks -> RootIds := fun (xs : Blocks) => once (fold (fun (x : Block) (rs : RootIds) => listAppend (second x) rs) nil xs)
+def Pairing : Type 0 := Prod Label Label
+def pairFor : Blocks -> Option Pairing := fun (xs : Blocks) => option none (fun (a : Block) => fold (fun (b : Block) (rest : Option Pairing) => boolIf (textEq (jsonPrint (texts (second a))) (jsonPrint (texts (second b)))) rest (some (pair (first a) (first b)))) none xs) (listGet xs 0)
+def Prediction : Type 0 := Prod (List Label) (Prod RootIds (Option Pairing))
+def predict : Text -> Decision -> Prediction := fun (m : Text) (d : Decision) => (fun (bs : Blocks) => pair (declared "per-branch" (first d) (supporters d)) (pair (ancestry bs) (pairFor bs))) (blocks m d)
+
+def Forecast : Type 0 := Prod Text (List Prediction)
+def Forecasts : Type 0 := List Forecast
+def forecast : Text -> Bank -> Forecasts := fun (m : Text) => mapList DecisionRow Forecast (fun (r : DecisionRow) => pair (first r) (mapList Decision Prediction (predict m) (second r)))
+def flatten : Forecasts -> List Prediction := fun (rs : Forecasts) => fold (fun (r : Forecast) (xs : List Prediction) => listAppend (second r) xs) nil rs
+def manyLabels : Prediction -> Bool := fun (p : Prediction) => intLt 1 (length (first p))
+def manyRoots : Prediction -> Bool := fun (p : Prediction) => intLt 1 (length (first (second p)))
+def hasPair : Prediction -> Bool := fun (p : Prediction) => option false (fun (_ : Pairing) => true) (second (second p))
+def total : (Prediction -> Int) -> List Prediction -> Json := fun (f : Prediction -> Int) (ps : List Prediction) => jsonInt (fold (fun (p : Prediction) (n : Int) => intAdd n (f p)) 0 ps)
+def tally : (Prediction -> Bool) -> List Prediction -> Json := fun (f : Prediction -> Bool) => total (fun (p : Prediction) => boolIf (f p) 1 0)
+def summary : List Prediction -> Json := fun (xs : List Prediction) => objectOf [pair "originCredits" (total (fun (p : Prediction) => length (first p)) xs), pair "rootCredits" (total (fun (p : Prediction) => length (first (second p))) xs), pair "atLeastTwoOrigins" (tally manyLabels xs), pair "atLeastTwoRoots" (tally manyRoots xs), pair "twoDisjointOrigins" (tally hasPair xs), pair "lostAtTwo" (tally (fun (p : Prediction) => boolAnd (manyLabels p) (boolNot (manyRoots p))) xs), pair "gainedAtTwo" (tally (fun (p : Prediction) => boolAnd (manyRoots p) (boolNot (manyLabels p))) xs)]
+def columns : (Prediction -> Bool) -> Forecasts -> Json := fun (f : Prediction -> Bool) (rs : Forecasts) => arrayOf Nat (fun (i : Nat) => jsonInt (fold (fun (r : Forecast) (n : Int) => boolIf (option false f (listGet (second r) i)) (intAdd n 1) n) 0 rs)) [0, 1, 2, 3]
+def evidence : Prediction -> Json := fun (p : Prediction) => jsonArray [texts (first (second p)), option jsonNull (fun (w : Pairing) => texts [first w, second w]) (second (second p))]
+def byQuery : Bool -> (Prediction -> Json) -> Forecasts -> Json := fun (full : Bool) (f : Prediction -> Json) (rs : Forecasts) => boolIf full (fun (_ : Unit) => objectOf (mapList Forecast (Prod Text Json) (fun (r : Forecast) => pair (first r) (arrayOf Prediction f (second r))) rs)) (fun (_ : Unit) => jsonNull) unit
+def column : Bool -> Bank -> Text -> Json := fun (full : Bool) (qs : Bank) (m : Text) => (fun (rs : Forecasts) => objectOf [pair "plan" (jsonText m), pair "totals" (summary (flatten rs)), pair "atLeastTwoRootsByField" (columns manyRoots rs), pair "twoDisjointOriginsByField" (columns hasPair rs), pair "evidenceByQuery" (byQuery full evidence rs)]) (forecast m qs)

@@ -1,0 +1,15 @@
+import "lineage-synthetic.lang" (Plan, byName, renamed, example)
+import "lineage-input.lang" (Query, preflight, queryJSON, readQuery, Ledger)
+import "origin-book.lang" (Natives)
+import "origin-routes.lang" (Register, Visits, visits)
+import "origin-archive.lang" (archived)
+import "checking.lang" (strField)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (oneArgument, emitJSON, usage)
+import "output.lang" (stopWith)
+
+def sample : Plan -> Text -> Natives -> Visits -> Option Query := fun (m : Plan) (id : Text) (ns : Natives) (vs : Visits) => readQuery (queryJSON (example m id ns vs))
+def sampleLaw : Path (List (Option Query)) [sample renamed "Q-1" [] [], sample renamed "" [] []] [some (pair (pair "Q-1" (pair [] [])) (pair [] [])), none] := refl
+def present : Natives -> Query -> Script ExitCode := fun (ns : Natives) (q : Query) => either stopWith (fun (_ : Ledger) => emitJSON (queryJSON q)) (preflight ns q)
+def build : Plan -> Natives -> Json -> Register -> Script ExitCode := fun (m : Plan) (ns : Natives) (j : Json) (rs : Register) => option (stopWith "invalid-lineage-example") (present ns) (bind (visits rs j) (sample m (strField j "query") ns))
+def generate : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fun (b : Bytes) => option usage (fun (m : Plan) => archived (build m)) (byName b)))) cancelledRun

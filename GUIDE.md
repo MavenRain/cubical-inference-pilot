@@ -629,6 +629,21 @@ In `support.supplied.tracking`, compare `supportingReports`, `creditedSources` a
 
 In [the smaller request](provenance/shared.json) two catalog sources name the same tracking origin. Give just the second one the label `O-PICKUP-2` in a copy and run `search` on it. Two declared origins now pass the threshold. This experiment also shows why a caller's declarations alone cannot establish independence. The [benchmark and proof notes](provenance/README.md) cover both role views and all ten scenarios.
 
+## Follow a renamed observation
+
+Run [the request](lineage/query.json) against the saved proof, then change only the parents using the example generator.
+
+```sh
+langc run lineage.lang replay lineage/query.json
+langc run lineage-examples.lang generate separate | langc run lineage.lang replay -
+langc run lineage-examples.lang generate diamond | langc run lineage.lang replay -
+langc run lineage-examples.lang generate overlap | langc run lineage.lang replay -
+```
+
+In `support.supplied.tracking`, the four runs have eight labels apiece. The root counts are 1, 8, 1 and 2. Only the separate case supplies a `disjointPair`. In the diamond, follow `lineage.tracking.O-S-A11-H3-DE.parents` to the two intermediate records. Both paths end at `P-O-S-A11`. In the overlap case the same two parents appear on every report. Compare `provenance.retrieval` across runs to see the same search and receipt veto.
+
+For a short request you can edit by hand, run `langc run lineage.lang search lineage/shared.json`. Two sources cite different copies of one pickup. In a copy of [the file](lineage/shared.json), set both copies' `parents` to `[]` and remove the relay and pickup records. Both labels now count as roots. The [validation rules and benchmark](lineage/README.md) explain what evidence that change assumes.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

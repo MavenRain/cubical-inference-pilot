@@ -1,0 +1,52 @@
+import "lineage-graph.lang" (Traces)
+import "lineage-input.lang" (Ledger, Tables, observed, validate)
+import "lineage-support.lang" (Support, Witness, support, labels, roots, size, twoLabels, twoRoots, twoDisjoint, disjointPair)
+import "lineage-synthetic.lang" (Plan, plans, name, tables)
+import "origin-synthetic.lang" (perBranch, synthetic)
+import "origin-routes.lang" (Register, Visits, visits)
+import "origin-book.lang" (Natives, Bound, attach, indices)
+import "origin-measure.lang" (Trial, Trials, trials, Measure, Row, Rows, measure, identifiers, statuses, decisions, initial, byQuery, names, perField, textList)
+import "origin-archive.lang" (audited, sourceHash, proofHash, auditHash)
+import "history-transport.lang" (Four, each, square)
+import "bench-search.lang" (collect, mapList)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "checking.lang" (objectOf, strField, fieldAt)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "output.lang" (stopWith)
+
+def Answer : Type 0 := Prod Text (Four Support)
+def Answers : Type 0 := List Answer
+def sumOver : (Support -> Int) -> List Support -> Int := fun (f : Support -> Int) (xs : List Support) => fold (fun (s : Support) (n : Int) => intAdd (f s) n) 0 xs
+def count : (Support -> Bool) -> List Support -> Int := fun (f : Support -> Bool) => sumOver (fun (s : Support) => boolIf (f s) 1 0)
+def lost : Support -> Bool := fun (s : Support) => boolAnd (twoLabels s) (boolNot (twoRoots s))
+def gained : Support -> Bool := fun (s : Support) => boolAnd (boolNot (twoLabels s)) (twoRoots s)
+def totals : List Support -> Json := fun (xs : List Support) => objectOf [pair "originCredits" (jsonInt (sumOver (fun (s : Support) => size (labels s)) xs)), pair "rootCredits" (jsonInt (sumOver (fun (s : Support) => size (roots s)) xs)), pair "atLeastTwoOrigins" (jsonInt (count twoLabels xs)), pair "atLeastTwoRoots" (jsonInt (count twoRoots xs)), pair "twoDisjointOrigins" (jsonInt (count twoDisjoint xs)), pair "lostAtTwo" (jsonInt (count lost xs)), pair "gainedAtTwo" (jsonInt (count gained xs))]
+def cases : List Support := [pair [] (pair [] none), pair ["O-1", "O-2"] (pair ["P-1"] none), pair ["O-3"] (pair ["P-2", "P-3"] none), pair ["O-4", "O-5"] (pair ["P-4", "P-5"] (some (pair "O-4" "O-5")))]
+def totalsLaw : Path Json (totals cases) (objectOf [pair "originCredits" (jsonInt 5), pair "rootCredits" (jsonInt 5), pair "atLeastTwoOrigins" (jsonInt 2), pair "atLeastTwoRoots" (jsonInt 2), pair "twoDisjointOrigins" (jsonInt 1), pair "lostAtTwo" (jsonInt 1), pair "gainedAtTwo" (jsonInt 1)]) := refl
+
+def credit : Traces -> Measure -> Option Support := fun (ts : Traces) (m : Measure) => support ts (identifiers m)
+def pairOfFields : Ledger -> Prod Measure Measure -> Option (Prod Support Support) := fun (ts : Ledger) (vs : Prod Measure Measure) => bind (credit (first ts) (first vs)) (fun (t : Support) => bind (credit (second ts) (second vs)) (fun (r : Support) => some (pair t r)))
+def answer : Ledger -> Row -> Option Answer := fun (ts : Ledger) (r : Row) => bind (pairOfFields ts (first (second r))) (fun (a : Prod Support Support) => bind (pairOfFields ts (second (second r))) (fun (b : Prod Support Support) => some (pair (first r) (pair a b))))
+def answers : Ledger -> Rows -> Option Answers := fun (ts : Ledger) => collect Row Answer (answer ts)
+def allDecisions : Answers -> List Support := fun (rs : Answers) => fold (fun (r : Answer) (xs : List Support) => listAppend (each Support (second r)) xs) nil rs
+def byField : (Support -> Bool) -> Answers -> Json := fun (f : Support -> Bool) (rs : Answers) => (fun (column : (Four Support -> Support) -> Json) => jsonArray [column (fun (v : Four Support) => first (first v)), column (fun (v : Four Support) => second (first v)), column (fun (v : Four Support) => first (second v)), column (fun (v : Four Support) => second (second v))]) (fun (get : Four Support -> Support) => jsonInt (count f (mapList Answer Support (fun (r : Answer) => get (second r)) rs)))
+def row : Answer := pair "Q-1" (square Support (pair ["O-1"] (pair ["R-1", "R-2"] none)) (pair [] (pair [] none)) (pair ["O-2", "O-3"] (pair ["R-2", "R-3"] (some (pair "O-2" "O-3")))) (pair ["O-4", "O-5"] (pair ["R-4"] none)))
+def orderLaw : Path (List Json) [byField twoLabels [row], byField twoRoots [row], byField twoDisjoint [row], byField lost [row]] [jsonArray [jsonInt 0, jsonInt 0, jsonInt 1, jsonInt 1], jsonArray [jsonInt 1, jsonInt 0, jsonInt 1, jsonInt 0], jsonArray [jsonInt 0, jsonInt 0, jsonInt 1, jsonInt 0], jsonArray [jsonInt 0, jsonInt 0, jsonInt 0, jsonInt 1]] := refl
+def pairIDs : Witness -> Json := fun (w : Witness) => textList [first w, second w]
+def evidence : Support -> Json := fun (s : Support) => jsonArray [textList (roots s), option jsonNull pairIDs (disjointPair s)]
+def evidenceByQuery : Bool -> Answers -> Json := fun (full : Bool) (rs : Answers) => boolIf full (fun (_ : Unit) => objectOf (mapList Answer (Prod Text Json) (fun (r : Answer) => pair (first r) (arrayOf Support evidence (each Support (second r)))) rs)) (fun (_ : Unit) => jsonNull) unit
+def render : Bool -> Plan -> Answers -> Json := fun (full : Bool) (m : Plan) (rs : Answers) => objectOf [pair "plan" (jsonText (name m)), pair "totals" (totals (allDecisions rs)), pair "atLeastTwoRootsByField" (byField twoRoots rs), pair "twoDisjointOriginsByField" (byField twoDisjoint rs), pair "evidenceByQuery" (evidenceByQuery full rs)]
+
+-- Bind the frozen reports and compute per-branch credit once per profile.
+-- All seven interventions see exactly the same four grants on every query.
+def evaluate : Bool -> Visits -> Tables -> Rows -> Plan -> Option Json := fun (full : Bool) (vs : Visits) (xs : Tables) (rs : Rows) (m : Plan) => either (fun (_ : Text) => none) (fun (ts : Ledger) => bind (answers ts rs) (fun (zs : Answers) => some (render full m zs))) (validate xs (tables m vs xs))
+def result : Bool -> Text -> Trials -> Rows -> List Json -> Json := fun (full : Bool) (profile : Text) (qs : Trials) (rs : Rows) (cs : List Json) => objectOf [pair "profile" (jsonText profile), pair "decisions" (statuses qs), pair "baseline" (initial (decisions rs)), pair "atLeastTwoOriginsByField" (perField rs), pair "originsByQuery" (byQuery full names rs), pair "plans" (jsonArray cs)]
+def compare : Bool -> Text -> Trials -> Visits -> Bound -> Option Json := fun (full : Bool) (profile : Text) (qs : Trials) (vs : Visits) (b : Bound) => bind (collect Trial Row (measure (indices (second b))) qs) (fun (rs : Rows) => bind (collect Plan Json (evaluate full vs (observed (second b)) rs) plans) (fun (cs : List Json) => some (result full profile qs rs cs)))
+def scenario : Bool -> Natives -> Register -> Json -> Option Json := fun (full : Bool) (ns : Natives) (rs : Register) (j : Json) => bind (visits rs j) (fun (vs : Visits) => bind (trials j) (fun (qs : Trials) => boolIf (intEq 96 (natToInt (listLen qs))) (bind (listGet qs 0) (fun (q : Trial) => bind (attach ns vs (synthetic perBranch (first q) ns vs)) (compare full (strField j "profile") qs vs))) none))
+def study : Bool -> List Json -> Json := fun (full : Bool) (xs : List Json) => objectOf [pair "schema" (jsonText "lineage-study-v1"), pair "basis" (jsonText "declared-ancestry"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText sourceHash), pair "branchProofsSha256" (jsonText proofHash), pair "branchAuditSha256" (jsonText auditHash), pair "fieldOrder" (textList ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "evidenceOrder" (textList ["rootIds", "disjointPair"]), pair "scenarios" (jsonArray xs)]
+def benchmarkFor : Bool -> Natives -> Register -> Json -> Option Json := fun (full : Bool) (ns : Natives) (rs : Register) (j : Json) => bind (jsonAsArray (fieldAt j "scenarios")) (fun (xs : List Json) => boolIf (boolAnd (textEq (strField j "schema") "branch-study-v1") (intEq (natToInt (listLen xs)) 10)) (bind (collect Json Json (scenario full ns rs) xs) (fun (cs : List Json) => some (study full cs))) none)
+def runStudy : Bool -> Natives -> Register -> Json -> Script ExitCode := fun (full : Bool) (ns : Natives) (rs : Register) (j : Json) => option (stopWith "invalid-lineage-study") emitJSON (benchmarkFor full ns rs j)
+def verbose : List Bytes -> Option Bool := fun (args : List Bytes) => boolIf (intLe (natToInt (listLen args)) 1) (option (some false) (fun (f : Bytes) => boolIf (bytesEq f b"--queries") (some true) none) (listGet args 0)) none
+def flagsLaw : Path (List (Option Bool)) [verbose [], verbose [b"--queries"], verbose [b"-"], verbose [b"--queries", b"other"]] [some false, some true, none, none] := refl
+def runBenchmark : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (full : Bool) => audited (runStudy full)) (verbose args)
+def benchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv runBenchmark) cancelledRun

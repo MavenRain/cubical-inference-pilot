@@ -1,0 +1,11 @@
+import "lineage-input.lang" (Query, queryJSON, readQuery, tablesJSON)
+import "lineage-graph.lang" (node)
+import "history-transport.lang" (withheld)
+import "origin-input.lang" (Request, assignment, requestJSON)
+import "checking.lang" (objectOf)
+
+def q : Request := assignment "Q-1" [] []
+def sample : Query := pair q (pair [node "O-1" (inr "T-1") ["O-2"], node "O-2" (inr "T-1") []] [node "O-1" withheld []])
+def extra : Json := objectOf [pair "schema" (jsonText "lineage-query-v1"), pair "request" (requestJSON q), pair "lineage" (tablesJSON (second sample)), pair "roots" jsonNull]
+def missing : Json := objectOf [pair "schema" (jsonText "lineage-query-v1"), pair "request" (requestJSON q), pair "lineage" (objectOf [pair "tracking" (jsonArray [])])]
+def queryLaw : Path (List (Option Query)) [readQuery (queryJSON sample), readQuery (requestJSON q), readQuery extra, readQuery missing] [some sample, none, none, none] := refl

@@ -1,0 +1,28 @@
+import "lineage-predict.lang" (Prediction, modes, column, manyLabels, forecast, byQuery, columns)
+import "origin-oracle.lang" (texts, bank, Bank, items)
+import "provenance-oracle.lang" (references, pinned, catalogHash, proofHash, auditHash)
+import "bench-search.lang" (zipExact, collect)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (objectOf, fieldAt, strField, every)
+import "hybrid-vectors.lang" (oneArgument, parseInputJSON, readJson, emitJSON)
+import "output.lang" (stopWith)
+
+-- Reconstruct the labels and root blocks from frozen source decisions.
+-- Cross-check the labels against the pinned per-branch audit before
+-- comparing complete reports. No lineage implementation is imported.
+def originHash : Text := "bc49b7781b5dadf9e241f5fa96109f3eb33414992ea80b0679f5d6f4e6d94403"
+def labelJSON : Prediction -> Json := fun (p : Prediction) => texts (first p)
+def matches : Text -> Bank -> Json -> Json -> Bool := fun (profile : Text) (qs : Bank) (old scheme : Json) => every [textEq profile (strField old "profile"), textEq "per-branch" (strField scheme "scheme"), sameJSON (fieldAt scheme "originsByQuery") (byQuery true labelJSON (forecast "separate" qs)), sameJSON (fieldAt scheme "atLeastTwoByField") (columns manyLabels (forecast "separate" qs))]
+def scenario : Bool -> Prod Json Json -> Option Json := fun (full : Bool) (x : Prod Json Json) => (fun (qs : Bank) (prior : Json) => bind (listGet (items prior "schemes") 3) (fun (baseScheme : Json) => boolIf (matches (strField (first x) "profile") qs prior baseScheme) (fun (_ : Unit) => some (objectOf [pair "profile" (fieldAt prior "profile"), pair "decisions" (fieldAt prior "decisions"), pair "baseline" (fieldAt prior "baseline"), pair "atLeastTwoOriginsByField" (fieldAt baseScheme "atLeastTwoByField"), pair "originsByQuery" (boolIf full (fieldAt baseScheme "originsByQuery") jsonNull), pair "plans" (arrayOf Text (column full qs) modes)])) (fun (_ : Unit) => none) unit)) (bank (first x)) (second x)
+def expected : Bool -> List Json -> Json := fun (full : Bool) (xs : List Json) => objectOf [pair "schema" (jsonText "lineage-study-v1"), pair "basis" (jsonText "declared-ancestry"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText catalogHash), pair "branchProofsSha256" (jsonText proofHash), pair "branchAuditSha256" (jsonText auditHash), pair "fieldOrder" (texts ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "evidenceOrder" (texts ["rootIds", "disjointPair"]), pair "scenarios" (jsonArray xs)]
+def target : Bool -> Json -> Json -> Option Json := fun (full : Bool) (a b : Json) => bind (zipExact Json Json (items a "scenarios") (items b "scenarios")) (fun (xs : List (Prod Json Json)) => bind (collect (Prod Json Json) Json (scenario full) xs) (fun (ys : List Json) => some (expected full ys)))
+def accept : Json -> Json -> Bool := sameJSON
+def record : Text -> Json := fun (s : Text) => objectOf [pair "evidenceByQuery" (objectOf [pair "Q-1" (jsonArray [texts [s], jsonNull])])]
+def exactLaw : Path (List Bool) [accept (record "R-1") (record "R-1"), accept (record "R-1") (record "R-2"), accept (record "R-1") jsonNull] [true, false, false] := refl
+def report : Bool -> Json -> Json -> Script ExitCode := fun (full : Bool) (actual goal : Json) => boolIf (accept actual goal) (emitJSON (objectOf [pair "profiles" (jsonInt 10), pair "assignments" (jsonInt 70), pair "comparedQueries" (jsonInt (boolIf full 960 0)), pair "comparedFieldAssignments" (jsonInt (boolIf full 26880 0))])) (stopWith "lineage-audit-mismatch")
+def checkAgainst : Bool -> Json -> Script ExitCode := fun (full : Bool) (j : Json) => references (fun (_ prior : Json) => pinned b"provenance/audit.json" originHash (fun (p : Json) => option (stopWith "lineage-baseline-mismatch") (report full j) (target full prior p)))
+def stdin : Bool -> Capped StdioErr Bytes -> Script ExitCode := fun (full : Bool) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b (checkAgainst full)) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def fromFile : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdin full)) (readJson p (checkAgainst full))
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile true))) cancelledRun
+def summary : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile false))) cancelledRun

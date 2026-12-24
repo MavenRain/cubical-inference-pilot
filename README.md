@@ -315,6 +315,18 @@ langc run provenance.lang benchmark
 
 With the frozen evidence in agreement, 84 of 195 eligible field decisions had at least two reports. Only 16 had two distinct origins when each source copied one observation. [See the seven assignments](provenance/README.md#what-changed) for the effects of sharing, missing labels and inconsistent reuse. The labels are declared. The checks establish how they travel and count, without verifying independent collection.
 
+### Follow renamed copies to their roots
+
+In [the lineage example](lineage/README.md), eight branches use eight different tracking IDs. All eight cite the same parent. The result still shows every report and credits one root. A control keeps those labels and makes each one a separate root.
+
+```sh
+langc run lineage.lang replay lineage/query.json
+langc run lineage-examples.lang generate separate | langc run lineage.lang replay -
+langc run lineage-totals.lang overview
+```
+
+Across ten synthetic profiles, 496 of 1,606 eligible field decisions had at least two labels. Only 160 had at least two roots when each source copied one observation. When each copy named the same two roots, 496 passed the two-root test and only 160 had two labels with disjoint ancestry. [Compare all seven cases](lineage/README.md#what-changed). The counts depend on the ancestry the caller declares.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -390,7 +402,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [trace derived observations back to their roots](provenance/README.md#next-experiment). Give a renamed copy a declared parent, check the ancestry and measure how often seemingly distinct labels still lead to one observation.
+Next, [bind roots to collection records](lineage/README.md#next-experiment). A caller can still give one observation several names and declare each a root. Test which roots can be matched to a separately supplied record of collection.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

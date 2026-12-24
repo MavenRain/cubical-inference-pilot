@@ -1,0 +1,15 @@
+import "lineage-support.lang" (Support, support, twoLabels, twoRoots, twoDisjoint)
+import "lineage-graph.lang" (OriginId, Traces, Roots)
+
+def set : OriginId -> Roots -> Traces -> Traces := fun (id : OriginId) (rs : Roots) (ts : Traces) => mapInsert ts id (pair 1 rs)
+def fixture : Traces := set "O-1" ["R-1"] (set "O-2" ["R-1"] (set "O-3" ["R-1", "R-2"] (set "O-4" ["R-2"] (set "O-5" [] mapEmpty))))
+def solo : Support := pair ["O-3"] (pair ["R-1", "R-2"] none)
+def overlap : Support := pair ["O-1", "O-3"] (pair ["R-1", "R-2"] none)
+def copies : Support := pair ["O-1", "O-2"] (pair ["R-1"] none)
+def mixed : Support := pair ["O-3", "O-1", "O-2", "O-4"] (pair ["R-1", "R-2"] (some (pair "O-1" "O-4")))
+def supportLaw : Path (List (Option Support)) [support fixture [], support fixture ["O-3"], support fixture ["O-1", "O-3"], support fixture ["O-1", "O-2", "O-1"], support fixture ["O-3", "O-1", "O-2", "O-4"], support fixture ["O-1", "O-9"], support fixture ["O-5"]] [some (pair [] (pair [] none)), some solo, some overlap, some copies, some mixed, none, none] := refl
+def flags : Support -> List Bool := fun (s : Support) => ([twoLabels s, twoRoots s, twoDisjoint s])
+def thresholdLaw : Path (List (List Bool)) [flags solo, flags overlap, flags copies, flags mixed] [[false, true, false], [true, true, false], [true, false, false], [true, true, true]] := refl
+
+def fromThree : Support := pair ["O-1", "O-2"] (pair ["R-1", "R-2", "R-3"] none)
+def threeRoots : Path (List Bool) (flags fromThree) [true, true, false] := refl
