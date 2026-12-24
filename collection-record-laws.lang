@@ -1,0 +1,28 @@
+import "collection-record.lang" (EventKey, Collection, Record, record, keyTag, registerFits, valid, Bindings, index, Decision, Assessments, registered, wrongField, wrongReading, missing, decide, bindings)
+import "lineage-graph.lang" (node, Roots)
+import "field-types.lang" (trackingKind, receiptKind)
+import "history-transport.lang" (Reading, withheld)
+
+def firstRun : EventKey := pair "C-1" "E-1"
+def secondRun : EventKey := pair "C-1" "E-2"
+def elsewhere : EventKey := pair "C-2" "E-1"
+def a : Reading := inr "T-1"
+def b : Reading := inr "T-2"
+def pickup : Record := record firstRun trackingKind a "O-1" ["O-2"]
+def repeat : Record := record secondRun trackingKind a "O-3" []
+def other : Record := record elsewhere receiptKind withheld "O-1" ["O-4"]
+def rows : Collection := [pickup, repeat, other]
+
+def capacityLaw : Path (List Bool) [registerFits 0, registerFits 383, registerFits 384, registerFits 385] [true, true, true, false] := refl
+-- These stress the two independent count checks before uniqueness.
+def overRows : Collection := fold (fun (xs : Collection) => cons repeat xs) nil 385
+def overRoots : Collection := [record firstRun trackingKind a "O-1" (fold (fun (ids : Roots) => cons "O-2" ids) nil 192), record elsewhere receiptKind b "O-1" (fold (fun (ids : Roots) => cons "O-2" ids) nil 191)]
+def overflowLaw : Path (Prod Bool Bool) (pair (valid overRows) (valid overRoots)) (pair false false) := refl
+def identityLaw : Path (List Bool) [valid [], valid rows, valid [pickup, pickup], valid [pickup, record firstRun receiptKind a "O-3" []], valid [pickup, record elsewhere trackingKind b "O-2" []], valid [record firstRun receiptKind a "O-2" ["O-2"]], valid [record (pair "BAD" "E-1") trackingKind a "O-1" []], valid [record (pair "C-1" "BAD") receiptKind a "O-1" []], valid [record firstRun trackingKind a "O-1" ["BAD"]], valid [record firstRun trackingKind (inr "BAD") "O-1" []]] [true, true, false, false, false, false, false, false, false, false] := refl
+def pairLaw : Path (List Bool) [textEq (keyTag firstRun) (keyTag secondRun), textEq (keyTag firstRun) (keyTag elsewhere), textEq (keyTag (pair "C-1" "2-E-3")) (keyTag (pair "C-1-2" "E-3"))] [false, false, false] := refl
+
+def db : Bindings := index rows
+def decisions : Bindings -> List Decision := fun (m : Bindings) => ([decide m trackingKind "O-1" a, decide m trackingKind "O-2" a, decide m trackingKind "O-3" a, decide m receiptKind "O-1" withheld, decide m receiptKind "O-2" a, decide m trackingKind "O-4" withheld, decide m trackingKind "O-1" b, decide m trackingKind "O-1" withheld, decide m receiptKind "O-1" a, decide m receiptKind "O-5" a])
+def expected : List Decision := [registered firstRun, registered firstRun, registered secondRun, registered elsewhere, wrongField, wrongField, wrongReading, wrongReading, wrongReading, missing]
+def matchLaw : Path (Prod (List Decision) (List Decision)) (pair (decisions db) (decisions (index [other, repeat, pickup]))) (pair expected expected) := refl
+def rootLaw : Path Assessments (bindings db trackingKind [node "O-1" a ["O-2"], node "O-2" a [], node "O-4" a [], node "O-7" b []]) [pair "O-2" (registered firstRun), pair "O-4" wrongField, pair "O-7" missing] := refl

@@ -1,0 +1,22 @@
+import "bench-sim.lang" (readAsset)
+import "hybrid-vectors.lang" (digest, parseInputJSON)
+import "checking.lang" (objectOf)
+import "bench-search.lang" (mapList)
+import "output.lang" (stopWith)
+
+-- Only the comparison study pins registers. Interactive retrieval accepts
+-- the caller's file and identifies it in the result.
+def ManifestEntry : Type 0 := Prod Text Text
+def Document : Type 0 := Prod Text Json
+def Documents : Type 0 := List Document
+def Consumer : Type 0 := Documents -> Script ExitCode
+def manifest : List ManifestEntry := [pair "separate" "105abaa5b7f1cfc8345c261210b1d57faab8480220e87be5c3a3cdbd624f96d3", pair "per-history" "7eb87fcd3a9747cc7cee643360e051b06c5c78a598553c57774fa15a7fd9c518", pair "pickup" "e5cac85afba9bf7a2687d8c53ec74bce1d71573c5ee1c2610976358c77453c24", pair "shared" "aa706e64ba1bd031749e43fed29541af5eb6cec986e80f3b217a3c65e622d7ac", pair "omitted" "58d5dbf6c2b0ebebafee8313bbad39f48a78d1a7fd832d3b46d838af6b159a37", pair "changed" "824e616c47a73bdf2dabb1d543a614c0722774bf874f583a314edc5cb2d83557", pair "tracking-only" "ca6f5a742d34920a15910e22a4b4a8aa45b30cc392ba8064108bbab6beb8f499"]
+def accepts : ManifestEntry -> Bytes -> Bool := fun (p : ManifestEntry) (b : Bytes) => textEq (second p) (digest b)
+def pathname : ManifestEntry -> Bytes := fun (p : ManifestEntry) => textToBytes "collection/{first p}.json"
+def sample : ManifestEntry := pair "pickup" (digest b"one")
+def archiveLaw : Path (Prod Bytes (Prod Bool Bool)) (pair (pathname sample) (pair (accepts sample b"one") (accepts sample b"two"))) (pair b"collection/pickup.json" (pair true false)) := refl
+
+def hashes : Json := objectOf (mapList ManifestEntry Document (fun (p : ManifestEntry) => pair (first p) (jsonText (second p))) manifest)
+def Reader : Type 0 := Consumer -> Script ExitCode
+def loadNext : ManifestEntry -> Reader -> Reader := fun (p : ManifestEntry) (rest : Reader) (k : Consumer) => readAsset (pathname p) (fun (b : Bytes) => boolIf (accepts p b) (parseInputJSON b (fun (j : Json) => rest (fun (xs : Documents) => k (cons (pair (first p) j) xs)))) (stopWith "collection-register-changed"))
+def loadAll : Reader := fold loadNext (fun (k : Consumer) => k nil) manifest

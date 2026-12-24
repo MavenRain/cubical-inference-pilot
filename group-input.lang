@@ -1,6 +1,5 @@
 import "group-classes.lang" (Depth, three, four, Presentation)
-import "route-bank.lang" (source)
-import "bridge-bank.lang" (Group, groups, amber)
+import "bridge-bank.lang" (Group, groups, amber, sourceName)
 import "bridge-input.lang" (sameJSON)
 import "hybrid-input.lang" (unique)
 import "bench-search.lang" (mapList, collect)
@@ -10,7 +9,7 @@ import "field-types.lang" (validCode)
 
 def Call : Type 0 := Prod Depth Group
 def depthName : Depth -> Bytes := either (fun (_ : Unit) => b"three") (fun (_ : Unit) => b"four")
-def sourceId : Group -> Text := fun (g : Group) => first (source g "11")
+def sourceId : Group -> Text := fun (g : Group) => sourceName g "11"
 def lookup : Bytes -> Option Group := fun (id : Bytes) => fold (fun (g : Group) (next : Option Group) => boolIf (bytesEq (textToBytes (sourceId g)) id) (some g) next) none groups
 def depthOf : Bytes -> Option Depth := fun (k : Bytes) => boolIf (bytesEq k (depthName three)) (some three) (boolIf (bytesEq k (depthName four)) (some four) none)
 def arguments : List Bytes -> Option Call := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 2) (bind (bind (listGet xs 0) depthOf) (fun (d : Depth) => bind (bind (listGet xs 1) lookup) (fun (g : Group) => some (pair d g)))) none

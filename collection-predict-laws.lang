@@ -1,0 +1,16 @@
+import "collection-predict.lang" (Outcome, inspect, decide, firstOfEach, prediction, Prediction, Successes, counted, denied, RowIndex, marks, predict)
+import "origin-oracle.lang" (texts)
+import "checking.lang" (objectOf)
+
+def event : Json := objectOf [pair "field" (jsonText "tracking"), pair "roots" (texts ["R-1", "R-2"]), pair "reading" (jsonText "T-1"), pair "collector" (jsonText "C-1"), pair "event" (jsonText "E-1")]
+def e : Json := texts ["C-1", "E-1"]
+def f : Json := texts ["C-2", "E-1"]
+def g : Json := texts ["C-2", "E-2"]
+def fields : RowIndex := inspect "tracking" [event]
+def matchLaw : Path (List Outcome) [decide fields (pair "R-1" (jsonPrint (jsonText "T-1"))), decide fields (pair "R-2" "null"), decide fields (pair "R-3" "null"), decide (inspect "receipt" [event]) (pair "R-1" (jsonPrint (jsonText "T-1")))] [counted e, denied "wrongReading", denied "unregistered", denied "wrongField"] := refl
+
+def results : Successes := [pair "L-1" e, pair "L-2" e, pair "L-3" f, pair "L-4" g, pair "L-5" f]
+def distinctLaw : Path Successes (firstOfEach results) [pair "L-1" e, pair "L-3" f, pair "L-4" g] := refl
+def w : Prediction := pair [e, f, g] (pair ["R-9"] (some (pair "L-1" "L-3")))
+def sampleLaw : Path (List Prediction) [prediction results ["R-9"], prediction [pair "L-1" e, pair "L-2" e] [], prediction [] ["R-1"]] [w, pair [e] (pair [] none), pair [] (pair ["R-1"] none)] := refl
+def scopeLaw : Path (List (Option Prediction)) [predict (pair (marks [pair "O-S-A01" (counted e)]) mapEmpty) (pair "tracking" (pair "eligible" ["S-A01"])), predict (pair (marks [pair "O-S-A01" (denied "wrongField")]) mapEmpty) (pair "tracking" (pair "eligible" ["S-A01"])), predict (pair mapEmpty mapEmpty) (pair "tracking" (pair "eligible" ["S-A01"]))] [some (pair [e] (pair [] none)), some (pair [] (pair ["O-S-A01"] none)), none] := refl

@@ -644,6 +644,27 @@ In `support.supplied.tracking`, the four runs have eight labels apiece. The root
 
 For a short request you can edit by hand, run `langc run lineage.lang search lineage/shared.json`. Two sources cite different copies of one pickup. In a copy of [the file](lineage/shared.json), set both copies' `parents` to `[]` and remove the relay and pickup records. Both labels now count as roots. The [validation rules and benchmark](lineage/README.md) explain what evidence that change assumes.
 
+### Check where an observation was collected
+
+Start with the two versions of the short request above. Both name the same two copies. Only the first supplies their ancestry. Give both runs the same [depot register](collection/depot.json).
+
+```sh
+langc run collection.lang search lineage/shared.json collection/depot.json
+langc run collection.lang search collection/unlinked.json collection/depot.json
+```
+
+Look at `bindings.tracking`. The first run matches `O-PICKUP-1` to an event at `DEPOT-1`. In the second run, `O-COPY-1` and `O-COPY-2` are roots. Neither appears in the register. Under `support.supplied.tracking`, `distinctEvents` drops from one to zero and both IDs appear in `unmatchedRootIds`. The answer remains visible in `lineageResult`.
+
+Now hold the request fixed and change which events the register assigns to the eight roots of `Q-A11`. Replay uses the saved branch proof.
+
+```sh
+langc run collection.lang replay collection/query.json collection/pickup.json
+langc run collection.lang replay collection/query.json collection/mixed.json
+langc run collection.lang replay collection/query.json collection/separate.json
+```
+
+The tracking counts are 1, 2 and 8. The middle file reuses an event number at a different collector. Compare the full pairs in `events`. The [register format, proof checks and results](collection/README.md) explain why two different events alone need not give two disjoint accounts.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

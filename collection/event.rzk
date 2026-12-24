@@ -1,0 +1,86 @@
+#lang rzk-1
+
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I)
+  : U := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+-- Event numbers are local to a collector. Membership is supplied by the
+-- external register and may be empty for an unregistered root.
+#define Key (Collector : U) (Event : Collector -> U)
+  : U := Σ (c : Collector) , Event c
+
+#define Shared (K N : U) (Member : N -> K -> U) (x y : N)
+  : U := Σ (e : K) , Σ (left : Member x e) , Member y e
+
+-- Both claims must agree with the reading at that same key. An entry
+-- cannot be constructed merely from equal reported readings.
+#define Checked (K N : U) (Member : N -> K -> U) (x y : N)
+    (V : U) (book : K -> V) (a b : V)
+  : U := Σ (d : Shared K N Member x y) ,
+         Σ (left : book (first d) = a) , book (first d) = b
+
+#define certify (K N : U) (Member : N -> K -> U) (x y : N)
+    (d : Shared K N Member x y) (V : U) (book : K -> V) (a b : V)
+    (u : book (first d) = a) (v : book (first d) = b)
+  : Checked K N Member x y V book a b := (d , (u , v))
+
+#define carry (Kind : U) (Names : Kind -> U) (k : Kind)
+    (Collector : U) (Event : Collector -> U)
+    (Member : Names k -> Key Collector Event -> U)
+    (x y : Names k)
+    (d : Shared (Key Collector Event) (Names k) Member x y)
+    (F : (i : II) -> U)
+    (book : (i : II) -> Key Collector Event -> F i)
+    (a b : (i : II) -> F i)
+    (u : (i : II) -> book i (first d) = a i)
+    (v : (i : II) -> book i (first d) = b i)
+  : PathP (\ i -> Checked (Key Collector Event) (Names k) Member x y
+                    (F i) (book i) (a i) (b i))
+      (certify (Key Collector Event) (Names k) Member x y d
+         (F 0_I) (book 0_I) (a 0_I) (b 0_I) (u 0_I) (v 0_I))
+      (certify (Key Collector Event) (Names k) Member x y d
+         (F 1_I) (book 1_I) (a 1_I) (b 1_I) (u 1_I) (v 1_I))
+  := \ i -> certify (Key Collector Event) (Names k) Member x y d
+              (F i) (book i) (a i) (b i) (u i) (v i)
+
+-- At every point the joint witness still contains both names, both
+-- membership proofs, the original collector and that collector's event.
+#define recover (Kind : U) (Names : Kind -> U) (k : Kind)
+    (Collector : U) (Event : Collector -> U)
+    (Member : Names k -> Key Collector Event -> U)
+    (x y : Names k)
+    (d : Shared (Key Collector Event) (Names k) Member x y)
+    (F : (i : II) -> U)
+    (book : (i : II) -> Key Collector Event -> F i)
+    (a b : (i : II) -> F i)
+    (u : (i : II) -> book i (first d) = a i)
+    (v : (i : II) -> book i (first d) = b i) (i : II)
+  : first (carry Kind Names k Collector Event Member x y d F book a b u v i) = d
+  := refl
+
+-- A pair of aliases for one event gives exactly one projected key path.
+#define project-key (Kind : U) (Names : Kind -> U) (k : Kind)
+    (Collector : U) (Event : Collector -> U)
+    (Member : Names k -> Key Collector Event -> U)
+    (x y : Names k)
+    (d : Shared (Key Collector Event) (Names k) Member x y)
+    (F : (i : II) -> U)
+    (book : (i : II) -> Key Collector Event -> F i)
+    (a b : (i : II) -> F i)
+    (u : (i : II) -> book i (first d) = a i)
+    (v : (i : II) -> book i (first d) = b i)
+  : PathP (\ _ -> Key Collector Event) (first d) (first d)
+  := \ i -> first (first (carry Kind Names k Collector Event Member x y d F book a b u v i))
+
+#define fixed-key (Kind : U) (Names : Kind -> U) (k : Kind)
+    (Collector : U) (Event : Collector -> U)
+    (Member : Names k -> Key Collector Event -> U)
+    (x y : Names k)
+    (d : Shared (Key Collector Event) (Names k) Member x y)
+    (F : (i : II) -> U)
+    (book : (i : II) -> Key Collector Event -> F i)
+    (a b : (i : II) -> F i)
+    (u : (i : II) -> book i (first d) = a i)
+    (v : (i : II) -> book i (first d) = b i)
+  : project-key Kind Names k Collector Event Member x y d F book a b u v
+      = (\ i -> first d)
+  := refl

@@ -1,0 +1,24 @@
+import "collection-credit.lang" (evaluate, statusJSON, supportJSON, assemble, assess, evaluated)
+import "collection-support.lang" (Support, report, Checks, checks)
+import "collection-record.lang" (EventKey, record, index, missing, wrongField, wrongReading, registered, Assessments)
+import "collection-input.lang" (keyJSON)
+import "lineage-graph.lang" (Traces, node)
+import "lineage-credit.lang" (fields)
+import "origin-ledger.lang" (Credit, noCredit)
+import "origin-wire.lang" (origin)
+import "field-types.lang" (trackingKind, receiptKind)
+import "checking.lang" (fieldAt, objectOf)
+import "history-transport.lang" (withheld)
+
+def pickup : EventKey := pair "C-1" "E-1"
+def seen : Assessments := [pair "O-1" (registered pickup), pair "O-2" wrongReading]
+def silent : Assessments := [pair "O-1" wrongField, pair "O-3" missing]
+def bank : Traces := mapInsert (mapInsert mapEmpty "O-1" (pair 0 ["O-1"])) "O-2" (pair 0 ["O-2"])
+def granted : Credit trackingKind := pair [] (pair [origin trackingKind "O-1"] (pair [origin trackingKind "O-2"] ["S-3"]))
+def one : Support := report [pickup] [] ["O-1"] none
+def emptySupport : Support := report [] [] [] none
+def grantLaw : Path (List (Option Support)) [evaluate trackingKind (checks seen) bank granted, evaluate trackingKind (checks seen) mapEmpty granted, evaluate trackingKind mapEmpty bank granted, evaluate receiptKind (checks silent) bank (noCredit receiptKind)] [some one, none, none, some emptySupport] := refl
+def tableLaw : Path (Prod Assessments Assessments) (assess (index [record pickup trackingKind (inr "T-1") "O-1" ["O-2"]]) (pair [node "O-1" (inr "T-1") [], node "O-2" withheld []] [node "O-1" withheld [], node "O-3" (inr "R-1") []])) (pair seen silent) := refl
+def statusesLaw : Path (List Json) [statusJSON (registered pickup), statusJSON missing, statusJSON wrongField, statusJSON wrongReading] [objectOf [pair "status" (jsonText "matched"), pair "event" (keyJSON pickup)], objectOf [pair "status" (jsonText "unregistered"), pair "event" jsonNull], objectOf [pair "status" (jsonText "wrong-field"), pair "event" jsonNull], objectOf [pair "status" (jsonText "wrong-reading"), pair "event" jsonNull]] := refl
+def summaryLaw : Path Json (supportJSON one) (objectOf [pair "events" (jsonArray [keyJSON pickup]), pair "distinctEvents" (jsonInt 1), pair "atLeastTwoEvents" (jsonBool false), pair "unmatchedRootIds" (jsonArray []), pair "fullyMatchedOrigins" (jsonArray [jsonText "O-1"]), pair "twoDisjointOrigins" (jsonBool false), pair "disjointPair" jsonNull]) := refl
+def reportLaw : (j : Json) -> Path (Prod Json Json) (pair (fieldAt (assemble "hash" j (pair seen silent) jsonNull) "lineageResult") (fieldAt (assemble "hash" j (pair seen silent) jsonNull) "independenceVerified")) (pair j (jsonBool false)) := fun (j : Json) => refl

@@ -1,0 +1,26 @@
+import "group-controls.lang" (Edit, modify, changeFirst)
+import "group-tests.lang" (check)
+import "history-tests.lang" (replace, onProfile, named)
+import "hybrid-vectors.lang" (readJson)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Case, denied)
+import "collection-tests.lang" (audit, summary, full, study)
+import "provenance-tests.lang" (names, positive, backwards)
+import "association-audit.lang" (at)
+import "checking.lang" (objectOf)
+
+def split : Text -> Edit -> Edit := fun (s : Text) (e : Edit) => onProfile "split" (modify "plans" (named "plan" s e))
+def evidence : Text -> Edit -> Edit := fun (s : Text) (e : Edit) => split s (modify "evidenceByQuery" (modify "Q-A11" (changeFirst e)))
+def substitute : Nat -> Json -> Edit := fun (n : Nat) (v j : Json) => (fun (f : Nat -> Json) => jsonArray [f 0, f 1, f 2]) (fun (i : Nat) => boolIf (intEq (natToInt i) (natToInt n)) v (at j i))
+def x : Json := jsonArray [names ["C-1", "E-1"]]
+def y : Json := jsonArray [names ["C-2", "E-1"]]
+def observed : Json := jsonArray [x, names ["O-1"], jsonNull]
+def editLaw : Path (List Json) [substitute 0 y observed, substitute 1 (names []) observed, substitute 2 (names ["O-1", "O-2"]) observed] [jsonArray [y, names ["O-1"], jsonNull], jsonArray [x, names [], jsonNull], jsonArray [x, names ["O-1"], names ["O-1", "O-2"]]] := refl
+
+def reject : Json -> Text -> Edit -> Case := fun (j : Json) (s : Text) (e : Edit) => check s (audit b"-") (jsonPrint (e j)) (denied (exitCodeOf 3) "collection-audit-mismatch")
+def altered : Json -> List Case := fun (j : Json) => ([check "compact audit through stdin" (audit b"-") (jsonPrint j) (positive true), reject j "same number, wrong collector" (evidence "pickup" (substitute 0 (jsonArray [names ["DEPOT-2", "O-S-A11"]]))), reject j "different event" (evidence "pickup" (substitute 0 (jsonArray [names ["DEPOT-1", "O-S-B11"]]))), reject j "repeated event" (evidence "pickup" (substitute 0 (jsonArray [names ["DEPOT-1", "O-S-A11"], names ["DEPOT-1", "O-S-A11"]]))), reject j "invented unmatched root" (evidence "pickup" (substitute 1 (names ["O-S-A11-H3-DE"]))), reject j "hidden unregistered roots" (evidence "omitted" (substitute 1 (names []))), reject j "fake witness" (evidence "pickup" (substitute 2 (names ["O-S-A11-H3-DE", "O-S-A11-H4-DE"]))), reject j "lost disjoint witness" (evidence "separate" (substitute 2 jsonNull)), reject j "changed label order" (onProfile "split" (modify "originsByQuery" (modify "Q-A11" (changeFirst backwards))))])
+def tampering : Entry := entryOf 134217728 4 (readJson full (fun (j : Json) => runAll (altered j))) interruptTests
+
+def rejectSummary : Json -> Text -> Edit -> Case := fun (j : Json) (s : Text) (e : Edit) => check s (summary b"-") (jsonPrint (e j)) (denied (exitCodeOf 3) "collection-audit-mismatch")
+def reports : Json -> List Case := fun (j : Json) => ([check "compact summary through stdin" (summary b"-") (jsonPrint j) (positive false), rejectSummary j "claimed independence" (replace "independenceVerified" (jsonBool true)), rejectSummary j "changed register hash" (modify "registerSha256" (replace "pickup" (jsonText "other"))), rejectSummary j "changed ledger" (replace "ancestry" (jsonText "renamed")), rejectSummary j "altered eligibility" (onProfile "split" (modify "decisions" (replace "eligible" (jsonInt 0)))), rejectSummary j "receipt column displaced" (split "separate" (replace "atLeastTwoEventsByField" (jsonArray []))), rejectSummary j "unmatched misclassified" (split "changed" (modify "bindingCounts" (replace "wrongReading" (jsonInt 0)))), rejectSummary j "incremented credit" (split "pickup" (modify "totals" (replace "eventCredits" (jsonInt 174)))), rejectSummary j "missing plan" (onProfile "agreement" (replace "plans" (jsonArray []))), rejectSummary j "unexpected field" (replace "unchecked" jsonNull)])
+def metadata : Entry := entryOf 134217728 4 (readJson study (fun (j : Json) => runAll (reports j))) interruptTests

@@ -162,4 +162,4 @@ langc run lineage-tests.lang native
 
 ## Next experiment
 
-**Bind roots to collection records.** A caller can omit a parent and present a renamed copy as a new root. Supply a separate register keyed by collector and collection event. Match each root to a field and reading in the register. Show unmatched roots explicitly and count each matched event once. Compare eight labels for a single registered pickup with eight separately registered pickups, then alter a reading or omit a record. The register itself remains a trust assumption.
+[Check the roots against a collection register](../collection/README.md). The same eight roots can refer to one registered pickup or eight. The experiment also removes the parent links from two copies and checks whether either new root has its own record.

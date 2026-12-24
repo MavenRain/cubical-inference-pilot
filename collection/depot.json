@@ -1,0 +1,17 @@
+{
+  "schema": "collection-register-v1",
+  "events": [
+    {
+      "collector": "DEPOT-1", "event": "PICKUP-1",
+      "field": "tracking", "reading": "T-A01", "roots": ["O-PICKUP-1"]
+    },
+    {
+      "collector": "DEPOT-1", "event": "PICKUP-2",
+      "field": "tracking", "reading": "T-A01", "roots": ["P-1"]
+    },
+    {
+      "collector": "DEPOT-2", "event": "PICKUP-2",
+      "field": "tracking", "reading": "T-A01", "roots": ["P-3"]
+    }
+  ]
+}

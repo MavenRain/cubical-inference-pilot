@@ -1,0 +1,61 @@
+import "collection-predict.lang" (Prediction, Forecast, Forecasts, Observation, Observations, RowIndex, Selection, SelectedRow, Selected, select, inspect, grade, marks, forecast)
+import "collection-archive.lang" (Document, Documents, loadAll, hashes)
+import "origin-oracle.lang" (items, texts, readings, Readings, bank)
+import "provenance-oracle.lang" (references, pinned, catalogHash, proofHash, auditHash)
+import "bench-search.lang" (zipExact, collect, mapList)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (objectOf, fieldAt, strField)
+import "hybrid-vectors.lang" (oneArgument, emitJSON)
+import "bench-sim.lang" (readAsset)
+import "output.lang" (stopWith)
+
+def lineageHash : Text := "9977ffb9fe655d19d5004e080fa829c4a6934bb304892eee9a79707d5e5f04cd"
+def many : Prediction -> Bool := fun (p : Prediction) => intLt 1 (natToInt (listLen (first p)))
+def misses : Prediction -> Int := fun (p : Prediction) => natToInt (listLen (first (second p)))
+def containsMiss : Prediction -> Bool := fun (p : Prediction) => intLt 0 (misses p)
+def paired : Prediction -> Bool := fun (p : Prediction) => option false (fun (_ : Prod Text Text) => true) (second (second p))
+def evidence : Prediction -> Json := fun (p : Prediction) => jsonArray [jsonArray (first p), texts (first (second p)), option jsonNull (fun (w : Prod Text Text) => texts [first w, second w]) (second (second p))]
+def accept : Json -> Json -> Bool := sameJSON
+def e : Json := texts ["C-1", "E-1"]
+def f : Json := texts ["C-2", "E-1"]
+def a : Prediction := pair [e] (pair [] none)
+def b : Prediction := pair [e, f] (pair ["L-2"] (some (pair "L-1" "L-3")))
+def nilCase : Prediction := pair [] (pair [] none)
+def scoreLaw : Path (List Bool) [many nilCase, many a, many b, containsMiss nilCase, containsMiss a, containsMiss b] [false, false, true, false, false, true] := refl
+def exactLaw : Path (List Bool) [accept (evidence b) (jsonArray [jsonArray [e, f], texts ["L-2"], texts ["L-1", "L-3"]]), accept (evidence b) (jsonArray [jsonArray [f, e], texts ["L-2"], texts ["L-1", "L-3"]]), accept (evidence b) (jsonArray [jsonArray [e, f], jsonArray [], texts ["L-1", "L-3"]]), accept (evidence a) jsonNull] [true, false, false, false] := refl
+
+def flatten : Forecasts -> List Prediction := fun (rs : Forecasts) => fold (fun (r : Forecast) (xs : List Prediction) => listAppend (second r) xs) nil rs
+def total : (Prediction -> Int) -> List Prediction -> Json := fun (f : Prediction -> Int) (ps : List Prediction) => jsonInt (fold (fun (p : Prediction) (n : Int) => intAdd n (f p)) 0 ps)
+def tally : (Prediction -> Bool) -> List Prediction -> Json := fun (f : Prediction -> Bool) => total (fun (p : Prediction) => boolIf (f p) 1 0)
+def totals : List Prediction -> Json := fun (xs : List Prediction) => objectOf [pair "eventCredits" (total (fun (p : Prediction) => natToInt (listLen (first p))) xs), pair "unmatchedRootCredits" (total misses xs), pair "withUnmatchedRoots" (tally containsMiss xs), pair "atLeastTwoEvents" (tally many xs), pair "twoDisjointOrigins" (tally paired xs)]
+def columns : (Prediction -> Bool) -> Forecasts -> Json := fun (f : Prediction -> Bool) (rs : Forecasts) => arrayOf Nat (fun (i : Nat) => jsonInt (fold (fun (r : Forecast) (n : Int) => boolIf (option false f (listGet (second r) i)) (intAdd n 1) n) 0 rs)) [0, 1, 2, 3]
+def reason : Observation -> Text := fun (x : Observation) => either (fun (s : Text) => s) (fun (_ : Json) => "matched") (second x)
+def statuses : Observations -> Json := fun (xs : Observations) => objectOf (mapList Text (Prod Text Json) (fun (s : Text) => pair s (jsonInt (fold (fun (x : Observation) (n : Int) => intAdd n (boolIf (textEq s (reason x)) 1 0)) 0 xs))) ["matched", "unregistered", "wrongField", "wrongReading"])
+def byQuery : Bool -> Forecasts -> Json := fun (full : Bool) (rs : Forecasts) => boolIf full (fun (_ : Unit) => objectOf (mapList Forecast (Prod Text Json) (fun (r : Forecast) => pair (first r) (arrayOf Prediction evidence (second r))) rs)) (fun (_ : Unit) => jsonNull) unit
+def compareFields : Bool -> Selected -> Text -> Observations -> Observations -> Option Json := fun (full : Bool) (qs : Selected) (m : Text) (ts rs : Observations) => bind (forecast (pair (marks ts) (marks rs)) qs) (fun (fs : Forecasts) => some (objectOf [pair "plan" (jsonText m), pair "bindingCounts" (statuses (listAppend ts rs)), pair "totals" (totals (flatten fs)), pair "atLeastTwoEventsByField" (columns many fs), pair "twoDisjointOriginsByField" (columns paired fs), pair "evidenceByQuery" (byQuery full fs)]))
+def Indexed : Type 0 := Prod Text (Prod RowIndex RowIndex)
+def Registers : Type 0 := List Indexed
+def prepare : Document -> Indexed := fun (doc : Document) => (fun (xs : List Json) => pair (first doc) (pair (inspect "tracking" xs) (inspect "receipt" xs))) (items (second doc) "events")
+def column : Bool -> Selected -> Readings -> Readings -> Indexed -> Option Json := fun (full : Bool) (qs : Selected) (ts rs : Readings) (doc : Indexed) => compareFields full qs (first doc) (grade (first (second doc)) ts) (grade (second (second doc)) rs)
+
+-- Anchor every eligible label to the previous audit before comparing the
+-- new event keys, unmatched roots and witnesses, including their order.
+def origins : Selected -> Json := fun (qs : Selected) => objectOf (mapList SelectedRow (Prod Text Json) (fun (r : SelectedRow) => pair (first r) (arrayOf Selection (fun (d : Selection) => texts (second d)) (second r))) qs)
+def compatible : Json -> Json -> Selected -> Bool := fun (j old : Json) (qs : Selected) => boolAnd (textEq (strField j "profile") (strField old "profile")) (accept (origins qs) (fieldAt old "originsByQuery"))
+def projection : Bool -> Json -> List Json -> Json := fun (full : Bool) (j : Json) (plans : List Json) => objectOf [pair "profile" (fieldAt j "profile"), pair "decisions" (fieldAt j "decisions"), pair "baseline" (fieldAt j "baseline"), pair "atLeastTwoOriginsByField" (fieldAt j "atLeastTwoOriginsByField"), pair "originsByQuery" (boolIf full (fieldAt j "originsByQuery") jsonNull), pair "plans" (jsonArray plans)]
+def reconstruct : Bool -> Registers -> List Json -> Json -> Json -> Selected -> Option Json := fun (full : Bool) (docs : Registers) (ns : List Json) (j old : Json) (qs : Selected) => boolIf (compatible j old qs) (fun (_ : Unit) => bind (collect Indexed Json (column full qs (readings j ns "per-branch" "tracking") (readings j ns "per-branch" "receipt")) docs) (fun (cs : List Json) => some (projection full old cs))) (fun (_ : Unit) => none) unit
+def scenario : Bool -> Registers -> List Json -> Prod Json Json -> Option Json := fun (full : Bool) (docs : Registers) (ns : List Json) (x : Prod Json Json) => reconstruct full docs ns (first x) (second x) (select (bank (first x)))
+def expected : Bool -> List Json -> Json := fun (full : Bool) (xs : List Json) => objectOf [pair "schema" (jsonText "collection-study-v1"), pair "basis" (jsonText "supplied-collection-register"), pair "ancestry" (jsonText "separate"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText catalogHash), pair "branchProofsSha256" (jsonText proofHash), pair "branchAuditSha256" (jsonText auditHash), pair "registerSha256" hashes, pair "fieldOrder" (texts ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "evidenceOrder" (texts ["collectorEventPairs", "unmatchedRootIds", "disjointPair"]), pair "scenarios" (jsonArray xs)]
+def target : Bool -> Registers -> Json -> Json -> Json -> Option Json := fun (full : Bool) (docs : Registers) (catalog prior old : Json) => bind (zipExact Json Json (items prior "scenarios") (items old "scenarios")) (fun (xs : List (Prod Json Json)) => bind (collect (Prod Json Json) Json (scenario full docs (items catalog "sources")) xs) (fun (ys : List Json) => some (expected full ys)))
+-- Compare the compact wire output directly. Keeping a second decoded
+-- copy of the full audit would exhaust the guest arena.
+def sameReport : Bytes -> Json -> Bool := fun (b : Bytes) (j : Json) => (fun (s : Text) => boolOr (bytesEq b (textToBytes s)) (bytesEq b (textToBytes "{s}\n"))) (jsonPrint j)
+def auditLaw : Path (List Bool) [sameReport b"[1,2]" (jsonArray [jsonInt 1, jsonInt 2]), sameReport b"[1,2]\n" (jsonArray [jsonInt 1, jsonInt 2]), sameReport b"[1,3]\n" (jsonArray [jsonInt 1, jsonInt 2]), sameReport b"[1,2]null" (jsonArray [jsonInt 1, jsonInt 2])] [true, true, false, false] := refl
+def report : Bool -> Bytes -> Json -> Script ExitCode := fun (full : Bool) (actual : Bytes) (goal : Json) => boolIf (sameReport actual goal) (emitJSON (objectOf [pair "profiles" (jsonInt 10), pair "assignments" (jsonInt 70), pair "comparedQueries" (jsonInt (boolIf full 960 0)), pair "comparedFieldAssignments" (jsonInt (boolIf full 26880 0))])) (stopWith "collection-audit-mismatch")
+def verify : Bool -> Bytes -> Documents -> Script ExitCode := fun (full : Bool) (j : Bytes) (docs : Documents) => references (fun (catalog prior : Json) => pinned b"lineage/audit.json" lineageHash (fun (old : Json) => option (stopWith "collection-baseline-mismatch") (report full j) (target full (mapList Document Indexed prepare docs) catalog prior old)))
+def checkAgainst : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (j : Bytes) => loadAll (verify full j)
+def stdin : Bool -> Capped StdioErr Bytes -> Script ExitCode := fun (full : Bool) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => checkAgainst full b) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def fromFile : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdin full)) (readAsset p (checkAgainst full))
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile true))) cancelledRun
+def summary : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile false))) cancelledRun

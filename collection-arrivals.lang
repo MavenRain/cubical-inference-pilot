@@ -1,0 +1,16 @@
+import "collection-transport.lang" (Register, Findings, inspect, number, receipt)
+import "lineage-arrivals.lang" (Batch, Arrival, Located, Outcomes, routed, original)
+import "history-transport.lang" (Four, square)
+import "field-types.lang" (DeliveryIdentity, TrackingAt, ReceiptAt, trackingKind, receiptKind)
+
+def Both : Type 0 := Prod (Findings trackingKind) (Findings receiptKind)
+def Annotated : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Prod (Located d) Both
+def ResultAt : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Option (Option (Annotated d))
+def Checked : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Prod (Four (ResultAt d)) (Four (ResultAt d))
+def report : (d : DeliveryIdentity) -> Register -> Located d -> Annotated d := fun (d : DeliveryIdentity) (b : Register) (v : Located d) => pair v (pair (inspect trackingKind (TrackingAt (first d)) (number d) b (first v)) (inspect receiptKind (ReceiptAt d) (receipt d) b (second v)))
+def after : (d : DeliveryIdentity) -> Register -> Arrival d -> ResultAt d := fun (d : DeliveryIdentity) (b : Register) (a : Arrival d) => bind a (fun (r : Option (Located d)) => some (bind r (fun (v : Located d) => some (report d b v))))
+def group : (d : DeliveryIdentity) -> Register -> Four (Arrival d) -> Four (ResultAt d) := fun (d : DeliveryIdentity) (b : Register) (xs : Four (Arrival d)) => square (ResultAt d) (after d b (first (first xs))) (after d b (second (first xs))) (after d b (first (second xs))) (after d b (second (second xs)))
+def annotate : (d : DeliveryIdentity) -> Register -> Outcomes d -> Checked d := fun (d : DeliveryIdentity) (b : Register) (xs : Outcomes d) => pair (group d b (first xs)) (group d b (second xs))
+def deliver : (d : DeliveryIdentity) -> Register -> Batch -> Checked d := fun (d : DeliveryIdentity) (b : Register) (xs : Batch) => annotate d b (routed d xs)
+def allEight : (d : DeliveryIdentity) -> (b : Register) -> (xs : Batch) -> Path (Checked d) (deliver d b xs) (annotate d b (original d xs)) := fun (d : DeliveryIdentity) (b : Register) (xs : Batch) => refl
+def states : (d : DeliveryIdentity) -> (b : Register) -> (v : Located d) -> Path (List (ResultAt d)) [after d b none, after d b (some none), after d b (some (some v))] [none, some none, some (some (report d b v))] := fun (d : DeliveryIdentity) (b : Register) (v : Located d) => refl

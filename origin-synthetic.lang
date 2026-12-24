@@ -4,8 +4,7 @@ import "origin-routes.lang" (Leg, Visit, Visits, address, owner, flatten)
 import "origin-book.lang" (Native, Natives)
 import "history-transport.lang" (Reading, Branch, Payload)
 import "group-classes.lang" (Depth)
-import "route-bank.lang" (source)
-import "bridge-bank.lang" (Group, groups)
+import "bridge-bank.lang" (Group, groups, sourceName)
 import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
 import "bench-search.lang" (mapList)
 
@@ -32,7 +31,7 @@ def branchId : Scheme -> Leg -> Text := fun (m : Scheme) (l : Leg) => "O-{owner 
 def tagged : Scheme -> Visit -> Option Tagged := fun (m : Scheme) (x : Visit) => bind (second x) (fun (v : Payload) => (fun (id : Text) => some (pair (address (first x)) (stamp Text Text (pair (origin trackingKind id) (origin receiptKind id)) v))) (branchId m (first x)))
 def mark : Scheme -> Visits -> Tags := fun (m : Scheme) (vs : Visits) => flatten Tagged (mapList Visit (Option Tagged) (tagged m) vs)
 
-def substitute : Text -> Text -> Text -> Text := fun (x y s : Text) => fold (fun (g : Group) (rest : Text) => boolIf (textEq s (first (source g x))) (first (source g y)) rest) s groups
+def substitute : Text -> Text -> Text -> Text := fun (x y s : Text) => fold (fun (g : Group) (rest : Text) => boolIf (textEq s (sourceName g x)) (sourceName g y) rest) s groups
 def nativeTracking : Scheme -> Text -> Text := fun (m : Scheme) (s : Text) => either (fun (_ : GridMode) => s) (either (either (fun (_ : Unit) => substitute "12" "01" s) (fun (_ : Unit) => s)) (fun (_ : Unit) => substitute "01" "11" s)) m
 def ifOffered : (k : ReferenceKind) -> Text -> Reading -> Option (Origin k) := fun (k : ReferenceKind) (s : Text) => either (fun (_ : Unit) => none) (fun (_ : Text) => some (origin k "O-{s}"))
 def assignNative : Scheme -> Native -> Option Pledge := fun (m : Scheme) (n : Native) => (fun (t : Option (Origin trackingKind)) (r : Option (Origin receiptKind)) => boolIf (option (option false (fun (_ : Origin receiptKind) => true) r) (fun (_ : Origin trackingKind) => true) t) (some (pair (first n) (pair t r))) none) (ifOffered trackingKind (nativeTracking m (first n)) (first (second n))) (ifOffered receiptKind (first n) (second (second n)))

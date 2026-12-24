@@ -1,0 +1,21 @@
+import "collection-fixtures.lang" (Plan, plans, name, selectPlan, separate, histories, pickup, shared, omitted, changed, trackingOnly, entries, compile)
+import "collection-record.lang" (Collection, record, Record, EventKey)
+import "origin-book.lang" (Native)
+import "field-types.lang" (trackingKind, receiptKind)
+import "history-transport.lang" (Reading)
+import "bench-search.lang" (mapList)
+
+def a : Reading := inr "T-A07"
+def b : Reading := inr "R-A11"
+def t : EventKey := pair "DEPOT-1" "O-S-A11"
+def one : Record := record t trackingKind a "O-S-A11-H3-DE" ["O-S-A11-H3-DW", "O-S-A11-H3-RE", "O-S-A11-H3-RW", "O-S-A11-H4-DE", "O-S-A11-H4-DW", "O-S-A11-H4-RE", "O-S-A11-H4-RW", "P-O-S-A11", "L-O-S-A11", "R-O-S-A11"]
+def altered : Record := record t trackingKind (inr "X-999") "O-S-A11-H3-DE" ["O-S-A11-H3-DW", "O-S-A11-H3-RE", "O-S-A11-H3-RW", "O-S-A11-H4-DE", "O-S-A11-H4-DW", "O-S-A11-H4-RE", "O-S-A11-H4-RW", "P-O-S-A11", "L-O-S-A11", "R-O-S-A11"]
+def separateId : Record -> EventKey := fun (x : Record) => first x
+def routed : Plan -> Collection := fun (p : Plan) => entries p trackingKind "S-A11" a
+def ids : Plan -> List EventKey := fun (p : Plan) => mapList Record EventKey separateId (routed p)
+def keysLaw : Path (List (List EventKey)) [ids separate, ids histories, ids pickup] [[pair "DEPOT-1" "O-S-A11-H3-DE", pair "DEPOT-1" "O-S-A11-H3-DW", pair "DEPOT-1" "O-S-A11-H3-RE", pair "DEPOT-1" "O-S-A11-H3-RW", pair "DEPOT-1" "O-S-A11-H4-DE", pair "DEPOT-1" "O-S-A11-H4-DW", pair "DEPOT-1" "O-S-A11-H4-RE", pair "DEPOT-1" "O-S-A11-H4-RW"], [pair "DEPOT-1" "O-S-A11-H3", pair "DEPOT-1" "O-S-A11-H4"], [t]] := refl
+def casesLaw : Path (List Collection) [routed pickup, routed shared, routed omitted, routed changed, routed trackingOnly, entries trackingOnly receiptKind "S-A11" b] [[one], [one], [], [altered], [one], []] := refl
+def sharedLaw : Path (List Collection) [entries shared trackingKind "S-A01" a, entries shared trackingKind "S-A12" a, entries shared receiptKind "S-A12" b, entries shared receiptKind "S-B01" b, entries shared receiptKind "S-B12" b, entries omitted trackingKind "S-A01" a] [[record (pair "DEPOT-1" "O-S-A01") trackingKind a "O-S-A01" ["O-S-A12"]], [], [record (pair "DEPOT-2" "O-S-A12") receiptKind b "O-S-A12" []], [record (pair "DEPOT-2" "O-S-B01") receiptKind b "O-S-B01" ["O-S-B12"]], [], [record (pair "DEPOT-1" "O-S-A01") trackingKind a "O-S-A01" []]] := refl
+def optionsLaw : Path (Prod (List Text) (List (Option Plan))) (pair (mapList Plan Text name plans) [selectPlan b"pickup", selectPlan b"per-history", selectPlan b"tracking-only", selectPlan b"unknown"]) (pair ["separate", "per-history", "pickup", "shared", "omitted", "changed", "tracking-only"] [some pickup, some histories, some trackingOnly, none]) := refl
+def source : Native := pair "S-A11" (pair a b)
+def encodeLaw : Path (List (Option Collection)) [compile trackingOnly [source], compile pickup [source, source], compile omitted [source]] [some [one], none, some []] := refl

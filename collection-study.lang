@@ -1,0 +1,45 @@
+import "collection-archive.lang" (Document, Documents, loadAll, hashes)
+import "collection-record.lang" (Collection, Bindings, index)
+import "collection-input.lang" (readCollection)
+import "collection-credit.lang" (Audit, Crosswalk, assess, checked)
+import "collection-support.lang" (Support, credit)
+import "collection-metrics.lang" (Answer, render)
+import "lineage-input.lang" (Ledger, Tables, observed, validate)
+import "lineage-synthetic.lang" (separate, tables)
+import "origin-synthetic.lang" (perBranch, synthetic)
+import "origin-routes.lang" (Register, Visits, visits)
+import "origin-book.lang" (Natives, Bound, attach, indices)
+import "origin-measure.lang" (Trial, Trials, trials, Measure, Row, Rows, measure, identifiers, statuses, decisions, initial, byQuery, names, perField, textList)
+import "origin-archive.lang" (audited, sourceHash, proofHash, auditHash)
+import "bench-search.lang" (collect)
+import "bench-input.lang" (cancelledRun)
+import "checking.lang" (objectOf, strField, fieldAt)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "output.lang" (stopWith)
+
+def Case : Type 0 := Prod Text Bindings
+def Cases : Type 0 := List Case
+def dimensions : Nat -> Nat -> Bool := fun (n m : Nat) => boolAnd (intEq (natToInt n) 10) (intEq (natToInt m) 96)
+def verbose : List Bytes -> Option Bool := fun (args : List Bytes) => boolIf (intLe (natToInt (listLen args)) 1) (option (some false) (fun (f : Bytes) => boolIf (bytesEq f b"--queries") (some true) none) (listGet args 0)) none
+def sizeLaw : Path (List Bool) [dimensions 10 96, dimensions 9 96, dimensions 11 96, dimensions 10 95, dimensions 10 97] [true, false, false, false, false] := refl
+def flagsLaw : Path (List (Option Bool)) [verbose [], verbose [b"--queries"], verbose [b"-"], verbose [b"--queries", b"other"]] [some false, some true, none, none] := refl
+
+def decode : Document -> Option Case := fun (x : Document) => bind (readCollection (second x)) (fun (rs : Collection) => some (pair (first x) (index rs)))
+def pairOfFields : Crosswalk -> Ledger -> Prod Measure Measure -> Option (Prod Support Support) := fun (m : Crosswalk) (ts : Ledger) (vs : Prod Measure Measure) => bind (credit (first m) (first ts) (identifiers (first vs))) (fun (t : Support) => bind (credit (second m) (second ts) (identifiers (second vs))) (fun (r : Support) => some (pair t r)))
+def answer : Crosswalk -> Ledger -> Row -> Option Answer := fun (m : Crosswalk) (ts : Ledger) (r : Row) => bind (pairOfFields m ts (first (second r))) (fun (a : Prod Support Support) => bind (pairOfFields m ts (second (second r))) (fun (b : Prod Support Support) => some (pair (first r) (pair a b))))
+def score : Bool -> Ledger -> Rows -> Text -> Audit -> Option Json := fun (full : Bool) (ts : Ledger) (rs : Rows) (label : Text) (a : Audit) => bind (collect Row Answer (answer (checked a) ts) rs) (fun (zs : List Answer) => some (render full label (listAppend (first a) (second a)) zs))
+def evaluate : Bool -> Tables -> Ledger -> Rows -> Case -> Option Json := fun (full : Bool) (gs : Tables) (ts : Ledger) (rs : Rows) (p : Case) => score full ts rs (first p) (assess (second p) gs)
+
+-- Resolve the separate-root control once per profile. The same labels,
+-- eligible decisions and root graph go to all seven external registers.
+def result : Bool -> Text -> Trials -> Rows -> List Json -> Json := fun (full : Bool) (profile : Text) (qs : Trials) (rs : Rows) (cs : List Json) => objectOf [pair "profile" (jsonText profile), pair "decisions" (statuses qs), pair "baseline" (initial (decisions rs)), pair "atLeastTwoOriginsByField" (perField rs), pair "originsByQuery" (byQuery full names rs), pair "plans" (jsonArray cs)]
+def compare : Bool -> Cases -> Text -> Trials -> Rows -> Tables -> Ledger -> Option Json := fun (full : Bool) (ms : Cases) (profile : Text) (qs : Trials) (rs : Rows) (gs : Tables) (ts : Ledger) => bind (collect Case Json (evaluate full gs ts rs) ms) (fun (cs : List Json) => some (result full profile qs rs cs))
+def validated : Bool -> Cases -> Text -> Trials -> Rows -> Tables -> Tables -> Option Json := fun (full : Bool) (ms : Cases) (profile : Text) (qs : Trials) (rs : Rows) (xs gs : Tables) => either (fun (_ : Text) => none) (compare full ms profile qs rs gs) (validate xs gs)
+def profileFor : Bool -> Cases -> Text -> Trials -> Visits -> Bound -> Option Json := fun (full : Bool) (ms : Cases) (profile : Text) (qs : Trials) (vs : Visits) (b : Bound) => bind (collect Trial Row (measure (indices (second b))) qs) (fun (rs : Rows) => (fun (xs : Tables) => validated full ms profile qs rs xs (tables separate vs xs)) (observed (second b)))
+def scenario : Bool -> Cases -> Natives -> Register -> Nat -> Json -> Option Json := fun (full : Bool) (ms : Cases) (ns : Natives) (rs : Register) (n : Nat) (j : Json) => bind (visits rs j) (fun (vs : Visits) => bind (trials j) (fun (qs : Trials) => boolIf (dimensions n (listLen qs)) (bind (listGet qs 0) (fun (q : Trial) => bind (attach ns vs (synthetic perBranch (first q) ns vs)) (profileFor full ms (strField j "profile") qs vs))) none))
+def study : Bool -> List Json -> Json := fun (full : Bool) (xs : List Json) => objectOf [pair "schema" (jsonText "collection-study-v1"), pair "basis" (jsonText "supplied-collection-register"), pair "ancestry" (jsonText "separate"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText sourceHash), pair "branchProofsSha256" (jsonText proofHash), pair "branchAuditSha256" (jsonText auditHash), pair "registerSha256" hashes, pair "fieldOrder" (textList ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "evidenceOrder" (textList ["collectorEventPairs", "unmatchedRootIds", "disjointPair"]), pair "scenarios" (jsonArray xs)]
+def benchmarkFor : Bool -> Cases -> Natives -> Register -> Json -> Option Json := fun (full : Bool) (ms : Cases) (ns : Natives) (rs : Register) (j : Json) => bind (jsonAsArray (fieldAt j "scenarios")) (fun (xs : List Json) => boolIf (boolAnd (textEq (strField j "schema") "branch-study-v1") (intEq 10 (natToInt (listLen xs)))) (bind (collect Json Json (scenario full ms ns rs (listLen xs)) xs) (fun (cs : List Json) => some (study full cs))) none)
+def runStudy : Bool -> Cases -> Natives -> Register -> Json -> Script ExitCode := fun (full : Bool) (ms : Cases) (ns : Natives) (rs : Register) (j : Json) => option (stopWith "invalid-collection-study") emitJSON (benchmarkFor full ms ns rs j)
+def withCases : Bool -> Documents -> Script ExitCode := fun (full : Bool) (xs : Documents) => option (stopWith "invalid-collection-register") (fun (ms : Cases) => audited (runStudy full ms)) (collect Document Case decode xs)
+def runBenchmark : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option usage (fun (full : Bool) => loadAll (withCases full)) (verbose xs)
+def benchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv runBenchmark) cancelledRun

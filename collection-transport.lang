@@ -1,0 +1,28 @@
+import "collection-record.lang" (Collection, valid, index, Bindings, Decision, decide)
+import "lineage-transport.lang" (Ancestry, Evidence, Nonempty, rootIds, attach)
+import "origin-transport.lang" (Origin, label)
+import "field-types.lang" (ReferenceKind, Reference, TrackingNumber, DeliveryReceipt, TrackingAt, ReceiptAt, DeliveryIdentity, trackingKind, receiptKind)
+import "history-transport.lang" (Observation, Reading)
+import "history-slots.lang" (tagObservation)
+import "bench-search.lang" (mapList)
+
+-- Each finding retains the field-specific name alongside the event
+-- key or the mismatch reason returned by the executable resolver.
+def Register : Type 0 := fiber Collection Bool valid true
+def Finding : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Origin k) Decision
+def Findings : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Finding k) (List (Finding k))
+def resolve : (k : ReferenceKind) -> Bindings -> Reading -> Origin k -> Finding k := fun (k : ReferenceKind) (m : Bindings) (v : Reading) (o : Origin k) => pair o (decide m k (label k o) v)
+def resolveRoots : (k : ReferenceKind) -> Bindings -> Reading -> Nonempty k -> Findings k := fun (k : ReferenceKind) (m : Bindings) (v : Reading) (rs : Nonempty k) => pair (resolve k m v (first rs)) (mapList (Origin k) (Finding k) (resolve k m v) (second rs))
+def expected : (k : ReferenceKind) -> Register -> Reading -> Ancestry k -> Findings k := fun (k : ReferenceKind) (b : Register) (v : Reading) (a : Ancestry k) => resolveRoots k (index (witness b)) v (rootIds k a)
+def Registration : (k : ReferenceKind) -> Register -> Reading -> Ancestry k -> Type 0 := fun (k : ReferenceKind) (b : Register) (v : Reading) (a : Ancestry k) => Sigma (xs : Findings k) (Path (Findings k) xs (expected k b v a))
+def annotate : (k : ReferenceKind) -> (b : Register) -> (v : Reading) -> (a : Ancestry k) -> Registration k b v a := fun (k : ReferenceKind) (b : Register) (v : Reading) (a : Ancestry k) => pack (expected k b v a) refl
+
+def code : Reference -> Text := either (fun (s : Text) => s) (fun (s : Text) => s)
+def number : (d : DeliveryIdentity) -> TrackingAt (first d) -> Text := fun (d : DeliveryIdentity) (x : TrackingAt (first d)) => code (witness (second (witness x)))
+def receipt : (d : DeliveryIdentity) -> ReceiptAt d -> Text := fun (d : DeliveryIdentity) (x : ReceiptAt d) => code (witness (second (witness x)))
+def inspect : (k : ReferenceKind) -> (A : Type 0) -> (A -> Text) -> Register -> Evidence k A -> Findings k := fun (k : ReferenceKind) (A : Type 0) (f : A -> Text) (b : Register) (x : Evidence k A) => witness (annotate k b (tagObservation A Text f (witness x)) (second (witness (payload x))))
+def fieldLaw : (k : ReferenceKind) -> (A : Type 0) -> (f : A -> Text) -> (b : Register) -> (a : Ancestry k) -> (v : Observation A) -> Path (Findings k) (inspect k A f b (attach k A a v)) (expected k b (tagObservation A Text f v) a) := fun (k : ReferenceKind) (A : Type 0) (f : A -> Text) (b : Register) (a : Ancestry k) (v : Observation A) => refl
+
+-- The register and field stay fixed. Every point rechecks the reading
+-- and the actual root list, including a possible withdrawal.
+def along : (k : ReferenceKind) -> (b : Register) -> (v w : Reading) -> (p : Path Reading v w) -> (a : Ancestry k) -> PathP (fun (i : I) => Registration k b (p @ i) a) (annotate k b v a) (annotate k b w a) := fun (k : ReferenceKind) (b : Register) (v w : Reading) (p : Path Reading v w) (a : Ancestry k) (i : I) => annotate k b (p @ i) a

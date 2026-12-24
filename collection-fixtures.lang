@@ -1,0 +1,49 @@
+import "collection-record.lang" (Collection, Record, EventKey, CollectorId, record)
+import "collection-input.lang" (registerJSON, readCollection)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "origin-wire.lang" (isTracking)
+import "origin-book.lang" (Native, Natives, routed, readNative)
+import "origin-archive.lang" (pinned, sourceHash)
+import "history-transport.lang" (Reading)
+import "bench-search.lang" (mapList, collect)
+import "bench-input.lang" (cancelledRun)
+import "checking.lang" (fieldAt)
+import "hybrid-vectors.lang" (oneArgument, usage, emitJSON)
+import "output.lang" (stopWith)
+
+-- Generate comparison fixtures from the frozen catalogue, independently
+-- of any query, proof report, lineage graph or reconciliation decision.
+def Partition : Type 0 := Sum Unit Unit
+def Consolidation : Type 0 := Sum Unit Unit
+def Defect : Type 0 := Sum Unit (Sum Unit Unit)
+def Plan : Type 0 := Sum Partition (Sum Consolidation Defect)
+def separate : Plan := inl (inl unit)
+def histories : Plan := inl (inr unit)
+def pickup : Plan := inr (inl (inl unit))
+def shared : Plan := inr (inl (inr unit))
+def omitted : Plan := inr (inr (inl unit))
+def changed : Plan := inr (inr (inr (inl unit)))
+def trackingOnly : Plan := inr (inr (inr (inr unit)))
+def plans : List Plan := [separate, histories, pickup, shared, omitted, changed, trackingOnly]
+def name : Plan -> Text := either (either (fun (_ : Unit) => "separate") (fun (_ : Unit) => "per-history")) (either (either (fun (_ : Unit) => "pickup") (fun (_ : Unit) => "shared")) (either (fun (_ : Unit) => "omitted") (either (fun (_ : Unit) => "changed") (fun (_ : Unit) => "tracking-only"))))
+def selectPlan : Bytes -> Option Plan := fun (s : Bytes) => fold (fun (p : Plan) (prior : Option Plan) => boolIf (bytesEq (textToBytes (name p)) s) (some p) prior) none plans
+
+def depot : ReferenceKind -> CollectorId := fun (k : ReferenceKind) => boolIf (isTracking k) "DEPOT-1" "DEPOT-2"
+def solo : ReferenceKind -> Reading -> Text -> Record := fun (k : ReferenceKind) (v : Reading) (id : Text) => record (pair (depot k) id) k v id []
+def branch : Text -> List Text := fun (id : Text) => (["{id}-DE", "{id}-DW", "{id}-RE", "{id}-RW"])
+def history : ReferenceKind -> Reading -> Text -> Record := fun (k : ReferenceKind) (v : Reading) (id : Text) => record (pair (depot k) id) k v "{id}-DE" ["{id}-DW", "{id}-RE", "{id}-RW"]
+def grouped : ReferenceKind -> Text -> Reading -> Collection := fun (k : ReferenceKind) (id : Text) (v : Reading) => ([record (pair (depot k) id) k v "{id}-H3-DE" (listAppend ["{id}-H3-DW", "{id}-H3-RE", "{id}-H3-RW"] (listAppend (branch "{id}-H4") ["P-{id}", "L-{id}", "R-{id}"]))])
+def partition : ReferenceKind -> Text -> Reading -> Partition -> Collection := fun (k : ReferenceKind) (id : Text) (v : Reading) => either (fun (_ : Unit) => mapList Text Record (solo k v) (listAppend (branch "{id}-H3") (branch "{id}-H4"))) (fun (_ : Unit) => ([history k v "{id}-H3", history k v "{id}-H4"]))
+def degraded : ReferenceKind -> Text -> Reading -> Defect -> Collection := fun (k : ReferenceKind) (id : Text) (v : Reading) => either (fun (_ : Unit) => nil) (either (fun (_ : Unit) => grouped k id (inr "X-999")) (fun (_ : Unit) => boolIf (isTracking k) (grouped k id v) nil))
+def routedRows : ReferenceKind -> Text -> Reading -> Plan -> Collection := fun (k : ReferenceKind) (id : Text) (v : Reading) => either (partition k id v) (either (fun (_ : Consolidation) => grouped k id v) (degraded k id v))
+
+-- Only the stated matching native pairs share a record. Their other
+-- fields disagree in the catalogue and have separate registrations.
+def combine : ReferenceKind -> Text -> Reading -> Collection := fun (k : ReferenceKind) (id : Text) (v : Reading) => fold (fun (g : Text) (xs : Collection) => boolIf (textEq id "O-S-{g}12") nil (boolIf (textEq id "O-S-{g}01") [record (pair (depot k) id) k v id ["O-S-{g}12"]] xs)) [solo k v id] (boolIf (isTracking k) ["A", "C"] ["B", "D"])
+def entries : Plan -> ReferenceKind -> Text -> Reading -> Collection := fun (p : Plan) (k : ReferenceKind) (s : Text) (v : Reading) => boolIf (routed s) (fun (_ : Unit) => routedRows k "O-{s}" v p) (fun (_ : Unit) => boolIf (textEq (name p) "shared") (combine k "O-{s}" v) [solo k v "O-{s}"]) unit
+def both : Plan -> Native -> Collection -> Collection := fun (p : Plan) (n : Native) (xs : Collection) => listAppend (entries p trackingKind (first n) (first (second n))) (listAppend (entries p receiptKind (first n) (second (second n))) xs)
+def compile : Plan -> Natives -> Option Collection := fun (p : Plan) (ns : Natives) => readCollection (registerJSON (fold (both p) nil ns))
+def sources : Json -> Option Natives := fun (j : Json) => bind (jsonAsArray (fieldAt j "sources")) (collect Json Native readNative)
+def withSources : (Natives -> Script ExitCode) -> Script ExitCode := fun (k : Natives -> Script ExitCode) => pinned b"bridges/labeled.json" sourceHash (fun (j : Json) => option (stopWith "invalid-collection-catalog") k (sources j))
+def write : Plan -> Natives -> Script ExitCode := fun (p : Plan) (ns : Natives) => option (stopWith "invalid-collection-fixture") (fun (rs : Collection) => emitJSON (registerJSON rs)) (compile p ns)
+def generate : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fun (s : Bytes) => option usage (fun (p : Plan) => withSources (write p)) (selectPlan s)))) cancelledRun

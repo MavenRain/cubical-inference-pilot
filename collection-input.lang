@@ -1,0 +1,29 @@
+import "collection-record.lang" (EventKey, Aliases, Record, Collection, record, kind, observed, aliases, valid, registerFits)
+import "lineage-graph.lang" (OriginId, Roots)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "origin-wire.lang" (isTracking)
+import "history-transport.lang" (Reading, readValue, showReading)
+import "checking.lang" (objectOf, strField, fieldAt)
+import "bench-input.lang" (arrayOf)
+import "bench-search.lang" (collect)
+import "bridge-input.lang" (sameJSON)
+import "hybrid-vectors.lang" (sealArgs)
+
+def Files : Type 0 := Prod Bytes Bytes
+def arguments : List Bytes -> Option Files := fun (xs : List Bytes) => bind (sealArgs xs) (fun (p : Files) => boolIf (bytesEq (second p) b"-") none (some p))
+def keyJSON : EventKey -> Json := fun (e : EventKey) => objectOf [pair "collector" (jsonText (first e)), pair "event" (jsonText (second e))]
+def recordJSON : Record -> Json := fun (r : Record) => objectOf [pair "collector" (jsonText (first (first r))), pair "event" (jsonText (second (first r))), pair "field" (jsonText (boolIf (isTracking (kind r)) "tracking" "receipt")), pair "reading" (showReading (observed r)), pair "roots" (arrayOf OriginId jsonText (aliases r))]
+def registerJSON : Collection -> Json := fun (xs : Collection) => objectOf [pair "schema" (jsonText "collection-register-v1"), pair "events" (arrayOf Record recordJSON xs)]
+
+def prepend : OriginId -> Option Aliases -> Option Aliases := fun (id : OriginId) (rs : Option Aliases) => some (pair id (option nil (fun (p : Aliases) => cons (first p) (second p)) rs))
+def split : Roots -> Option Aliases := fun (rs : Roots) => fold prepend none rs
+def readAliases : List Json -> Option Aliases := fun (xs : List Json) => boolIf (registerFits (listLen xs)) (fun (_ : Unit) => bind (collect Json OriginId jsonAsText xs) split) (fun (_ : Unit) => none) unit
+def readKind : Text -> Option ReferenceKind := fun (s : Text) => boolIf (textEq s "tracking") (some trackingKind) (boolIf (textEq s "receipt") (some receiptKind) none)
+def readRecord : Json -> Option Record := fun (j : Json) => bind (readKind (strField j "field")) (fun (k : ReferenceKind) => bind (bind (jsonField j "reading") readValue) (fun (v : Reading) => bind (bind (jsonAsArray (fieldAt j "roots")) readAliases) (fun (p : Aliases) => some (record (pair (strField j "collector") (strField j "event")) k v (first p) (second p)))))
+-- Check the combined size before constructing the records. A missing
+-- roots array and an exhausted budget are both invalid input.
+def extend : Nat -> Nat -> Option Nat := fun (n m : Nat) => boolIf (boolAnd (registerFits n) (registerFits m)) (fun (_ : Unit) => bind (intToNat (intAdd (natToInt n) (natToInt m))) (fun (count : Nat) => boolIf (registerFits count) (some count) none)) (fun (_ : Unit) => none) unit
+def tally : List Json -> Option Nat := fun (xs : List Json) => fold (fun (j : Json) (rest : Option Nat) => bind rest (fun (n : Nat) => bind (jsonAsArray (fieldAt j "roots")) (fun (rs : List Json) => extend n (listLen rs)))) (some 0) xs
+def readRows : List Json -> Option Collection := fun (xs : List Json) => boolIf (registerFits (listLen xs)) (fun (_ : Unit) => bind (tally xs) (fun (_ : Nat) => collect Json Record readRecord xs)) (fun (_ : Unit) => none) unit
+def accept : Json -> Collection -> Option Collection := fun (j : Json) (xs : Collection) => boolIf (valid xs) (fun (_ : Unit) => boolIf (sameJSON j (registerJSON xs)) (some xs) none) (fun (_ : Unit) => none) unit
+def readCollection : Json -> Option Collection := fun (j : Json) => bind (bind (jsonAsArray (fieldAt j "events")) readRows) (accept j)

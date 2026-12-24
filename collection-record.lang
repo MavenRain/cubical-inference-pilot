@@ -1,0 +1,51 @@
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind, validCode)
+import "history-transport.lang" (Reading)
+import "origin-wire.lang" (isTracking, sameKind)
+import "origin-ledger.lang" (sameReading)
+import "lineage-graph.lang" (OriginId, Roots, Graph, Node, key, reading, parents)
+import "bench-search.lang" (mapList)
+import "hybrid-input.lang" (unique)
+import "checking.lang" (every)
+
+-- Every collection event registers one field reading and at least one
+-- name for it. Collector and event together identify the pickup.
+def CollectorId : Type 0 := Text
+def EventId : Type 0 := Text
+def EventKey : Type 0 := Prod CollectorId EventId
+def Aliases : Type 0 := Prod OriginId Roots
+def Record : Type 0 := Prod EventKey (Prod ReferenceKind (Prod Reading Aliases))
+def Collection : Type 0 := List Record
+def record : EventKey -> ReferenceKind -> Reading -> OriginId -> Roots -> Record := fun (e : EventKey) (k : ReferenceKind) (v : Reading) (a : OriginId) (xs : Roots) => pair e (pair k (pair v (pair a xs)))
+def kind : Record -> ReferenceKind := fun (x : Record) => first (second x)
+def observed : Record -> Reading := fun (x : Record) => first (second (second x))
+def aliases : Record -> Roots := fun (x : Record) => (fun (p : Aliases) => cons (first p) (second p)) (second (second (second x)))
+def Stamp : Type 0 := Prod EventKey Reading
+def FieldIndex : Type 0 := Map OriginId Stamp
+def Bindings : Type 0 := Prod FieldIndex FieldIndex
+def Mismatch : Type 0 := Sum Unit (Sum Unit Unit)
+def Decision : Type 0 := Sum Mismatch EventKey
+def registered : EventKey -> Decision := fun (e : EventKey) => inr e
+def missing : Decision := inl (inl unit)
+def wrongField : Decision := inl (inr (inl unit))
+def wrongReading : Decision := inl (inr (inr unit))
+def Assessment : Type 0 := Prod OriginId Decision
+def Assessments : Type 0 := List Assessment
+
+def registerFits : Nat -> Bool := fun (n : Nat) => intLe (natToInt n) 384
+
+-- Codes cannot contain a colon. Keep the pair in evidence and on the wire.
+def keyTag : EventKey -> Text := fun (p : EventKey) => (fun (c : CollectorId) (e : EventId) => "{c}:{e}") (first p) (second p)
+def wellFormed : Record -> Bool := fun (r : Record) => every [validCode (first (first r)), validCode (second (first r)), either (fun (_ : Unit) => true) validCode (observed r), every (mapList OriginId Bool validCode (aliases r))]
+def forKind : ReferenceKind -> Collection -> Roots := fun (k : ReferenceKind) (xs : Collection) => fold (fun (r : Record) (rs : Roots) => boolIf (sameKind k (kind r)) (listAppend (aliases r) rs) rs) nil xs
+def unambiguous : Collection -> Roots -> Roots -> Bool := fun (xs : Collection) (ts rs : Roots) => boolIf (registerFits (listLen (listAppend ts rs))) (fun (_ : Unit) => every [every (mapList Record Bool wellFormed xs), unique (mapList Record Text (fun (r : Record) => keyTag (first r)) xs), unique ts, unique rs]) (fun (_ : Unit) => false) unit
+def valid : Collection -> Bool := fun (xs : Collection) => boolIf (registerFits (listLen xs)) (fun (_ : Unit) => unambiguous xs (forKind trackingKind xs) (forKind receiptKind xs)) (fun (_ : Unit) => false) unit
+
+def assign : Record -> FieldIndex -> FieldIndex := fun (r : Record) (m : FieldIndex) => fold (fun (s : OriginId) (rest : FieldIndex) => mapInsert rest s (pair (first r) (observed r))) m (aliases r)
+def insert : Record -> Bindings -> Bindings := fun (r : Record) (m : Bindings) => boolIf (isTracking (kind r)) (pair (assign r (first m)) (second m)) (pair (first m) (assign r (second m)))
+def index : Collection -> Bindings := fun (xs : Collection) => fold insert (pair mapEmpty mapEmpty) xs
+def compareStamp : Reading -> Stamp -> Decision := fun (v : Reading) (s : Stamp) => boolIf (sameReading v (second s)) (registered (first s)) wrongReading
+def classify : FieldIndex -> FieldIndex -> OriginId -> Reading -> Decision := fun (own other : FieldIndex) (id : OriginId) (v : Reading) => option (option missing (fun (_ : Stamp) => wrongField) (mapLookup other id)) (compareStamp v) (mapLookup own id)
+def decide : Bindings -> ReferenceKind -> OriginId -> Reading -> Decision := fun (m : Bindings) (k : ReferenceKind) => boolIf (isTracking k) (classify (first m) (second m)) (classify (second m) (first m))
+
+-- A record naming an intermediate copy cannot stand in for its root.
+def bindings : Bindings -> ReferenceKind -> Graph -> Assessments := fun (m : Bindings) (k : ReferenceKind) (g : Graph) => fold (fun (n : Node) (xs : Assessments) => boolIf (intEq (natToInt (listLen (parents n))) 0) (cons (pair (key n) (decide m k (key n) (reading n))) xs) xs) nil g

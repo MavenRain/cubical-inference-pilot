@@ -1,0 +1,33 @@
+import "collection-archive.lang" (manifest, ManifestEntry)
+import "lineage-totals.lang" (total, sumField, decisions)
+import "origin-oracle.lang" (items)
+import "provenance-oracle.lang" (pinned)
+import "bench-search.lang" (collect, mapList)
+import "hybrid-vectors.lang" (emitJSON, usage)
+import "checking.lang" (fieldAt, objectOf, strField)
+import "bridge-input.lang" (sameJSON)
+import "bench-input.lang" (cancelledRun)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Case)
+import "output.lang" (stopWith)
+
+def studyHash : Text := "4fb29005f30717507284b11ecca3e5776cd4ea7ecf291ee97ae60a8b7a8a63c3"
+def fields : List Text := ["eventCredits", "unmatchedRootCredits", "withUnmatchedRoots", "atLeastTwoEvents", "twoDisjointOrigins"]
+def grades : List Text := ["matched", "unregistered", "wrongField", "wrongReading"]
+def gather : List Text -> List Json -> Option Json := fun (keys : List Text) (xs : List Json) => bind (collect Text (Prod Text Json) (sumField xs) keys) (fun (ps : List (Prod Text Json)) => some (objectOf ps))
+def slot : Int -> Int -> Json := fun (a b : Int) => objectOf [pair "events" (jsonInt a), pair "misses" (jsonInt b)]
+def aggregateLaw : Path (List (Option Json)) [gather ["events", "misses"] [slot 1 3, slot 6 2], gather ["events", "other"] [slot 1 2]] [some (slot 7 5), none] := refl
+
+def locate : Text -> Json -> Option Json := fun (m : Text) (s : Json) => fold (fun (p : Json) (prior : Option Json) => boolIf (textEq (strField p "plan") m) (some p) prior) none (items s "plans")
+def section : Text -> List Json -> List Json := fun (k : Text) => mapList Json Json (fun (j : Json) => fieldAt j k)
+def summarize : Text -> List Json -> Option (Prod Text Json) := fun (s : Text) (js : List Json) => bind (gather fields (section "totals" js)) (fun (counts : Json) => bind (gather grades (section "bindingCounts" js)) (fun (all : Json) => some (pair s (objectOf [pair "credits" counts, pair "bindings" all]))))
+def byPlan : List Json -> ManifestEntry -> Option (Prod Text Json) := fun (xs : List Json) (m : ManifestEntry) => bind (collect Json Json (locate (first m)) xs) (summarize (first m))
+def totals : Json -> Option Json := fun (j : Json) => (fun (xs : List Json) => bind (total "eligible" (decisions xs)) (fun (n : Int) => bind (collect ManifestEntry (Prod Text Json) (byPlan xs) manifest) (fun (ps : List (Prod Text Json)) => some (objectOf [pair "eligible" (jsonInt n), pair "plans" (objectOf ps)])))) (items j "scenarios")
+def withTotals : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => pinned b"collection/study.json" studyHash (fun (j : Json) => option (stopWith "invalid-collection-study") k (totals j))
+def overview : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq 0 (natToInt (listLen args))) (withTotals emitJSON) usage)) cancelledRun
+
+def counts : Int -> Int -> Int -> Int -> Json := fun (events unresolved partial many : Int) => objectOf [pair "eventCredits" (jsonInt events), pair "unmatchedRootCredits" (jsonInt unresolved), pair "withUnmatchedRoots" (jsonInt partial), pair "atLeastTwoEvents" (jsonInt many), pair "twoDisjointOrigins" (jsonInt many)]
+def roots : Int -> Int -> Int -> Int -> Json := fun (ok absent field reading : Int) => objectOf [pair "matched" (jsonInt ok), pair "unregistered" (jsonInt absent), pair "wrongField" (jsonInt field), pair "wrongReading" (jsonInt reading)]
+def plan : Json -> Text -> Json -> Json -> Case := fun (j : Json) (m : Text) (cs rs : Json) => pair "ten profiles, {m}" (scriptPure Bool (sameJSON (fieldAt (fieldAt j "plans") m) (objectOf [pair "credits" cs, pair "bindings" rs])))
+def examples : Json -> Script ExitCode := fun (j : Json) => runAll [pair "eligibility is unchanged" (scriptPure Bool (sameJSON (fieldAt j "eligible") (jsonInt 1606))), plan j "separate" (counts 4118 0 0 496) (roots 1416 0 0 94), plan j "per-history" (counts 2102 0 0 496) (roots 1416 0 0 94), plan j "pickup" (counts 1766 0 0 160) (roots 1416 0 0 94), plan j "shared" (counts 1606 0 0 0) (roots 1416 0 0 94), plan j "omitted" (counts 1430 2688 336 160) (roots 880 630 0 0), plan j "changed" (counts 1430 2688 336 160) (roots 880 0 0 630), plan j "tracking-only" (counts 1690 608 76 160) (roots 1149 0 315 46)]
+def checks : Entry := entryOf 134217728 4 (withTotals examples) interruptTests

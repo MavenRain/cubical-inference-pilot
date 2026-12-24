@@ -1,0 +1,74 @@
+import "group-controls.lang" (Edit, modify, changeFirst)
+import "group-tests.lang" (check, fresh)
+import "hybrid-tests.lang" (run, asSaved, fails)
+import "hybrid-vectors.lang" (readJson, digest)
+import "bench-sim.lang" (readAsset)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Transcript, Case, cleanRun, denied, stdoutText)
+import "association-audit.lang" (items, at)
+import "checking.lang" (objectOf, fieldAt, asObject, strField, every)
+import "bridge-input.lang" (sameJSON)
+import "bench-search.lang" (mapList)
+import "history-tests.lang" (replace, onProfile, named)
+import "provenance-tests.lang" (backwards, borrow, positive, support, names, sameNumber)
+import "lineage-tests.lang" (after, onNode, example, reversed, parents, row, profile, length, originals, copies, overlapping, partial, missing)
+
+def query : Bytes := b"collection/query.json"
+def pickup : Bytes := b"collection/pickup.json"
+def separate : Bytes := b"collection/separate.json"
+def result : Bytes := b"collection/result.json"
+def study : Bytes := b"collection/study.json"
+def full : Bytes := b"collection/audit.json"
+def command : Bytes -> List Bytes -> List Bytes := run b"collection.lang"
+def replay : Bytes -> Bytes -> List Bytes := fun (p q : Bytes) => command b"replay" [p, q]
+def search : Bytes -> Bytes -> List Bytes := fun (p q : Bytes) => command b"search" [p, q]
+def baseline : Bytes -> List Bytes := fun (p : Bytes) => run b"lineage.lang" b"replay" [p]
+def fixture : Bytes -> List Bytes := fun (s : Bytes) => run b"collection-fixtures.lang" b"generate" [s]
+def bench : List Bytes -> List Bytes := run b"collection-study.lang" b"benchmark"
+def audit : Bytes -> List Bytes := fun (p : Bytes) => run b"collection-oracle.lang" b"check" [p]
+def summary : Bytes -> List Bytes := fun (p : Bytes) => run b"collection-oracle.lang" b"summary" [p]
+def commandsLaw : Path (List (List Bytes)) [replay query pickup, search b"-" separate] [[b"run", b"collection.lang", b"replay", query, pickup], [b"run", b"collection.lang", b"search", b"-", separate]] := refl
+
+def flags : List Case := [fails "missing query" (command b"replay" []) "usage", fails "missing register" (command b"search" [query]) "usage", fails "both on stdin" (replay b"-" b"-") "usage", fails "extra file" (command b"replay" [query, pickup, separate]) "usage", fails "unknown plan" (fixture b"unknown") "usage", fails "duplicate flag" (bench [b"--queries", b"--queries"]) "usage", fails "unknown flag" (bench [b"invalid"]) "usage", fails "no audit" (run b"collection-oracle.lang" b"check" []) "usage", fails "register as query" (replay pickup query) "invalid-lineage-query", fails "query as register" (replay query query) "invalid-collection-register", fails "reject before fresh retrieval" (search query result) "invalid-collection-register", fails "invalid register JSON" (replay query b"wrong-collection.negative") "invalid-json"]
+def checks : Entry := entryOf 134217728 4 (runAll flags) interruptTests
+
+def generated : Text -> Case := fun (name : Text) => fresh "recreate {name}" (fixture (textToBytes name)) (textToBytes "collection/{name}.json")
+def registers : Entry := entryOf 134217728 4 (runAll [generated "separate", generated "per-history", generated "pickup", generated "shared", generated "omitted", generated "changed", generated "tracking-only"]) interruptTests
+def benchmark : Entry := entryOf 134217728 4 (runAll [fresh "compact study" (bench []) study, fresh "full audit" (bench [b"--queries"]) full]) interruptTests
+def verification : Entry := entryOf 134217728 4 (runAll [check "all 26,880 assignments" (audit full) "" (positive true), check "summary only" (summary study) "" (positive false), fails "cannot substitute summary" (audit study) "collection-audit-mismatch", fails "cannot substitute full report" (summary full) "collection-audit-mismatch"]) interruptTests
+def examples : Entry := entryOf 134217728 4 (runAll [fresh "separate-root query" (example b"separate") query, fresh "stored retrieval" (replay query pickup) result, fresh "new proof retrieval" (search query pickup) result]) interruptTests
+
+def rejected : Text -> Json -> Text -> Case := fun (name : Text) (j : Json) (why : Text) => check name (replay b"-" pickup) (jsonPrint j) (denied (exitCodeOf 3) why)
+def inputCases : Json -> Bytes -> List Case := fun (j : Json) (b : Bytes) => ([check "query on stdin" (replay b"-" pickup) (jsonPrint j) (asSaved b), check "declaration order" (replay b"-" pickup) (jsonPrint (reversed j)) (asSaved b), rejected "embedded register" (replace "events" (jsonArray []) j) "invalid-lineage-query", rejected "borrowed context" (modify "request" (modify "observations" (borrow 1)) j) "invalid-collection-binding", rejected "changed query" (modify "request" (replace "query" (jsonText "Q-A01")) j) "invalid-collection-binding", rejected "name missing" (parents "O-S-A11-H3-DE" ["UNKNOWN-1"] j) "invalid-lineage-edge", rejected "withheld cycle" (onNode "receipt" "O-S-A11-H3-DW" (replace "parents" (names ["O-S-A11-H3-DW"])) j) "lineage-cycle", rejected "altered withdrawal" (onNode "receipt" "O-S-A11-H3-DW" (replace "reading" (jsonText "R-A11")) j) "invalid-lineage-coverage"])
+def inputs : Entry := entryOf 134217728 4 (readJson query (fun (j : Json) => readAsset result (fun (b : Bytes) => runAll (inputCases j b)))) interruptTests
+
+def keyPair : Json -> Json := fun (j : Json) => jsonArray [fieldAt j "collector", fieldAt j "event"]
+def compact : Json -> Json := fun (s : Json) => jsonArray [jsonArray (mapList Json Json keyPair (items (fieldAt s "events"))), fieldAt s "unmatchedRootIds", fieldAt s "disjointPair"]
+def key : Text -> Text -> Json := fun (c e : Text) => objectOf [pair "collector" (jsonText c), pair "event" (jsonText e)]
+def compactLaw : Path Json (compact (objectOf [pair "events" (jsonArray [key "C-1" "E-1", key "C-2" "E-1"]), pair "unmatchedRootIds" (names ["R-1"]), pair "disjointPair" (names ["O-1", "O-2"])])) (jsonArray [jsonArray [names ["C-1", "E-1"], names ["C-2", "E-1"]], names ["R-1"], names ["O-1", "O-2"]]) := refl
+def meta : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "collection-retrieval-v1", textEq (strField j "basis") "supplied-collection-register", sameJSON (fieldAt j "independenceVerified") (jsonBool false)]
+def measured : Json -> Json -> Bool := fun (s j : Json) => every [sameJSON (compact s) j, sameNumber s "distinctEvents" (length (at j 0)), sameJSON (fieldAt s "atLeastTwoEvents") (jsonBool (intLt 1 (length (at j 0)))), sameJSON (fieldAt s "twoDisjointOrigins") (jsonBool (boolNot (sameJSON (at j 2) jsonNull)))]
+def roles : Json -> Json -> Bool := fun (j expected : Json) => (fun (f : Text -> Text -> Nat -> Bool) => every [f "supplied" "tracking" 0, f "supplied" "receipt" 1, f "qwenReplay" "tracking" 2, f "qwenReplay" "receipt" 3]) (fun (role k : Text) (i : Nat) => measured (support j role k) (at expected i))
+def agrees : Json -> Json -> Text -> Transcript -> Bool := fun (prior a : Json) (m : Text) (t : Transcript) => (fun (j : Json) => every [cleanRun t, meta j, sameJSON (fieldAt j "lineageResult") prior, textEq (strField j "registerSha256") (strField (fieldAt a "registerSha256") m), roles j (row (profile a) m)]) (asObject (stdoutText t))
+def sample : Json -> Json -> Text -> Case := fun (prior a : Json) (s : Text) => check "four field decisions and full lineage, {s}" (replay query (textToBytes "collection/{s}.json")) "" (agrees prior a s)
+def compare : Json -> Json -> List Case := fun (a prior : Json) => cons (check "unmodified lineage reply" (baseline query) "" (asSaved (textToBytes "{jsonPrint prior}\n"))) (mapList Text Case (sample prior a) ["separate", "per-history", "pickup", "shared", "omitted", "changed", "tracking-only"])
+def coverage : Entry := entryOf 134217728 4 (readJson full (fun (a : Json) => readJson result (fun (j : Json) => runAll (compare a (fieldAt j "lineageResult"))))) interruptTests
+
+def binding : Json -> Text -> Text -> Json := fun (j : Json) (k id : Text) => fieldAt (fieldAt (fieldAt j "bindings") k) id
+def hasStatus : Json -> Text -> Text -> Text -> Json -> Bool := fun (j : Json) (k id s : Text) (v : Json) => sameJSON (binding j k id) (objectOf [pair "status" (jsonText s), pair "event" v])
+def mixedSupport : Json -> Bool := fun (s : Json) => every [sameNumber s "distinctEvents" 2, sameJSON (fieldAt s "events") (jsonArray [key "DEPOT-1" "PICKUP-7", key "DEPOT-2" "PICKUP-7"]), sameJSON (fieldAt s "fullyMatchedOrigins") (names ["O-S-A11-H3-DE", "O-S-A11-H3-DW", "O-S-A11-H4-DE"]), sameJSON (fieldAt s "unmatchedRootIds") (names ["O-S-A11-H3-RE", "O-S-A11-H3-RW", "O-S-A11-H4-DW", "O-S-A11-H4-RE", "O-S-A11-H4-RW"]), sameJSON (fieldAt s "disjointPair") (names ["O-S-A11-H3-DE", "O-S-A11-H4-DE"])]
+def inspectMixed : Bytes -> Transcript -> Bool := fun (b : Bytes) (t : Transcript) => (fun (j : Json) => every [cleanRun t, meta j, textEq (strField j "registerSha256") (digest b), hasStatus j "tracking" "O-S-A11-H3-RE" "wrong-field" jsonNull, hasStatus j "tracking" "O-S-A11-H3-RW" "wrong-reading" jsonNull, hasStatus j "tracking" "O-S-A11-H4-DW" "unregistered" jsonNull, hasStatus j "receipt" "O-S-A11-H3-RE" "matched" (key "DEPOT-1" "SCAN-8"), mixedSupport (support j "supplied" "tracking"), mixedSupport (support j "qwenReplay" "tracking"), sameNumber (support j "supplied" "receipt") "distinctEvents" 0, sameNumber (support j "qwenReplay" "receipt") "distinctEvents" 0]) (asObject (stdoutText t))
+def mixed : Bytes := b"collection/mixed.json"
+def equalFresh : Transcript -> Script Bool := fun (r : Transcript) => second (check "new search" (search query mixed) "" (asSaved (textToBytes (stdoutText r))))
+def identities : Entry := entryOf 134217728 4 (readAsset mixed (fun (b : Bytes) => runAll [check "mixed register, two collectors and a veto" (replay query mixed) "" (inspectMixed b), pair "fresh search equals mixed replay" (after (replay query mixed) "" equalFresh)])) interruptTests
+
+def depot : Bytes := b"collection/depot.json"
+def unlinked : Bytes := b"collection/unlinked.json"
+def small : Int -> Int -> List Text -> List Text -> Json -> Text -> Bool := fun (roots events : Int) (unknown complete : List Text) (j : Json) (role : Text) => (fun (s : Json) => every [sameNumber (support (fieldAt j "lineageResult") role "tracking") "distinctRoots" roots, sameNumber s "distinctEvents" events, sameJSON (fieldAt s "unmatchedRootIds") (names unknown), sameJSON (fieldAt s "fullyMatchedOrigins") (names complete), sameJSON (fieldAt s "disjointPair") jsonNull, sameJSON (fieldAt s "twoDisjointOrigins") (jsonBool false), sameNumber (support j role "receipt") "distinctEvents" 0]) (support j role "tracking")
+def expect : Int -> Int -> List Text -> List Text -> Transcript -> Bool := fun (roots events : Int) (unknown complete : List Text) (t : Transcript) => (fun (j : Json) => (fun (ok : Text -> Bool) => every [cleanRun t, meta j, ok "supplied", ok "qwenReplay"]) (small roots events unknown complete j)) (asObject (stdoutText t))
+def nativeCases : Json -> Json -> List Case := fun (q u : Json) => ([pair "only the ancestry changed" (scriptPure Bool (sameJSON (originals q) u)), fails "do not borrow Q-A11 for Q-A01" (replay b"lineage/shared.json" depot) "invalid-collection-binding", fails "unlinked query also requires fresh proofs" (replay unlinked depot) "invalid-collection-binding", check "missing roots cannot create a pair" (search b"-" depot) (jsonPrint (overlapping q)) (expect 3 2 ["P-2"] []), check "partial native attribution" (search b"-" depot) (jsonPrint (partial q)) (expect 1 1 [] ["O-COPY-1"]), check "unattributed evidence" (search b"-" depot) (jsonPrint (missing q)) (expect 0 0 [] [])])
+def native : Entry := entryOf 134217728 4 (readJson b"lineage/shared.json" (fun (q : Json) => readJson unlinked (fun (u : Json) => runAll (nativeCases q u)))) interruptTests
+def grid : List Text := ["O-S-A11-H3-DE", "O-S-A11-H3-DW", "O-S-A11-H3-RE", "O-S-A11-H3-RW", "O-S-A11-H4-DE", "O-S-A11-H4-DW", "O-S-A11-H4-RE", "O-S-A11-H4-RW"]
+def generatedCase : Text -> Bytes -> Bytes -> Int -> Int -> List Text -> List Text -> Case := fun (name : Text) (plan file : Bytes) (rs es : Int) (xs os : List Text) => pair name (after (example plan) "" (fun (t : Transcript) => second (check "bind generated origins" (replay b"-" file) (stdoutText t) (expect rs es xs os))))
+def ancestors : Entry := entryOf 134217728 4 (runAll [generatedCase "diamond reaches one event" b"diamond" pickup 1 1 [] grid, generatedCase "two roots for one event" b"overlap" pickup 2 1 [] grid, generatedCase "intermediate registrations cannot substitute for parents" b"renamed" separate 1 0 ["P-O-S-A11"] [], generatedCase "no common parents registered" b"overlap" separate 2 0 ["L-O-S-A11", "R-O-S-A11"] []]) interruptTests
+def freshCopies : Entry := entryOf 134217728 4 (runAll [check "registered source under new proofs" (search b"lineage/shared.json" depot) "" (expect 1 1 [] copies), check "omitted parent links under new proofs" (search unlinked depot) "" (expect 2 0 copies [])]) interruptTests

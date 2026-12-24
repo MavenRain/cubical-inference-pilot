@@ -1,0 +1,21 @@
+import "collection-record.lang" (EventKey, registered, wrongReading, missing, wrongField)
+import "collection-support.lang" (Checks, checks, Support, report, credit, twoEvents, disjoint)
+import "lineage-graph.lang" (OriginId, Roots, Traces)
+
+def a : EventKey := pair "C-1" "E-1"
+def b : EventKey := pair "C-2" "E-1"
+def c : EventKey := pair "C-1" "E-2"
+def results : Checks := checks [pair "R-1" (registered a), pair "R-2" (registered a), pair "R-3" (registered b), pair "R-4" missing, pair "R-5" (registered c), pair "R-6" wrongReading, pair "R-7" wrongField]
+def set : OriginId -> Roots -> Traces -> Traces := fun (s : OriginId) (xs : Roots) (ts : Traces) => mapInsert ts s (pair 1 xs)
+def primaryTraces : Traces := set "L-1" ["R-1"] (set "L-2" ["R-2"] (set "L-3" ["R-3"] (set "L-4" ["R-3", "R-1"] (set "L-5" ["R-3", "R-4"] mapEmpty))))
+def traces : Traces := set "L-6" ["R-4", "R-6", "R-7"] (set "L-7" ["R-5"] (set "L-8" ["R-8"] (set "L-9" [] primaryTraces)))
+def evaluate : List OriginId -> Option Support := credit results traces
+
+def copies : Support := report [a] [] ["L-1", "L-2"] none
+def separate : Support := report [a, b] [] ["L-1", "L-3"] (some (pair "L-1" "L-3"))
+def overlap : Support := report [b, a] [] ["L-4", "L-2"] none
+def partial : Support := report [a, b] ["R-4"] ["L-1"] none
+def mixed : Support := report [b, a, c] ["R-4", "R-6", "R-7"] ["L-4", "L-2", "L-3", "L-7"] (some (pair "L-4" "L-7"))
+def creditLaw : Path (List (Option Support)) [evaluate [], evaluate ["L-1", "L-2", "L-1"], evaluate ["L-1", "L-3"], evaluate ["L-4", "L-2"], evaluate ["L-1", "L-5"], evaluate ["L-4", "L-5", "L-2", "L-6", "L-3", "L-7"], evaluate ["L-8"], evaluate ["L-9"], evaluate ["L-0"]] [some (report [] [] [] none), some copies, some separate, some overlap, some partial, some mixed, none, none, none] := refl
+def flags : Support -> Prod Bool Bool := fun (s : Support) => pair (twoEvents s) (disjoint s)
+def thresholdLaw : Path (List (Prod Bool Bool)) [flags (report [] [] [] none), flags copies, flags separate, flags overlap, flags partial, flags mixed] [pair false false, pair false false, pair true true, pair true false, pair true false, pair true true] := refl

@@ -1,0 +1,30 @@
+import "collection-record.lang" (EventKey, Decision, Mismatch, Assessment, Assessments, Bindings, bindings)
+import "collection-input.lang" (keyJSON)
+import "collection-support.lang" (Support, Checks, checks, events, eventCount, twoEvents, unmatched, complete, disjoint, eventPair, credit)
+import "lineage-graph.lang" (OriginId, Traces)
+import "lineage-input.lang" (Ledger, Tables)
+import "lineage-credit.lang" (Attributed, fields, pairJSON, names)
+import "origin-credit.lang" (FieldPair, BothRoles)
+import "origin-wire.lang" (Origin, label)
+import "origin-ledger.lang" (Credit, usable)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "checking.lang" (objectOf)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (arrayOf)
+
+def Audit : Type 0 := Prod Assessments Assessments
+def Crosswalk : Type 0 := Prod Checks Checks
+def RegisterDigest : Type 0 := Text
+def assess : Bindings -> Tables -> Audit := fun (m : Bindings) (gs : Tables) => pair (bindings m trackingKind (first gs)) (bindings m receiptKind (second gs))
+def checked : Audit -> Crosswalk := fun (a : Audit) => pair (checks (first a)) (checks (second a))
+def reason : Mismatch -> Text := either (fun (_ : Unit) => "unregistered") (either (fun (_ : Unit) => "wrong-field") (fun (_ : Unit) => "wrong-reading"))
+def statusJSON : Decision -> Json := fun (d : Decision) => objectOf [pair "status" (jsonText (either reason (fun (_ : EventKey) => "matched") d)), pair "event" (either (fun (_ : Mismatch) => jsonNull) keyJSON d)]
+def auditJSON : Assessments -> Json := fun (xs : Assessments) => objectOf (mapList Assessment (Prod Text Json) (fun (x : Assessment) => pair (first x) (statusJSON (second x))) xs)
+def supportJSON : Support -> Json := fun (s : Support) => objectOf [pair "events" (arrayOf EventKey keyJSON (events s)), pair "distinctEvents" (jsonInt (eventCount s)), pair "atLeastTwoEvents" (jsonBool (twoEvents s)), pair "unmatchedRootIds" (names (unmatched s)), pair "fullyMatchedOrigins" (names (complete s)), pair "twoDisjointOrigins" (jsonBool (disjoint s)), pair "disjointPair" (option jsonNull pairJSON (eventPair s))]
+
+-- Project only the origins credited by the existing reconciliation.
+def evaluate : (k : ReferenceKind) -> Checks -> Traces -> Credit k -> Option Support := fun (k : ReferenceKind) (m : Checks) (ts : Traces) (cs : Credit k) => credit m ts (mapList (Origin k) OriginId (label k) (usable k cs))
+def role : Crosswalk -> Ledger -> FieldPair -> Option Json := fun (m : Crosswalk) (ts : Ledger) (cs : FieldPair) => bind (evaluate trackingKind (first m) (first ts) (first cs)) (fun (t : Support) => bind (evaluate receiptKind (second m) (second ts) (second cs)) (fun (r : Support) => some (fields (supportJSON t) (supportJSON r))))
+def both : Crosswalk -> Ledger -> BothRoles -> Option Json := fun (m : Crosswalk) (ts : Ledger) (cs : BothRoles) => bind (role m ts (first cs)) (fun (a : Json) => bind (role m ts (second cs)) (fun (b : Json) => some (objectOf [pair "supplied" a, pair "qwenReplay" b])))
+def assemble : RegisterDigest -> Json -> Audit -> Json -> Json := fun (h : RegisterDigest) (j : Json) (a : Audit) (s : Json) => objectOf [pair "schema" (jsonText "collection-retrieval-v1"), pair "basis" (jsonText "supplied-collection-register"), pair "independenceVerified" (jsonBool false), pair "registerSha256" (jsonText h), pair "lineageResult" j, pair "bindings" (fields (auditJSON (first a)) (auditJSON (second a))), pair "support" s]
+def evaluated : RegisterDigest -> Audit -> Ledger -> Attributed -> Option Json := fun (h : RegisterDigest) (a : Audit) (ts : Ledger) (r : Attributed) => bind (both (checked a) ts (first r)) (fun (s : Json) => some (assemble h (second r) a s))

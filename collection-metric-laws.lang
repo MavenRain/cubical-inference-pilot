@@ -1,0 +1,19 @@
+import "collection-metrics.lang" (summary, byField, bindingCounts, evidence, Answer, asList)
+import "collection-record.lang" (EventKey, missing, registered, wrongField, wrongReading)
+import "collection-support.lang" (Support, report, twoEvents, disjoint)
+import "lineage-graph.lang" (OriginId)
+import "checking.lang" (objectOf)
+import "history-transport.lang" (square)
+
+def x : EventKey := pair "C-1" "E-1"
+def y : EventKey := pair "C-1" "E-2"
+def blank : Support := report [] [] [] none
+def copies : Support := report [x] [] ["A-1", "A-2"] none
+def separate : Support := report [x, y] [] ["A-1", "A-3"] (some (pair "A-1" "A-3"))
+def partial : Support := report [x, y] ["U-1", "U-2"] ["A-1"] none
+def row : Answer := pair "Q-1" (square Support blank separate partial copies)
+def countsLaw : Path Json (summary (asList [row])) (objectOf [pair "eventCredits" (jsonInt 5), pair "unmatchedRootCredits" (jsonInt 2), pair "withUnmatchedRoots" (jsonInt 1), pair "atLeastTwoEvents" (jsonInt 2), pair "twoDisjointOrigins" (jsonInt 1)]) := refl
+def oneMissingLaw : (r : OriginId) -> Path Json (summary [report [] [r] [] none]) (objectOf [pair "eventCredits" (jsonInt 0), pair "unmatchedRootCredits" (jsonInt 1), pair "withUnmatchedRoots" (jsonInt 1), pair "atLeastTwoEvents" (jsonInt 0), pair "twoDisjointOrigins" (jsonInt 0)]) := fun (r : OriginId) => refl
+def fieldLaw : Path (Prod Json Json) (pair (byField twoEvents [row]) (byField disjoint [row])) (pair (jsonArray [jsonInt 0, jsonInt 1, jsonInt 1, jsonInt 0]) (jsonArray [jsonInt 0, jsonInt 1, jsonInt 0, jsonInt 0])) := refl
+def bindingLaw : Path Json (bindingCounts [pair "O-1" (registered x), pair "O-2" missing, pair "O-3" missing, pair "O-4" wrongReading, pair "O-5" wrongField, pair "O-6" (registered x), pair "O-7" wrongReading, pair "O-8" wrongReading]) (objectOf [pair "matched" (jsonInt 2), pair "unregistered" (jsonInt 2), pair "wrongField" (jsonInt 1), pair "wrongReading" (jsonInt 3)]) := refl
+def evidenceLaw : Path (List Json) [evidence separate, evidence partial] [jsonArray [jsonArray [jsonArray [jsonText "C-1", jsonText "E-1"], jsonArray [jsonText "C-1", jsonText "E-2"]], jsonArray [], jsonArray [jsonText "A-1", jsonText "A-3"]], jsonArray [jsonArray [jsonArray [jsonText "C-1", jsonText "E-1"], jsonArray [jsonText "C-1", jsonText "E-2"]], jsonArray [jsonText "U-1", jsonText "U-2"], jsonNull]] := refl

@@ -43,7 +43,9 @@ def batch : (A : Type 0) -> List (Group -> A) -> List A := fun (A : Type 0) (fs 
 
 -- Local files have no canonical parcel, including in the generated bank.
 def key : Group -> Issuer -> Text -> Text -> Label := fun (g : Group) (i code n : Text) => pair (pair i "{first g}-{code}") "V-{first g}{n}"
-def store : Group -> Text -> Text -> Roster -> Evidence -> Text -> Text -> Option Label -> Sample := fun (g : Group) (n line : Text) (r : Roster) (e : Evidence) (t v : Text) (l : Option Label) => pair (makeRow "S-{first g}{n}" line r (supplied "T-{first g}{t}" "R-{first g}{v}" (option e (fun (_ : Label) => pair none (second e)) l))) l
+def sourceName : Group -> Text -> SampleId := fun (g : Group) (n : Text) => "S-{first g}{n}"
+def sourceNameLaw : (g : Group) -> (n : Text) -> Path SampleId (sourceName g n) "S-{first g}{n}" := fun (g : Group) (n : Text) => refl
+def store : Group -> Text -> Text -> Roster -> Evidence -> Text -> Text -> Option Label -> Sample := fun (g : Group) (n line : Text) (r : Roster) (e : Evidence) (t v : Text) (l : Option Label) => pair (makeRow (sourceName g n) line r (supplied "T-{first g}{t}" "R-{first g}{v}" (option e (fun (_ : Label) => pair none (second e)) l))) l
 def common : Group -> Text := fun (g : Group) => "{courier g} delivered a {item g} from {sender g} to {recipient g}."
 def directOne : Group -> Sample := fun (g : Group) => store g "01" (common g) (crew g) (stamp g "01" "01" 0) "01" "01" none
 def labelFile : Text -> Issuer -> Text -> Group -> Sample := fun (n i code : Text) (g : Group) => store g n (common g) (crew g) (stamp g n n 0) n n (some (key g i code n))

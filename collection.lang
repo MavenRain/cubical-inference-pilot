@@ -1,0 +1,33 @@
+import "collection-record.lang" (Bindings, Collection, index)
+import "collection-credit.lang" (RegisterDigest, assess, evaluated)
+import "collection-input.lang" (arguments, Files, readCollection)
+import "lineage-input.lang" (Query, Ledger, preflight, readQuery)
+import "lineage-credit.lang" (withCredits)
+import "origin-input.lang" (projection)
+import "origin-book.lang" (Natives)
+import "origin-archive.lang" (catalog, archived, requestUsing)
+import "origin-routes.lang" (Register)
+import "origin-process.lang" (runBranch)
+import "bench-input.lang" (cancelledRun)
+import "bench-sim.lang" (readAsset)
+import "hybrid-vectors.lang" (digest, parseInputJSON, emitJSON, usage)
+import "output.lang" (stopWith)
+
+def Snapshot : Type 0 := Prod RegisterDigest Bindings
+def Job : Type 0 := Prod Query Snapshot
+def forRetrieval : Job -> Json := fun (x : Job) => projection (first (first x))
+def erasureLaw : (q : Query) -> (s : Snapshot) -> Path Json (forRetrieval (pair q s)) (projection (first q)) := fun (q : Query) (s : Snapshot) => refl
+
+def describe : Job -> Natives -> Ledger -> Json -> Option Json := fun (x : Job) (ns : Natives) (ts : Ledger) (j : Json) => bind (withCredits ns (first x) ts j) (evaluated (first (second x)) (assess (second (second x)) (second (first x))) ts)
+def retrieve : Job -> Natives -> Ledger -> Script ExitCode := fun (x : Job) (ns : Natives) (ts : Ledger) => runBranch (forRetrieval x) "invalid-collection-binding" (describe x ns ts)
+def searchFor : Job -> Script ExitCode := fun (x : Job) => catalog (fun (ns : Natives) => either stopWith (retrieve x ns) (preflight ns (first x)))
+def replayFor : Job -> Script ExitCode := fun (x : Job) => archived (fun (ns : Natives) (j : Json) (_ : Register) => either stopWith (fun (ts : Ledger) => option (stopWith "invalid-collection-binding") emitJSON (describe x ns ts j)) (preflight ns (first x)))
+
+-- Read the external register once. The digest identifies those exact
+-- bytes for comparison across runs. It does not authenticate their author.
+def Handler : Type 0 := Job -> Script ExitCode
+def register : Handler -> Query -> Bytes -> Script ExitCode := fun (k : Handler) (q : Query) (b : Bytes) => parseInputJSON b (fun (j : Json) => option (stopWith "invalid-collection-register") (fun (rs : Collection) => k (pair q (pair (digest b) (index rs)))) (readCollection j))
+def openFiles : Handler -> Files -> Script ExitCode := fun (k : Handler) (ps : Files) => requestUsing (fun (j : Json) => option (stopWith "invalid-lineage-query") (fun (q : Query) => readAsset (second ps) (register k q)) (readQuery j)) (first ps)
+def command : Handler -> Script ExitCode := fun (k : Handler) => scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage (openFiles k) (arguments xs))
+def search : Entry := entryOf 134217728 4 (command searchFor) cancelledRun
+def replay : Entry := entryOf 134217728 4 (command replayFor) cancelledRun

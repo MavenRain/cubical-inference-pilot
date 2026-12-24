@@ -1,0 +1,24 @@
+import "collection-record.lang" (EventKey, Assessment, Assessments, Decision)
+import "collection-support.lang" (Support, events, eventCount, unmatched, disjoint, twoEvents, eventPair)
+import "lineage-support.lang" (Witness)
+import "history-transport.lang" (Four, each)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (objectOf)
+
+def Answer : Type 0 := Prod Text (Four Support)
+def Answers : Type 0 := List Answer
+def asList : Answers -> List Support := fun (rs : Answers) => fold (fun (r : Answer) (xs : List Support) => listAppend (each Support (second r)) xs) nil rs
+def total : (Support -> Int) -> List Support -> Json := fun (f : Support -> Int) (xs : List Support) => jsonInt (fold (fun (s : Support) (n : Int) => intAdd (f s) n) 0 xs)
+def count : (Support -> Bool) -> List Support -> Json := fun (f : Support -> Bool) => total (fun (s : Support) => boolIf (f s) 1 0)
+def missingCount : Support -> Int := fun (s : Support) => natToInt (listLen (unmatched s))
+def partial : Support -> Bool := fun (s : Support) => intLt 0 (missingCount s)
+def summary : List Support -> Json := fun (xs : List Support) => objectOf [pair "eventCredits" (total eventCount xs), pair "unmatchedRootCredits" (total missingCount xs), pair "withUnmatchedRoots" (count partial xs), pair "atLeastTwoEvents" (count twoEvents xs), pair "twoDisjointOrigins" (count disjoint xs)]
+def byField : (Support -> Bool) -> Answers -> Json := fun (f : Support -> Bool) (rs : Answers) => (fun (column : (Four Support -> Support) -> Json) => jsonArray [column (fun (v : Four Support) => first (first v)), column (fun (v : Four Support) => second (first v)), column (fun (v : Four Support) => first (second v)), column (fun (v : Four Support) => second (second v))]) (fun (get : Four Support -> Support) => count f (mapList Answer Support (fun (r : Answer) => get (second r)) rs))
+def category : Decision -> Text := either (either (fun (_ : Unit) => "unregistered") (either (fun (_ : Unit) => "wrongField") (fun (_ : Unit) => "wrongReading"))) (fun (_ : EventKey) => "matched")
+def bindingCounts : Assessments -> Json := fun (xs : Assessments) => objectOf (mapList Text (Prod Text Json) (fun (s : Text) => pair s (jsonInt (fold (fun (x : Assessment) (n : Int) => boolIf (textEq (category (second x)) s) (intAdd 1 n) n) 0 xs))) ["matched", "unregistered", "wrongField", "wrongReading"])
+
+def pairIDs : Witness -> Json := fun (w : Witness) => jsonArray [jsonText (first w), jsonText (second w)]
+def evidence : Support -> Json := fun (s : Support) => jsonArray [arrayOf EventKey (fun (e : EventKey) => jsonArray [jsonText (first e), jsonText (second e)]) (events s), arrayOf Text jsonText (unmatched s), option jsonNull pairIDs (eventPair s)]
+def byQuery : Bool -> Answers -> Json := fun (full : Bool) (rs : Answers) => boolIf full (fun (_ : Unit) => objectOf (mapList Answer (Prod Text Json) (fun (r : Answer) => pair (first r) (arrayOf Support evidence (each Support (second r)))) rs)) (fun (_ : Unit) => jsonNull) unit
+def render : Bool -> Text -> Assessments -> Answers -> Json := fun (full : Bool) (p : Text) (xs : Assessments) (rs : Answers) => objectOf [pair "plan" (jsonText p), pair "bindingCounts" (bindingCounts xs), pair "totals" (summary (asList rs)), pair "atLeastTwoEventsByField" (byField twoEvents rs), pair "twoDisjointOriginsByField" (byField disjoint rs), pair "evidenceByQuery" (byQuery full rs)]

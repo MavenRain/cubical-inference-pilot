@@ -1,0 +1,41 @@
+import "collection-record.lang" (Decision, Mismatch, EventKey, Assessment, Assessments, keyTag)
+import "lineage-graph.lang" (OriginId, Roots, Traces, unionRoots)
+import "lineage-support.lang" (Witness, Bundle, bundle)
+import "bench-search.lang" (mapList, collect)
+import "group-classes.lang" (distinct)
+
+def Checks : Type 0 := Map OriginId Decision
+def checks : Assessments -> Checks := fun (xs : Assessments) => fold (fun (x : Assessment) (m : Checks) => mapInsert m (first x) (second x)) mapEmpty xs
+def Events : Type 0 := List EventKey
+def Coverage : Type 0 := Prod Events Roots
+def Label : Type 0 := Prod OriginId Coverage
+def Labels : Type 0 := List Label
+def Support : Type 0 := Prod Coverage (Prod (List OriginId) (Option Witness))
+def report : Events -> Roots -> List OriginId -> Option Witness -> Support := fun (es : Events) (rs : Roots) (os : List OriginId) (p : Option Witness) => pair (pair es rs) (pair os p)
+def events : Support -> Events := fun (s : Support) => first (first s)
+def unmatched : Support -> Roots := fun (s : Support) => second (first s)
+def complete : Support -> List OriginId := fun (s : Support) => first (second s)
+def eventPair : Support -> Option Witness := fun (s : Support) => second (second s)
+def eventCount : Support -> Int := fun (s : Support) => natToInt (listLen (events s))
+def twoEvents : Support -> Bool := fun (s : Support) => intLe 2 (eventCount s)
+def disjoint : Support -> Bool := fun (s : Support) => option false (fun (_ : Witness) => true) (eventPair s)
+
+-- A missing assessment indicates a broken join. An assessment with a
+-- mismatch is a valid observation that contributes no collection event.
+def emptyCoverage : Coverage := pair [] []
+def consider : Checks -> OriginId -> Option Coverage -> Option Coverage := fun (m : Checks) (r : OriginId) (rest : Option Coverage) => bind rest (fun (v : Coverage) => bind (mapLookup m r) (fun (d : Decision) => some (either (fun (_ : Mismatch) => pair (first v) (cons r (second v))) (fun (e : EventKey) => pair (cons e (first v)) (second v)) d)))
+def assess : Checks -> Traces -> OriginId -> Option Label := fun (m : Checks) (ts : Traces) (s : OriginId) => bind (bundle ts s) (fun (b : Bundle) => bind (fold (consider m) (some emptyCoverage) (second b)) (fun (v : Coverage) => some (pair s v)))
+def merge : Label -> Coverage -> Coverage := fun (x : Label) (c : Coverage) => pair (listAppend (first (second x)) (first c)) (listAppend (second (second x)) (second c))
+
+-- Only fully matched labels may witness disjointness. Never erase a
+-- missing ancestor to manufacture a pair. Use first credit order.
+def full : Label -> Labels -> Labels := fun (x : Label) (xs : Labels) => boolIf (intEq (natToInt (listLen (second (second x)))) 0) (cons x xs) xs
+def EventSet : Type 0 := Map Text Unit
+def eventSet : Label -> EventSet := fun (x : Label) => fold (fun (e : EventKey) (m : EventSet) => mapInsert m (keyTag e) unit) mapEmpty (first (second x))
+def apart : EventSet -> Events -> Bool := fun (m : EventSet) (es : Events) => fold (fun (e : EventKey) (ok : Bool) => option ok (fun (_ : Unit) => false) (mapLookup m (keyTag e))) true es
+def choose : OriginId -> EventSet -> Label -> Option Witness -> Option Witness := fun (s : OriginId) (m : EventSet) (y : Label) (prior : Option Witness) => boolIf (apart m (first (second y))) (some (pair s (first y))) prior
+def Candidates : Type 0 := Prod Labels (Option Witness)
+def scan : Label -> Candidates -> Candidates := fun (x : Label) (tail : Candidates) => pair (cons x (first tail)) (fold (choose (first x) (eventSet x)) (second tail) (first tail))
+def initial : Candidates := pair [] none
+def summarize : Coverage -> Labels -> Support := fun (c : Coverage) (xs : Labels) => report (distinct EventKey keyTag (first c)) (unionRoots (second c)) (mapList Label OriginId (fun (x : Label) => first x) xs) (second (fold scan initial xs))
+def credit : Checks -> Traces -> List OriginId -> Option Support := fun (m : Checks) (ts : Traces) (ids : List OriginId) => bind (collect OriginId Label (assess m ts) (unionRoots ids)) (fun (xs : Labels) => some (summarize (fold merge emptyCoverage xs) (fold full nil xs)))

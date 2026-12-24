@@ -3,7 +3,7 @@ import "route-admit.lang" (Ledger, ledger)
 import "bridge-input.lang" (Corpus, parseCorpus, asBank)
 import "hybrid-vectors.lang" (requestBody)
 import "bridge-links.lang" (Manifest, Mark)
-import "bridge-bank.lang" (Group, groups, key, parcel, window, bankOf, specimens)
+import "bridge-bank.lang" (Group, groups, sourceName, key, parcel, window, bankOf, specimens)
 import "field-types.lang" (IntervalBounds)
 
 -- Only reuse a frozen matrix when the complete request still matches.
@@ -12,7 +12,8 @@ def rotated : Table -> Bytes -> Bool -> Nat -> Option Ledger := fun (d : Table) 
 def Condition : Type 0 := Sum Unit Unit
 def primary : Condition := inl unit
 def challenged : Condition := inr unit
-def source : Group -> Text -> Mark := fun (g : Group) (n : Text) => pair "S-{first g}{n}" (boolIf (textEq n "03") (key g "HALL" "02" n) (key g "DOCK" n n))
+def source : Group -> Text -> Mark := fun (g : Group) (n : Text) => pair (sourceName g n) (boolIf (textEq n "03") (key g "HALL" "02" n) (key g "DOCK" n n))
+def sourceMarkLaw : (g : Group) -> (n : Text) -> Path Mark (source g n) (pair "S-{first g}{n}" (boolIf (textEq n "03") (key g "HALL" "02" n) (key g "DOCK" n n))) := fun (g : Group) (n : Text) => refl
 def station : Text -> Text -> Group -> Text -> Mark := fun (prefix issuer : Text) (g : Group) (n : Text) => pair "{prefix}-{first g}{n}" (pair (pair issuer "{first g}-{n}") "{prefix}-V-{first g}{n}")
 def hub : Group -> Text -> Mark := station "H" "RELAY"
 def depot : Group -> Text -> Mark := station "D" "DEPOT"

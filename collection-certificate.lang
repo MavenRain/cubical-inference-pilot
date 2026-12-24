@@ -1,0 +1,38 @@
+import "collection-transport.lang" (Register, Findings, Registration, annotate, expected)
+import "collection-record.lang" (EventKey, record, registered, wrongField, wrongReading, missing, index, bindings)
+import "collection-support.lang" (Support, report, credit, checks)
+import "lineage-graph.lang" (Graph, Directory, Node, Traces, node, directory, checkGraph)
+import "lineage-certificate.lang" (Context, context, Certified, value, diamond, certifiedCopy, certifiedWithdrawal, withdrawal, track, copy, evidence)
+import "lineage-transport.lang" (Evidence, attach)
+import "history-transport.lang" (Reading, withheld)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "origin-transport.lang" (Origin, origin, label)
+import "bench-search.lang" (collect)
+
+-- Carry a checked lineage certificate together with the outcomes for all
+-- its roots. Both halves depend on the same field, reading and ancestry.
+def Certificate : (k : ReferenceKind) -> Context k -> Register -> Reading -> Type 0 := fun (k : ReferenceKind) (c : Context k) (b : Register) (v : Reading) => Sigma (x : Certified k c v) (Registration k b v (witness x))
+def certify : (k : ReferenceKind) -> (c : Context k) -> (b : Register) -> (v : Reading) -> Certified k c v -> Certificate k c b v := fun (k : ReferenceKind) (c : Context k) (b : Register) (v : Reading) (x : Certified k c v) => pack x (annotate k b v (witness x))
+def View : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Evidence k Text) (Findings k)
+def reveal : (k : ReferenceKind) -> (c : Context k) -> (b : Register) -> (v : Reading) -> Certificate k c b v -> View k := fun (k : ReferenceKind) (c : Context k) (b : Register) (v : Reading) (x : Certificate k c b v) => pair (evidence k c v (witness x)) (witness (payload x))
+def recover : (k : ReferenceKind) -> (c : Context k) -> (b : Register) -> (v : Reading) -> (x : Certified k c v) -> Path (View k) (reveal k c b v (certify k c b v x)) (pair (attach k Text (witness x) v) (expected k b v (witness x))) := fun (k : ReferenceKind) (c : Context k) (b : Register) (v : Reading) (x : Certified k c v) => refl
+
+def pickup : EventKey := pair "DEPOT-1" "E-1"
+def elsewhere : EventKey := pair "DEPOT-2" "E-1"
+def single : Register := pack [record pickup trackingKind value "O-4" ["O-5"]] refl
+def separate : Register := pack [record pickup trackingKind value "O-4" [], record elsewhere trackingKind value "O-5" []] refl
+def amended : Register := pack [record pickup trackingKind (inr "T-2") "O-4" [], record elsewhere receiptKind value "O-5" []] refl
+def left : Node := node "O-1" value ["O-4"]
+def right : Node := node "O-2" value ["O-5"]
+def aliases : Context trackingKind := context trackingKind [left, right] [left, right, node "O-4" value [], node "O-5" value []]
+def both : List (Origin trackingKind) := [track "O-1", track "O-2"]
+
+-- Apply the same graph validator, registration checks and credit counter
+-- as retrieval. A transit vertex cannot be submitted as a credited claim.
+def subject : (k : ReferenceKind) -> Directory -> Origin k -> Option Text := fun (k : ReferenceKind) (m : Directory) (o : Origin k) => bind (mapLookup m (label k o)) (fun (_ : Node) => some (label k o))
+def resolve : (k : ReferenceKind) -> Graph -> Graph -> Register -> List (Origin k) -> Option Support := fun (k : ReferenceKind) (claims g : Graph) (b : Register) (os : List (Origin k)) => either (fun (_ : Text) => none) (fun (ts : Traces) => bind (collect (Origin k) Text (subject k (directory claims)) os) (credit (checks (bindings (index (witness b)) k g)) ts)) (checkGraph claims g)
+def run : (k : ReferenceKind) -> Context k -> Register -> List (Origin k) -> Option Support := fun (k : ReferenceKind) (c : Context k) => (fun (gs : Prod Graph Graph) => resolve k (first gs) (second gs)) (second (witness c))
+
+def bindingLaw : Path (Prod (Findings trackingKind) (Findings receiptKind)) (pair (second (reveal trackingKind diamond single value (certify trackingKind diamond single value certifiedCopy))) (second (reveal receiptKind withdrawal single withheld (certify receiptKind withdrawal single withheld certifiedWithdrawal)))) (pair (pair (pair (track "O-4") (registered pickup)) []) (pair (pair (origin receiptKind "O-1") missing) [])) := refl
+def mismatchLaw : Path (Findings trackingKind) (expected trackingKind amended value copy) (pair (pair (track "O-4") wrongReading) []) := refl
+def eventLaw : Path (List (Option Support)) [run trackingKind aliases single both, run trackingKind aliases separate both, run trackingKind aliases amended both, run trackingKind diamond single [track "O-1"], run trackingKind diamond single [track "O-4"]] [some (report [pickup] [] ["O-1", "O-2"] none), some (report [pickup, elsewhere] [] ["O-1", "O-2"] (some (pair "O-1" "O-2"))), some (report [] ["O-4", "O-5"] [] none), some (report [pickup] [] ["O-1"] none), none] := refl

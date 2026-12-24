@@ -1,0 +1,7 @@
+import "collection-certificate.lang" (run, aliases, single, both, elsewhere)
+import "collection-support.lang" (Support, report)
+import "field-types.lang" (trackingKind)
+
+-- All aliases, readings, fields and the event number are correct.
+-- Substituting another collector must fail at the endpoint.
+def wrongCollector : Path (Option Support) (run trackingKind aliases single both) (some (report [elsewhere] [] ["O-1", "O-2"] none)) := refl

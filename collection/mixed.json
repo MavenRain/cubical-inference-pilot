@@ -1,0 +1,25 @@
+{
+  "schema": "collection-register-v1",
+  "events": [
+    {
+      "collector": "DEPOT-1", "event": "PICKUP-7",
+      "field": "tracking", "reading": "T-A07",
+      "roots": ["O-S-A11-H3-DE", "O-S-A11-H3-DW"]
+    },
+    {
+      "collector": "DEPOT-1", "event": "SCAN-8",
+      "field": "receipt", "reading": "R-A11",
+      "roots": ["O-S-A11-H3-RE"]
+    },
+    {
+      "collector": "DEPOT-1", "event": "PICKUP-9",
+      "field": "tracking", "reading": "T-A99",
+      "roots": ["O-S-A11-H3-RW"]
+    },
+    {
+      "collector": "DEPOT-2", "event": "PICKUP-7",
+      "field": "tracking", "reading": "T-A07",
+      "roots": ["O-S-A11-H4-DE"]
+    }
+  ]
+}

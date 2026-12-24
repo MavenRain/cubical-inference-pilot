@@ -327,6 +327,18 @@ langc run lineage-totals.lang overview
 
 Across ten synthetic profiles, 496 of 1,606 eligible field decisions had at least two labels. Only 160 had at least two roots when each source copied one observation. When each copy named the same two roots, 496 passed the two-root test and only 160 had two labels with disjoint ancestry. [Compare all seven cases](lineage/README.md#what-changed). The counts depend on the ancestry the caller declares.
 
+### Check the roots against a collection register
+
+A caller can omit the parent of a copy. [The collection experiment](collection/README.md) checks each apparent root against a second file. Keep the eight labels and eight declared roots fixed and change just that file.
+
+```sh
+langc run collection.lang replay collection/query.json collection/pickup.json
+langc run collection.lang replay collection/query.json collection/separate.json
+langc run collection-totals.lang overview
+```
+
+The first register lists one pickup under eight names. The second lists eight pickups. The answer and its proof stay the same. Across the same 1,606 eligible decisions, 496 had two or more registered events with separate records, 160 when each source shared a pickup and zero when the remaining agreeing sources also shared theirs. These are synthetic assignments. The register still has to be trusted.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -402,7 +414,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [bind roots to collection records](lineage/README.md#next-experiment). A caller can still give one observation several names and declare each a root. Test which roots can be matched to a separately supplied record of collection.
+Next, [check which delivery a pickup belongs to](collection/README.md#next-experiment). Two parcels can have the same reading. Test whether an otherwise matching register entry belongs to the parcel and delivery in the request.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

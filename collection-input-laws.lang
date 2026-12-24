@@ -1,0 +1,18 @@
+import "collection-record.lang" (Record, Collection, record, Aliases, EventKey)
+import "collection-input.lang" (readCollection, registerJSON, split, keyJSON, arguments, Files, extend, tally)
+import "field-types.lang" (trackingKind, receiptKind)
+import "history-transport.lang" (withheld)
+import "checking.lang" (objectOf)
+
+def runId : EventKey := pair "C-1" "E-1"
+def pickup : Record := record runId trackingKind (inr "T-1") "R-1" ["R-2"]
+def quiet : Record := record (pair "C-2" "E-1") receiptKind withheld "R-1" []
+def validRows : Collection := [pickup, quiet]
+def raw : Json := objectOf [pair "collector" (jsonText "C-1"), pair "event" (jsonText "E-1"), pair "field" (jsonText "tracking"), pair "reading" (jsonText "T-1"), pair "roots" (jsonArray [jsonText "R-1", jsonText "R-2"])]
+def sample : Json := objectOf [pair "schema" (jsonText "collection-register-v1"), pair "events" (jsonArray [raw])]
+def readLaw : Path (List (Option Collection)) [readCollection sample, readCollection (registerJSON validRows), readCollection (registerJSON []), readCollection (registerJSON [pickup, pickup]), readCollection jsonNull, readCollection raw] [some [pickup], some validRows, some [], none, none, none] := refl
+def encodeLaw : Path (Prod Json Json) (pair (registerJSON [pickup]) (keyJSON runId)) (pair sample (objectOf [pair "collector" (jsonText "C-1"), pair "event" (jsonText "E-1")])) := refl
+def nonemptyLaw : Path (List (Option Aliases)) [split [], split ["R-1"], split ["R-1", "R-2", "R-3"]] [none, some (pair "R-1" []), some (pair "R-1" ["R-2", "R-3"])] := refl
+def filesLaw : Path (List (Option Files)) [arguments [], arguments [b"q"], arguments [b"q", b"register"], arguments [b"-", b"register"], arguments [b"q", b"-"], arguments [b"q", b"r", b"x"]] [none, none, some (pair b"q" b"register"), some (pair b"-" b"register"), none, none] := refl
+def budgetLaw : Path (List (Option Nat)) [extend 0 0, extend 383 0, extend 383 1, extend 383 2, extend 1 384, extend 384 0, extend 385 0] [some 0, some 383, some 384, none, none, some 384, none] := refl
+def combinedLaw : Path (List (Option Nat)) [tally [], tally [raw], tally [raw, raw], tally [raw, jsonNull]] [some 0, some 2, some 4, none] := refl

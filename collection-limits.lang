@@ -1,0 +1,43 @@
+import "lineage-limits.lang" (Depths, depths)
+import "collection-input.lang" (readCollection, registerJSON, recordJSON, readRows, readAliases)
+import "collection-record.lang" (Collection, Record, record, Aliases, valid)
+import "field-types.lang" (trackingKind, receiptKind)
+import "lineage-graph.lang" (Roots)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (fieldAt, objectOf)
+import "history-tests.lang" (replace)
+import "bridge-input.lang" (sameJSON)
+import "test-runner.lang" (Case)
+import "tests.lang" (runAll, interruptTests)
+
+def label : Int -> Text := fun (n : Int) => "ID-{intToText n}"
+def zero : Prod Int Roots := pair 0 []
+def sequence : Nat -> Roots := fun (n : Nat) => second (fold (fun (p : Prod Int Roots) => pair (intAdd (first p) 1) (cons (label (first p)) (second p))) zero n)
+def fixtureLaw : Path (List Roots) [sequence 0, sequence 1, sequence 3] [[], ["ID-0"], ["ID-2", "ID-1", "ID-0"]] := refl
+def item : Text -> Record := fun (s : Text) => record (pair "C-1" s) trackingKind (inr "T-1") s []
+def multiple : Nat -> Collection := fun (n : Nat) => mapList Text Record item (sequence n)
+def one : Nat -> Collection := fun (n : Nat) => ([record (pair "C-1" "E-1") trackingKind (inr "T-1") "O-1" (sequence n)])
+def divided : Nat -> Collection := fun (n : Nat) => listAppend (one n) [record (pair "C-2" "E-1") receiptKind (inr "R-1") "O-1" (sequence 191)]
+def reader : Collection -> Bool := fun (xs : Collection) => option false (fun (ys : Collection) => sameJSON (registerJSON xs) (registerJSON ys)) (readCollection (registerJSON xs))
+def boundary : Text -> Collection -> Bool -> Case := fun (name : Text) (xs : Collection) (ok : Bool) => pair name (scriptPure Bool (boolAnd (boolIf ok (valid xs) (boolNot (valid xs))) (boolIf ok (reader xs) (boolNot (reader xs)))))
+def enough : Nat -> Bool := fun (n : Nat) => option false (fun (_ : Aliases) => true) (readAliases (mapList Text Json jsonText (sequence n)))
+def rowsFit : Collection -> Bool := fun (xs : Collection) => option false (fun (_ : Collection) => true) (readRows (mapList Record Json recordJSON xs))
+def rowsLaw : Path (List Bool) [rowsFit [], rowsFit [item "A-1"], rowsFit [item "A-1", item "A-2"]] [true, true, true] := refl
+def countFits : Nat -> Bool := fun (n : Nat) => rowsFit (multiple n)
+def Counts : Type 0 := Prod (Prod Nat Nat) (Prod Nat Nat)
+def counts : List Bytes -> Option Counts := fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (some (pair (pair 382 383) (pair 384 385))) none
+def countLaw : Path (List (Option Counts)) [counts [], counts [b"other"]] [some (pair (pair 382 383) (pair 384 385)), none] := refl
+def cases : Counts -> Depths -> List Case := fun (ns : Counts) (ds : Depths) => ([boundary "empty register" [] true, boundary "383 events" (multiple (second (first ns))) true, boundary "384 events" (multiple (first (second ns))) true, boundary "385 events" (multiple (second (second ns))) false, boundary "383 roots for one pickup" (one (first (first ns))) true, boundary "384 roots for one pickup" (one (second (first ns))) true, boundary "385 roots for one pickup" (one (first (second ns))) false, boundary "383 roots across fields" (divided (first ds)) true, boundary "384 roots across fields" (divided (first (second ds))) true, boundary "385 roots across fields" (divided (second (second ds))) false, pair "row reader combined root limit" (scriptPure Bool (boolAnd (rowsFit (divided (first (second ds)))) (boolNot (rowsFit (divided (second (second ds))))))), pair "row reader limit" (scriptPure Bool (boolAnd (countFits (first (second ns))) (boolNot (countFits (second (second ns)))))), pair "alias reader limit" (scriptPure Bool (boolAnd (enough (first (second ns))) (boolNot (enough (second (second ns))))))])
+def refused : Script ExitCode := scriptPure ExitCode (exitCodeOf 2)
+def checks : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option refused (fun (ns : Counts) => option refused (fun (ds : Depths) => runAll (cases ns ds)) (depths args)) (counts args))) interruptTests
+
+def single : Record := record (pair "C-1" "E-1") trackingKind (inr "T-1") "O-1" []
+def event : Json := recordJSON single
+def doc : List Json -> Json := fun (xs : List Json) => objectOf [pair "schema" (jsonText "collection-register-v1"), pair "events" (jsonArray xs)]
+def malformed : Text -> Json -> Case := fun (label : Text) (j : Json) => pair label (scriptPure Bool (option true (fun (_ : Collection) => false) (readCollection j)))
+def change : Text -> Json -> Case := fun (k : Text) (v : Json) => malformed "invalid {k}" (doc [replace k v event])
+def extra : Text -> Record -> Case := fun (label : Text) (r : Record) => malformed label (doc [event, recordJSON r])
+def noValue : Json := objectOf [pair "collector" (jsonText "C-1"), pair "event" (jsonText "E-1"), pair "field" (jsonText "tracking"), pair "roots" (jsonArray [jsonText "O-1"])]
+def casesOfInput : List Case := [malformed "bare array" (jsonArray [event]), malformed "wrong schema" (replace "schema" (jsonText "lineage-query-v1") (doc [event])), malformed "unexpected property" (replace "verified" (jsonBool true) (doc [event])), malformed "missing reading" (doc [noValue]), malformed "duplicate row" (doc [event, event]), change "collector" (jsonText "C:1"), change "event" (jsonText ""), change "field" (jsonText "Tracking"), change "reading" (jsonText "secret"), change "roots" (jsonArray []), change "unknown" (jsonInt 1), malformed "null root" (doc [replace "roots" (jsonArray [jsonNull]) event]), malformed "duplicate alias in row" (doc [replace "roots" (jsonArray [jsonText "O-1", jsonText "O-1"]) event]), extra "duplicate event across fields" (record (pair "C-1" "E-1") receiptKind (inr "R-1") "O-2" []), extra "root assigned to two collectors" (record (pair "C-2" "E-1") trackingKind (inr "T-1") "O-1" []), extra "duplicate on unused alias" (record (pair "C-1" "E-2") trackingKind (inr "T-1") "O-2" ["O-1"]), extra "invalid unused alias" (record (pair "C-1" "E-2") trackingKind (inr "T-1") "O-2" ["BAD"]), boundary "same name in opposite field" [single, record (pair "C-2" "E-1") receiptKind (inr "R-1") "O-1" []] true, boundary "explicit withdrawal" [record (pair "C-1" "E-1") trackingKind (inl unit) "O-1" []] true]
+def inputs : Entry := entryOf 134217728 4 (runAll casesOfInput) interruptTests

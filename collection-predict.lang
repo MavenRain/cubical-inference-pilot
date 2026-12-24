@@ -1,0 +1,48 @@
+import "origin-oracle.lang" (items, Recorded, Readings, declared, Decision, supporters, DecisionRow, Bank)
+import "bench-search.lang" (mapList, collect)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (fieldAt, objectOf, strField)
+import "bridge-input.lang" (sameJSON)
+
+-- A second calculation on the raw registers, catalogue and saved
+-- branch reports. No operational register or lineage code is imported.
+def Outcome : Type 0 := Sum Text Json
+def counted : Json -> Outcome := fun (x : Json) => inr x
+def denied : Text -> Outcome := fun (s : Text) => inl s
+def RowIndex : Type 0 := Prod (Map Text Json) (Map Text Unit)
+def Observation : Type 0 := Prod Text Outcome
+def Observations : Type 0 := List Observation
+def Grades : Type 0 := Map Text Outcome
+def FieldGrades : Type 0 := Prod Grades Grades
+def Success : Type 0 := Prod Text Json
+def Successes : Type 0 := List Success
+def Pairing : Type 0 := Prod Text Text
+def Prediction : Type 0 := Prod (List Json) (Prod (List Text) (Option Pairing))
+def Forecast : Type 0 := Prod Text (List Prediction)
+def Forecasts : Type 0 := List Forecast
+def start : RowIndex := pair mapEmpty mapEmpty
+def note : Text -> Json -> Json -> RowIndex -> RowIndex := fun (k : Text) (r alias : Json) (m : RowIndex) => option m (fun (s : Text) => boolIf (textEq (strField r "field") k) (pair (mapInsert (first m) s r) (second m)) (pair (first m) (mapInsert (second m) s unit))) (jsonAsText alias)
+def inspect : Text -> List Json -> RowIndex := fun (k : Text) (rs : List Json) => fold (fun (r : Json) (m : RowIndex) => fold (note k r) m (items r "roots")) start rs
+def decide : RowIndex -> Recorded -> Outcome := fun (m : RowIndex) (x : Recorded) => option (option (denied "unregistered") (fun (_ : Unit) => denied "wrongField") (mapLookup (second m) (first x))) (fun (r : Json) => boolIf (textEq (second x) (jsonPrint (fieldAt r "reading"))) (counted (jsonArray [fieldAt r "collector", fieldAt r "event"])) (denied "wrongReading")) (mapLookup (first m) (first x))
+def grade : RowIndex -> Readings -> Observations := fun (m : RowIndex) => mapList Recorded Observation (fun (r : Recorded) => pair (first r) (decide m r))
+def marks : Observations -> Grades := fun (xs : Observations) => fold (fun (x : Observation) (m : Grades) => mapInsert m (first x) (second x)) mapEmpty xs
+
+-- In the separate-root control each credited label has exactly one
+-- root. Keep the first label per distinct JSON pair. The first two
+-- representatives are exactly the first disjoint pair, if any.
+def choose : Success -> Successes -> Successes := fun (x : Success) (xs : Successes) => cons x (fold (fun (y : Success) (tail : Successes) => boolIf (sameJSON (second x) (second y)) tail (cons y tail)) nil xs)
+def firstOfEach : Successes -> Successes := fun (xs : Successes) => fold choose nil xs
+def representatives : Successes -> Option Pairing := fun (xs : Successes) => bind (listGet xs 0) (fun (a : Success) => bind (listGet xs 1) (fun (b : Success) => some (pair (first a) (first b))))
+def prediction : Successes -> List Text -> Prediction := fun (ys : Successes) (missing : List Text) => (fun (xs : Successes) => pair (mapList Success Json (fun (s : Success) => second s) xs) (pair missing (representatives xs))) (firstOfEach ys)
+def Awards : Type 0 := Prod Successes (List Text)
+def emptyAwards : Awards := pair [] []
+def award : Grades -> Text -> Option Awards -> Option Awards := fun (m : Grades) (id : Text) (rest : Option Awards) => bind rest (fun (t : Awards) => bind (mapLookup m id) (fun (out : Outcome) => some (either (fun (_ : Text) => pair (first t) (cons id (second t))) (fun (e : Json) => pair (cons (pair id e) (first t)) (second t)) out)))
+def labels : Decision -> List Text := fun (d : Decision) => declared "per-branch" (first d) (supporters d)
+def Selection : Type 0 := Prod Text (List Text)
+def SelectedRow : Type 0 := Prod Text (List Selection)
+def Selected : Type 0 := List SelectedRow
+def selection : Decision -> Selection := fun (d : Decision) => pair (first d) (labels d)
+def select : Bank -> Selected := mapList DecisionRow SelectedRow (fun (r : DecisionRow) => pair (first r) (mapList Decision Selection selection (second r)))
+def compute : FieldGrades -> Selection -> Option Prediction := fun (m : FieldGrades) (d : Selection) => bind (fold (award (boolIf (textEq (first d) "tracking") (first m) (second m))) (some emptyAwards) (second d)) (fun (t : Awards) => some (prediction (first t) (second t)))
+def predict : FieldGrades -> Decision -> Option Prediction := fun (m : FieldGrades) (d : Decision) => compute m (selection d)
+def forecast : FieldGrades -> Selected -> Option Forecasts := fun (m : FieldGrades) => collect SelectedRow Forecast (fun (r : SelectedRow) => bind (collect Selection Prediction (compute m) (second r)) (fun (v : List Prediction) => some (pair (first r) v)))

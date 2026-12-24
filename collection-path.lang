@@ -1,0 +1,34 @@
+import "collection-transport.lang" (Register, Findings, inspect, number, receipt)
+import "lineage-path.lang" (TEvidence, REvidence, Slot, Value, Reports, endpoint, Transport, carryAncestry)
+import "origin-path.lang" (Occurrence, Location, Base, Frames, depthAt)
+import "history-transport.lang" (Cell, Observation)
+import "history-slots.lang" (tagObservation)
+import "field-types.lang" (DeliveryIdentity, TrackingAt, ReceiptAt, trackingKind, receiptKind)
+import "group-classes.lang" (Depth)
+import "group-rank.lang" (SourceHits)
+import "journey-frame.lang" (slotSpan)
+import "permutation.lang" (Position)
+
+-- The outer option is absence of a branch report. The center slot and
+-- both field positions remain distinct in the collection evidence.
+def Tracking : Type 0 := Findings trackingKind
+def Receipt : Type 0 := Findings receiptKind
+def ReadingCell : Type 0 := Cell Tracking Receipt
+def ResultAt : Type 0 := Option ReadingCell
+def tracking : Register -> (d : DeliveryIdentity) -> Observation (TEvidence d) -> Observation Tracking := fun (b : Register) (d : DeliveryIdentity) => tagObservation (TEvidence d) Tracking (inspect trackingKind (TrackingAt (first d)) (number d) b)
+def receipts : Register -> (d : DeliveryIdentity) -> Observation (REvidence d) -> Observation Receipt := fun (b : Register) (d : DeliveryIdentity) => tagObservation (REvidence d) Receipt (inspect receiptKind (ReceiptAt d) (receipt d) b)
+def readCell : Register -> (d : DeliveryIdentity) -> Slot d -> ReadingCell := fun (b : Register) (d : DeliveryIdentity) => either (fun (x : Observation (TEvidence d)) => inl (tracking b d x)) (either (fun (_ : Unit) => inr (inl unit)) (fun (y : Observation (REvidence d)) => inr (inr (receipts b d y))))
+def readAt : (H : Type 0) -> (k : Location H) -> (d : DeliveryIdentity) -> Register -> Value H k d -> ResultAt := fun (H : Type 0) (k : Location H) (d : DeliveryIdentity) (b : Register) (v : Value H k d) => bind (second (witness v)) (fun (s : Slot d) => some (readCell b d s))
+def Checked : (H : Type 0) -> Location H -> DeliveryIdentity -> Register -> Type 0 := fun (H : Type 0) (k : Location H) (d : DeliveryIdentity) (b : Register) => Sigma (v : Value H k d) Sigma (r : ResultAt) (Path ResultAt r (readAt H k d b v))
+def checkAt : (H : Type 0) -> (k : Location H) -> (d : DeliveryIdentity) -> (b : Register) -> Value H k d -> Checked H k d b := fun (H : Type 0) (k : Location H) (d : DeliveryIdentity) (b : Register) (v : Value H k d) => pack v (pack (readAt H k d b v) refl)
+def Section : (H : Type 0) -> Base H -> Register -> Type 0 := fun (H : Type 0) (d : Base H) (b : Register) => (k : Location H) -> Position -> Checked H k (d k) b
+def settle : (H : Type 0) -> (H -> Depth) -> (d : Base H) -> Reports H -> Frames H -> (b : Register) -> Section H d b := fun (H : Type 0) (depth : H -> Depth) (d : Base H) (v : Reports H) (a : Frames H) (b : Register) (k : Location H) (s : Position) => checkAt H k (d k) b (endpoint H depth d v a k s)
+def RegisteredPath : (H : Type 0) -> (H -> Depth) -> (d e : Base H) -> Path (Base H) d e -> Reports H -> Frames H -> Frames H -> Register -> Type 0 := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) => PathP (fun (i : I) => (k : Location H) -> slotSpan (a k) (z k) @ i -> Checked H k ((p @ i) k) b) (settle H depth d v a b) (settle H depth e v z b)
+def carry : (H : Type 0) -> (depth : H -> Depth) -> (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a z : Frames H) -> (b : Register) -> RegisteredPath H depth d e p v a z b := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) (i : I) (k : Location H) (s : slotSpan (a k) (z k) @ i) => checkAt H k ((p @ i) k) b ((carryAncestry H depth d e p v a z @ i) k s)
+
+-- At every point, erasing the check gives precisely the earlier path.
+
+def erase : (H : Type 0) -> (depth : H -> Depth) -> (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a z : Frames H) -> (b : Register) -> RegisteredPath H depth d e p v a z b -> Transport H depth d e p v a z := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) (w : RegisteredPath H depth d e p v a z b) (i : I) (k : Location H) (s : slotSpan (a k) (z k) @ i) => witness ((w @ i) k s)
+def recover : (H : Type 0) -> (depth : H -> Depth) -> (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a z : Frames H) -> (b : Register) -> Path (Transport H depth d e p v a z) (erase H depth d e p v a z b (carry H depth d e p v a z b)) (carryAncestry H depth d e p v a z) := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a z : Frames H) (b : Register) => refl
+def Lift : (H : Type 0) -> (H -> Depth) -> Type 0 := fun (H : Type 0) (depth : H -> Depth) => (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a z : Frames H) -> (b : Register) -> RegisteredPath H depth d e p v a z b
+def ranked : (xs : SourceHits) -> Lift (Occurrence xs) (depthAt xs) := fun (xs : SourceHits) => carry (Occurrence xs) (depthAt xs)
