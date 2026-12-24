@@ -6,15 +6,15 @@ The [pilot](README.md) checks field transfers for [declarations](frames/README.m
 
 ## Current experiment
 
-**M3 is active.** Can the frozen M2 pipeline construct the right paths in unseen domains when only the frame declaration, sentences and evidence change?
+**M4 is active.** Can using a path before candidate selection recover more valid fields than frozen vectors or ordinary structured lookup with the same evidence?
 
-[M2 produced a mixed result](synthesis/README.md). On 18 fresh synthetic pairs, requiring agreement between paired and single-sentence readings gave 11 exact decisions, six of nine expected transfers and no false transfers. It withheld seven pairs, including five of six deliveries. Reading sentences separately without agreement gave two false transfers on [one reversed delivery](synthesis/results/false-grant-D25.json). Both proof checkers accepted them. Keep agreement as the primary method and count every withheld input.
+[M3 transferred to both new domains](domains/README.md) without changing the inference pipeline. Agreement made 15 exact decisions on 24 ownership pairs and eight on 24 scheduling pairs. It withheld 25 pairs and transferred 25 of 44 expected values without a false transfer. Isolated readings recovered 11 more values in this study, but [failed on a reversed delivery in M2](synthesis/results/false-grant-D25.json). Keep reading errors separate from retrieval errors.
 
-**Next test.** Freeze the [two prompts and agreement rule](synthesis/FOLLOWUP.md), model settings, validation, scoring and proof code from M2. Prepare ownership and scheduling as new declarations and data. Freeze both sets of questions and separate reference labels before running either domain. Start with ownership.
+**Next test.** Give each requested field one candidate slot on the existing [branching delivery cases](branches/README.md). Start with supplied roles to isolate ranking. Freeze the catalog, queries, vector cache, registry, tie order and scoring key before the comparison. Keep the scoring key out of retrieval.
 
-1. For the same source, contrast a paraphrase, a reversal of roles, a status change and a change of identity evidence. Include both valid transfers and expected refusals. Keep reference readings, maps and answers out of the prompts.
-2. Replay the supplied control and score the frozen methods per domain. Record exact readings, decisions, coverage, incorrect and missing transfers, and checker failures. List every domain-specific change, including any part that cannot be expressed by a declaration alone.
-3. Look for useful transfers and explicit negative decisions in each domain. A false transfer, a domain with only abstentions or a required code change limits the generalization claim. Preserve the first results before considering any adaptations.
+1. Rank by frozen cosine similarity, then compare with a structured ranker using the same roles, keys, state, intervals and registry graph. Include all routes and conflicts in the structured comparison.
+2. Add one path contribution before the cutoff. Prefer candidates whose composed transports for the requested field agree across the required routes. Remove just that contribution in the matched run. Keep the same candidate budget, tie break and final field checks. Count the work to build paths even for candidates that lose.
+3. Report candidate recall, correct and false transfers, abstentions and cost. Name the requests where the chosen source changes. Repeat with replayed model readings. If the path yields the same ranking or no measurable benefit over structured retrieval, report the null result.
 
 ## Milestones in order
 
@@ -22,7 +22,7 @@ The [pilot](README.md) checks field transfers for [declarations](frames/README.m
 | --- | --- | --- |
 | M1 | **Generic semantic frames** | [Completed with supplied bindings](frames/README.md). Reproduced existing cases and added hiring through data alone, with checked transfers and explicit refusals. |
 | M2 | **Automatic path synthesis** | [Measured on 57 synthetic pairs](synthesis/README.md). Frozen Qwen proposed readings and the external circuit built witnesses. Agreement prevented the observed false transfers at a cost in coverage. [Replay all scores](synthesis/REPLAY.md). |
-| M3 | **Cross-domain generalization** | Freeze the pipeline before testing unseen domains such as ownership and scheduling. Report per-domain results and every task-specific change required. Keep answer labels out of the input. |
+| M3 | **Cross-domain generalization** | [Measured in ownership and scheduling](domains/README.md). The frozen pipeline made useful transfers and explicit negative decisions in both. Agreement was exact on 23 of 48 pairs and withheld the rest. [Replay both domains](domains/REPLAY.md). |
 | M4 | **Path-native retrieval** | Use path structure in candidate selection or ranking. Compare with frozen vectors and ordinary structured retrieval on the same inputs. Disable the path contribution in a matched run. Measure recall, false transfers, abstentions and cost. Report a null result if the path adds no benefit. |
 | M5 | **Neural integration** | Test whether activation steering or a compiled circuit can reproduce a bounded part of the external computation without training. Compare against the exact circuit on held-out cases and retain independent checking. |
 

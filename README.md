@@ -17,6 +17,8 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Automatic path synthesis](synthesis/README.md) tests frozen Qwen on 57 sentence pairs. On the 18 fresh pairs, requiring two readings to agree gave 11 exact decisions and withheld seven. It preserved six of nine expected transfers without a false transfer. [Replay the results offline](synthesis/REPLAY.md) or inspect [a checked proof from a mistaken reading](synthesis/results/false-grant-D25.json).
 
+[Cross-domain generalization](domains/README.md) tests the same frozen pipeline on ownership and scheduling. Requiring agreement yielded 15 exact decisions on 24 sales pairs and eight on 24 lesson pairs. It transferred 25 of 44 expected values without a false transfer. [Replay the four batches](domains/REPLAY.md) or compare the same violin sale with [matching](domains/ownership-O11.json) and [different](domains/ownership-O14.json) sale IDs.
+
 ## Try it offline
 
 Use the [Errand compiler build instructions](https://github.com/MavenRain/errand-lang/blob/2d780b6979a82f694330d180a5b9863e51c69ec1/README.md#building-the-compiler) and put `build/langc` on `PATH`. Run these commands from the root of this repository. They need no model server.

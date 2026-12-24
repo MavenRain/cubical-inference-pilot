@@ -59,7 +59,7 @@ We [froze the fresh questions and labels](https://github.com/MavenRain/cubical-i
 - **D24 and D25.** “Courier Leah brought Hugo the book that Omar sent.” The isolated reading got this source right. For both “Hugo got Omar's book from courier Leah” and “Omar got Hugo's book from courier Leah”, [Qwen made the subject the sender](sentences/delivery-check.json). That lost both valid transfers on D24 and [granted T-82 and R-82 on D25](results/false-grant-D25.json). The possessive is a cue to the sender in these synthetic labels. It could also denote ownership. The recipient is explicit in both sentences.
 - **D22, D23 and D26.** Isolated readings gave the expected conflict reasons on D22 and D26 despite role errors. D23 assigned Sasha two roles, so validation rejected it and lost one valid tracking number. Together with D24 and D25, those cases explain the gap between 36 exact development pairs and [one exact fresh delivery](results/delivery-check-isolated.json).
 
-The [predeclared agreement test](CHECK.md) retained useful transfers in each frame without an observed false grant. We will carry that rule into [M3](../ROADMAP.md#current-experiment) and measure coverage as well as errors. The result is a reason to test generalization. It gives no guarantee on unfamiliar text.
+The [predeclared agreement test](CHECK.md) retained useful transfers in each frame without an observed false grant. [M3](../domains/README.md) carried that rule into ownership and scheduling and measured coverage as well as errors. These studies give no guarantee on unfamiliar text.
 
 ## What the witnesses mean
 
