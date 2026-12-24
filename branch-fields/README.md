@@ -121,4 +121,4 @@ langc run branch-field-tests.lang identities
 
 ## Next experiment
 
-**Track the origin of each field observation.** A single record copied down four routes and four independently recorded observations currently look alike. Give each observation a declared origin, preserve it through transport, and count distinct origins alongside source credit. Compare copied and independent evidence under the same ranks and contradictions. Measure how many eligible answers have two distinct origins and report where those identities are only asserted.
+[Track the origin of each field observation](../provenance/README.md). The follow-up carries field-specific labels along these same routes. It counts repeated observations once, detects inconsistent reuse and compares seven assignments while keeping the branch decisions fixed.

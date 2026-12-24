@@ -1,0 +1,16 @@
+import "origin-study.lang" (Column, rows, evaluate)
+import "origin-synthetic.lang" (Scheme, schemes)
+import "origin-measure.lang" (Trial, Row, identifiers)
+import "origin-routes.lang" (Visit, Leg)
+import "history-transport.lang" (de, dw, east, withheld)
+import "group-classes.lang" (three)
+import "bridge-bank.lang" (amber)
+import "permutation.lang" (cab)
+import "bench-search.lang" (mapList)
+
+def a : Leg := pair (pair (pair three amber) cab) (pair de (pair (pair "S-A11/three/depot/east" "x") east))
+def b : Leg := pair (pair (pair three amber) cab) (pair dw (pair (pair "S-A11/three/depot/west" "y") east))
+def report : Leg -> Visit := fun (l : Leg) => pair l (some (pair (inr "T-1") withheld))
+def q : Trial := pair "Q-A11" (pair (pair (pair (some (pair "T-1" ["S-A11"])) none) (pair none none)) (pair (pair "eligible" "withheld") (pair "unbound" "unbound")))
+def result : Scheme -> Option (List Text) := fun (m : Scheme) => bind (evaluate [] [report a, report b] [q] m) (fun (c : Column) => bind (listGet (rows c) 0) (fun (r : Row) => some (identifiers (first (first (second r))))))
+def replayLaw : Path (List (Option (List Text))) (mapList Scheme (Option (List Text)) result schemes) [some ["O-S-A11"], some ["O-S-A11-H3"], some ["O-S-A11-DE", "O-S-A11-DW"], some ["O-S-A11-H3-DE", "O-S-A11-H3-DW"], some ["O-S-A11"], some ["O-S-A11"], some ["O-S-A11"]] := refl

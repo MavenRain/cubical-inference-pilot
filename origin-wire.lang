@@ -1,0 +1,29 @@
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "history-transport.lang" (Observation, PairOfFields, arrive)
+import "permutation.lang" (Permutation, Controls, abc)
+
+-- This is the executable representation of origin-transport. The native
+-- compiler cannot lower fibers. The family has a common representation
+-- with an explicit field tag. A wrong tag cannot yield a valid ID.
+def Token : Type 0 := Prod ReferenceKind Text
+def Origin : ReferenceKind -> Type 0 := fun (_ : ReferenceKind) => Token
+def Origins : Type 0 := Prod (Origin trackingKind) (Origin receiptKind)
+def origin : (k : ReferenceKind) -> Text -> Origin k := fun (k : ReferenceKind) (s : Text) => pair k s
+def isTracking : ReferenceKind -> Bool := either (fun (_ : Unit) => true) (fun (_ : Unit) => false)
+def sameKind : ReferenceKind -> ReferenceKind -> Bool := either (fun (_ : Unit) => isTracking) (fun (_ : Unit) (k : ReferenceKind) => boolNot (isTracking k))
+def label : (k : ReferenceKind) -> Origin k -> Text := fun (k : ReferenceKind) (v : Origin k) => boolIf (sameKind k (first v)) (second v) ""
+def tagLaw : (a b : Text) -> Path (Prod (Prod Text Text) (Prod Text Text)) (pair (pair (label trackingKind (origin trackingKind a)) (label receiptKind (origin receiptKind b))) (pair (label trackingKind (origin receiptKind b)) (label receiptKind (origin trackingKind a)))) (pair (pair a b) (pair "" "")) := fun (a b : Text) => refl
+
+def Claim : ReferenceKind -> Type 0 -> Type 0 := fun (k : ReferenceKind) (A : Type 0) => Prod (Origin k) (Observation A)
+def Report : Type 0 -> Type 0 -> Type 0 := fun (T R : Type 0) => Prod (Claim trackingKind T) (Claim receiptKind R)
+def Packet : Type 0 -> Type 0 -> Type 0 := fun (T R : Type 0) => PairOfFields (Claim trackingKind T) (Claim receiptKind R)
+def stamp : (T R : Type 0) -> Origins -> PairOfFields T R -> Report T R := fun (T R : Type 0) (o : Origins) (v : PairOfFields T R) => pair (pair (first o) (first v)) (pair (second o) (second v))
+def wrap : (T R : Type 0) -> Report T R -> Packet T R := fun (T R : Type 0) (v : Report T R) => pair (inr (first v)) (inr (second v))
+def unpackClaims : (T R : Type 0) -> Packet T R -> Option (Report T R) := fun (T R : Type 0) (v : Packet T R) => either (fun (_ : Unit) => none) (fun (t : Claim trackingKind T) => either (fun (_ : Unit) => none) (fun (r : Claim receiptKind R) => some (pair t r)) (second v)) (first v)
+def envelopeLaw : (T R : Type 0) -> (o : Origins) -> (a : Observation T) -> (b : Observation R) -> Path (Prod (Option (Report T R)) (Prod (Option (Report T R)) (Option (Report T R)))) (pair (unpackClaims T R (wrap T R (stamp T R o (pair a b)))) (pair (unpackClaims T R (pair (inl unit) (inr (pair (second o) b)))) (unpackClaims T R (pair (inr (pair (first o) a)) (inl unit))))) (pair (some (pair (pair (first o) a) (pair (second o) b))) (pair none none)) := fun (T R : Type 0) (o : Origins) (a : Observation T) (b : Observation R) => refl
+def forward : (T R : Type 0) -> Permutation -> Controls -> Report T R -> Option (Report T R) := fun (T R : Type 0) (p : Permutation) (ps : Controls) (v : Report T R) => bind (arrive (Claim trackingKind T) (Claim receiptKind R) p ps (wrap T R v)) (unpackClaims T R)
+def stationaryLaw : (T R : Type 0) -> (t : Claim trackingKind T) -> (r : Claim receiptKind R) -> Path (Option (Report T R)) (forward T R abc nil (pair t r)) (some (pair t r)) := fun (T R : Type 0) (t : Claim trackingKind T) (r : Claim receiptKind R) => refl
+
+-- Expose the executable application to the separate refinement proof.
+def Encoded : Type 0 -> Type 0 -> Type 0 := Report
+def runWire : (T R : Type 0) -> Permutation -> Controls -> Encoded T R -> Option (Encoded T R) := forward

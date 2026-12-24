@@ -1,0 +1,20 @@
+import "origin-synthetic.lang" (Scheme, schemes, copied, perHistory, perRoute, perBranch, shared, unattributed, reused, byName, suffix, declarations)
+import "history-transport.lang" (Branch, each, positions, withheld)
+import "group-classes.lang" (Depth, three, four)
+import "origin-input.lang" (Pledge, Pledges)
+import "origin-wire.lang" (origin)
+import "field-types.lang" (trackingKind, receiptKind)
+import "origin-book.lang" (Natives)
+import "bench-search.lang" (mapList)
+
+def grid : Scheme -> List Text := fun (m : Scheme) => (fun (row : Depth -> List Text) => listAppend (row three) (row four)) (fun (d : Depth) => mapList Branch Text (suffix m d) (each Branch positions))
+def same : List Text := ["", "", "", "", "", "", "", ""]
+def gridLaw : Path (List (List Text)) (mapList Scheme (List Text) grid schemes) [same, ["-H3", "-H3", "-H3", "-H3", "-H4", "-H4", "-H4", "-H4"], ["-DE", "-DW", "-RE", "-RW", "-DE", "-DW", "-RE", "-RW"], ["-H3-DE", "-H3-DW", "-H3-RE", "-H3-RW", "-H4-DE", "-H4-DW", "-H4-RE", "-H4-RW"], same, same, same] := refl
+def namesLaw : Path (List (Option Scheme)) (mapList Bytes (Option Scheme) byName [b"copied", b"per-history", b"per-route", b"per-branch", b"shared", b"unattributed", b"reused", b"unknown"]) [some copied, some perHistory, some perRoute, some perBranch, some shared, some unattributed, some reused, none] := refl
+
+def natives : Natives := [pair "S-A01" (pair (inr "T-1") (inr "R-1")), pair "S-A12" (pair (inr "T-1") withheld), pair "S-B12" (pair (inr "T-2") (inr "R-1"))]
+def at : Scheme -> Pledges := fun (m : Scheme) => declarations m natives
+def firstRow : Text -> Pledge := fun (id : Text) => pair "S-A01" (pair (some (origin trackingKind id)) (some (origin receiptKind "O-S-A01")))
+def secondRow : Text -> Pledge := fun (id : Text) => pair "S-A12" (pair (some (origin trackingKind id)) none)
+def thirdRow : Text -> Pledge := fun (id : Text) => pair "S-B12" (pair (some (origin trackingKind id)) (some (origin receiptKind "O-S-B12")))
+def nativeLaw : Path (List Pledges) [at copied, at shared, at unattributed, at reused] [[firstRow "O-S-A01", secondRow "O-S-A12", thirdRow "O-S-B12"], [firstRow "O-S-A01", secondRow "O-S-A01", thirdRow "O-S-B01"], [], [firstRow "O-S-A11", secondRow "O-S-A12", thirdRow "O-S-B12"]] := refl

@@ -1,0 +1,9 @@
+{
+  "schema": "provenance-query-v1",
+  "query": "Q-A01",
+  "observations": [],
+  "nativeOrigins": [
+    {"source": "S-A01", "tracking": "O-PICKUP-1", "receipt": null},
+    {"source": "S-A12", "tracking": "O-PICKUP-1", "receipt": null}
+  ]
+}

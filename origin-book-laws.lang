@@ -1,0 +1,20 @@
+import "origin-wire.lang" (origin, stamp)
+import "origin-input.lang" (Pledge, Pledges, Tagged)
+import "origin-book.lang" (Native, Natives, ordinary, bindNative, Book, book, indexNative)
+import "field-types.lang" (trackingKind, receiptKind)
+import "history-transport.lang" (withheld)
+import "origin-ledger.lang" (event)
+
+def row : Text -> Native := fun (s : Text) => pair s (pair (inr "T-1") withheld)
+def frozen : Natives := ordinary [row "S-A01", row "S-A02", row "S-A11"]
+def pledge : Text -> Pledge := fun (s : Text) => pair s (pair (some (origin trackingKind "O-1")) none)
+def a : Pledge := pledge "S-A01"
+def b : Pledge := pledge "S-A02"
+def invalid : Pledge := pair "S-A01" (pair none (some (origin receiptKind "O-1")))
+def nativeLaw : Path (List (Option Pledges)) [bindNative frozen [], bindNative frozen [b, a], bindNative frozen [a, a], bindNative frozen [pledge "S-X01"], bindNative frozen [pledge "S-A11"], bindNative frozen [invalid]] [some [], some [a, b], none, none, none, none] := refl
+
+def named : Tagged := pair (pair "west" "hash") (stamp Text Text (pair (origin trackingKind "O-1") (origin receiptKind "O-1")) (pair (inr "T-1") withheld))
+def twoFields : Book := pair [event trackingKind "S-A11" "west" (some (origin trackingKind "O-1")) (inr "T-1"), event trackingKind "S-A01" "S-A01" (some (origin trackingKind "O-1")) (inr "T-1"), event trackingKind "S-A02" "S-A02" none (inr "T-1")] [event receiptKind "S-A11" "west" (some (origin receiptKind "O-1")) withheld]
+def bookLaw : Path Book (book frozen (indexNative [a]) [pair "S-A11" named]) twoFields := refl
+
+def duplicateNative : Path (Option Pledges) (bindNative [row "S-A01", row "S-A01"] [a]) none := refl

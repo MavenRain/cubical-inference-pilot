@@ -1,0 +1,23 @@
+import "origin-oracle.lang" (declared, Readings, collisions, available, Decision, Prediction, Issues, predict, volume, Bank, forecast, counts, Forecast, details, ids, stats, allPredictions, lost)
+import "checking.lang" (objectOf)
+
+def stampLaw : Path (List (List Text)) [declared "copied" "tracking" ["S-A11"], declared "per-history" "tracking" ["S-A11"], declared "per-route" "receipt" ["S-C11"], declared "shared" "tracking" ["S-D12", "S-D01"], declared "shared" "receipt" ["S-D12", "S-D01"], declared "unattributed" "tracking" ["S-D12", "S-D11"], declared "reused" "tracking" ["S-C01", "S-C11"]] [["O-S-A11"], ["O-S-A11-H3", "O-S-A11-H4"], ["O-S-C11-DE", "O-S-C11-DW", "O-S-C11-RE", "O-S-C11-RW"], ["O-S-D01"], ["O-S-D12", "O-S-D01"], ["O-S-D11"], ["O-S-C11"]] := refl
+
+def rawClaims : Readings := [pair "O-1" "one", pair "O-2" "null", pair "O-3" "three", pair "O-2" "two", pair "O-1" "ONE", pair "O-1" "one"]
+def collisionLaw : Path (Prod (List Text) (List Text)) (pair (collisions rawClaims) (available (collisions rawClaims) ["O-1", "O-3", "O-2", "O-4"])) (pair ["O-1", "O-2"] ["O-3", "O-4"]) := refl
+
+def t : Decision := pair "tracking" (pair "eligible" ["S-A01", "S-A12"])
+def r : Decision := pair "receipt" (pair "eligible" ["S-A11"])
+def noneBad : Issues := pair [] []
+def someBad : Issues := pair ["O-S-A11"] []
+def forecastLaw : Path (List Prediction) [predict "shared" noneBad t, predict "unattributed" noneBad t, predict "reused" someBad t, predict "per-route" someBad r] [pair t (pair ["O-S-A01"] (pair false false)), pair t (pair [] (pair true false)), pair t (pair ["O-S-A12"] (pair false true)), pair r (pair ["O-S-A11-DE", "O-S-A11-DW", "O-S-A11-RE", "O-S-A11-RW"] (pair false false))] := refl
+def volumeLaw : Path (Prod Int Int) (pair (volume t) (volume r)) (pair 2 8) := refl
+
+def qs : Bank := [pair "Q-1" [t, r, t, r], pair "Q-2" [r, t, t, pair "receipt" (pair "conflict" [])]]
+def byField : Path (Prod Json Json) (pair (counts (forecast qs "copied" noneBad)) (counts (forecast qs "per-history" noneBad))) (pair (jsonArray [jsonInt 1, jsonInt 1, jsonInt 2, jsonInt 0]) (jsonArray [jsonInt 2, jsonInt 2, jsonInt 2, jsonInt 1])) := refl
+
+def samples : Forecast := forecast [pair "Q-1" [t, r]] "shared" noneBad
+def evidenceLaw : Path (Prod Json Json) (pair (details false ids samples) (details true ids samples)) (pair jsonNull (objectOf [pair "Q-1" (jsonArray [jsonArray [jsonText "O-S-A01"], jsonArray [jsonText "O-S-A11"]])])) := refl
+def scoreLaw : Path Json (stats (allPredictions samples)) (objectOf [pair "atLeastTwo" (jsonInt 0), pair "lostAtTwo" (jsonInt 2), pair "zeroOrigins" (jsonInt 0), pair "withUnattributed" (jsonInt 0), pair "withExcluded" (jsonInt 0), pair "originCredits" (jsonInt 2)]) := refl
+
+def lossLaw : Path (List Bool) [lost (predict "per-history" noneBad r), lost (predict "shared" noneBad t), lost (predict "shared" noneBad (pair "receipt" (pair "conflict" [])))] [false, true, false] := refl

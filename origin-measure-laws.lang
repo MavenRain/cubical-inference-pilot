@@ -1,0 +1,18 @@
+import "origin-measure.lang" (Measure, Row, decisions, eligible, repeated, distinctSources, corroborated, lost, lack, howMany, initial, totals, perField, byQuery, names)
+import "history-transport.lang" (square)
+import "checking.lang" (objectOf)
+
+def copied : Measure := pair (pair ["S-1"] 8) (pair ["O-1"] (pair [] []))
+def four : Measure := pair (pair ["S-1"] 8) (pair ["O-1", "O-2", "O-3", "O-4"] (pair [] []))
+def shared : Measure := pair (pair ["S-1", "S-2"] 2) (pair ["O-1"] (pair [] []))
+def blocked : Measure := pair (pair [] 0) (pair [] (pair [] []))
+def unattributed : Measure := pair (pair ["S-2"] 1) (pair [] (pair ["S-2"] []))
+def sample : List Measure := cons unattributed (decisions [pair "Q-1" (square Measure copied four shared blocked)])
+def totalsLaw : Path (List Int) [howMany eligible sample, howMany repeated sample, howMany distinctSources sample, howMany corroborated sample, howMany lost sample, howMany lack sample] [4, 3, 1, 1, 2, 1] := refl
+
+def row : Row := pair "Q-1" (square Measure copied four shared blocked)
+def aggregateLaw : Path (Prod Json (Prod Json Json)) (pair (initial sample) (pair (totals sample) (perField [row]))) (pair (objectOf [pair "eligible" (jsonInt 4), pair "twoSources" (jsonInt 1), pair "twoReports" (jsonInt 3), pair "sourceCredits" (jsonInt 5), pair "supportingReports" (jsonInt 19)]) (pair (objectOf [pair "atLeastTwo" (jsonInt 1), pair "lostAtTwo" (jsonInt 2), pair "zeroOrigins" (jsonInt 1), pair "withUnattributed" (jsonInt 1), pair "withExcluded" (jsonInt 0), pair "originCredits" (jsonInt 6)]) (jsonArray [jsonInt 0, jsonInt 1, jsonInt 0, jsonInt 0]))) := refl
+def detailLaw : Path (Prod Json Json) (pair (byQuery false names [row]) (byQuery true names [row])) (pair jsonNull (objectOf [pair "Q-1" (jsonArray [jsonArray [jsonText "O-1"], jsonArray [jsonText "O-1", jsonText "O-2", jsonText "O-3", jsonText "O-4"], jsonArray [jsonText "O-1"], jsonArray []])])) := refl
+
+def exactPair : Measure := pair (pair ["S-1", "S-2", "S-3"] 3) (pair ["O-1", "O-2"] (pair [] []))
+def boundaryLaw : Path (Prod Bool Bool) (pair (corroborated exactPair) (distinctSources exactPair)) (pair true true) := refl

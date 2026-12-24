@@ -1,0 +1,40 @@
+import "origin-wire.lang" (origin, stamp, Origin)
+import "origin-input.lang" (Tagged, Tags, Pledge, Pledges, Request, assignment)
+import "origin-routes.lang" (Leg, Visit, Visits, address, owner, flatten)
+import "origin-book.lang" (Native, Natives)
+import "history-transport.lang" (Reading, Branch, Payload)
+import "group-classes.lang" (Depth)
+import "route-bank.lang" (source)
+import "bridge-bank.lang" (Group, groups)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "bench-search.lang" (mapList)
+
+-- Four ways of assigning labels to a two by four grid, then three
+-- controls on the ordinary sources. No label is derived from the answer.
+def GridMode : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def NativeMode : Type 0 := Sum (Sum Unit Unit) Unit
+def Scheme : Type 0 := Sum GridMode NativeMode
+def copied : Scheme := inl (inl (inl unit))
+def perHistory : Scheme := inl (inl (inr unit))
+def perRoute : Scheme := inl (inr (inl unit))
+def perBranch : Scheme := inl (inr (inr unit))
+def shared : Scheme := inr (inl (inl unit))
+def unattributed : Scheme := inr (inl (inr unit))
+def reused : Scheme := inr (inr unit)
+def schemes : List Scheme := [copied, perHistory, perRoute, perBranch, shared, unattributed, reused]
+def name : Scheme -> Text := either (either (either (fun (_ : Unit) => "copied") (fun (_ : Unit) => "per-history")) (either (fun (_ : Unit) => "per-route") (fun (_ : Unit) => "per-branch"))) (either (either (fun (_ : Unit) => "shared") (fun (_ : Unit) => "unattributed")) (fun (_ : Unit) => "reused"))
+def byName : Bytes -> Option Scheme := fun (b : Bytes) => fold (fun (x : Scheme) (rest : Option Scheme) => boolIf (bytesEq b (textToBytes (name x))) (some x) rest) none schemes
+def depthCode : Depth -> Text := either (fun (_ : Unit) => "H3") (fun (_ : Unit) => "H4")
+def routeCode : Branch -> Text := fun (b : Branch) => (fun (v a : Text) => "{v}{a}") (either (fun (_ : Unit) => "D") (fun (_ : Unit) => "R") (first b)) (either (fun (_ : Unit) => "E") (fun (_ : Unit) => "W") (second b))
+
+def suffix : Scheme -> Depth -> Branch -> Text := fun (m : Scheme) (d : Depth) (b : Branch) => either (either (either (fun (_ : Unit) => "") (fun (_ : Unit) => "-{depthCode d}")) (either (fun (_ : Unit) => "-{routeCode b}") (fun (_ : Unit) => "-{depthCode d}-{routeCode b}"))) (fun (_ : NativeMode) => "") m
+def branchId : Scheme -> Leg -> Text := fun (m : Scheme) (l : Leg) => "O-{owner l}{suffix m (first (first (first l))) (first (second l))}"
+def tagged : Scheme -> Visit -> Option Tagged := fun (m : Scheme) (x : Visit) => bind (second x) (fun (v : Payload) => (fun (id : Text) => some (pair (address (first x)) (stamp Text Text (pair (origin trackingKind id) (origin receiptKind id)) v))) (branchId m (first x)))
+def mark : Scheme -> Visits -> Tags := fun (m : Scheme) (vs : Visits) => flatten Tagged (mapList Visit (Option Tagged) (tagged m) vs)
+
+def substitute : Text -> Text -> Text -> Text := fun (x y s : Text) => fold (fun (g : Group) (rest : Text) => boolIf (textEq s (first (source g x))) (first (source g y)) rest) s groups
+def nativeTracking : Scheme -> Text -> Text := fun (m : Scheme) (s : Text) => either (fun (_ : GridMode) => s) (either (either (fun (_ : Unit) => substitute "12" "01" s) (fun (_ : Unit) => s)) (fun (_ : Unit) => substitute "01" "11" s)) m
+def ifOffered : (k : ReferenceKind) -> Text -> Reading -> Option (Origin k) := fun (k : ReferenceKind) (s : Text) => either (fun (_ : Unit) => none) (fun (_ : Text) => some (origin k "O-{s}"))
+def assignNative : Scheme -> Native -> Option Pledge := fun (m : Scheme) (n : Native) => (fun (t : Option (Origin trackingKind)) (r : Option (Origin receiptKind)) => boolIf (option (option false (fun (_ : Origin receiptKind) => true) r) (fun (_ : Origin trackingKind) => true) t) (some (pair (first n) (pair t r))) none) (ifOffered trackingKind (nativeTracking m (first n)) (first (second n))) (ifOffered receiptKind (first n) (second (second n)))
+def declarations : Scheme -> Natives -> Pledges := fun (m : Scheme) (ns : Natives) => boolIf (textEq (name m) "unattributed") (fun (_ : Unit) => nil) (fun (_ : Unit) => flatten Pledge (mapList Native (Option Pledge) (assignNative m) ns)) unit
+def synthetic : Scheme -> Text -> Natives -> Visits -> Request := fun (m : Scheme) (id : Text) (ns : Natives) (vs : Visits) => assignment id (mark m vs) (declarations m ns)

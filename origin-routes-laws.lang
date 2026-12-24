@@ -1,0 +1,24 @@
+import "field-types.lang" (trackingKind, receiptKind)
+import "origin-input.lang" (Tagged)
+import "origin-wire.lang" (Origins, origin, stamp)
+import "origin-routes.lang" (Leg, Visit, branchJSON, readVisit, Deliveries, deliver)
+import "history-transport.lang" (Seal, Payload, de, east, withheld)
+import "group-classes.lang" (three)
+import "bridge-bank.lang" (amber)
+import "permutation.lang" (cab, abc)
+
+def seal : Seal := pair "S-A11/three/depot/east" "first"
+def leg : Leg := pair (pair (pair three amber) cab) (pair de (pair seal east))
+def seen : Payload := pair (inr "T-1") withheld
+def test : Seal -> Option Payload -> Option Visit := fun (s : Seal) (v : Option Payload) => readVisit (pair leg (branchJSON (pair s v)))
+def visitLaw : Path (List (Option Visit)) [test seal (some seen), test seal none, test seal (some (pair withheld withheld)), test (pair (first seal) "second") (some seen), test (pair "other" (second seal)) none] [some (pair leg (some seen)), some (pair leg none), some (pair leg (some (pair withheld withheld))), none, none] := refl
+
+def labels : Origins := pair (origin trackingKind "O-7") (origin receiptKind "O-8")
+def mark : Tagged := pair seal (stamp Text Text labels seen)
+def other : Tagged := pair (pair "other" "hash") (second mark)
+def v : Visit := pair leg (some seen)
+def lost : Visit := pair leg none
+def wrong : Visit := pair (pair (pair (pair three amber) abc) (second leg)) (some seen)
+def deliveryLaw : Path (List (Option Deliveries)) [deliver [v] [mark], deliver [v] [], deliver [lost] [], deliver [lost] [mark], deliver [v] [mark, other], deliver [v] [mark, mark], deliver [wrong] [mark], deliver [v] [pair seal (stamp Text Text labels (pair (inr "T-2") withheld))], deliver [v] [pair (pair (first seal) "old") (second mark)]] [some [pair "S-A11" mark], none, some [], none, none, none, none, none, none] := refl
+
+def duplicateSite : Path (Option Deliveries) (deliver [v, v] [mark]) none := refl

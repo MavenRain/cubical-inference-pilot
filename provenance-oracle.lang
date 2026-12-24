@@ -1,0 +1,23 @@
+import "origin-oracle.lang" (items, scenario, texts)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (objectOf)
+import "hybrid-vectors.lang" (oneArgument, digest, readJson, parseInputJSON, emitJSON)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bench-sim.lang" (readAsset)
+import "output.lang" (stopWith)
+
+def catalogHash : Text := "725080153e3cd3653415c761a31a75fc38d6577b5a88c0aee932f28c09837470"
+def proofHash : Text := "b208708c7ae33c7d7a47053001c3dc96c4179c6cf991adea5c8cb090f2c6314c"
+def auditHash : Text := "d4752984fd97be398a41a54268cfb430055c954f32fbd2dd46ef71f5524acc34"
+def pinned : Bytes -> Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (p : Bytes) (h : Text) (k : Json -> Script ExitCode) => readAsset p (fun (b : Bytes) => boolIf (textEq (digest b) h) (parseInputJSON b k) (stopWith "provenance-reference-changed"))
+def references : (Json -> Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Json -> Script ExitCode) => pinned b"branch-fields/result.json" proofHash (fun (_ : Json) => pinned b"bridges/labeled.json" catalogHash (fun (c : Json) => pinned b"branch-fields/audit.json" auditHash (k c)))
+def expected : Bool -> Json -> Json -> Json := fun (full : Bool) (catalog audit : Json) => objectOf [pair "schema" (jsonText "provenance-study-v1"), pair "basis" (jsonText "declared-field-origins"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText catalogHash), pair "branchProofsSha256" (jsonText proofHash), pair "branchAuditSha256" (jsonText auditHash), pair "fieldOrder" (texts ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "scenarios" (arrayOf Json (scenario full (items catalog "sources")) (items audit "scenarios"))]
+def accept : Json -> Json -> Bool := sameJSON
+def record : Text -> Json := fun (s : Text) => objectOf [pair "originsByQuery" (objectOf [pair "Q-1" (texts [s])])]
+def exactLaw : Path (List Bool) [accept (record "O-1") (record "O-1"), accept (record "O-1") (record "O-2"), accept (record "O-1") jsonNull] [true, false, false] := refl
+def report : Bool -> Json -> Json -> Script ExitCode := fun (full : Bool) (actual target : Json) => boolIf (accept actual target) (emitJSON (objectOf [pair "profiles" (jsonInt 10), pair "assignments" (jsonInt 70), pair "comparedQueries" (jsonInt (boolIf full 960 0)), pair "comparedFieldAssignments" (jsonInt (boolIf full 26880 0))])) (stopWith "provenance-audit-mismatch")
+def checkAgainst : Bool -> Json -> Script ExitCode := fun (full : Bool) (j : Json) => references (fun (catalog prior : Json) => report full j (expected full catalog prior))
+def stdin : Bool -> Capped StdioErr Bytes -> Script ExitCode := fun (full : Bool) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b (checkAgainst full)) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def fromFile : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdin full)) (readJson p (checkAgainst full))
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile true))) cancelledRun
+def summary : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile false))) cancelledRun

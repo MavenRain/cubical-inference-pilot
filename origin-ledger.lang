@@ -1,0 +1,47 @@
+import "origin-wire.lang" (Origin, label)
+import "history-transport.lang" (Reading)
+import "field-types.lang" (ReferenceKind)
+import "group-classes.lang" (distinct)
+import "bench-search.lang" (mapList)
+
+-- A site names a reporting location. Only a declared origin can
+-- corroborate an answer. Ordinary catalog records may lack one.
+def EntryAt : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod Text (Prod (Option (Origin k)) Reading)
+def Fact : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod Text (EntryAt k)
+def Facts : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => List (Fact k)
+def SiteIndex : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Map Text (Facts k)
+def Lines : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (SiteIndex k) (SiteIndex k)
+def event : (k : ReferenceKind) -> Text -> Text -> Option (Origin k) -> Reading -> Fact k := fun (k : ReferenceKind) (src site : Text) (o : Option (Origin k)) (v : Reading) => pair src (pair site (pair o v))
+def placeOf : (k : ReferenceKind) -> Fact k -> Text := fun (k : ReferenceKind) (x : Fact k) => first (second x)
+def attested : (k : ReferenceKind) -> Fact k -> Option (Origin k) := fun (k : ReferenceKind) (x : Fact k) => first (second (second x))
+def valueOf : (k : ReferenceKind) -> Fact k -> Reading := fun (k : ReferenceKind) (x : Fact k) => second (second (second x))
+def lookup : (k : ReferenceKind) -> SiteIndex k -> Text -> Facts k := fun (k : ReferenceKind) (m : SiteIndex k) (key : Text) => option nil (fun (xs : Facts k) => xs) (mapLookup m key)
+def put : (k : ReferenceKind) -> Fact k -> SiteIndex k -> Text -> SiteIndex k := fun (k : ReferenceKind) (x : Fact k) (m : SiteIndex k) (key : Text) => mapInsert m key (cons x (lookup k m key))
+
+def indexFact : (k : ReferenceKind) -> Fact k -> Lines k -> Lines k := fun (k : ReferenceKind) (x : Fact k) (m : Lines k) => pair (put k x (first m) (first x)) (option (second m) (fun (o : Origin k) => put k x (second m) (label k o)) (attested k x))
+def emptyLines : (k : ReferenceKind) -> Lines k := fun (k : ReferenceKind) => pair mapEmpty mapEmpty
+def lines : (k : ReferenceKind) -> Facts k -> Lines k := fun (k : ReferenceKind) (xs : Facts k) => fold (indexFact k) (emptyLines k) xs
+
+def Labels : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => List (Origin k)
+def sources : (k : ReferenceKind) -> Facts k -> List Text := fun (k : ReferenceKind) (xs : Facts k) => distinct Text (fun (s : Text) => s) (mapList (Fact k) Text (fun (x : Fact k) => first x) xs)
+def addLabel : (k : ReferenceKind) -> Fact k -> Labels k -> Labels k := fun (k : ReferenceKind) (x : Fact k) (ys : Labels k) => option ys (fun (o : Origin k) => cons o ys) (attested k x)
+def origins : (k : ReferenceKind) -> Facts k -> Labels k := fun (k : ReferenceKind) (xs : Facts k) => distinct (Origin k) (label k) (fold (addLabel k) nil xs)
+def sameReading : Reading -> Reading -> Bool := either (fun (_ : Unit) => either (fun (_ : Unit) => true) (fun (_ : Text) => false)) (fun (s : Text) => either (fun (_ : Unit) => false) (textEq s))
+def agrees : (k : ReferenceKind) -> Reading -> Facts k -> Bool := fun (k : ReferenceKind) (v : Reading) (xs : Facts k) => fold (fun (x : Fact k) (ok : Bool) => boolAnd (sameReading v (valueOf k x)) ok) true xs
+def coherent : (k : ReferenceKind) -> Facts k -> Bool := fun (k : ReferenceKind) (xs : Facts k) => option false (fun (x : Fact k) => agrees k (valueOf k x) xs) (listGet xs 0)
+def disputed : (k : ReferenceKind) -> Lines k -> Origin k -> Bool := fun (k : ReferenceKind) (ls : Lines k) (o : Origin k) => boolNot (coherent k (lookup k (second ls) (label k o)))
+def rejected : (k : ReferenceKind) -> Lines k -> Labels k -> Labels k := fun (k : ReferenceKind) (ls : Lines k) (os : Labels k) => fold (fun (o : Origin k) (ys : Labels k) => boolIf (disputed k ls o) (cons o ys) ys) nil os
+
+def contributing : (k : ReferenceKind) -> Lines k -> Text -> Text -> Option (Facts k) -> Option (Facts k) := fun (k : ReferenceKind) (ls : Lines k) (v id : Text) (rest : Option (Facts k)) => (fun (xs : Facts k) => boolIf (boolAnd (intLt 0 (natToInt (listLen xs))) (agrees k (inr v) xs)) (bind rest (fun (ys : Facts k) => some (listAppend xs ys))) none) (lookup k (first ls) id)
+def unknown : (k : ReferenceKind) -> Facts k -> List Text := fun (k : ReferenceKind) (xs : Facts k) => sources k (fold (fun (x : Fact k) (ys : Facts k) => option (cons x ys) (fun (_ : Origin k) => ys) (attested k x)) nil xs)
+def consistent : (k : ReferenceKind) -> Lines k -> Labels k -> Labels k := fun (k : ReferenceKind) (ls : Lines k) (os : Labels k) => fold (fun (o : Origin k) (ys : Labels k) => boolIf (disputed k ls o) ys (cons o ys)) nil os
+
+-- Evidence is limited to exactly the credited sources, while inconsistent
+-- reuse of an origin is checked across all observations of that field.
+def Credit : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Facts k) (Prod (Labels k) (Prod (Labels k) (List Text)))
+def details : (k : ReferenceKind) -> Lines k -> Facts k -> Credit k := fun (k : ReferenceKind) (ls : Lines k) (xs : Facts k) => (fun (os : Labels k) => pair xs (pair (consistent k ls os) (pair (rejected k ls os) (unknown k xs)))) (origins k xs)
+def noCredit : (k : ReferenceKind) -> Credit k := fun (k : ReferenceKind) => pair nil (pair nil (pair nil nil))
+def usable : (k : ReferenceKind) -> Credit k -> Labels k := fun (k : ReferenceKind) (v : Credit k) => first (second v)
+def excluded : (k : ReferenceKind) -> Credit k -> Labels k := fun (k : ReferenceKind) (v : Credit k) => first (second (second v))
+def unattributed : (k : ReferenceKind) -> Credit k -> List Text := fun (k : ReferenceKind) (v : Credit k) => second (second (second v))
+def credit : (k : ReferenceKind) -> Lines k -> Text -> List Text -> Option (Credit k) := fun (k : ReferenceKind) (ls : Lines k) (v : Text) (ids : List Text) => boolIf (intLt 0 (natToInt (listLen ids))) (bind (fold (contributing k ls v) (some nil) ids) (fun (xs : Facts k) => some (details k ls xs))) none

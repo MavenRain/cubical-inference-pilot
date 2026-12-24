@@ -1,0 +1,31 @@
+import "origin-wire.lang" (Origin, origin)
+import "history-transport.lang" (Reading, withheld)
+import "field-types.lang" (trackingKind)
+import "origin-ledger.lang" (Fact, Facts, Lines, event, lines, lookup, Labels, origins, rejected, Credit, credit, coherent)
+
+def t : Reading := inr "T-1"
+def other : Reading := inr "T-2"
+def name : Text -> Origin trackingKind := origin trackingKind
+def obs : Text -> Text -> Text -> Reading -> Fact trackingKind := fun (s p n : Text) => event trackingKind s p (some (name n))
+def a : Fact trackingKind := obs "S-1" "east" "O-1" t
+def b : Fact trackingKind := obs "S-1" "west" "O-1" t
+def c : Fact trackingKind := obs "S-2" "S-2" "O-1" t
+def d : Fact trackingKind := obs "S-3" "S-3" "O-2" t
+def u : Fact trackingKind := event trackingKind "S-4" "S-4" none t
+def xs : Facts trackingKind := [a, b, c, d, u]
+def m : Lines trackingKind := lines trackingKind xs
+def buckets : List (Facts trackingKind) := [lookup trackingKind (first m) "S-1", lookup trackingKind (second m) "O-1", lookup trackingKind (second m) "O-2", lookup trackingKind (first m) "S-4", lookup trackingKind (second m) "S-4"]
+def indexLaw : Path (List (Facts trackingKind)) buckets [[a, b], [a, b, c], [d], [u], []] := refl
+
+def changed : Fact trackingKind := obs "S-5" "S-5" "O-1" other
+def quiet : Fact trackingKind := obs "S-5" "S-5" "O-1" withheld
+def Disputes : Type 0 := Prod (Labels trackingKind) (Labels trackingKind)
+def audit : Facts trackingKind -> Disputes := fun (ys : Facts trackingKind) => (fun (os : Labels trackingKind) => pair os (rejected trackingKind (lines trackingKind ys) os)) (origins trackingKind ys)
+def shared : Labels trackingKind := [name "O-1", name "O-2"]
+def disputeLaw : Path (List Disputes) [audit xs, audit (cons changed xs), audit (listAppend xs [quiet]), audit [quiet, quiet], audit [u]] [pair shared [], pair shared [name "O-1"], pair shared [name "O-1"], pair [name "O-1"] [], pair [] []] := refl
+
+def supported : Facts trackingKind -> Text -> List Text -> Option (Credit trackingKind) := fun (ys : Facts trackingKind) => credit trackingKind (lines trackingKind ys)
+def selection : List Text := ["S-3", "S-1", "S-2", "S-4"]
+def creditLaw : Path (List (Option (Credit trackingKind))) [supported xs "T-1" selection, supported (cons changed xs) "T-1" ["S-1", "S-3"], supported xs "T-1" ["S-2"], supported xs "T-2" ["S-1"], supported xs "T-1" ["S-1", "S-8"], supported [quiet] "T-1" ["S-5"], supported xs "T-1" []] [some (pair [d, a, b, c, u] (pair [name "O-2", name "O-1"] (pair [] ["S-4"]))), some (pair [a, b, d] (pair [name "O-2"] (pair [name "O-1"] []))), some (pair [c] (pair [name "O-1"] (pair [] []))), none, none, none, none] := refl
+
+def requiresEvidence : Path (List Bool) [coherent trackingKind [], coherent trackingKind [a], coherent trackingKind [a, b], coherent trackingKind [a, changed]] [false, true, true, false] := refl

@@ -1,0 +1,87 @@
+import "checking.lang" (strField, fieldAt, objectOf)
+import "bench-search.lang" (mapList, zipExact)
+import "bench-input.lang" (arrayOf)
+import "bridge-input.lang" (sameJSON)
+
+-- An independent calculation for this pinned bank. No production
+-- provenance module, proof interpreter or ledger is imported.
+def listed : Text -> List Text -> Bool := fun (x : Text) (ys : List Text) => fold (fun (y : Text) (b : Bool) => boolOr (textEq x y) b) false ys
+def items : Json -> Text -> List Json := fun (j : Json) (s : Text) => option nil (fun (xs : List Json) => xs) (jsonAsArray (fieldAt j s))
+def has : List Text -> Bool := fun (xs : List Text) => intLt 0 (natToInt (listLen xs))
+def routed : List Text := ["S-A11", "S-B11", "S-C11", "S-D11"]
+def settings : List Text := ["copied", "per-history", "per-route", "per-branch", "shared", "unattributed", "reused"]
+def texts : List Text -> Json := arrayOf Text jsonText
+def original : Text -> Text := fun (s : Text) => "O-{s}"
+def keepFirst : Text -> List Text -> List Text := fun (x : Text) (xs : List Text) => cons x (fold (fun (y : Text) (ys : List Text) => boolIf (textEq x y) ys (cons y ys)) nil xs)
+def once : List Text -> List Text := fun (xs : List Text) => fold keepFirst nil xs
+def planned : Text -> List Text := fun (mode : Text) => boolIf (textEq mode "per-branch") ["-H3-DE", "-H3-DW", "-H3-RE", "-H3-RW", "-H4-DE", "-H4-DW", "-H4-RE", "-H4-RW"] (boolIf (textEq mode "per-route") ["-DE", "-DW", "-RE", "-RW", "-DE", "-DW", "-RE", "-RW"] (boolIf (textEq mode "per-history") ["-H3", "-H3", "-H3", "-H3", "-H4", "-H4", "-H4", "-H4"] ["", "", "", "", "", "", "", ""]))
+def gridLabels : Text -> Text -> List Text := fun (m s : Text) => mapList Text Text (fun (end : Text) => "O-{s}{end}") (planned m)
+def alias : Text -> List (Prod Text Text) -> Text := fun (s : Text) (ps : List (Prod Text Text)) => fold (fun (p : Prod Text Text) (v : Text) => boolIf (textEq s (first p)) (second p) v) s ps
+def sharing : Text -> Text := fun (s : Text) => alias s [pair "S-A12" "S-A01", pair "S-B12" "S-B01", pair "S-C12" "S-C01", pair "S-D12" "S-D01"]
+def reusing : Text -> Text := fun (s : Text) => alias s [pair "S-A01" "S-A11", pair "S-B01" "S-B11", pair "S-C01" "S-C11", pair "S-D01" "S-D11"]
+def nativeKey : Text -> Text -> Text -> Text := fun (m k s : Text) => original (boolIf (textEq k "tracking") (boolIf (textEq m "shared") (sharing s) (boolIf (textEq m "reused") (reusing s) s)) s)
+def credits : Text -> Text -> Text -> List Text := fun (m k s : Text) => boolIf (listed s routed) (gridLabels m s) (boolIf (textEq m "unattributed") nil [nativeKey m k s])
+
+def declared : Text -> Text -> List Text -> List Text := fun (m k : Text) (ids : List Text) => once (fold (fun (s : Text) (xs : List Text) => listAppend (credits m k s) xs) nil ids)
+
+-- Compare raw readings from the prior audit. A missing report creates
+-- no entry. A present null is an actual, comparable withdrawal.
+def Recorded : Type 0 := Prod Text Text
+def Readings : Type 0 := List Recorded
+def reports : Json -> Text -> List Json := fun (j : Json) (s : Text) => fold (fun (h : Json) (xs : List Json) => boolIf (listed (strField h "candidate") ["{s}/three", "{s}/four"]) (listAppend (items h "branches") xs) xs) nil (items j "histories")
+def raw : Text -> Prod Text Json -> Readings -> Readings := fun (k : Text) (z : Prod Text Json) (xs : Readings) => (fun (r : Json) => boolIf (sameJSON r jsonNull) xs (cons (pair (first z) (jsonPrint (fieldAt r k))) xs)) (fieldAt (second z) "report")
+def fromGrid : Json -> Text -> Text -> Text -> Readings -> Readings := fun (j : Json) (m k s : Text) (xs : Readings) => option xs (fun (zs : List (Prod Text Json)) => fold (raw k) xs zs) (zipExact Text Json (gridLabels m s) (reports j s))
+def fromCatalog : Text -> Text -> Json -> Readings -> Readings := fun (m k : Text) (v : Json) (xs : Readings) => (fun (id : Text) (j : Json) => boolIf (boolOr (listed id routed) (sameJSON j jsonNull)) xs (cons (pair (nativeKey m k id) (jsonPrint j)) xs)) (strField v "id") (fieldAt (fieldAt v "evidence") k)
+def readings : Json -> List Json -> Text -> Text -> Readings := fun (j : Json) (ns : List Json) (m k : Text) => fold (fromGrid j m k) (boolIf (textEq m "unattributed") nil (fold (fromCatalog m k) nil ns)) routed
+def Seen : Type 0 := Prod (Map Text Text) (Map Text Unit)
+def emptySeen : Seen := pair mapEmpty mapEmpty
+def encounter : Recorded -> Seen -> Seen := fun (v : Recorded) (a : Seen) => option (pair (mapInsert (first a) (first v) (second v)) (second a)) (fun (old : Text) => boolIf (textEq old (second v)) a (pair (first a) (mapInsert (second a) (first v) unit))) (mapLookup (first a) (first v))
+def collisionsIn : Map Text Unit -> Recorded -> List Text -> List Text := fun (m : Map Text Unit) (v : Recorded) (xs : List Text) => option xs (fun (_ : Unit) => keepFirst (first v) xs) (mapLookup m (first v))
+def collisions : Readings -> List Text := fun (xs : Readings) => fold (collisionsIn (second (fold encounter emptySeen xs))) nil xs
+def Issues : Type 0 := Prod (List Text) (List Text)
+def checkAll : Json -> List Json -> Text -> Issues := fun (j : Json) (ns : List Json) (m : Text) => pair (collisions (readings j ns m "tracking")) (collisions (readings j ns m "receipt"))
+def invalid : Issues -> Text -> List Text := fun (p : Issues) (k : Text) => boolIf (textEq k "tracking") (first p) (second p)
+def available : List Text -> List Text -> List Text := fun (bad ids : List Text) => fold (fun (s : Text) (xs : List Text) => boolIf (listed s bad) xs (cons s xs)) nil ids
+
+def RoleField : Type 0 := Prod Text Text
+def order : List RoleField := [pair "supplied" "tracking", pair "supplied" "receipt", pair "qwenReplay" "tracking", pair "qwenReplay" "receipt"]
+def Decision : Type 0 := Prod Text (Prod Text (List Text))
+def DecisionRow : Type 0 := Prod Text (List Decision)
+def Bank : Type 0 := List DecisionRow
+def modeOf : Decision -> Text := fun (d : Decision) => first (second d)
+def supporters : Decision -> List Text := fun (d : Decision) => second (second d)
+def decision : Json -> RoleField -> Decision := fun (j : Json) (k : RoleField) => (fun (r : Json) => pair (second k) (pair (strField r "status") (mapList Json Text (fun (x : Json) => option "" (fun (s : Text) => s) (jsonAsText x)) (items r "sources")))) (fieldAt (fieldAt (fieldAt j "reconciled") (first k)) (second k))
+def bank : Json -> Bank := fun (j : Json) => mapList Json DecisionRow (fun (v : Json) => pair (strField v "query") (mapList RoleField Decision (decision v) order)) (items j "queries")
+def length : List Text -> Int := fun (ss : List Text) => natToInt (listLen ss)
+def volume : Decision -> Int := fun (d : Decision) => fold (fun (s : Text) (n : Int) => intAdd n (boolIf (listed s routed) 8 1)) 0 (supporters d)
+def native : Decision -> Bool := fun (d : Decision) => fold (fun (s : Text) (b : Bool) => boolOr (boolNot (listed s routed)) b) false (supporters d)
+def Prediction : Type 0 := Prod Decision (Prod (List Text) (Prod Bool Bool))
+def Row : Type 0 := Prod Text (List Prediction)
+def Forecast : Type 0 := List Row
+def expected : Prediction -> List Text := fun (x : Prediction) => first (second x)
+def unknown : Prediction -> Bool := fun (x : Prediction) => first (second (second x))
+def excluded : Prediction -> Bool := fun (x : Prediction) => second (second (second x))
+def multiple : Prediction -> Bool := fun (x : Prediction) => intLt 1 (length (expected x))
+def predict : Text -> Issues -> Decision -> Prediction := fun (m : Text) (p : Issues) (d : Decision) => (fun (ids : List Text) => (fun (ok : List Text) => pair d (pair ok (pair (boolAnd (textEq m "unattributed") (native d)) (intLt (length ok) (length ids))))) (available (invalid p (first d)) ids)) (declared m (first d) (supporters d))
+def forecast : Bank -> Text -> Issues -> Forecast := fun (qs : Bank) (m : Text) (p : Issues) => mapList DecisionRow Row (fun (q : DecisionRow) => pair (first q) (mapList Decision Prediction (predict m p) (second q))) qs
+def allPredictions : Forecast -> List Prediction := fun (rs : Forecast) => fold (fun (r : Row) (xs : List Prediction) => listAppend (second r) xs) nil rs
+
+def sum : (Prediction -> Int) -> List Prediction -> Int := fun (f : Prediction -> Int) (xs : List Prediction) => fold (fun (x : Prediction) (n : Int) => intAdd n (f x)) 0 xs
+def tally : (Prediction -> Bool) -> List Prediction -> Json := fun (f : Prediction -> Bool) (xs : List Prediction) => jsonInt (sum (fun (x : Prediction) => boolIf (f x) 1 0) xs)
+def eligible : Prediction -> Bool := fun (x : Prediction) => textEq (modeOf (first x)) "eligible"
+def repeated : Prediction -> Bool := fun (x : Prediction) => intLt 1 (volume (first x))
+def countAt : Nat -> Forecast -> Int := fun (i : Nat) (rs : Forecast) => fold (fun (r : Row) (n : Int) => intAdd n (boolIf (option false multiple (listGet (second r) i)) 1 0)) 0 rs
+def counts : Forecast -> Json := fun (rs : Forecast) => arrayOf Nat (fun (i : Nat) => jsonInt (countAt i rs)) [0, 1, 2, 3]
+def frequency : List Prediction -> Text -> Json := fun (xs : List Prediction) (s : Text) => tally (fun (x : Prediction) => textEq (modeOf (first x)) s) xs
+def decisions : List Prediction -> Json := fun (xs : List Prediction) => objectOf [pair "eligible" (tally eligible xs), pair "conflict" (frequency xs "conflict"), pair "withheld" (frequency xs "withheld"), pair "noMatch" (frequency xs "no-match"), pair "unbound" (frequency xs "unbound")]
+def baseline : List Prediction -> Json := fun (xs : List Prediction) => (fun (n : Prediction -> Int) => objectOf [pair "eligible" (tally eligible xs), pair "sourceCredits" (jsonInt (sum n xs)), pair "supportingReports" (jsonInt (sum (fun (x : Prediction) => volume (first x)) xs)), pair "twoReports" (tally repeated xs), pair "twoSources" (tally (fun (x : Prediction) => intLt 1 (n x)) xs)]) (fun (x : Prediction) => length (supporters (first x)))
+
+def lost : Prediction -> Bool := fun (x : Prediction) => boolAnd (repeated x) (boolNot (multiple x))
+def unsupported : Prediction -> Bool := fun (x : Prediction) => boolAnd (eligible x) (boolNot (has (expected x)))
+def stats : List Prediction -> Json := fun (xs : List Prediction) => objectOf [pair "atLeastTwo" (tally multiple xs), pair "lostAtTwo" (tally lost xs), pair "zeroOrigins" (tally unsupported xs), pair "withUnattributed" (tally unknown xs), pair "withExcluded" (tally excluded xs), pair "originCredits" (jsonInt (sum (fun (x : Prediction) => length (expected x)) xs))]
+def credit : Prediction -> Json := fun (x : Prediction) => objectOf [pair "reports" (jsonInt (volume (first x))), pair "sources" (texts (supporters (first x)))]
+def ids : Prediction -> Json := fun (x : Prediction) => texts (expected x)
+def details : Bool -> (Prediction -> Json) -> Forecast -> Json := fun (full : Bool) (f : Prediction -> Json) (rs : Forecast) => boolIf full (fun (_ : Unit) => objectOf (mapList Row (Prod Text Json) (fun (r : Row) => pair (first r) (arrayOf Prediction f (second r))) rs)) (fun (_ : Unit) => jsonNull) unit
+def problems : Issues -> Json := fun (p : Issues) => objectOf [pair "tracking" (texts (first p)), pair "receipt" (texts (second p))]
+def column : Bool -> Json -> List Json -> Bank -> Text -> Json := fun (full : Bool) (j : Json) (ns : List Json) (qs : Bank) (m : Text) => (fun (p : Issues) => (fun (f : Forecast) => objectOf [pair "scheme" (jsonText m), pair "totals" (stats (allPredictions f)), pair "atLeastTwoByField" (counts f), pair "inconsistentOrigins" (problems p), pair "originsByQuery" (details full ids f)]) (forecast qs m p)) (checkAll j ns m)
+def scenario : Bool -> List Json -> Json -> Json := fun (full : Bool) (ns : List Json) (j : Json) => (fun (qs : Bank) => (fun (f : Forecast) => (fun (xs : List Prediction) => objectOf [pair "profile" (fieldAt j "profile"), pair "decisions" (decisions xs), pair "baseline" (baseline xs), pair "creditsByQuery" (details full credit f), pair "schemes" (arrayOf Text (column full j ns qs) settings)]) (allPredictions f)) (forecast qs "copied" (pair nil nil))) (bank j)

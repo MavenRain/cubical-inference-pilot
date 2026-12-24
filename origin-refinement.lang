@@ -1,0 +1,13 @@
+import "origin-transport.lang" (Report, stamp, forward, origin)
+import "origin-wire.lang" (Encoded, runWire)
+import "history-transport.lang" (Observation, Four, square, east, gate, relayShort, relayLong)
+import "field-types.lang" (trackingKind, receiptKind)
+import "permutation.lang" (cab, Controls)
+
+-- Erasure forgets the evidence of the index, retaining the tag itself.
+def erase : (T R : Type 0) -> Report T R -> Encoded T R := fun (T R : Type 0) (v : Report T R) => pair (pair (witness (first (first v))) (second (first v))) (pair (witness (first (second v))) (second (second v)))
+def erasureLaw : (T R : Type 0) -> (a b : Text) -> (t : Observation T) -> (r : Observation R) -> Path (Encoded T R) (erase T R (stamp T R (pair (origin trackingKind a) (origin receiptKind b)) (pair t r))) (pair (pair (pair trackingKind a) t) (pair (pair receiptKind b) r)) := fun (T R : Type 0) (a b : Text) (t : Observation T) (r : Observation R) => refl
+def execute : (T R : Type 0) -> Report T R -> Controls -> Option (Encoded T R) := fun (T R : Type 0) (v : Report T R) (ps : Controls) => runWire T R cab ps (erase T R v)
+def forget : (T R : Type 0) -> Report T R -> Controls -> Option (Encoded T R) := fun (T R : Type 0) (v : Report T R) (ps : Controls) => bind (forward T R cab ps v) (fun (w : Report T R) => some (erase T R w))
+def routes : (A : Type 0) -> (Controls -> A) -> Four A := fun (A : Type 0) (f : Controls -> A) => square A (f east) (f gate) (f relayShort) (f relayLong)
+def commute : (T R : Type 0) -> (v : Report T R) -> Path (Four (Option (Encoded T R))) (routes (Option (Encoded T R)) (execute T R v)) (routes (Option (Encoded T R)) (forget T R v)) := fun (T R : Type 0) (v : Report T R) => refl

@@ -1,0 +1,51 @@
+import "origin-wire.lang" (Origin, label)
+import "origin-credit.lang" (Grants, grants, BothRoles, countBoth, size)
+import "origin-ledger.lang" (Credit, Fact, usable, excluded, unattributed, sources)
+import "origin-book.lang" (Indices)
+import "history-transport.lang" (Four, each, square)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "bench-search.lang" (collect, mapList)
+import "checking.lang" (strField, fieldAt, objectOf)
+import "bench-input.lang" (arrayOf)
+
+-- A trial fixes the two role interpretations and their field decisions.
+-- A label assignment can change only the origin columns.
+def Trial : Type 0 := Prod Text (Prod Grants (Four Text))
+def Trials : Type 0 := List Trial
+def testCase : Json -> Option Trial := fun (j : Json) => bind (grants j) (fun (g : Grants) => (fun (status : Text -> Text -> Text) => some (pair (strField j "query") (pair g (square Text (status "supplied" "tracking") (status "supplied" "receipt") (status "qwenReplay" "tracking") (status "qwenReplay" "receipt"))))) (fun (role k : Text) => strField (fieldAt (fieldAt (fieldAt j "reconciled") role) k) "status"))
+def trials : Json -> Option Trials := fun (j : Json) => bind (jsonAsArray (fieldAt j "queries")) (collect Json Trial testCase)
+def Sites : Type 0 := Prod (List Text) Int
+def Attribution : Type 0 := Prod (List Text) (Prod (List Text) (List Text))
+def Measure : Type 0 := Prod Sites Attribution
+def Row : Type 0 := Prod Text (Four Measure)
+def Rows : Type 0 := List Row
+def identifiers : Measure -> List Text := fun (m : Measure) => first (second m)
+def locations : Measure -> Int := fun (m : Measure) => second (first m)
+def unresolved : Measure -> List Text := fun (m : Measure) => first (second (second m))
+def disputed : Measure -> List Text := fun (m : Measure) => second (second (second m))
+def scored : (k : ReferenceKind) -> Credit k -> Measure := fun (k : ReferenceKind) (c : Credit k) => pair (pair (sources k (first c)) (size (Fact k) (first c))) (pair (mapList (Origin k) Text (label k) (usable k c)) (pair (unattributed k c) (mapList (Origin k) Text (label k) (excluded k c))))
+def observation : BothRoles -> Four Measure := fun (cs : BothRoles) => square Measure (scored trackingKind (first (first cs))) (scored receiptKind (second (first cs))) (scored trackingKind (first (second cs))) (scored receiptKind (second (second cs)))
+def measure : Indices -> Trial -> Option Row := fun (ms : Indices) (q : Trial) => bind (countBoth ms (first (second q))) (fun (cs : BothRoles) => some (pair (first q) (observation cs)))
+def decisions : Rows -> List Measure := fun (xs : Rows) => fold (fun (r : Row) (ys : List Measure) => listAppend (each Measure (second r)) ys) nil xs
+
+def count : List Text -> Int := size Text
+def eligible : Measure -> Bool := fun (m : Measure) => intLt 0 (locations m)
+def repeated : Measure -> Bool := fun (m : Measure) => intLe 2 (locations m)
+def distinctSources : Measure -> Bool := fun (m : Measure) => intLe 2 (count (first (first m)))
+def corroborated : Measure -> Bool := fun (m : Measure) => intLe 2 (count (identifiers m))
+def lost : Measure -> Bool := fun (m : Measure) => boolAnd (repeated m) (boolNot (corroborated m))
+def lack : Measure -> Bool := fun (m : Measure) => boolAnd (eligible m) (intEq 0 (count (identifiers m)))
+def sumOver : (Measure -> Int) -> List Measure -> Int := fun (f : Measure -> Int) (xs : List Measure) => fold (fun (m : Measure) (n : Int) => intAdd (f m) n) 0 xs
+def howMany : (Measure -> Bool) -> List Measure -> Int := fun (f : Measure -> Bool) => sumOver (fun (m : Measure) => boolIf (f m) 1 0)
+
+def num : Int -> Json := jsonInt
+def initial : List Measure -> Json := fun (ms : List Measure) => objectOf [pair "eligible" (num (howMany eligible ms)), pair "twoSources" (num (howMany distinctSources ms)), pair "twoReports" (num (howMany repeated ms)), pair "sourceCredits" (num (sumOver (fun (m : Measure) => count (first (first m))) ms)), pair "supportingReports" (num (sumOver locations ms))]
+def anyMissing : Measure -> Bool := fun (m : Measure) => intLt 0 (count (unresolved m))
+def anyDispute : Measure -> Bool := fun (m : Measure) => intLt 0 (count (disputed m))
+def totals : List Measure -> Json := fun (ms : List Measure) => objectOf [pair "atLeastTwo" (num (howMany corroborated ms)), pair "lostAtTwo" (num (howMany lost ms)), pair "zeroOrigins" (num (howMany lack ms)), pair "withUnattributed" (num (howMany anyMissing ms)), pair "withExcluded" (num (howMany anyDispute ms)), pair "originCredits" (num (sumOver (fun (m : Measure) => count (identifiers m)) ms))]
+def perField : Rows -> Json := fun (rs : Rows) => (fun (column : (Four Measure -> Measure) -> Json) => jsonArray [column (fun (v : Four Measure) => first (first v)), column (fun (v : Four Measure) => second (first v)), column (fun (v : Four Measure) => first (second v)), column (fun (v : Four Measure) => second (second v))]) (fun (get : Four Measure -> Measure) => num (howMany corroborated (mapList Row Measure (fun (r : Row) => get (second r)) rs)))
+def textList : List Text -> Json := arrayOf Text jsonText
+def byQuery : Bool -> (Measure -> Json) -> Rows -> Json := fun (full : Bool) (render : Measure -> Json) (rs : Rows) => boolIf full (fun (_ : Unit) => objectOf (mapList Row (Prod Text Json) (fun (r : Row) => pair (first r) (arrayOf Measure render (each Measure (second r)))) rs)) (fun (_ : Unit) => jsonNull) unit
+def names : Measure -> Json := fun (m : Measure) => textList (identifiers m)
+def baseline : Measure -> Json := fun (m : Measure) => objectOf [pair "sources" (textList (first (first m))), pair "reports" (num (locations m))]
+def statuses : Trials -> Json := fun (qs : Trials) => (fun (all : List Text) => (fun (n : Text -> Json) => objectOf [pair "eligible" (n "eligible"), pair "conflict" (n "conflict"), pair "withheld" (n "withheld"), pair "noMatch" (n "no-match"), pair "unbound" (n "unbound")]) (fun (s : Text) => num (fold (fun (x : Text) (v : Int) => intAdd v (boolIf (textEq x s) 1 0)) 0 all))) (fold (fun (q : Trial) (xs : List Text) => listAppend (each Text (second (second q))) xs) nil qs)

@@ -1,0 +1,41 @@
+import "origin-wire.lang" (Origin, label)
+import "origin-ledger.lang" (Credit, credit, noCredit, Lines, Fact, lookup, sources, placeOf, valueOf, usable, excluded, unattributed, origins, rejected, lines)
+import "origin-book.lang" (Bound, Book, Indices, indices, attach, Natives)
+import "origin-input.lang" (Request, requestJSON, display)
+import "origin-routes.lang" (Register, Visits, visits, registry)
+import "history-transport.lang" (Four, showReading)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind)
+import "bench-search.lang" (collect)
+import "bench-input.lang" (arrayOf)
+import "hybrid-input.lang" (unique)
+import "bridge-input.lang" (sameJSON)
+import "checking.lang" (strField, objectOf, fieldAt, every)
+
+-- No status, rank or vote is recomputed by provenance. This projection
+-- accepts an eligible value and its sources, or an empty decision.
+def Grant : Type 0 := Option (Prod Text (List Text))
+def Grants : Type 0 := Four Grant
+def FieldPair : Type 0 := Prod (Credit trackingKind) (Credit receiptKind)
+def BothRoles : Type 0 := Prod FieldPair FieldPair
+def otherStatus : Text -> Bool := fun (s : Text) => boolOr (boolOr (textEq s "withheld") (textEq s "conflict")) (boolOr (textEq s "no-match") (textEq s "unbound"))
+def approved : Json -> List Text -> Option Grant := fun (j : Json) (xs : List Text) => boolIf (textEq (strField j "status") "eligible") (bind (jsonAsText (fieldAt j "value")) (fun (s : Text) => boolIf (boolAnd (intLt 0 (natToInt (listLen xs))) (unique xs)) (some (some (pair s xs))) none)) (boolIf (every [otherStatus (strField j "status"), sameJSON (fieldAt j "value") jsonNull, intEq (natToInt (listLen xs)) 0]) (some none) none)
+def grant : Json -> Option Grant := fun (j : Json) => bind (bind (jsonAsArray (fieldAt j "sources")) (collect Json Text jsonAsText)) (approved j)
+def twoGrants : Json -> Option (Prod Grant Grant) := fun (j : Json) => bind (grant (fieldAt j "tracking")) (fun (t : Grant) => bind (grant (fieldAt j "receipt")) (fun (r : Grant) => some (pair t r)))
+def grants : Json -> Option Grants := fun (j : Json) => (fun (r : Json) => bind (twoGrants (fieldAt r "supplied")) (fun (a : Prod Grant Grant) => bind (twoGrants (fieldAt r "qwenReplay")) (fun (b : Prod Grant Grant) => some (pair a b)))) (fieldAt j "reconciled")
+
+def support : (k : ReferenceKind) -> Lines k -> Grant -> Option (Credit k) := fun (k : ReferenceKind) (m : Lines k) => option (some (noCredit k)) (fun (g : Prod Text (List Text)) => credit k m (first g) (second g))
+def onRole : Indices -> Prod Grant Grant -> Option FieldPair := fun (ms : Indices) (g : Prod Grant Grant) => bind (support trackingKind (first ms) (first g)) (fun (t : Credit trackingKind) => bind (support receiptKind (second ms) (second g)) (fun (r : Credit receiptKind) => some (pair t r)))
+def countBoth : Indices -> Grants -> Option BothRoles := fun (ms : Indices) (gs : Grants) => bind (onRole ms (first gs)) (fun (a : FieldPair) => bind (onRole ms (second gs)) (fun (b : FieldPair) => some (pair a b)))
+
+def size : (A : Type 0) -> List A -> Int := fun (A : Type 0) (xs : List A) => natToInt (listLen xs)
+def number : (k : ReferenceKind) -> Credit k -> Int := fun (k : ReferenceKind) (c : Credit k) => size (Origin k) (usable k c)
+def enough : (k : ReferenceKind) -> Credit k -> Bool := fun (k : ReferenceKind) (v : Credit k) => intLe 2 (number k v)
+def occurrence : (k : ReferenceKind) -> Fact k -> Json := fun (k : ReferenceKind) (x : Fact k) => objectOf [pair "source" (jsonText (first x)), pair "site" (jsonText (placeOf k x)), pair "value" (showReading (valueOf k x))]
+def details : (k : ReferenceKind) -> Lines k -> Origin k -> Json := fun (k : ReferenceKind) (ms : Lines k) (o : Origin k) => objectOf [pair "origin" (display k o), pair "reports" (arrayOf (Fact k) (occurrence k) (lookup k (second ms) (label k o)))]
+def issues : Book -> Indices -> Json := fun (b : Book) (ms : Indices) => objectOf [pair "tracking" (arrayOf (Origin trackingKind) (details trackingKind (first ms)) (rejected trackingKind (first ms) (origins trackingKind (first b)))), pair "receipt" (arrayOf (Origin receiptKind) (details receiptKind (second ms)) (rejected receiptKind (second ms) (origins receiptKind (second b))))]
+def explain : (k : ReferenceKind) -> Credit k -> Json := fun (k : ReferenceKind) (c : Credit k) => objectOf [pair "creditedSources" (arrayOf Text jsonText (sources k (first c))), pair "supportingReports" (jsonInt (size (Fact k) (first c))), pair "distinctOrigins" (jsonInt (number k c)), pair "atLeastTwo" (jsonBool (enough k c)), pair "origins" (arrayOf (Origin k) (details k (lines k (first c))) (usable k c)), pair "excludedOrigins" (arrayOf (Origin k) (display k) (excluded k c)), pair "unattributedSources" (arrayOf Text jsonText (unattributed k c))]
+def onFields : FieldPair -> Json := fun (xs : FieldPair) => objectOf [pair "tracking" (explain trackingKind (first xs)), pair "receipt" (explain receiptKind (second xs))]
+def witnesses : BothRoles -> Json := fun (xs : BothRoles) => objectOf [pair "supplied" (onFields (first xs)), pair "qwenReplay" (onFields (second xs))]
+def response : Json -> Bound -> Indices -> BothRoles -> Json := fun (j : Json) (b : Bound) (ms : Indices) (a : BothRoles) => objectOf [pair "schema" (jsonText "provenance-retrieval-v1"), pair "basis" (jsonText "declared-field-origins"), pair "independenceVerified" (jsonBool false), pair "request" (requestJSON (first b)), pair "retrieval" j, pair "inconsistentOrigins" (issues (second b) ms), pair "support" (witnesses a)]
+def countRequest : Json -> Bound -> Option Json := fun (j : Json) (b : Bound) => (fun (ms : Indices) => bind (bind (grants j) (countBoth ms)) (fun (a : BothRoles) => some (response j b ms a))) (indices (second b))
+def describe : Natives -> Request -> Json -> Option Json := fun (ns : Natives) (q : Request) (j : Json) => boolIf (boolAnd (textEq (strField j "schema") "branch-retrieval-v1") (textEq (strField j "query") (first q))) (bind (bind (registry j) (fun (rs : Register) => visits rs j)) (fun (vs : Visits) => bind (attach ns vs q) (countRequest j))) none

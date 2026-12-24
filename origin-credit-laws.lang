@@ -1,0 +1,31 @@
+import "origin-credit.lang" (grant, Grant, countBoth, BothRoles, support, number, enough, explain)
+import "origin-ledger.lang" (Credit, Fact, event, noCredit)
+import "origin-wire.lang" (origin)
+import "origin-book.lang" (Book, indices)
+import "field-types.lang" (trackingKind, receiptKind)
+import "checking.lang" (objectOf)
+import "bench-input.lang" (arrayOf)
+
+def decision : Text -> Json -> List Text -> Json := fun (s : Text) (v : Json) (xs : List Text) => objectOf [pair "status" (jsonText s), pair "value" v, pair "sources" (arrayOf Text jsonText xs)]
+def answer : Text -> List Text -> Json := fun (s : Text) => decision s (jsonText "T-1")
+def blocked : Text -> Json := fun (s : Text) => decision s jsonNull nil
+def fact : Fact trackingKind := event trackingKind "S-1" "east" (some (origin trackingKind "O-1")) (inr "T-1")
+def bank : Book := pair [fact] [event receiptKind "S-1" "east" (some (origin receiptKind "O-1")) (inr "R-2")]
+def accepted : Grant := some (pair "T-1" ["S-1"])
+def field : Json -> Option (Credit trackingKind) := fun (j : Json) => bind (grant j) (support trackingKind (first (indices bank)))
+def one : Credit trackingKind := pair [fact] (pair [origin trackingKind "O-1"] (pair [] []))
+def decisionLaw : Path (List (Option (Credit trackingKind))) [field (answer "eligible" ["S-1"]), field (answer "eligible" ["S-1", "S-1"]), field (answer "eligible" []), field (answer "conflict" ["S-1"]), field (blocked "conflict"), field (blocked "withheld"), field (blocked "unbound"), field (blocked "no-match"), field (blocked "invented"), field (blocked "eligible")] [some one, none, none, none, some (noCredit trackingKind), some (noCredit trackingKind), some (noCredit trackingKind), some (noCredit trackingKind), none, none] := refl
+def rolesLaw : Path (Option BothRoles) (countBoth (indices bank) (pair (pair accepted none) (pair none (some (pair "R-2" ["S-1"]))))) (some (pair (pair one (noCredit receiptKind)) (pair (noCredit trackingKind) (pair (second bank) (pair [origin receiptKind "O-1"] (pair [] [])))))) := refl
+
+def two : Credit trackingKind := pair [fact, event trackingKind "S-1" "west" (some (origin trackingKind "O-2")) (inr "T-1")] (pair [origin trackingKind "O-1", origin trackingKind "O-2"] (pair [] []))
+def many : Credit trackingKind := pair [fact, fact] (second one)
+def counted : Credit trackingKind -> Prod Int Bool := fun (v : Credit trackingKind) => pair (number trackingKind v) (enough trackingKind v)
+def thresholdLaw : Path (List (Prod Int Bool)) [counted (noCredit trackingKind), counted one, counted many, counted two] [pair 0 false, pair 1 false, pair 1 false, pair 2 true] := refl
+def report : Json := objectOf [pair "source" (jsonText "S-1"), pair "site" (jsonText "east"), pair "value" (jsonText "T-1")]
+def group : Json := objectOf [pair "origin" (jsonText "O-1"), pair "reports" (jsonArray [report, report])]
+def explanationLaw : Path Json (explain trackingKind many) (objectOf [pair "creditedSources" (jsonArray [jsonText "S-1"]), pair "supportingReports" (jsonInt 2), pair "distinctOrigins" (jsonInt 1), pair "atLeastTwo" (jsonBool false), pair "origins" (jsonArray [group]), pair "excludedOrigins" (jsonArray []), pair "unattributedSources" (jsonArray [])]) := refl
+
+def third : Fact trackingKind := event trackingKind "S-2" "north" (some (origin trackingKind "O-3")) (inr "T-1")
+def triple : Credit trackingKind := pair (cons third (first two)) (pair [origin trackingKind "O-3", origin trackingKind "O-1", origin trackingKind "O-2"] (pair [] []))
+def aboveThreshold : Path (Prod Int Bool) (counted triple) (pair 3 true) := refl
+def emptyVote : Path (List (Option Grant)) [grant (answer "eligible" []), grant (decision "conflict" jsonNull ["S-1"]), grant (blocked "withheld"), grant (answer "eligible" ["S-1"])] [none, none, some none, some accepted] := refl

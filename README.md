@@ -303,6 +303,18 @@ langc run reconcile.lang branchBenchmark
 
 Repeating each earlier report on its four branches preserved all 2,304 field decisions and source lists. Omitting one report per paired source reduced eligible decisions from 195 to 127 out of 384. The [frozen comparison](branch-fields/README.md#what-changed) keeps source ranks and role bindings fixed.
 
+### Count distinct evidence origins
+
+In [the provenance example](provenance/README.md), eight tracking reports cite one observation. The result lists every reporting location and credits one source and one origin. A different origin on every branch raises that origin count to eight. The receipt stays blocked in both cases.
+
+```sh
+langc run provenance.lang replay provenance/query.json
+langc run provenance.lang search provenance/shared.json
+langc run provenance.lang benchmark
+```
+
+With the frozen evidence in agreement, 84 of 195 eligible field decisions had at least two reports. Only 16 had two distinct origins when each source copied one observation. [See the seven assignments](provenance/README.md#what-changed) for the effects of sharing, missing labels and inconsistent reuse. The labels are declared. The checks establish how they travel and count, without verifying independent collection.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -378,7 +390,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [track shared evidence across branches](branch-fields/README.md#next-experiment). Distinguish a report copied across several routes from independent observations of the same field. Keep source votes fixed and measure how often the evidence has more than one origin.
+Next, [trace derived observations back to their roots](provenance/README.md#next-experiment). Give a renamed copy a declared parent, check the ancestry and measure how often seemingly distinct labels still lead to one observation.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 

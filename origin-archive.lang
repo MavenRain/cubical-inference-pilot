@@ -1,0 +1,17 @@
+import "origin-book.lang" (Natives, natives)
+import "origin-routes.lang" (Register, registry)
+import "hybrid-vectors.lang" (digest, parseInputJSON, readJson)
+import "bench-sim.lang" (readAsset)
+import "output.lang" (stopWith)
+
+def sourceHash : Text := "725080153e3cd3653415c761a31a75fc38d6577b5a88c0aee932f28c09837470"
+def proofHash : Text := "b208708c7ae33c7d7a47053001c3dc96c4179c6cf991adea5c8cb090f2c6314c"
+def auditHash : Text := "d4752984fd97be398a41a54268cfb430055c954f32fbd2dd46ef71f5524acc34"
+def matches : Text -> Bytes -> Bool := fun (h : Text) (b : Bytes) => textEq (digest b) h
+def digestLaw : Path (Prod Bool Bool) (pair (matches (digest b"proof") b"proof") (matches (digest b"proof") b"other")) (pair true false) := refl
+def pinned : Bytes -> Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (p : Bytes) (h : Text) (k : Json -> Script ExitCode) => readAsset p (fun (b : Bytes) => boolIf (matches h b) (parseInputJSON b k) (stopWith "provenance-reference-changed"))
+def catalog : (Natives -> Script ExitCode) -> Script ExitCode := fun (k : Natives -> Script ExitCode) => pinned b"bridges/labeled.json" sourceHash (fun (j : Json) => option (stopWith "invalid-native-catalog") k (natives j))
+def archived : (Natives -> Json -> Register -> Script ExitCode) -> Script ExitCode := fun (k : Natives -> Json -> Register -> Script ExitCode) => catalog (fun (ns : Natives) => pinned b"branch-fields/result.json" proofHash (fun (j : Json) => option (stopWith "invalid-branch-proof") (k ns j) (registry j)))
+def audited : (Natives -> Register -> Json -> Script ExitCode) -> Script ExitCode := fun (k : Natives -> Register -> Json -> Script ExitCode) => archived (fun (ns : Natives) (_ : Json) (rs : Register) => pinned b"branch-fields/audit.json" auditHash (k ns rs))
+def stdinUsing : (Json -> Script ExitCode) -> Capped StdioErr Bytes -> Script ExitCode := fun (reader : Json -> Script ExitCode) (r : Capped StdioErr Bytes) => fold (fun (b : Bytes) => parseInputJSON b reader) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def requestUsing : (Json -> Script ExitCode) -> Bytes -> Script ExitCode := fun (reader : Json -> Script ExitCode) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdinUsing reader)) (readJson p reader)

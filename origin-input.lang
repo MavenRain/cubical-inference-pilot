@@ -1,0 +1,40 @@
+import "origin-wire.lang" (Claim, Origin, origin, label, Report, stamp)
+import "history-transport.lang" (Reading, Seal, Notice, noticeJSON, readValue, showReading, Branch, each, positions, branchName)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind, validCode)
+import "checking.lang" (fieldAt, strField, objectOf, every)
+import "bridge-input.lang" (sameJSON)
+import "bench-input.lang" (arrayOf)
+import "bench-search.lang" (collect, mapList)
+import "hybrid-input.lang" (unique)
+import "group-input.lang" (Call, allCalls, code)
+
+def Labeled : Type 0 := Report Text Text
+def Tagged : Type 0 := Prod Seal Labeled
+def Tags : Type 0 := List Tagged
+def Pledge : Type 0 := Prod Text (Prod (Option (Origin trackingKind)) (Option (Origin receiptKind)))
+def Pledges : Type 0 := List Pledge
+def Request : Type 0 := Prod Text (Prod Tags Pledges)
+def assignment : Text -> Tags -> Pledges -> Request := fun (q : Text) (xs : Tags) (ys : Pledges) => pair q (pair xs ys)
+def tags : Request -> Tags := fun (q : Request) => first (second q)
+def pledges : Request -> Pledges := fun (q : Request) => second (second q)
+def site : Tagged -> Text := fun (x : Tagged) => first (first x)
+def plain : Tagged -> Notice := fun (x : Tagged) => pair (first x) (pair (second (first (second x))) (second (second (second x))))
+def display : (k : ReferenceKind) -> Origin k -> Json := fun (k : ReferenceKind) (o : Origin k) => jsonText (label k o)
+def taggedJSON : Tagged -> Json := fun (x : Tagged) => (fun (t : Claim trackingKind Text) (r : Claim receiptKind Text) => objectOf [pair "candidate" (jsonText (site x)), pair "contextSha256" (jsonText (second (first x))), pair "tracking" (showReading (second t)), pair "receipt" (showReading (second r)), pair "trackingOrigin" (display trackingKind (first t)), pair "receiptOrigin" (display receiptKind (first r))]) (first (second x)) (second (second x))
+def pledgeJSON : Pledge -> Json := fun (x : Pledge) => objectOf [pair "source" (jsonText (first x)), pair "tracking" (option jsonNull (display trackingKind) (first (second x))), pair "receipt" (option jsonNull (display receiptKind) (second (second x)))]
+def requestJSON : Request -> Json := fun (q : Request) => objectOf [pair "schema" (jsonText "provenance-query-v1"), pair "query" (jsonText (first q)), pair "observations" (arrayOf Tagged taggedJSON (tags q)), pair "nativeOrigins" (arrayOf Pledge pledgeJSON (pledges q))]
+def projection : Request -> Json := fun (q : Request) => objectOf [pair "schema" (jsonText "branch-query-v1"), pair "query" (jsonText (first q)), pair "observations" (arrayOf Notice noticeJSON (mapList Tagged Notice plain (tags q)))]
+
+def readLabel : (k : ReferenceKind) -> Json -> Option (Origin k) := fun (k : ReferenceKind) (j : Json) => bind (jsonAsText j) (fun (s : Text) => boolIf (validCode s) (some (origin k s)) none)
+def optionalLabel : (k : ReferenceKind) -> Json -> Option (Option (Origin k)) := fun (k : ReferenceKind) (j : Json) => boolIf (sameJSON j jsonNull) (some none) (bind (readLabel k j) (fun (o : Origin k) => some (some o)))
+
+def validDigest : Text -> Bool := fun (d : Text) => boolAnd (intEq 64 (natToInt (textByteLen d))) (option false (fun (_ : Text) => true) (patMatchWhole (matched (oneOrMore (oneOf "0123456789abcdef"))) d))
+def knownBranch : Text -> Call -> Bool -> Bool := fun (s : Text) (c : Call) (rest : Bool) => fold (fun (b : Branch) (more : Bool) => boolOr (textEq (branchName (code c) b) s) more) rest (each Branch positions)
+def validBranchSeal : Seal -> Bool := fun (s : Seal) => boolAnd (fold (knownBranch (first s)) false allCalls) (validDigest (second s))
+def withinLimits : Nat -> Nat -> Bool := fun (observed ordinary : Nat) => boolAnd (intLe (natToInt observed) (intMul (natToInt (listLen (each Branch positions))) (natToInt (listLen allCalls)))) (intLe (natToInt ordinary) 44)
+def sealOf : Json -> Seal := fun (j : Json) => pair (strField j "candidate") (strField j "contextSha256")
+def readTagged : Json -> Option Tagged := fun (j : Json) => bind (readLabel trackingKind (fieldAt j "trackingOrigin")) (fun (t : Origin trackingKind) => bind (readLabel receiptKind (fieldAt j "receiptOrigin")) (fun (r : Origin receiptKind) => bind (readValue (fieldAt j "tracking")) (fun (x : Reading) => bind (readValue (fieldAt j "receipt")) (fun (y : Reading) => boolIf (validBranchSeal (sealOf j)) (some (pair (sealOf j) (stamp Text Text (pair t r) (pair x y)))) none))))
+def readPledge : Json -> Option Pledge := fun (j : Json) => bind (optionalLabel trackingKind (fieldAt j "tracking")) (fun (t : Option (Origin trackingKind)) => bind (optionalLabel receiptKind (fieldAt j "receipt")) (fun (r : Option (Origin receiptKind)) => boolIf (option (option false (fun (_ : Origin receiptKind) => true) r) (fun (_ : Origin trackingKind) => true) t) (some (pair (strField j "source") (pair t r))) none))
+def checked : Json -> Tags -> Pledges -> Option Request := fun (j : Json) (xs : Tags) (ys : Pledges) => (fun (q : Request) => boolIf (every [validCode (first q), unique (mapList Tagged Text site xs), unique (mapList Pledge Text (fun (p : Pledge) => first p) ys), sameJSON (requestJSON q) j]) (some q) none) (assignment (strField j "query") xs ys)
+def lookInside : Json -> List Json -> List Json -> Option Request := fun (j : Json) (xs ys : List Json) => boolIf (withinLimits (listLen xs) (listLen ys)) (fun (_ : Unit) => bind (collect Json Tagged readTagged xs) (fun (ts : Tags) => bind (collect Json Pledge readPledge ys) (checked j ts))) (fun (_ : Unit) => none) unit
+def readRequest : Json -> Option Request := fun (j : Json) => bind (jsonAsArray (fieldAt j "observations")) (fun (xs : List Json) => bind (jsonAsArray (fieldAt j "nativeOrigins")) (lookInside j xs))

@@ -1,0 +1,38 @@
+import "origin-wire.lang" (forward)
+import "origin-input.lang" (Labeled, Tagged, Tags, site, plain, sealOf, validDigest, taggedJSON)
+import "history-transport.lang" (Seal, Payload, Reading, showReading, readValue, Branch, BranchEvent, positions, each, Grid, grid, Itinerary, noticeJSON)
+import "group-input.lang" (Call, allCalls, code, sourceId)
+import "permutation.lang" (Permutation)
+import "bench-search.lang" (collect, mapList, zipExact)
+import "bridge-input.lang" (sameJSON)
+import "hybrid-input.lang" (unique)
+import "checking.lang" (fieldAt, objectOf)
+
+-- The checker's parent proof is the authority for the local path,
+-- the branch digest, the source and the control word.
+def Certified : Type 0 := Prod Call (Prod Seal Grid)
+def Register : Type 0 := List Certified
+def Leg : Type 0 := Prod (Prod Call Permutation) (Prod Branch Itinerary)
+def Visit : Type 0 := Prod Leg (Option Payload)
+def Visits : Type 0 := List Visit
+def Delivery : Type 0 := Prod Text Tagged
+def Deliveries : Type 0 := List Delivery
+def address : Leg -> Seal := fun (l : Leg) => first (second (second l))
+def owner : Leg -> Text := fun (l : Leg) => sourceId (second (first (first l)))
+def sameSeal : Seal -> Seal -> Bool := fun (a b : Seal) => boolAnd (textEq (first a) (first b)) (textEq (second a) (second b))
+def certified : Prod Call Json -> Option Certified := fun (z : Prod Call Json) => (fun (c : Call) (j : Json) (s : Seal) => boolIf (boolAnd (textEq (code c) (first s)) (validDigest (second s))) (bind (grid (first c) (sourceId (second c)) s (fieldAt (fieldAt j "journey") "action")) (fun (g : Grid) => some (pair c (pair s g)))) none) (first z) (second z) (sealOf (second z))
+def registry : Json -> Option Register := fun (j : Json) => bind (jsonAsArray (fieldAt j "proofs")) (fun (xs : List Json) => bind (zipExact Call Json allCalls xs) (collect (Prod Call Json) Certified certified))
+def branchJSON : BranchEvent -> Json := fun (e : BranchEvent) => objectOf [pair "candidate" (jsonText (first (first e))), pair "contextSha256" (jsonText (second (first e))), pair "report" (option jsonNull (fun (v : Payload) => objectOf [pair "tracking" (showReading (first v)), pair "receipt" (showReading (second v))]) (second e))]
+def readingsAt : Json -> Option (Option Payload) := fun (j : Json) => boolIf (sameJSON j jsonNull) (some none) (bind (readValue (fieldAt j "tracking")) (fun (t : Reading) => bind (readValue (fieldAt j "receipt")) (fun (r : Reading) => some (some (pair t r)))))
+
+def readVisit : Prod Leg Json -> Option Visit := fun (z : Prod Leg Json) => bind (readingsAt (fieldAt (second z) "report")) (fun (v : Option Payload) => boolIf (sameJSON (branchJSON (pair (address (first z)) v)) (second z)) (some (pair (first z) v)) none)
+
+def checkFour : Certified -> List Json -> Option Visits := fun (x : Certified) (rows : List Json) => (fun (g : Grid) => bind (zipExact Branch Itinerary (each Branch positions) (each Itinerary (second g))) (fun (ts : List (Prod Branch Itinerary)) => bind (zipExact Leg Json (mapList (Prod Branch Itinerary) Leg (fun (t : Prod Branch Itinerary) => pair (pair (first x) (first g)) t) ts) rows) (collect (Prod Leg Json) Visit readVisit))) (second (second x))
+def checkHistory : Prod Certified Json -> Option Visits := fun (z : Prod Certified Json) => boolIf (sameSeal (first (second (first z))) (sealOf (second z))) (bind (jsonAsArray (fieldAt (second z) "branches")) (checkFour (first z))) none
+def visits : Register -> Json -> Option Visits := fun (rs : Register) (j : Json) => bind (jsonAsArray (fieldAt j "histories")) (fun (rows : List Json) => bind (zipExact Certified Json rs rows) (fun (zs : List (Prod Certified Json)) => bind (collect (Prod Certified Json) Visits checkHistory zs) (fun (vs : List Visits) => some (fold (fun (xs ys : Visits) => listAppend xs ys) nil vs))))
+def Selection : Type 0 := Map Text Tagged
+def routeTag : Leg -> Payload -> Tagged -> Option Delivery := fun (l : Leg) (v : Payload) (x : Tagged) => bind (forward Text Text (second (first l)) (second (second (second l))) (second x)) (fun (y : Labeled) => (fun (z : Tagged) => boolIf (boolAnd (sameJSON (taggedJSON x) (taggedJSON z)) (sameJSON (noticeJSON (plain z)) (noticeJSON (pair (address l) v)))) (some (pair (owner l) z)) none) (pair (address l) y))
+def recover : Selection -> Visit -> Option (Option Delivery) := fun (m : Selection) (v : Visit) => (fun (x : Option Tagged) => option (option (some none) (fun (_ : Tagged) => none) x) (fun (p : Payload) => bind (bind x (routeTag (first v) p)) (fun (y : Delivery) => some (some y))) (second v)) (mapLookup m (first (address (first v))))
+def selectTags : Tags -> Selection := fun (xs : Tags) => fold (fun (x : Tagged) (m : Selection) => mapInsert m (site x) x) mapEmpty xs
+def flatten : (A : Type 0) -> List (Option A) -> List A := fun (A : Type 0) (xs : List (Option A)) => fold (fun (x : Option A) (ys : List A) => option ys (fun (v : A) => cons v ys) x) nil xs
+def deliver : Visits -> Tags -> Option Deliveries := fun (vs : Visits) (xs : Tags) => bind (collect Visit (Option Delivery) (recover (selectTags xs)) vs) (fun (ys : List (Option Delivery)) => (fun (ds : Deliveries) => boolIf (boolAnd (unique (mapList Tagged Text site xs)) (intEq (natToInt (listLen xs)) (natToInt (listLen ds)))) (some ds) none) (flatten Delivery ys))

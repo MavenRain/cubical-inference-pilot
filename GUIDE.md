@@ -614,6 +614,21 @@ Start with [the split result](branch-fields/result.json). In `reconciled.supplie
 
 In a copy of [the request](branch-fields/split.json), change the contrary receipt on `S-A11/four/relay/east` from `R-ALT-1` to `R-A11`. The receipt becomes withheld. Fill the null receipt on `S-A11/three/depot/west` with `R-A11` and the receipt becomes eligible. Delete that entire observation and both fields lose support from S-A11. The response names the missing branch in `missingBy`. The [experiment guide](branch-fields/README.md) explains how the route keys, field decisions and independent checks fit together.
 
+## Trace a reported field back to its origin
+
+Start with [the copied request](provenance/query.json) and [its result](provenance/result.json). The fast replay reads the checked split example. Search rebuilds the branch proofs and also accepts new readings.
+
+```sh
+langc run provenance.lang replay provenance/query.json
+langc run provenance.lang example per-branch
+langc run provenance.lang example per-branch | langc run provenance.lang replay -
+langc run provenance.lang search provenance/shared.json
+```
+
+In `support.supplied.tracking`, compare `supportingReports`, `creditedSources` and `distinctOrigins`. The first replay has eight reports, one source and one origin. Each entry under `origins[].reports` points to the site that reported it. The second replay changes only labels. The eight reports now cite eight origins and still credit the same single source. Follow `retrieval.reconciled.supplied.receipt` in both results to see the same contradiction and withholding.
+
+In [the smaller request](provenance/shared.json) two catalog sources name the same tracking origin. Give just the second one the label `O-PICKUP-2` in a copy and run `search` on it. Two declared origins now pass the threshold. This experiment also shows why a caller's declarations alone cannot establish independence. The [benchmark and proof notes](provenance/README.md) cover both role views and all ten scenarios.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

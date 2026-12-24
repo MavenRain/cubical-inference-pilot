@@ -1,0 +1,37 @@
+import "origin-wire.lang" (Claim, Origin)
+import "origin-input.lang" (Pledge, Pledges, Tagged, Request, site, tags, pledges, assignment)
+import "origin-routes.lang" (Visits, Delivery, Deliveries, deliver)
+import "origin-ledger.lang" (Fact, Facts, Lines, event, lines)
+import "history-transport.lang" (Reading, readValue)
+import "group-input.lang" (Call, allCalls, sourceId)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind, validCode)
+import "bench-search.lang" (collect, mapList)
+import "hybrid-input.lang" (unique)
+import "checking.lang" (fieldAt, strField, every)
+
+-- Only the ordinary sources can accept a native origin declaration.
+-- Routed sources obtain labels exclusively from the checked reports.
+def Native : Type 0 := Prod Text (Prod Reading Reading)
+def Natives : Type 0 := List Native
+def NativeIndex : Type 0 := Map Text Pledge
+def routed : Text -> Bool := fun (id : Text) => fold (fun (c : Call) (yes : Bool) => boolOr (textEq (sourceId (second c)) id) yes) false allCalls
+def ordinary : Natives -> Natives := fun (xs : Natives) => fold (fun (x : Native) (ys : Natives) => boolIf (routed (first x)) ys (cons x ys)) nil xs
+def readNative : Json -> Option Native := fun (j : Json) => (fun (id : Text) (e : Json) => bind (readValue (fieldAt e "tracking")) (fun (t : Reading) => bind (readValue (fieldAt e "receipt")) (fun (r : Reading) => boolIf (validCode id) (some (pair id (pair t r))) none))) (strField j "id") (fieldAt j "evidence")
+def natives : Json -> Option Natives := fun (j : Json) => bind (jsonAsArray (fieldAt j "sources")) (fun (xs : List Json) => bind (collect Json Native readNative xs) (fun (vs : Natives) => (fun (ns : Natives) => boolIf (every [unique (mapList Native Text (fun (x : Native) => first x) vs), intEq (natToInt (listLen vs)) 48, intEq (natToInt (listLen ns)) 44]) (some ns) none) (ordinary vs)))
+def available : (k : ReferenceKind) -> Reading -> Option (Origin k) -> Bool := fun (k : ReferenceKind) (v : Reading) => option true (fun (_ : Origin k) => either (fun (_ : Unit) => false) (fun (_ : Text) => true) v)
+def indexNative : Pledges -> NativeIndex := fun (xs : Pledges) => fold (fun (x : Pledge) (m : NativeIndex) => mapInsert m (first x) x) mapEmpty xs
+def putNative : NativeIndex -> Native -> Option Pledges -> Option Pledges := fun (m : NativeIndex) (x : Native) (rest : Option Pledges) => option rest (fun (p : Pledge) => boolIf (boolAnd (available trackingKind (first (second x)) (first (second p))) (available receiptKind (second (second x)) (second (second p)))) (bind rest (fun (ys : Pledges) => some (cons p ys))) none) (mapLookup m (first x))
+
+def bindNative : Natives -> Pledges -> Option Pledges := fun (ns : Natives) (xs : Pledges) => bind (fold (putNative (indexNative xs)) (some nil) ns) (fun (ys : Pledges) => boolIf (intEq (natToInt (listLen xs)) (natToInt (listLen ys))) (some ys) none)
+
+def Book : Type 0 := Prod (Facts trackingKind) (Facts receiptKind)
+def Indices : Type 0 := Prod (Lines trackingKind) (Lines receiptKind)
+def Bound : Type 0 := Prod Request Book
+def indices : Book -> Indices := fun (b : Book) => pair (lines trackingKind (first b)) (lines receiptKind (second b))
+def insertNative : (k : ReferenceKind) -> Text -> Option (Origin k) -> Reading -> Facts k -> Facts k := fun (k : ReferenceKind) (s : Text) (o : Option (Origin k)) (v : Reading) (xs : Facts k) => either (fun (_ : Unit) => xs) (fun (_ : Text) => cons (event k s s o v) xs) v
+def writeNative : NativeIndex -> Native -> Book -> Book := fun (m : NativeIndex) (x : Native) (b : Book) => (fun (p : Pledge) => pair (insertNative trackingKind (first x) (first (second p)) (first (second x)) (first b)) (insertNative receiptKind (first x) (second (second p)) (second (second x)) (second b))) (option (pair (first x) (pair none none)) (fun (v : Pledge) => v) (mapLookup m (first x)))
+def fromClaim : (k : ReferenceKind) -> Delivery -> Claim k Text -> Fact k := fun (k : ReferenceKind) (x : Delivery) (c : Claim k Text) => event k (first x) (site (second x)) (some (first c)) (second c)
+def writeDelivery : Delivery -> Book -> Book := fun (x : Delivery) (b : Book) => pair (cons (fromClaim trackingKind x (first (second (second x)))) (first b)) (cons (fromClaim receiptKind x (second (second (second x)))) (second b))
+def emptyBook : Book := pair nil nil
+def book : Natives -> NativeIndex -> Deliveries -> Book := fun (ns : Natives) (m : NativeIndex) (ds : Deliveries) => fold writeDelivery (fold (writeNative m) emptyBook ns) ds
+def attach : Natives -> Visits -> Request -> Option Bound := fun (ns : Natives) (vs : Visits) (q : Request) => bind (bindNative ns (pledges q)) (fun (ps : Pledges) => bind (deliver vs (tags q)) (fun (ds : Deliveries) => some (pair (assignment (first q) (mapList Delivery Tagged (fun (x : Delivery) => second x) ds) ps) (book ns (indexNative ps) ds))))

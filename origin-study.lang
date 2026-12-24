@@ -1,0 +1,33 @@
+import "origin-archive.lang" (auditHash, proofHash, sourceHash, audited)
+import "origin-routes.lang" (Register, Visits, visits)
+import "origin-wire.lang" (Origin)
+import "origin-ledger.lang" (rejected, origins)
+import "origin-input.lang" (display)
+import "origin-synthetic.lang" (Scheme, schemes, name, synthetic)
+import "origin-book.lang" (Natives, Book, Bound, attach, Indices, indices)
+import "origin-measure.lang" (Trial, Trials, trials, Row, Rows, measure, totals, perField, initial, statuses, decisions, byQuery, names, baseline, textList)
+import "field-types.lang" (trackingKind, receiptKind)
+import "bench-search.lang" (collect)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (objectOf, strField, fieldAt, every)
+import "hybrid-vectors.lang" (usage, emitJSON)
+import "output.lang" (stopWith)
+
+-- The same immutable grants feed every column. Each assignment goes
+-- through the same route binding and inverse check as a live query.
+def Column : Type 0 := Prod Scheme (Prod Json Rows)
+def conflicts : Book -> Indices -> Json := fun (b : Book) (ms : Indices) => objectOf [pair "tracking" (arrayOf (Origin trackingKind) (display trackingKind) (rejected trackingKind (first ms) (origins trackingKind (first b)))), pair "receipt" (arrayOf (Origin receiptKind) (display receiptKind) (rejected receiptKind (second ms) (origins receiptKind (second b))))]
+def score : Trials -> Scheme -> Book -> Option Column := fun (qs : Trials) (m : Scheme) (b : Book) => (fun (ms : Indices) => bind (collect Trial Row (measure ms) qs) (fun (rs : Rows) => some (pair m (pair (conflicts b ms) rs)))) (indices b)
+
+def evaluate : Natives -> Visits -> Trials -> Scheme -> Option Column := fun (ns : Natives) (vs : Visits) (qs : Trials) (m : Scheme) => bind (listGet qs 0) (fun (q : Trial) => bind (attach ns vs (synthetic m (first q) ns vs)) (fun (b : Bound) => score qs m (second b)))
+def rows : Column -> Rows := fun (c : Column) => second (second c)
+def render : Bool -> Column -> Json := fun (full : Bool) (c : Column) => objectOf [pair "scheme" (jsonText (name (first c))), pair "totals" (totals (decisions (rows c))), pair "atLeastTwoByField" (perField (rows c)), pair "inconsistentOrigins" (first (second c)), pair "originsByQuery" (byQuery full names (rows c))]
+def compare : Bool -> Text -> Trials -> List Column -> Option Json := fun (full : Bool) (profile : Text) (qs : Trials) (cs : List Column) => bind (listGet cs 0) (fun (c : Column) => some (objectOf [pair "profile" (jsonText profile), pair "decisions" (statuses qs), pair "baseline" (initial (decisions (rows c))), pair "creditsByQuery" (byQuery full baseline (rows c)), pair "schemes" (arrayOf Column (render full) cs)]))
+
+def scenario : Bool -> Natives -> Register -> Json -> Option Json := fun (full : Bool) (ns : Natives) (rs : Register) (j : Json) => bind (visits rs j) (fun (vs : Visits) => bind (trials j) (fun (qs : Trials) => boolIf (intEq 96 (natToInt (listLen qs))) (bind (collect Scheme Column (evaluate ns vs qs) schemes) (compare full (strField j "profile") qs)) none))
+def study : Bool -> List Json -> Json := fun (full : Bool) (xs : List Json) => objectOf [pair "schema" (jsonText "provenance-study-v1"), pair "basis" (jsonText "declared-field-origins"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText sourceHash), pair "branchProofsSha256" (jsonText proofHash), pair "branchAuditSha256" (jsonText auditHash), pair "fieldOrder" (textList ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "scenarios" (jsonArray xs)]
+def benchmarkFor : Bool -> Natives -> Register -> Json -> Option Json := fun (full : Bool) (ns : Natives) (rs : Register) (j : Json) => bind (jsonAsArray (fieldAt j "scenarios")) (fun (xs : List Json) => boolIf (boolAnd (textEq (strField j "schema") "branch-study-v1") (intEq (natToInt (listLen xs)) 10)) (bind (collect Json Json (scenario full ns rs) xs) (fun (cs : List Json) => some (study full cs))) none)
+def runStudy : Bool -> Natives -> Register -> Json -> Script ExitCode := fun (full : Bool) (ns : Natives) (rs : Register) (j : Json) => option (stopWith "invalid-provenance-study") emitJSON (benchmarkFor full ns rs j)
+def verbose : List Bytes -> Option Bool := fun (args : List Bytes) => boolIf (intLe (natToInt (listLen args)) 1) (option (some false) (fun (f : Bytes) => boolIf (bytesEq f b"--queries") (some true) none) (listGet args 0)) none
+def flagsLaw : Path (List (Option Bool)) [verbose [], verbose [b"--queries"], verbose [b"-"], verbose [b"--queries", b"other"]] [some false, some true, none, none] := refl
+def runBenchmark : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (full : Bool) => audited (runStudy full)) (verbose args)

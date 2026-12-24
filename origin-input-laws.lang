@@ -1,0 +1,24 @@
+import "origin-wire.lang" (Origin, Origins, origin, stamp)
+import "origin-input.lang" (Tagged, Pledge, Request, assignment, requestJSON, projection, readLabel, optionalLabel, readRequest, validDigest, withinLimits)
+import "history-transport.lang" (withheld, noticeJSON)
+import "field-types.lang" (trackingKind, receiptKind)
+import "checking.lang" (objectOf)
+import "bench-search.lang" (mapList)
+
+def os : Origins := pair (origin trackingKind "O-1") (origin receiptKind "O-1")
+def candidates : List Json := [jsonText "O-1", jsonNull, jsonText "", jsonText "lower", jsonText "O-1 ", jsonText "O-1/2", jsonText "NO-DIGITS", jsonText "O-12345678901234567890123456789012345678901234567", jsonBool true]
+def labelLaw : Path (Prod (List (Option (Origin trackingKind))) (List (Option (Option (Origin receiptKind))))) (pair (mapList Json (Option (Origin trackingKind)) (readLabel trackingKind) candidates) (mapList Json (Option (Option (Origin receiptKind))) (optionalLabel receiptKind) candidates)) (pair [some (first os), none, none, none, none, none, none, none, none] [some (some (second os)), some none, none, none, none, none, none, none, none]) := refl
+
+def branch : Text := "S-A11/three/depot/east"
+def hash : Text := "f566df786e7c5f2f51e4021a6d17e2404359305d090da931e1c6a4d56fd691b5"
+def x : Tagged := pair (pair branch hash) (stamp Text Text os (pair (inr "T-1") withheld))
+def y : Pledge := pair "S-A01" (pair (some (first os)) none)
+def fixture : Request := assignment "Q-A01" [x] [y]
+def blank : Request := assignment "Q-A11" [] []
+def parse : Request -> Option Request := fun (q : Request) => readRequest (requestJSON q)
+def requestLaw : Path (List (Option Request)) [parse fixture, parse blank, parse (assignment "Q-1" [x, x] []), parse (assignment "Q-1" [] [y, y]), parse (assignment "Q-1" [] [pair "S-A01" (pair none none)]), parse (assignment "Q-1" [pair (pair "X" hash) (second x)] []), parse (assignment "Q-1" [pair (pair branch "0") (second x)] []), parse (assignment "" [] []), readRequest (projection fixture)] [some fixture, some blank, none, none, none, none, none, none, none] := refl
+def projectionLaw : Path Json (projection fixture) (objectOf [pair "schema" (jsonText "branch-query-v1"), pair "query" (jsonText "Q-A01"), pair "observations" (jsonArray [noticeJSON (pair (pair branch hash) (pair (inr "T-1") withheld))])]) := refl
+
+def digestLaw : Path (List Bool) [validDigest hash, validDigest "{hash}0", validDigest "F566df786e7c5f2f51e4021a6d17e2404359305d090da931e1c6a4d56fd691b5", validDigest "xxxx"] [true, false, false, false] := refl
+
+def capacityLaw : Path (List Bool) [withinLimits 0 0, withinLimits 32 44, withinLimits 31 45, withinLimits 33 43, withinLimits 33 45] [true, true, false, false, false] := refl
