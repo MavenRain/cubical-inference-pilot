@@ -1,0 +1,22 @@
+import "frame-model.lang"
+import "frame-field-laws.lang" (delivery, fromRow, toRow, original, compareTo)
+import "frame-kit.lang" (kit)
+import "frame-errand.lang" (errandProgram)
+import "frames.lang" (certify)
+import "checking.lang" (Source, CheckedSource, objectOf)
+import "output.lang" (stopWith)
+import "tests.lang" (Edit, runAll, interruptTests, mutate)
+import "test-runner.lang" (Case)
+import "field-tests.lang" (rejectErrand)
+import "dual-tests.lang" (containsPart)
+
+def body : Source := resultCase Conflict Transport Source (fun (_ : Conflict) => "") (errandProgram delivery fromRow (toRow original)) (compareTo original)
+def repeated : Edit := pair "(witness (movement1 @ i))" "(witness (movement0 @ i))"
+def mislabelled : Edit := pair "(owned label1 (second grant1))" "(owned label0 (second grant1))"
+def wrongReading : Edit := pair "(owner1 @ i) (second (first grant1))" "(owner1 @ i) \"other\""
+def changeLaw : Path (List Bool) [containsPart "(witness (movement0 @ i)), (witness (movement0 @ i))" (mutate body repeated), containsPart "(owned label0 (second grant1))" (mutate body mislabelled), containsPart "owner1 @ i) \"other\"" (mutate body wrongReading)] [true, true, true] := refl
+
+def rejectedEdits : Json -> List Case := fun (j : Json) => ([pair "repeated group member" (rejectErrand repeated "allFields" "TYPE_MISMATCH" j), pair "wrong label in group" (rejectErrand mislabelled "movement1" "TYPE_MISMATCH" j), pair "wrong value in group" (rejectErrand wrongReading "movement1" "PATH_END" j)])
+def useChecked : Source -> CheckedSource -> Script ExitCode := fun (e : Source) => resultCase Text Source (Script ExitCode) stopWith (fun (_ : Source) => runAll (rejectedEdits (objectOf [pair "errand" (jsonText e)])))
+def control : Source -> Script ExitCode := fun (core : Source) => resultCase Conflict Transport (Script ExitCode) (fun (_ : Conflict) => stopWith "missing-control") (fun (t : Transport) => certify core delivery fromRow (toRow original) t useChecked) (compareTo original)
+def checks : Entry := entryOf 8388608 4 (kit control) interruptTests

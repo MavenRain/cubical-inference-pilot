@@ -1,0 +1,11 @@
+import "frame-group.lang"
+import "frame-model.lang"
+import "frame-view.lang" (Label)
+import "frame-field-laws.lang" (tagReading, tripReading, original, partial)
+
+def tracking : Label := pair "delivery" "tracking"
+def receipt : Label := pair "delivery" "receipt"
+def readings : Group := [pair tracking tagReading, pair receipt tripReading]
+def owners : GroupIndex := [pair tracking (pair "parcel" partial), pair receipt (pair "trip" original)]
+def indexingLaw : Path (Prod GroupIndex Keyed) (pair (indexOf readings) (witness (owned tracking tagReading))) (pair owners (pair tracking tagReading)) := refl
+def retain : (S : Type 0) -> (c : S -> Binding) -> Path (Prod (S -> Binding) Group) (witness (anchor S c readings)) (pair c readings) := fun (S : Type 0) (c : S -> Binding) => refl

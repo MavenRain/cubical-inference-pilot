@@ -1,0 +1,17 @@
+import "frame-model.lang" (Binding, Reading, Stamp)
+import "frame-view.lang" (Label)
+import "frame-route.lang" (project)
+
+-- Each entry has its own label and owner. Anchor the ordered list to
+-- the chart once, so every field can use the same changing slot type.
+def Keyed : Type 0 := Prod Label Reading
+def ContextKey : Type 0 := Prod Label Stamp
+def keyOf : Keyed -> ContextKey := fun (x : Keyed) => pair (first x) (first (second x))
+def Owned : Label -> Stamp -> Type 0 := fun (l : Label) (k : Stamp) => fiber Keyed ContextKey keyOf (pair l k)
+def owned : (l : Label) -> (r : Reading) -> Owned l (first r) := fun (l : Label) (r : Reading) => pack (pair l r) refl
+
+def Group : Type 0 := List Keyed
+def GroupIndex : Type 0 := List ContextKey
+def indexOf : Group -> GroupIndex := project Keyed ContextKey keyOf
+def Anchored : (S : Type 0) -> (S -> Binding) -> GroupIndex -> Type 0 := fun (S : Type 0) (c : S -> Binding) (ks : GroupIndex) => fiber (Prod (S -> Binding) Group) (Prod (S -> Binding) GroupIndex) (fun (xs : Prod (S -> Binding) Group) => pair (first xs) (indexOf (second xs))) (pair c ks)
+def anchor : (S : Type 0) -> (c : S -> Binding) -> (xs : Group) -> Anchored S c (indexOf xs) := fun (S : Type 0) (c : S -> Binding) (xs : Group) => pack (pair c xs) refl

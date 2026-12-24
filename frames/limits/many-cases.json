@@ -1,0 +1,67 @@
+{
+  "schema": "frame-cases-v1",
+  "source": {
+    "sentence": "Eight slots with four item fields and four entry fields.",
+    "binding": {
+      "schema": "bound-frame-v1", "frame": "many",
+      "mentions": ["Ann", "Ben", "Cal", "Dan", "Eve", "Fay", "Gus", "Hal"],
+      "roles": {"a": "Ann", "b": "Ben", "c": "Cal", "d": "Dan", "e": "Eve", "f": "Fay", "g": "Gus", "h": "Hal"},
+      "keys": {"id": "Z-1", "row": "R-1"}, "status": "seen", "interval": null,
+      "fields": {"one": "V-1", "two": "V-2", "three": "V-3", "four": "V-4", "five": "V-5", "six": "V-6", "seven": "V-7", "eight": "V-8"}
+    }
+  },
+  "cases": [
+    {
+      "id": "all",
+      "sentence": "The same entry with the first slot moved to the end.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "many",
+        "mentions": ["Ben", "Cal", "Dan", "Eve", "Fay", "Gus", "Hal", "Ann"],
+        "roles": {"a": "Ann", "b": "Ben", "c": "Cal", "d": "Dan", "e": "Eve", "f": "Fay", "g": "Gus", "h": "Hal"},
+        "keys": {"id": "Z-1", "row": "R-1"}, "status": "seen", "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "many", "status": "aligned",
+        "sourceOrder": ["a", "b", "c", "d", "e", "f", "g", "h"],
+        "targetOrder": ["b", "c", "d", "e", "f", "g", "h", "a"],
+        "forward": [7, 0, 1, 2, 3, 4, 5, 6], "inverse": [1, 2, 3, 4, 5, 6, 7, 0],
+        "fields": {
+          "one": {"status": "transferred", "owner": "item", "keys": {"id": "Z-1"}, "state": null, "interval": null, "value": "V-1", "witness": "movement0"},
+          "two": {"status": "transferred", "owner": "entry", "keys": {"id": "Z-1", "row": "R-1"}, "state": "seen", "interval": null, "value": "V-2", "witness": "movement1"},
+          "three": {"status": "transferred", "owner": "item", "keys": {"id": "Z-1"}, "state": null, "interval": null, "value": "V-3", "witness": "movement2"},
+          "four": {"status": "transferred", "owner": "entry", "keys": {"id": "Z-1", "row": "R-1"}, "state": "seen", "interval": null, "value": "V-4", "witness": "movement3"},
+          "five": {"status": "transferred", "owner": "item", "keys": {"id": "Z-1"}, "state": null, "interval": null, "value": "V-5", "witness": "movement4"},
+          "six": {"status": "transferred", "owner": "entry", "keys": {"id": "Z-1", "row": "R-1"}, "state": "seen", "interval": null, "value": "V-6", "witness": "movement5"},
+          "seven": {"status": "transferred", "owner": "item", "keys": {"id": "Z-1"}, "state": null, "interval": null, "value": "V-7", "witness": "movement6"},
+          "eight": {"status": "transferred", "owner": "entry", "keys": {"id": "Z-1", "row": "R-1"}, "state": "seen", "interval": null, "value": "V-8", "witness": "movement7"}
+        }
+      }
+    },
+    {
+      "id": "alternating",
+      "sentence": "Another entry for the same item with the slots in reverse order.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "many",
+        "mentions": ["Hal", "Gus", "Fay", "Eve", "Dan", "Cal", "Ben", "Ann"],
+        "roles": {"a": "Ann", "b": "Ben", "c": "Cal", "d": "Dan", "e": "Eve", "f": "Fay", "g": "Gus", "h": "Hal"},
+        "keys": {"id": "Z-1", "row": "R-2"}, "status": "seen", "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "many", "status": "aligned",
+        "sourceOrder": ["a", "b", "c", "d", "e", "f", "g", "h"],
+        "targetOrder": ["h", "g", "f", "e", "d", "c", "b", "a"],
+        "forward": [7, 6, 5, 4, 3, 2, 1, 0], "inverse": [7, 6, 5, 4, 3, 2, 1, 0],
+        "fields": {
+          "one": {"status": "transferred", "owner": "item", "keys": {"id": "Z-1"}, "state": null, "interval": null, "value": "V-1", "witness": "movement0"},
+          "two": {"status": "refused", "reason": "key-mismatch", "key": "row"},
+          "three": {"status": "transferred", "owner": "item", "keys": {"id": "Z-1"}, "state": null, "interval": null, "value": "V-3", "witness": "movement2"},
+          "four": {"status": "refused", "reason": "key-mismatch", "key": "row"},
+          "five": {"status": "transferred", "owner": "item", "keys": {"id": "Z-1"}, "state": null, "interval": null, "value": "V-5", "witness": "movement4"},
+          "six": {"status": "refused", "reason": "key-mismatch", "key": "row"},
+          "seven": {"status": "transferred", "owner": "item", "keys": {"id": "Z-1"}, "state": null, "interval": null, "value": "V-7", "witness": "movement6"},
+          "eight": {"status": "refused", "reason": "key-mismatch", "key": "row"}
+        }
+      }
+    }
+  ]
+}

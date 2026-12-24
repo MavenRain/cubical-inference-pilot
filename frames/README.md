@@ -69,7 +69,18 @@ langc run frame-cases.lang check frames/limits/eight.json frames/limits/eight-ca
 langc run frame-tests.lang checks
 ```
 
-The [14 integration checks](../frame-tests.lang) include two unmodified proof controls, seven edits rejected at the expected proof obligations, and five CLI checks. To audit the freeze, run `git diff --name-only b05059b HEAD -- '*.lang' '*.rzk'` at the M1 release commit. The result is empty. The second commit adds the two hiring inputs, generated results and documentation.
+The [14 integration checks](../frame-tests.lang) include two unmodified proof controls, seven edits rejected at the expected proof obligations, and five CLI checks. To audit the freeze, run `git diff --name-only b05059b 8432b33 -- '*.lang' '*.rzk'`. The result is empty. The [hiring commit](https://github.com/MavenRain/cubical-inference-pilot/commit/8432b33b5e470848288cee7b6ebca858046b86cb) adds the two inputs, generated results and documentation.
+
+### Follow-up on larger frames
+
+After the data-only experiment, a separate stress test found that the pinned Errand checker exhausted its memory arena when it checked eight transfers over seven or eight roles. Each field repeated the full chart proof. The [grouped construction](../frame-group.lang) now checks each field over its label and owner and transports the ordered group over the chart once. Rzk continues to check each field over the chart. The hiring experiment uses a single field and its saved proofs are unchanged.
+
+```sh
+langc run frame-cases.lang check frames/limits/many.json frames/limits/many-cases.json
+langc run frame-group-tests.lang checks
+```
+
+The [eight-field fixture](limits/many-cases.json) exercises two owners. The [results](results/many.jsonl) show all eight fields moving for the same entry. When the entry changes, only item fields at positions 0, 2, 4 and 6 move. The [negative checks](../frame-group-tests.lang) reject a repeated group member, a substituted label and a changed value. These cases exercise the declared size limits. The checker still has finite memory and a timeout.
 
 ## Write a declaration
 
@@ -106,7 +117,7 @@ A field can move when its owner requirements agree, its source supplies a value 
 
 ## What the proofs say
 
-- [Errand](../frame-errand.lang) regenerates a decision from typed inputs and checks it against the complete reported transport, including refusals. The [slot generator](../frame-slots.lang) builds a finite type and an equivalence for the permutation. The role `PathP` follows its univalent line. A [field path](../frame-view.lang) lives over that role chart, the frame and field label, and the owner's selected evidence.
+- [Errand](../frame-errand.lang) regenerates a decision from typed inputs and checks it against the complete reported transport, including refusals. The [slot generator](../frame-slots.lang) builds a finite type and an equivalence for the permutation. The role `PathP` follows its univalent line. A single [field path](../frame-view.lang) lives over that role chart, the frame and field label, and the owner's selected evidence. For multiple transfers, each `movement` preserves its label and owner and `allFields` places the group over the changing chart.
 - [Rzk](../frame-rzk.lang) checks both inverse equations on a tuple layout. Over the [Dedekind interval](../presentation.rzk) it checks a dependent line of presentations with the two supplied role rows at the boundaries. For each grant it checks a dependent cell indexed by the chart and an encoded owner stamp. The two endpoints carry the same value.
 - `forward[i]` is the zero-based target position of source mention `i`. The inverse reads back from the target. `movement0` denotes the first declared field's witness. A refused field has no movement witness.
 

@@ -10,3 +10,8 @@ def sample : Transport := pair (pair [1, 2, 0] [2, 0, 1]) [positive, negative]
 def text : Source := errandProgram delivery fromRow (toRow partial) sample
 def includes : Text -> Bool := fun (x : Text) => boolNot (textEq text (textReplace x "" text))
 def certificateLaw : Path (List Bool) [includes "def grant0 : Grant", includes "def grant1", includes "def movement0 : PathP", includes "def movement1", includes "def decisionLaw : Path Decision", includes "T-17", includes "(keyGap \"event\" absent)", includes "def agreement :", includes "def field0 : Path Label label0 (pair (first scheme) \"tracking\")", includes "def field1 :", includes "=> ([f (slot0 u), f (slot1 u), f (slot2 u)])"] [true, false, true, false, true, true, true, true, true, false, true] := refl
+
+def twice : Decisions := [positive, negative, pair "other" (sent tagReading)]
+def grantOrder : Path (List (List Source)) [grants [positive], grants [negative], grants twice] [["0"], [], ["0", "2"]] := refl
+def included : Source -> Source -> Bool := fun (program marker : Source) => boolNot (textEq program (textReplace marker "" program))
+def groupingLaw : Path (List Bool) [grouped [], grouped [negative, positive], grouped twice, included (movements twice) "def allFields : PathP", included (movements twice) "(witness (movement0 @ i)), (witness (movement2 @ i))", included (movements twice) "movement1", included (movements [negative, positive]) "def allFields", included (movements [negative, positive]) "def movement1 : PathP"] [false, false, true, true, true, false, false, true] := refl

@@ -1,0 +1,15 @@
+{
+  "schema": "semantic-frame-v1", "frame": "many",
+  "roles": ["a", "b", "c", "d", "e", "f", "g", "h"],
+  "order": "permutation", "states": ["seen"],
+  "owners": [
+    {"name": "item", "keys": ["id"], "interval": false, "states": []},
+    {"name": "entry", "keys": ["id", "row"], "interval": false, "states": ["seen"]}
+  ],
+  "fields": [
+    {"name": "one", "owner": "item"}, {"name": "two", "owner": "entry"},
+    {"name": "three", "owner": "item"}, {"name": "four", "owner": "entry"},
+    {"name": "five", "owner": "item"}, {"name": "six", "owner": "entry"},
+    {"name": "seven", "owner": "item"}, {"name": "eight", "owner": "entry"}
+  ]
+}

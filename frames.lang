@@ -4,10 +4,10 @@ import "frame-import.lang" (readRecord)
 import "frame-fields.lang" (decide)
 import "frame-output.lang" (conflictName, alignedReport, onChecked)
 import "frame-kit.lang" (kit)
-import "frame-errand.lang" (errandProgram)
+import "frame-errand.lang" (errandProgram, grouped)
 import "frame-rzk.lang" (rzkProgram)
 import "checking.lang" (Source, CheckedSource, checkSource, objectOf, every)
-import "output.lang" (writeResult, stopWith, verifyRzk)
+import "output.lang" (writeResult, stopWith, verifyRzk, moduleText)
 import "align-input.lang" (readJSON)
 import "pathc.lang" (arg, arity, inputOK, dispatch, onStop)
 
@@ -18,7 +18,8 @@ def recordFile : FrameSpec -> Text -> (Record -> Script ExitCode) -> Script Exit
 
 -- Keep the proofs behind the same two checker gates for CLI and fixture runs.
 def Receive : Type 0 := Source -> CheckedSource -> Script ExitCode
-def certify : Source -> FrameSpec -> Record -> Record -> Transport -> Receive -> Script ExitCode := fun (core : Source) (f : FrameSpec) (a b : Record) (t : Transport) (k : Receive) => scriptBind CheckedSource ExitCode (checkSource "{core}{errandProgram f a b t}") (resultCase Text Source (Script ExitCode) stopWith (fun (e : Source) => verifyRzk (rzkProgram a b t) (k e)))
+def withGroup : Bool -> Source -> (Source -> Script ExitCode) -> Script ExitCode := fun (multiple : Bool) (core : Source) (k : Source -> Script ExitCode) => boolIf multiple (fun (_ : Unit) => moduleText b"frame-group.lang" (fun (group : Source) => k "{core}{group}\n")) (fun (_ : Unit) => k core) unit
+def certify : Source -> FrameSpec -> Record -> Record -> Transport -> Receive -> Script ExitCode := fun (core : Source) (f : FrameSpec) (a b : Record) (t : Transport) (k : Receive) => withGroup (grouped (second t)) core (fun (base : Source) => scriptBind CheckedSource ExitCode (checkSource "{base}{errandProgram f a b t}") (resultCase Text Source (Script ExitCode) stopWith (fun (e : Source) => verifyRzk (rzkProgram a b t) (k e))))
 def present : Bool -> FrameSpec -> Record -> Record -> Transport -> Script ExitCode := fun (full : Bool) (f : FrameSpec) (a b : Record) (t : Transport) => kit (fun (core : Source) => certify core f a b t (fun (e : Source) (r : CheckedSource) => writeResult (onChecked full (alignedReport a b t) e r)))
 def compareRows : Bool -> FrameSpec -> Record -> Record -> Script ExitCode := fun (full : Bool) (f : FrameSpec) (a b : Record) => resultCase Conflict Transport (Script ExitCode) (fun (e : Conflict) => stopWith (conflictName e)) (present full f a b) (decide f a b)
 def Comparison : Type 0 := Prod Text (Prod (Prod Text Text) Bool)
