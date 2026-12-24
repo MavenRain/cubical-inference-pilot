@@ -1,0 +1,25 @@
+import "frame-model.lang"
+import "frame-route.lang" (roleOrder, rulesOf, vocabulary, people, permutationOf, lookupTag, project, has)
+import "frame-schema.lang" (atom, readArray, validText, decodeList)
+import "spans.lang" (validName)
+import "checking.lang" (fieldAt, strField, every)
+import "inference.lang" (sizedObject)
+import "field-types.lang" (validWindow)
+
+-- Inspect every declared key once. Unknown entries cannot disappear during projection.
+def distinctKeys : List Key -> List Key := fun (ks : List Key) => fold (fun (k : Key) (tail : List Key) => boolIf (has k tail) tail (cons k tail)) nil ks
+def allKeys : Rules -> List Key := fun (rs : Rules) => distinctKeys (fold (fun (r : Rule) (tail : List Key) => listAppend (first (second (second r))) tail) nil rs)
+def fieldNames : Rules -> List Field := project Rule Field (fun (r : Rule) => first r)
+def present : Json -> List Text -> List Text := fun (j : Json) (ks : List Text) => fold (fun (k : Text) (tail : List Text) => option tail (fun (_ : Json) => cons k tail) (jsonField j k)) nil ks
+def readPair : (Text -> Bool) -> Json -> Text -> Option (Prod Text Text) := fun (ok : Text -> Bool) (j : Json) (k : Text) => bind (validText ok (fieldAt j k)) (fun (v : Text) => some (pair k v))
+def readExact : (Text -> Bool) -> Json -> List Text -> Option (List (Prod Text Text)) := fun (ok : Text -> Bool) (j : Json) (ks : List Text) => boolIf (sizedObject j (natToInt (listLen ks))) (decodeList Text (Prod Text Text) (readPair ok j) ks) none
+def readPart : List Text -> Json -> Option (List (Prod Text Text)) := fun (ks : List Text) (j : Json) => readExact atom j (present j ks)
+def readWindow : Json -> Option (Option Bounds) := fun (j : Json) => boolIf (jsonIsNull j) (some none) (bind (jsonAsInt (fieldAt j "start")) (fun (x : Int) => bind (jsonAsInt (fieldAt j "end")) (fun (y : Int) => boolIf (boolAnd (sizedObject j 2) (validWindow (pair x y))) (some (some (pair x y))) none)))
+def readState : States -> Json -> Option (Option Status) := fun (ss : States) (j : Json) => boolIf (jsonIsNull j) (some none) (bind (jsonAsText j) (fun (s : Status) => boolIf (has s ss) (some (some s)) none))
+def readContext : FrameSpec -> Json -> Option Context := fun (f : FrameSpec) (j : Json) => bind (readPart (allKeys (rulesOf f)) (fieldAt j "keys")) (fun (ks : Keys) => bind (bind (jsonField j "status") (readState (vocabulary f))) (fun (s : Option Status) => bind (bind (jsonField j "interval") readWindow) (fun (w : Option Bounds) => some (pair ks (pair w s)))))
+def readEvidence : FrameSpec -> Json -> Option Evidence := fun (f : FrameSpec) (j : Json) => bind (readContext f j) (fun (c : Context) => bind (readPart (fieldNames (rulesOf f)) (fieldAt j "fields")) (fun (vs : Values) => some (pair c vs)))
+
+def bindName : List (Prod Person Role) -> Person -> Option Binding := fun (byName : List (Prod Person Role)) (p : Person) => bind (lookupTag Role p byName) (fun (r : Role) => some (pair r p))
+def reorder : Row -> List Person -> Option Row := fun (xs : Row) (ns : List Person) => boolIf (permutationOf ns (people xs)) (decodeList Person Binding (bindName (project Binding (Prod Person Role) (fun (b : Binding) => pair (second b) (first b)) xs)) ns) none
+def readRow : Roles -> Json -> Option Row := fun (rs : Roles) (j : Json) => bind (readExact validName (fieldAt j "roles") rs) (fun (xs : Row) => bind (readArray Person false (validText validName) (fieldAt j "mentions")) (reorder xs))
+def readBound : FrameSpec -> Json -> Option Record := fun (f : FrameSpec) (j : Json) => boolIf (every [sizedObject j 8, textEq (strField j "schema") "bound-frame-v1", textEq (strField j "frame") (first f)]) (fun (_ : Unit) => bind (readRow (roleOrder f) j) (fun (xs : Row) => bind (readEvidence f j) (fun (e : Evidence) => some (pair (first f) (pair xs e))))) (fun (_ : Unit) => none) unit

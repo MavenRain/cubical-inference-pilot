@@ -1,0 +1,27 @@
+import "frame-model.lang"
+import "frame-route.lang" (project)
+import "frame-literal.lang" (numbered, indexString, writeTag)
+import "checking.lang" (Source)
+
+-- Encode N positions as N copies of Unit. Each branch preserves its Unit
+-- parameter so the inverse equations reduce even for an abstract variable.
+def repeatAround : Text -> Int -> Source -> Source := fun (name : Text) (count : Int) (x : Source) => option "" (fun (n : Nat) => fold (fun (s : Source) => "({name} {s})") x n) (intToNat count)
+def slotShape : Int -> Source := fun (size : Int) => repeatAround "Sum Unit" (intSub size 1) "Unit"
+def injection : Int -> Int -> Text -> Source := fun (size i : Int) (u : Text) => repeatAround "inr" i (boolIf (intEq (intAdd i 1) size) u "(inl {u})")
+def chooseTerm : List Source -> Source := fun (xs : List Source) => fold (fun (x rest : Source) => boolIf (textEq rest "") x "(either {x} {rest})") "" xs
+def permutationTerm : Positions -> Source := fun (xs : Positions) => chooseTerm (project SlotIndex Source (fun (n : SlotIndex) => "slot{indexString n}") xs)
+def bindingTerm : Row -> Source := fun (xs : Row) => chooseTerm (project Binding Source (fun (x : Binding) => "(fun (_ : Unit) => {writeTag x})") xs)
+def numberedRow : Row -> List (Prod Int Binding) := numbered Binding
+def sizeOf : Row -> Int := fun (xs : Row) => natToInt (listLen xs)
+def showSlots : Row -> (Int -> Source) -> Source -> Source := fun (xs : Row) (f : Int -> Source) (sep : Source) => textJoin sep (project (Prod Int Binding) Source (fun (b : Prod Int Binding) => f (first b)) (numberedRow xs))
+def endpoints : Row -> Source -> Source := fun (xs : Row) (chart : Source) => "[{showSlots xs (fun (i : Int) => "{chart} (slot{intToText i} u)") ", "}]"
+def constructors : Row -> Source := fun (xs : Row) => showSlots xs (fun (i : Int) => "def slot{intToText i} : Unit -> Slot := fun (u : Unit) => {injection (sizeOf xs) i "u"}") "\n"
+def splitStep : Int -> Source -> (Int -> Source) -> Prod Int Binding -> Source -> Source := fun (n : Int) (motive : Source) (branch : Int -> Source) (x : Prod Int Binding) (rest : Source) => boolIf (textEq rest "") "(fun (u : Unit) => {branch (first x)})" "(fun (s{intToText (first x)} : {slotShape (intSub n (first x))}) => elim (fun (w : {slotShape (intSub n (first x))}) => {motive} {repeatAround "inr" (first x) "w"}) (fun (u : Unit) => {branch (first x)}) {rest} s{intToText (first x)})"
+def proveSlots : Row -> Source -> (Int -> Source) -> Source := fun (xs : Row) (motive : Source) (branch : Int -> Source) => fold (splitStep (sizeOf xs) motive branch) "" (numberedRow xs)
+def reflexive : Int -> Source := fun (_ : Int) => "refl"
+
+-- On a concrete slot the preimage equation reduces in either orientation.
+def centerAt : Int -> Source := fun (i : Int) => "pack (toSource (slot{intToText i} u)) refl"
+
+def finiteAction : Row -> Reindex -> Source := fun (xs : Row) (p : Reindex) => "def Slot : Type 0 := {slotShape (sizeOf xs)}\n{constructors xs}\ndef toTarget : Slot -> Slot := {permutationTerm (first p)}\ndef toSource : Slot -> Slot := {permutationTerm (second p)}\ndef AtReturn : Slot -> Type 0 := fun (s : Slot) => Path Slot (toTarget (toSource s)) s\ndef returning : (s : Slot) -> AtReturn s := {proveSlots xs "AtReturn" reflexive}\ndef Preimage : Slot -> Type 0 := fun (s : Slot) => fiber Slot Slot toTarget s\ndef centers : Center Slot toTarget := {proveSlots xs "Preimage" centerAt}\ndef AtCenter : Slot -> Type 0 := AtRefl Slot toTarget centers\ndef contraction : (s : Slot) -> AtCenter s := {proveSlots xs "AtCenter" reflexive}\ndef change : Equiv Slot Slot := fromCenter Slot toTarget centers contraction\ndef slotLine : Path Type 0 Slot Slot := glueLine Slot change\n"
+def displayLine : Row -> Source := fun (xs : Row) => "def chart : Slot -> Binding := {bindingTerm xs}\ndef roleLine : PathP (fun (i : I) => slotLine @ i -> Binding) (fun (s : Slot) => chart (toTarget s)) chart := fieldAlong Slot change Binding chart\ndef displayRow : (Slot -> Binding) -> Unit -> Row := fun (f : Slot -> Binding) (u : Unit) => ({endpoints xs "f"})\ndef agreement : (u : Unit) -> Path (Prod Row Row) (pair (displayRow (roleLine @ i0) u) (displayRow (roleLine @ i1) u)) (pair (surface origin) (surface destination)) := fun (u : Unit) => refl\n"

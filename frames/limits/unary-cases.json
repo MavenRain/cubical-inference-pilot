@@ -1,0 +1,24 @@
+{
+  "schema": "frame-cases-v1",
+  "source": {
+    "sentence": "Unary input.",
+    "binding": {
+      "schema": "bound-frame-v1", "frame": "unary", "mentions": ["Lee"],
+      "roles": {"single": "Lee"}, "keys": {}, "status": null, "interval": null, "fields": {}
+    }
+  },
+  "cases": [
+    {
+      "id": "singleton",
+      "sentence": "Unary output.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "unary", "mentions": ["Lee"],
+        "roles": {"single": "Lee"}, "keys": {}, "status": null, "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "unary", "status": "aligned", "sourceOrder": ["single"], "targetOrder": ["single"],
+        "forward": [0], "inverse": [0], "fields": {}
+      }
+    }
+  ]
+}

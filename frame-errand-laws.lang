@@ -1,0 +1,12 @@
+import "frame-model.lang"
+import "frame-errand.lang"
+import "frame-field-laws.lang" (parcel, delivery, source, sent, refused, tagReading, fromRow, partial, toRow)
+import "checking.lang" (Source)
+
+def positive : Verdict := pair "tracking" (sent tagReading)
+def negative : Verdict := pair "receipt" (refused (keyGap "event" absent))
+def caseLaw : Path (List Source) [resultTerm (pair 0 positive), resultTerm (pair 1 negative), grantTerm "delivery" (pair 1 negative), proofTerm (pair 1 negative)] ["(pair \"tracking\" (resOk Denial Grant grant0))", "(pair \"receipt\" (resErr Denial Grant (keyGap \"event\" absent)))", "", ""] := refl
+def sample : Transport := pair (pair [1, 2, 0] [2, 0, 1]) [positive, negative]
+def text : Source := errandProgram delivery fromRow (toRow partial) sample
+def includes : Text -> Bool := fun (x : Text) => boolNot (textEq text (textReplace x "" text))
+def certificateLaw : Path (List Bool) [includes "def grant0 : Grant", includes "def grant1", includes "def movement0 : PathP", includes "def movement1", includes "def decisionLaw : Path Decision", includes "T-17", includes "(keyGap \"event\" absent)", includes "def agreement :", includes "def field0 : Path Label label0 (pair (first scheme) \"tracking\")", includes "def field1 :", includes "=> ([f (slot0 u), f (slot1 u), f (slot2 u)])"] [true, false, true, false, true, true, true, true, true, false, true] := refl

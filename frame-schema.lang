@@ -1,0 +1,21 @@
+import "frame-model.lang"
+import "frame-route.lang" (project, unique, subset, lookupTag)
+import "checking.lang" (fieldAt, strField, every)
+import "inference.lang" (sizedObject)
+
+-- The proof generator expands a finite slot type, so cap all declaration lists.
+def bounded : Bool -> Int -> Bool := fun (allowEmpty : Bool) (n : Int) => boolAnd (intLe (boolIf allowEmpty 0 1) n) (intLe n 8)
+def letters : Text := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+def alphanumeric : Text := "{letters}0123456789"
+def atom : Text -> Bool := fun (s : Text) => boolAnd (intLe (natToInt (textByteLen s)) 48) (option false (fun (_ : Text) => true) (patMatchWhole (matched (then (oneOrMore (oneOf alphanumeric)) (zeroOrMore (then (oneOf "-") (oneOrMore (oneOf alphanumeric)))))) s))
+def symbol : Text -> Bool := fun (s : Text) => every [intLe (natToInt (textByteLen s)) 32, atom s, option false (fun (_ : Text) => true) (patMatchWhole (matched (then (oneOf letters) (zeroOrMore (oneOf "{alphanumeric}-")))) s)]
+def decodeList : (A B : Type 0) -> (A -> Option B) -> List A -> Option (List B) := fun (A B : Type 0) (f : A -> Option B) (xs : List A) => fold (fun (x : A) (tail : Option (List B)) => bind tail (fun (ys : List B) => bind (f x) (fun (y : B) => some (cons y ys)))) (some nil) xs
+def readArray : (A : Type 0) -> Bool -> (Json -> Option A) -> Json -> Option (List A) := fun (A : Type 0) (allowEmpty : Bool) (read : Json -> Option A) (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (bounded allowEmpty (natToInt (listLen xs))) (fun (_ : Unit) => decodeList Json A read xs) (fun (_ : Unit) => none) unit)
+def validText : (Text -> Bool) -> Json -> Option Text := fun (ok : Text -> Bool) (j : Json) => bind (jsonAsText j) (fun (s : Text) => boolIf (ok s) (some s) none)
+def symbols : Bool -> Json -> Option (List Text) := fun (allowEmpty : Bool) (j : Json) => bind (readArray Text allowEmpty (validText symbol) j) (fun (xs : List Text) => boolIf (unique xs) (some xs) none)
+def readOrder : Text -> Option Mobility := fun (s : Text) => boolIf (textEq s "permutation") (some permute) (boolIf (textEq s "fixed") (some fixed) none)
+def readOwner : States -> Json -> Option Owner := fun (ss : States) (j : Json) => bind (symbols false (fieldAt j "keys")) (fun (ks : List Key) => bind (symbols true (fieldAt j "states")) (fun (allowed : States) => bind (jsonAsBool (fieldAt j "interval")) (fun (w : Bool) => boolIf (every [sizedObject j 4, symbol (strField j "name"), subset allowed ss]) (some (pair (strField j "name") (pair ks (pair (boolIf w exactWindow timeless) allowed)))) none)))
+def readRule : List Owner -> Json -> Option Rule := fun (os : List Owner) (j : Json) => bind (lookupTag (Prod (List Key) (Prod WindowRule States)) (strField j "owner") os) (fun (spec : Prod (List Key) (Prod WindowRule States)) => boolIf (boolAnd (sizedObject j 2) (symbol (strField j "name"))) (some (pair (strField j "name") (pair (strField j "owner") spec))) none)
+def fieldsFor : List Owner -> Json -> Option Rules := fun (os : List Owner) (j : Json) => bind (readArray Rule true (readRule os) j) (fun (rs : Rules) => boolIf (every [unique (project Owner OwnerName (fun (o : Owner) => first o) os), unique (project Rule Field (fun (r : Rule) => first r) rs), subset (project Owner OwnerName (fun (o : Owner) => first o) os) (project Rule OwnerName (fun (r : Rule) => first (second r)) rs)]) (some rs) none)
+def readRules : States -> Json -> Option Rules := fun (ss : States) (j : Json) => bind (readArray Owner true (readOwner ss) (fieldAt j "owners")) (fun (os : List Owner) => fieldsFor os (fieldAt j "fields"))
+def readFrame : Json -> Option FrameSpec := fun (j : Json) => bind (symbols false (fieldAt j "roles")) (fun (rs : Roles) => bind (readOrder (strField j "order")) (fun (m : Mobility) => bind (symbols true (fieldAt j "states")) (fun (ss : States) => bind (readRules ss j) (fun (fs : Rules) => boolIf (every [sizedObject j 7, textEq (strField j "schema") "semantic-frame-v1", symbol (strField j "frame")]) (some (pair (strField j "frame") (pair rs (pair m (pair ss fs))))) none))))

@@ -1,0 +1,13 @@
+import "frame-model.lang"
+import "frame-study.lang"
+import "frame-output-laws.lang" (sampleReport)
+import "frame-output.lang" (checkers)
+import "frame-field-laws.lang" (fromRow, partial, toRow)
+import "checking.lang" (asObject, fieldAt, strField, boolField)
+
+def trial : Trial := pair "one" (pair (pair fromRow (toRow partial)) sampleReport)
+def passed : Json := observation trial sampleReport checkers
+def failed : Json := observation trial (asObject "\{\"status\":\"abstained\"}") (jsonArray [])
+def observed : Json -> Prod Bool (Prod Json Json) := fun (j : Json) => pair (boolField j "matched") (pair (fieldAt j "actual") (fieldAt j "checkedBy"))
+def reportLaw : Path (List (Prod Bool (Prod Json Json))) [observed passed, observed failed] [pair true (pair sampleReport checkers), pair false (pair (asObject "\{\"status\":\"abstained\"}") (jsonArray []))] := refl
+def acceptanceLaw : Path (Prod Text (Prod ExitCode ExitCode)) (pair (strField passed "id") (pair (overall [passed, passed]) (overall [passed, failed, passed]))) (pair "one" (pair (exitCodeOf 0) (exitCodeOf 1))) := refl

@@ -1,0 +1,63 @@
+-- Closed declarations. The decoder resolves every field to its owner.
+def FrameName : Type 0 := Text
+def Role : Type 0 := Text
+def Person : Type 0 := Text
+def Key : Type 0 := Text
+def Identifier : Type 0 := Text
+def Status : Type 0 := Text
+def OwnerName : Type 0 := Text
+def Field : Type 0 := Text
+def Value : Type 0 := Text
+def Roles : Type 0 := List Role
+def States : Type 0 := List Status
+def Mobility : Type 0 := Sum Unit Unit
+def fixed : Mobility := inl unit
+def permute : Mobility := inr unit
+def WindowRule : Type 0 := Sum Unit Unit
+def timeless : WindowRule := inl unit
+def exactWindow : WindowRule := inr unit
+def Owner : Type 0 := Prod OwnerName (Prod (List Key) (Prod WindowRule States))
+def Rule : Type 0 := Prod Field Owner
+def Rules : Type 0 := List Rule
+def FrameSpec : Type 0 := Prod FrameName (Prod Roles (Prod Mobility (Prod States Rules)))
+
+-- Row order is mention order. Each binding records its semantic role.
+def Binding : Type 0 := Prod Role Person
+def Row : Type 0 := List Binding
+def Bounds : Type 0 := Prod Int Int
+def Keys : Type 0 := List (Prod Key Identifier)
+def Values : Type 0 := List (Prod Field Value)
+def Context : Type 0 := Prod Keys (Prod (Option Bounds) (Option Status))
+def Evidence : Type 0 := Prod Context Values
+def Record : Type 0 := Prod FrameName (Prod Row Evidence)
+def SlotIndex : Type 0 := Nat
+def Positions : Type 0 := List SlotIndex
+def Reindex : Type 0 := Prod Positions Positions
+def Conflict : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def wrongFrame : Conflict := inl (inl unit)
+def wrongPeople : Conflict := inl (inr unit)
+def wrongRoles : Conflict := inr (inl unit)
+def wrongOrder : Conflict := inr (inr unit)
+def Alignment : Type 0 := Result Conflict Reindex
+
+-- A stamp records exactly the evidence selected by the owner declaration.
+def Stamp : Type 0 := Prod OwnerName Context
+def Reading : Type 0 := Prod Stamp Value
+def Grant : Type 0 := Prod Reading Reading
+def Gap : Type 0 := Sum Unit Unit
+def absent : Gap := inl unit
+def changed : Gap := inr unit
+def TimeGap : Type 0 := Sum Unit (Sum Unit Unit)
+def noWindow : TimeGap := inl unit
+def overlaps : TimeGap := inr (inl unit)
+def disjoint : TimeGap := inr (inr unit)
+def Denial : Type 0 := Sum (Prod Key Gap) (Sum TimeGap (Sum Gap Gap))
+def keyGap : Key -> Gap -> Denial := fun (k : Key) (g : Gap) => inl (pair k g)
+def windowGap : TimeGap -> Denial := fun (g : TimeGap) => inr (inl g)
+def stateGap : Gap -> Denial := fun (g : Gap) => inr (inr (inl g))
+def valueGap : Gap -> Denial := fun (g : Gap) => inr (inr (inr g))
+def Transfer : Type 0 := Result Denial Grant
+def Verdict : Type 0 := Prod Field Transfer
+def Decisions : Type 0 := List Verdict
+def Transport : Type 0 := Prod Reindex Decisions
+def Decision : Type 0 := Result Conflict Transport

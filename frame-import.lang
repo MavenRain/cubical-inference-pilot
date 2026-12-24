@@ -1,0 +1,18 @@
+import "frame-model.lang"
+import "frame-bound.lang" (readBound)
+import "checking.lang" (strField, fieldAt, objectOf)
+import "field-record.lang" (Document, readDocument)
+import "read-embedding.lang" (Attachments)
+
+def Parsed : Type 0 := Result Text Record
+def decodeBound : FrameSpec -> Json -> Parsed := fun (f : FrameSpec) (j : Json) => boolIf (textEq (strField j "frame") (first f)) (option (resErr Text Record "invalid-binding") (resOk Text Record) (readBound f j)) (resErr Text Record "frame-mismatch")
+
+-- Only the compatibility adapter knows the old nested parcel format.
+-- Validate the original summary and its order code before translating it.
+def Item : Type 0 := Prod Text Json
+def takeAs : Json -> Text -> Text -> List Item -> List Item := fun (j : Json) (old new : Text) (xs : List Item) => option xs (fun (v : Json) => cons (pair new v) xs) (jsonField j old)
+def oldKeys : Json -> Json -> Json := fun (fields parcel : Json) => objectOf (takeAs parcel "carrier" "carrier" (takeAs parcel "id" "parcel" (takeAs fields "event" "event" [])))
+def oldValues : Json -> Json := fun (fields : Json) => objectOf (takeAs fields "tracking" "tracking" (takeAs fields "receipt" "receipt" []))
+def translate : Json -> Json -> Json := fun (e fields : Json) => objectOf [pair "schema" (jsonText "bound-frame-v1"), pair "frame" (fieldAt e "frame"), pair "roles" (fieldAt e "roles"), pair "mentions" (fieldAt e "mentions"), pair "keys" (oldKeys fields (fieldAt fields "parcel")), pair "fields" (oldValues fields), pair "interval" (fieldAt fields "interval"), pair "status" (fieldAt fields "status")]
+def convert : FrameSpec -> Json -> Document -> Parsed := fun (f : FrameSpec) (j : Json) (d : Document) => option (decodeBound f (translate (option j (fun (v : Json) => v) (jsonField j "embedding")) (fieldAt j "fields"))) (fun (_ : Attachments) => resErr Text Record "bundle-unsupported") (second (first d))
+def readRecord : FrameSpec -> Json -> Parsed := fun (f : FrameSpec) (j : Json) => boolIf (textEq (strField j "schema") "bound-frame-v1") (fun (_ : Unit) => decodeBound f j) (fun (_ : Unit) => resultCase Text Document Parsed (resErr Text Record) (convert f j) (readDocument j)) unit

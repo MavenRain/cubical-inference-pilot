@@ -1,0 +1,9 @@
+import "frame-model.lang"
+import "frame-route-laws.lang" (rAB, bound, exampleFrame)
+import "frame-field-laws.lang" (parcel, tagReading, refused)
+import "frame-literal.lang"
+import "checking.lang" (Source)
+
+def literalsLaw : Path (List Source) [writeRule (pair "tracking" parcel), writeSpec (exampleFrame fixed), writeRecord (bound rAB)] ["(pair \"tracking\" (pair \"parcel\" (pair [\"carrier\", \"parcel\"] (pair timeless []))))", "(pair \"loan\" (pair [\"lender\", \"borrower\"] (pair fixed (pair [] []))))", "(pair \"loan\" (pair [(pair \"lender\" \"Suri\"), (pair \"borrower\" \"Tao\")] (pair (pair [] (pair none none)) [])))"] := refl
+def issueLaw : Path (List Source) [writeReason (keyGap "event" absent), writeReason (windowGap noWindow), writeReason (windowGap overlaps), writeReason (windowGap disjoint), writeReason (stateGap changed), writeReason (valueGap absent)] ["(keyGap \"event\" absent)", "(windowGap noWindow)", "(windowGap overlaps)", "(windowGap disjoint)", "(stateGap changed)", "(valueGap absent)"] := refl
+def valuesLaw : Path (List Source) [writeReading tagReading, writeBounds (some (pair 1 2)), writeStatus (some "done"), writeIndices [2, 0, 1]] ["(pair (pair \"parcel\" (pair [(pair \"carrier\" \"POST\"), (pair \"parcel\" \"P-104\")] (pair none none))) \"T-17\")", "(some (pair 1 2))", "(some \"done\")", "[2, 0, 1]"] := refl

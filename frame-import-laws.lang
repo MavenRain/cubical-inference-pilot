@@ -1,0 +1,12 @@
+import "frame-model.lang"
+import "frame-import.lang"
+import "frame-route-laws.lang" (exampleFrame, bound, rBA)
+import "frame-field-laws.lang" (delivery, tripKeys)
+import "read-embedding.lang" (storedLoan, storedDelivery)
+import "field-record.lang" (recordJSON)
+import "field-data.lang" (evidenceA, windowA)
+import "checking.lang" (asObject)
+
+def loanImport : Path (List (Result Text Record)) [readRecord (exampleFrame permute) storedLoan, readRecord (exampleFrame permute) (asObject (textReplace "\"code\":\"S\"" "\"code\":\"I\"" (jsonPrint storedLoan))), readRecord delivery storedLoan, readRecord delivery jsonNull] [resOk Text Record (bound rBA), resErr Text Record "invalid-embedding", resErr Text Record "frame-mismatch", resErr Text Record "invalid-embedding"] := refl
+def observation : Result Text Record -> Result Text Evidence := resultCase Text Record (Result Text Evidence) (resErr Text Evidence) (fun (r : Record) => resOk Text Evidence (second (second r)))
+def recordImport : Path (Result Text Evidence) (observation (readRecord delivery (recordJSON storedDelivery evidenceA))) (resOk Text Evidence (pair (pair tripKeys (pair (some windowA) (some "completed"))) [pair "tracking" "T-17", pair "receipt" "R-28"])) := refl

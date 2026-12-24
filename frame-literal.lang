@@ -1,0 +1,27 @@
+import "frame-model.lang"
+import "frame-route.lang" (project, roleOrder, mobility, vocabulary, rulesOf, surface, evidenceOf)
+import "checking.lang" (Source)
+import "loan-proof.lang" (sourceLiteral)
+
+-- Print only constructors and escaped atoms. No declaration supplies proof syntax.
+def indexString : SlotIndex -> Text := fun (n : SlotIndex) => intToText (natToInt n)
+def tuple : Source -> Source -> Source := fun (x y : Source) => "(pair {x} {y})"
+def sequence : (A : Type 0) -> (A -> Source) -> List A -> Source := fun (A : Type 0) (f : A -> Source) (xs : List A) => "[{textJoin ", " (project A Source f xs)}]"
+def writeTags : List Text -> Source := sequence Text sourceLiteral
+def writeIndices : Positions -> Source := sequence SlotIndex indexString
+def writeTag : Prod Text Text -> Source := fun (p : Prod Text Text) => tuple (sourceLiteral (first p)) (sourceLiteral (second p))
+def writeList : List (Prod Text Text) -> Source := sequence (Prod Text Text) writeTag
+def writeBounds : Option Bounds -> Source := option "none" (fun (w : Bounds) => "(some (pair {intToText (first w)} {intToText (second w)}))")
+def writeStatus : Option Status -> Source := option "none" (fun (s : Status) => "(some {sourceLiteral s})")
+def writeContext : Context -> Source := fun (c : Context) => tuple (writeList (first c)) (tuple (writeBounds (first (second c))) (writeStatus (second (second c))))
+def writeRecord : Record -> Source := fun (v : Record) => tuple (sourceLiteral (first v)) (tuple (writeList (surface v)) (tuple (writeContext (first (evidenceOf v))) (writeList (second (evidenceOf v)))))
+def writeOwner : Owner -> Source := fun (o : Owner) => tuple (sourceLiteral (first o)) (tuple (writeTags (first (second o))) (tuple (either (fun (_ : Unit) => "timeless") (fun (_ : Unit) => "exactWindow") (first (second (second o)))) (writeTags (second (second (second o))))))
+def writeRule : Rule -> Source := fun (r : Rule) => tuple (sourceLiteral (first r)) (writeOwner (second r))
+def writeSpec : FrameSpec -> Source := fun (f : FrameSpec) => tuple (sourceLiteral (first f)) (tuple (writeTags (roleOrder f)) (tuple (either (fun (_ : Unit) => "fixed") (fun (_ : Unit) => "permute") (mobility f)) (tuple (writeTags (vocabulary f)) (sequence Rule writeRule (rulesOf f)))))
+def writeReading : Reading -> Source := fun (r : Reading) => tuple (tuple (sourceLiteral (first (first r))) (writeContext (second (first r)))) (sourceLiteral (second r))
+def writeGap : Gap -> Source := either (fun (_ : Unit) => "absent") (fun (_ : Unit) => "changed")
+def writeWindow : TimeGap -> Source := either (fun (_ : Unit) => "noWindow") (either (fun (_ : Unit) => "overlaps") (fun (_ : Unit) => "disjoint"))
+def writeReason : Denial -> Source := either (fun (k : Prod Key Gap) => "(keyGap {sourceLiteral (first k)} {writeGap (second k)})") (either (fun (w : TimeGap) => "(windowGap {writeWindow w})") (either (fun (s : Gap) => "(stateGap {writeGap s})") (fun (v : Gap) => "(valueGap {writeGap v})")))
+
+def emptyNumbered : (A : Type 0) -> Int -> List (Prod Int A) := fun (A : Type 0) (_ : Int) => nil
+def numbered : (A : Type 0) -> List A -> List (Prod Int A) := fun (A : Type 0) (xs : List A) => fold (fun (x : A) (more : Int -> List (Prod Int A)) (i : Int) => cons (pair i x) (more (intAdd i 1))) (emptyNumbered A) xs 0

@@ -1,0 +1,71 @@
+{
+  "schema": "frame-cases-v1",
+  "source": {
+    "sentence": "Suri lent Tao a bicycle.",
+    "binding": {
+      "schema": "bound-frame-v1", "frame": "loan", "mentions": ["Suri", "Tao"],
+      "roles": {"lender": "Suri", "borrower": "Tao"}, "status": "active",
+      "keys": {"loan": "L-1"}, "interval": null, "fields": {"agreement": "A-18"}
+    }
+  },
+  "cases": [
+    {
+      "id": "borrowed",
+      "sentence": "Tao borrowed a bicycle from Suri.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "loan", "mentions": ["Tao", "Suri"],
+        "roles": {"lender": "Suri", "borrower": "Tao"}, "status": "active",
+        "keys": {"loan": "L-1"}, "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "loan", "status": "aligned",
+        "sourceOrder": ["lender", "borrower"], "targetOrder": ["borrower", "lender"],
+        "forward": [1, 0], "inverse": [1, 0],
+        "fields": {"agreement": {
+          "status": "transferred", "owner": "contract", "keys": {"loan": "L-1"},
+          "state": "active", "interval": null, "value": "A-18", "witness": "movement0"
+        }}
+      }
+    },
+    {
+      "id": "other-loan",
+      "sentence": "Tao borrowed another bicycle from Suri.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "loan", "mentions": ["Tao", "Suri"],
+        "roles": {"lender": "Suri", "borrower": "Tao"}, "status": "active",
+        "keys": {"loan": "L-2"}, "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "loan", "status": "aligned",
+        "sourceOrder": ["lender", "borrower"], "targetOrder": ["borrower", "lender"],
+        "forward": [1, 0], "inverse": [1, 0],
+        "fields": {"agreement": {"status": "refused", "key": "loan", "reason": "key-mismatch"}}
+      }
+    },
+    {
+      "id": "proposed",
+      "sentence": "Suri proposed lending Tao a bicycle.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "loan", "mentions": ["Suri", "Tao"],
+        "roles": {"lender": "Suri", "borrower": "Tao"}, "status": "proposed",
+        "keys": {"loan": "L-1"}, "interval": null, "fields": {}
+      },
+      "expected": {
+        "frame": "loan", "status": "aligned",
+        "sourceOrder": ["lender", "borrower"], "targetOrder": ["lender", "borrower"],
+        "forward": [0, 1], "inverse": [0, 1],
+        "fields": {"agreement": {"status": "refused", "reason": "status-not-allowed"}}
+      }
+    },
+    {
+      "id": "reversed",
+      "sentence": "Tao lent Suri a bicycle.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "loan", "mentions": ["Tao", "Suri"],
+        "roles": {"lender": "Tao", "borrower": "Suri"}, "status": "active",
+        "keys": {"loan": "L-1"}, "interval": null, "fields": {}
+      },
+      "expected": {"status": "abstained", "reason": "role-conflict"}
+    }
+  ]
+}

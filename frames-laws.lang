@@ -1,0 +1,9 @@
+import "frames.lang" (Comparison, compareArgs, produce, rejected)
+import "frame-model.lang"
+import "frame-output-laws.lang" (sampleReport)
+import "frame-field-laws.lang" (delivery, fromRow, toRow, partial)
+import "frame-route-laws.lang" (exampleFrame, rAB, rSwitch, bound)
+import "checking.lang" (asObject)
+
+def compareLaw : Path (List (Option Comparison)) [compareArgs [b"f", b"a", b"b"], compareArgs [b"f", b"a", b"b", b"--bundle"], compareArgs [b"f", b"a"], compareArgs [b"f", b"", b"b"], compareArgs [b"", b"a", b"b"], compareArgs [b"f", b"a", b""], compareArgs [b"f", b"a", b"b", b"--unsafe"], compareArgs [b"f", b"a", b"b", b"--bundle", b"x"]] [some (pair "f" (pair (pair "a" "b") false)), some (pair "f" (pair (pair "a" "b") true)), none, none, none, none, none, none] := refl
+def decisionReportLaw : Path (Prod Json Json) (pair (produce delivery fromRow (toRow partial)) (produce (exampleFrame permute) (bound rAB) (bound rSwitch))) (pair sampleReport (asObject "\{\"status\":\"abstained\",\"reason\":\"role-conflict\"}")) := refl

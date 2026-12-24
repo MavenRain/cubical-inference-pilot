@@ -1,0 +1,25 @@
+import "frame-model.lang" (FrameSpec, Record)
+import "frame-route.lang" (project)
+import "frame-import.lang" (readRecord)
+import "frame-reference.lang" (reference)
+import "frame-study.lang" (Trial, runTrials)
+import "frames.lang" (declaration)
+import "field-record.lang" (Document, readDocument)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+import "pathc.lang" (dispatch, onStop, arity)
+
+def loanFiles : List Text := ["lender-first", "borrower-first"]
+def deliveryFiles : List Text := ["sender-courier-recipient", "sender-recipient-courier", "courier-sender-recipient", "courier-recipient-sender", "recipient-sender-courier", "recipient-courier-sender", "other-recipient", "swapped-roles"]
+def fieldFiles : List Text := ["book", "same-delivery", "later-delivery", "planned", "via", "adjacent", "overlap", "conflict", "bicycle", "other-carrier"]
+def square : (A : Type 0) -> List A -> List (Prod A A) := fun (A : Type 0) (xs : List A) => fold (fun (x : A) (rest : List (Prod A A)) => listAppend (project A (Prod A A) (fun (y : A) => pair x y) xs) rest) nil xs
+
+def Example : Type 0 := Prod Text (Prod Document Record)
+def Collect : Type 0 := List Example -> Script ExitCode
+def load : FrameSpec -> Text -> Text -> Collect -> Collect := fun (f : FrameSpec) (prefix name : Text) (k : Collect) (xs : List Example) => readJSON "{prefix}{name}.json" (fun (j : Json) => resultCase Text Document (Script ExitCode) stopWith (fun (d : Document) => resultCase Text Record (Script ExitCode) stopWith (fun (r : Record) => k (listAppend xs [pair name (pair d r)])) (readRecord f j)) (readDocument j))
+def testPair : Example -> Example -> Trial := fun (a b : Example) => pair "{first a}/{first b}" (pair (pair (second (second a)) (second (second b))) (reference (first (second a)) (first (second b))))
+def matrix : FrameSpec -> Collect := fun (f : FrameSpec) (xs : List Example) => runTrials f (project (Prod Example Example) Trial (fun (p : Prod Example Example) => testPair (first p) (second p)) (square Example xs))
+def runAll : Text -> Text -> List Text -> List Bytes -> Script ExitCode := fun (file prefix : Text) (files : List Text) (args : List Bytes) => boolIf (arity args 0) (declaration file (fun (f : FrameSpec) => fold (load f prefix) (matrix f) files [])) (stopWith "usage")
+def loans : Entry := entryOf 16777216 4 (dispatch (runAll "frames/loan.json" "examples/" loanFiles)) onStop
+def deliveries : Entry := entryOf 16777216 4 (dispatch (runAll "frames/delivery.json" "examples/" deliveryFiles)) onStop
+def fields : Entry := entryOf 16777216 4 (dispatch (runAll "frames/delivery.json" "examples/fields/" fieldFiles)) onStop

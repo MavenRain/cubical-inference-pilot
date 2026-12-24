@@ -1,0 +1,5 @@
+import "frame-matrix.lang" (square, loanFiles, deliveryFiles, fieldFiles)
+import "frame-route.lang" (project)
+
+def productLaw : Path (List (Prod Text Text)) (square Text ["x", "y"]) [pair "x" "x", pair "x" "y", pair "y" "x", pair "y" "y"] := refl
+def counts : Path (List Nat) (project (List Text) Nat (fun (files : List Text) => listLen (square Text files)) [loanFiles, deliveryFiles, fieldFiles]) [4, 64, 100] := refl

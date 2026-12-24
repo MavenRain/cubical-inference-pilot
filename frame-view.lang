@@ -1,0 +1,10 @@
+import "frame-model.lang"
+import "positive.lang" (glueLine, fieldAlong)
+
+-- The index includes the full role chart as well as the owner and field.
+def Label : Type 0 := Prod FrameName Field
+def Coordinate : Type 0 -> Type 0 := fun (S : Type 0) => Prod (S -> Binding) (Prod Label Stamp)
+def Situated : (S : Type 0) -> (S -> Binding) -> Label -> Stamp -> Type 0 := fun (S : Type 0) (chart : S -> Binding) (l : Label) (k : Stamp) => fiber (Prod (Coordinate S) Value) (Coordinate S) (fun (x : Prod (Coordinate S) Value) => first x) (pair chart (pair l k))
+def locate : (S : Type 0) -> (chart : S -> Binding) -> (l : Label) -> (v : Reading) -> Situated S chart l (first v) := fun (S : Type 0) (chart : S -> Binding) (l : Label) (v : Reading) => pack (pair (pair chart (pair l (first v))) (second v)) refl
+
+def fieldLaw : (S : Type 0) -> (e : Equiv S S) -> (c : S -> Binding) -> (l : Label) -> (x y : Reading) -> (owner : Path Stamp (first x) (first y)) -> (value : Path Value (second x) (second y)) -> PathP (fun (i : I) => Situated (glueLine S e @ i) (fieldAlong S e Binding c @ i) l (owner @ i)) (locate S (fun (s : S) => c (witness e s)) l x) (locate S c l y) := fun (S : Type 0) (e : Equiv S S) (c : S -> Binding) (l : Label) (x y : Reading) (owner : Path Stamp (first x) (first y)) (value : Path Value (second x) (second y)) (i : I) => locate (glueLine S e @ i) (fieldAlong S e Binding c @ i) l (pair (owner @ i) (value @ i))

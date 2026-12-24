@@ -1,0 +1,13 @@
+{
+  "schema": "semantic-frame-v1",
+  "frame": "loan",
+  "roles": ["lender", "borrower"],
+  "order": "permutation",
+  "states": ["active", "proposed", "cancelled"],
+  "owners": [
+    {"name": "contract", "keys": ["loan"], "interval": false, "states": ["active"]}
+  ],
+  "fields": [
+    {"name": "agreement", "owner": "contract"}
+  ]
+}

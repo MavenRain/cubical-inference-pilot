@@ -1,0 +1,9 @@
+import "frame-reference.lang"
+import "permutation.lang" (bca, cab)
+import "alignment.lang" (loanViews, parcelViews, roleConflict)
+import "field-data.lang" (evidenceA)
+import "field-policy.lang" (sameBox)
+import "checking.lang" (asObject, fieldAt)
+
+def directionsLaw : Path (List Json) [slots bca, slots cab, deliveryOrder bca, deliveryOrder cab, fieldAt (loanResult loanViews) "forward", fieldAt (deliveryResult evidenceA sameBox parcelViews) "forward", abstain roleConflict] [asObject "[1,2,0]", asObject "[2,0,1]", asObject "[\"courier\",\"recipient\",\"sender\"]", asObject "[\"recipient\",\"sender\",\"courier\"]", asObject "[1,0]", asObject "[2,1,0]", asObject "\{\"status\":\"abstained\",\"reason\":\"role-conflict\"}"] := refl
+def referenceLaw : Path Json (fieldAt (deliveryResult evidenceA sameBox parcelViews) "fields") (asObject "\{\"tracking\":\{\"status\":\"transferred\",\"owner\":\"parcel\",\"keys\":\{\"carrier\":\"POST\",\"parcel\":\"P-104\"},\"interval\":null,\"state\":null,\"value\":\"T-17\",\"witness\":\"movement0\"},\"receipt\":\{\"status\":\"refused\",\"reason\":\"missing-key\",\"key\":\"event\"}}") := refl

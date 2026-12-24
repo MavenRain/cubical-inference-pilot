@@ -1,0 +1,38 @@
+import "frame-model.lang"
+import "frame-route.lang" (project, people, rowRoles, surface)
+import "frame-schema.lang" (atom)
+import "frame-literal.lang" (numbered)
+import "checking.lang" (Source)
+import "rzk-proof.lang" (tag)
+
+-- The last coordinate is bare, so this also covers a one-role frame.
+def nested : List Source -> Source := fun (xs : List Source) => fold (fun (x tail : Source) => boolIf (textEq tail "") x "({x} , {tail})") "" xs
+def layout : Row -> Source := fun (xs : Row) => fold (fun (x : Prod Int Binding) (tail : Source) => boolIf (textEq tail "") "A" "Σ (x{intToText (first x)} : A) , {tail}") "" (numbered Binding xs)
+def descend : SlotIndex -> Source := fun (i : SlotIndex) => fold (fun (s : Source) => boolIf (textEq s "v") "second v" "second ({s})") "v" i
+def coordinate : Int -> SlotIndex -> Source := fun (n : Int) (i : SlotIndex) => boolIf (intEq (intAdd 1 (natToInt i)) n) (descend i) (boolIf (intEq 0 (natToInt i)) "first v" "first ({descend i})")
+def coordinates : Positions -> Source := fun (p : Positions) => nested (project SlotIndex Source (coordinate (natToInt (listLen p))) p)
+
+-- Atoms cannot contain an underscore. Escape hyphens as _h and delimit
+-- components with _z so the stamp can be read back without collisions.
+def escaped : Text -> Source := fun (x : Text) => boolIf (atom x) (textReplace "-" "_h" x) ""
+def keyToken : Prod Key Identifier -> Source := fun (x : Prod Key Identifier) => "{escaped (first x)}_z{escaped (second x)}"
+def timeToken : Bounds -> Source := fun (b : Bounds) => "time_z{escaped (intToText (first b))}_z{escaped (intToText (second b))}"
+def stateToken : Status -> Source := fun (s : Status) => "state_z{escaped s}"
+def contextToken : Context -> Source := fun (c : Context) => "{textJoin "_z" (project (Prod Key Identifier) Source keyToken (first c))}_z{option "noTime" timeToken (first (second c))}_z{option "noState" stateToken (second (second c))}"
+def stampToken : Stamp -> Source := fun (s : Stamp) => "{escaped (first s)}_z{contextToken (second s)}"
+def roleToken : Role -> Source := fun (r : Role) => "role-{escaped r}"
+def cellToken : Binding -> Source := fun (x : Binding) => "({roleToken (first x)} , {tag (second x)})"
+def writeRow : Row -> Source := fun (xs : Row) => nested (project Binding Source cellToken xs)
+
+def dataTypes : Row -> Source := fun (xs : Row) => "#data PersonName := {textJoin " | " (project Person Source tag (people xs))}\n#data Role := {textJoin " | " (project Role Source roleToken (rowRoles xs))}\n#define Binding : U := Σ (role : Role) , PersonName\n#define Layout (A : U) : U := {layout xs}\n"
+def rearrange : Reindex -> Source := fun (p : Reindex) => "#define forward (A : U) (v : Layout A) : Layout A := {coordinates (second p)}\n#define undo (A : U) (v : Layout A) : Layout A := {coordinates (first p)}\n#define forward-inverse (A : U) (v : Layout A) : forward A (undo A v) =_\{Layout A} v := refl\n#define inverse-forward (A : U) (v : Layout A) : undo A (forward A v) =_\{Layout A} v := refl\n"
+def eventLine : Row -> Row -> Source := fun (a b : Row) => "#define Field : U := Layout Binding\n#define action : Field -> Field := forward Binding\n#define mentions : Field := {writeRow a}\n#define aligned : Field := {writeRow b}\n#define event\n  : PathP (chart-line Field action) (mentions , \\ k -> mentions) (mentions , \\ k -> aligned)\n  := carry Field action mentions\n"
+
+def ownerTag : FrameName -> Field -> Text -> Reading -> Source := fun (frame label n : Text) (r : Reading) => "owner{n}-{escaped frame}_z{escaped label}_z{stampToken (first r)}"
+def valueTag : Text -> Reading -> Source := fun (n : Text) (r : Reading) => "value{n}-{escaped (second r)}"
+def point : Source -> Source -> Source -> Source := fun (i o v : Source) => "(event {i} , ({o} , ({v} , (refl , refl))))"
+def cell : Text -> Source -> Source -> Source -> Source -> Source := fun (n o v other w : Text) => "\n#data Owner{n} := {o} | missing{n}\n#data Value{n} := {v} | withheld{n}\n#define Cell{n} (i : II) (c : Chart Field action i) (k : Owner{n})\n  : U := Σ (d : Chart Field action i) , Σ (t : Owner{n}) , Σ (a : Value{n}) , Σ (ec : d =_\{Chart Field action i} c) , t =_\{Owner{n}} k\n#define movement{n}\n  : PathP (\\ i -> Cell{n} i (event i) {o})\n      {point "0_I" o v}\n      {point "1_I" other w}\n  := \\ i -> {point "i" o v}\n"
+def grantedCell : FrameName -> Field -> Text -> Grant -> Source := fun (frame label n : Text) (g : Grant) => cell n (ownerTag frame label n (first g)) (valueTag n (first g)) (ownerTag frame label n (second g)) (valueTag n (second g))
+def movementLine : FrameName -> Prod Int Verdict -> Source := fun (frame : FrameName) (x : Prod Int Verdict) => resultCase Denial Grant Source (fun (_ : Denial) => "") (grantedCell frame (first (second x)) (intToText (first x))) (second (second x))
+def agreementLine : Source := "\n#define agreement\n  : (second (event 0_I) *_1 , second (event 1_I) *_1) =_\{Pair Field} (mentions , aligned)\n  := refl\n"
+def rzkProgram : Record -> Record -> Transport -> Source := fun (a b : Record) (t : Transport) => "{dataTypes (surface a)}{rearrange (first t)}{eventLine (surface a) (surface b)}{textJoin "" (project (Prod Int Verdict) Source (movementLine (first a)) (numbered Verdict (second t)))}{agreementLine}"

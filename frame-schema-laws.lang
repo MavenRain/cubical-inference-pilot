@@ -1,0 +1,18 @@
+import "frame-model.lang"
+import "frame-schema.lang"
+import "checking.lang" (asObject)
+
+def sizeLaw : Path (List Bool) [bounded false (intSub 0 1), bounded true (intSub 0 1), bounded false 0, bounded false 1, bounded false 7, bounded false 8, bounded false 9, bounded true 0, bounded true 8, bounded true 9] [false, false, false, true, true, true, false, true, true, false] := refl
+def nameLaw : Path (List Bool) [symbol "a", symbol "x-Y9", symbol "Bad\n", symbol "9", symbol "", symbol "a_b", symbol "012345678901234567890123456789012", symbol "a1234567890123456789012345678901", symbol "a12345678901234567890123456789012", atom "0-1", atom "", atom "x'", symbol "a123456789012345678901234567890", symbol "x-", symbol "x--y", atom "x-9-y", atom "-", atom "-1", atom "x-", atom "x--y", atom "01234567890123456789012345678901234567890123456", atom "012345678901234567890123456789012345678901234567", atom "0123456789012345678901234567890123456789012345678"] [true, true, false, false, false, false, false, true, false, true, false, false, true, false, false, true, false, false, false, false, true, true, false] := refl
+
+def ownerExample : Text := "\{\"name\":\"item\",\"keys\":[\"id\"],\"interval\":false,\"states\":[\"seen\"]}"
+def fieldExample : Text := "\{\"name\":\"label\",\"owner\":\"item\"}"
+def description : Text := "\{\"schema\":\"semantic-frame-v1\",\"frame\":\"sample\",\"roles\":[\"actor\",\"witness\"],\"order\":\"permutation\",\"states\":[\"seen\"],\"owners\":[{ownerExample}],\"fields\":[{fieldExample}]}"
+def parse : Text -> Option FrameSpec := fun (s : Text) => readFrame (asObject s)
+def sampleOwner : Owner := pair "item" (pair ["id"] (pair timeless ["seen"]))
+def sampleSpec : FrameSpec := pair "sample" (pair ["actor", "witness"] (pair permute (pair ["seen"] [pair "label" sampleOwner])))
+def declarationLaw : Path (Option FrameSpec) (parse description) (some sampleSpec) := refl
+def tryEdit : Text -> Text -> Option FrameSpec := fun (a b : Text) => parse (textReplace a b description)
+def closedLaw : Path (List (Option FrameSpec)) [tryEdit "[\"actor\",\"witness\"]" "[]", tryEdit "witness" "actor", tryEdit "permutation" "unrestricted", tryEdit ownerExample "{ownerExample},{ownerExample}", tryEdit fieldExample "{fieldExample},{fieldExample}", tryEdit fieldExample "\{\"name\":\"label\",\"owner\":\"other\"}", tryEdit ownerExample (textReplace "seen" "other" ownerExample), tryEdit "[\"id\"]" "[]", tryEdit "[\"id\"]" "[\"id\",\"id\"]", tryEdit "false" "null", tryEdit "item" "<term>", tryEdit "\"frame\":" "\"extra\":4,\"frame\":"] [none, none, none, none, none, none, none, none, none, none, none, none] := refl
+def minimal : Text := "\{\"schema\":\"semantic-frame-v1\",\"frame\":\"tiny\",\"roles\":[\"only\"],\"order\":\"fixed\",\"states\":[],\"owners\":[],\"fields\":[]}"
+def minimalLaw : Path (Option FrameSpec) (parse minimal) (some (pair "tiny" (pair ["only"] (pair fixed (pair [] []))))) := refl

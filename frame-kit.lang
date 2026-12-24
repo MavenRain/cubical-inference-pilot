@@ -1,0 +1,7 @@
+import "checking.lang" (Source)
+import "output.lang" (moduleText)
+
+def assemble : Source -> Source -> Source -> Source -> Source -> Source := fun (glue model route fields view : Source) => "{glue}\n{model}\n{route}\n{fields}\n{view}\n"
+def kitLaw : Path Source (assemble "glue" "types" "route" "policy" "view") "glue\ntypes\nroute\npolicy\nview\n" := refl
+
+def kit : (Source -> Script ExitCode) -> Script ExitCode := fun (k : Source -> Script ExitCode) => moduleText b"positive.lang" (fun (glue : Source) => moduleText b"frame-model.lang" (fun (model : Source) => moduleText b"frame-route.lang" (fun (route : Source) => moduleText b"frame-fields.lang" (fun (fields : Source) => moduleText b"frame-view.lang" (fun (view : Source) => k (assemble glue model route fields view))))))

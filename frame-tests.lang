@@ -1,0 +1,27 @@
+import "checking.lang" (Source, objectOf, checkSource, CheckedSource, strField, asObject, fieldAt, every)
+import "frame-errand-laws.lang" (text)
+import "frame-rzk-laws.lang" (example)
+import "frame-kit.lang" (kit)
+import "field-tests.lang" (rejectErrand, rejectRzk)
+import "output.lang" (moduleText)
+import "rzk-proof.lang" (checkRzk)
+import "test-runner.lang" (Case, Outcome, Transcript, execTool, satisfies, denied, cleanRun, stdoutText)
+import "tests.lang" (Edit, mutate, runAll, interruptTests, beforeCases)
+import "dual-tests.lang" (containsPart)
+
+def labelEdit : Edit := pair "label0 : Label := (pair \"delivery\" \"tracking\")" "label0 : Label := (pair \"delivery\" \"receipt\")"
+def denialEdit : Edit := pair "keyGap \"event\" absent" "keyGap \"event\" changed"
+def valueEdit : Edit := pair "\"T-17\"))\ndef decisionLaw" "\"T-18\"))\ndef decisionLaw"
+def roleEdit : Edit := pair "(pair \"sender\" \"Nora\")) (fun" "(pair \"sender\" \"Theo\")) (fun"
+def changeOwner : Source -> Source := textReplace "(event 1_I , (owner0-delivery_ztracking_zparcel_zcarrier_zPOST_zparcel_zP_h104_znoTime_znoState" "(event 1_I , (missing0"
+def changeValue : Source -> Source := textReplace "(value0-T_h17 , (refl , refl))))\n  :=" "(withheld0 , (refl , refl))))\n  :="
+def changeRole : Source -> Source := textReplace "aligned : Field := ((role-recipient" "aligned : Field := ((role-sender"
+
+def editLaw : Path (List Bool) [containsPart "def label0 : Label := (pair \"delivery\" \"receipt\")" (mutate text labelEdit), containsPart "keyGap \"event\" changed" (mutate text denialEdit), containsPart "T-18" (mutate text valueEdit), containsPart "(pair \"sender\" \"Theo\")) (fun" (mutate text roleEdit), containsPart "(event 1_I , (missing0" (changeOwner example), containsPart "withheld0 , (refl" (changeValue example), containsPart "aligned : Field := ((role-sender" (changeRole example)] [true, true, true, true, true, true, true] := refl
+
+def accepted : CheckedSource -> Script Bool := resultCase Text Source (Script Bool) (fun (_ : Text) => scriptPure Bool false) (fun (_ : Source) => scriptPure Bool true)
+def variations : Json -> List Case := fun (j : Json) => ([pair "Errand original" (scriptBind CheckedSource Bool (checkSource (strField j "errand")) accepted), pair "Rzk original" (scriptBind CheckedSource Bool (checkRzk (strField j "rzk")) accepted), pair "Errand field label" (rejectErrand labelEdit "field0" "PATH_END" j), pair "Errand refusal" (rejectErrand denialEdit "decisionLaw" "PATH_END" j), pair "Errand value" (rejectErrand valueEdit "decisionLaw" "PATH_END" j), pair "Errand role" (rejectErrand roleEdit "agreement" "PATH_END" j), pair "Rzk owner" (rejectRzk changeOwner "missing0" j), pair "Rzk value" (rejectRzk changeValue "withheld0" j), pair "Rzk role" (rejectRzk changeRole "role-sender" j)])
+def command : Text -> List Bytes -> (Transcript -> Bool) -> Case := fun (title : Text) (argvs : List Bytes) (ok : Transcript -> Bool) => pair title (scriptBind Outcome Bool (execTool (cons b"run" argvs) b"") (fun (out : Outcome) => scriptPure Bool (satisfies ok out)))
+def inspect : Json -> Bool := fun (j : Json) => every [textEq (strField j "schema") "frame-comparison-v1", textEq (jsonPrint (fieldAt j "checkedBy")) "[\"errand\",\"rzk\"]", containsPart "def movement0 : PathP" (strField j "errand"), containsPart "#define movement0" (strField j "rzk"), textEq (strField (fieldAt (fieldAt (fieldAt j "decision") "fields") "agreement") "value") "A-18"]
+def cliCases : List Case := [command "checked bundle" [b"frame-cases.lang", b"bundle", b"frames/loan.json", b"frames/loan-cases.json", b"borrowed"] (fun (t : Transcript) => boolAnd (cleanRun t) (inspect (asObject (stdoutText t)))), command "abstention on export" [b"frame-cases.lang", b"bundle", b"frames/loan.json", b"frames/loan-cases.json", b"reversed"] (denied (exitCodeOf 2) "role-conflict"), command "mixed frames" [b"frames.lang", b"compare", b"frames/loan.json", b"examples/lender-first.json", b"examples/sender-courier-recipient.json"] (denied (exitCodeOf 2) "frame-mismatch"), command "malformed declaration" [b"frames.lang", b"compare", b"examples/lender-first.json", b"examples/lender-first.json", b"examples/borrower-first.json"] (denied (exitCodeOf 3) "invalid-declaration"), command "usage" [b"frames.lang", b"compare", b"frames/loan.json"] (denied (exitCodeOf 1) "usage")]
+def checks : Entry := entryOf 8388608 4 (kit (fun (core : Source) => moduleText b"presentation.rzk" (fun (base : Source) => runAll (beforeCases (variations (objectOf [pair "errand" (jsonText "{core}{text}"), pair "rzk" (jsonText "{base}\n{example}")])) cliCases)))) interruptTests

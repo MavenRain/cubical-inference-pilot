@@ -1,0 +1,23 @@
+import "frame-model.lang"
+import "frame-route.lang"
+
+def rAB : Row := [pair "lender" "Suri", pair "borrower" "Tao"]
+def rBA : Row := [pair "borrower" "Tao", pair "lender" "Suri"]
+def rSwitch : Row := [pair "borrower" "Suri", pair "lender" "Tao"]
+def rOther : Row := [pair "borrower" "Tao", pair "lender" "Uma"]
+def loanRoles : Roles := ["lender", "borrower"]
+def unmarked : Evidence := pair (pair [] (pair none none)) []
+def exampleFrame : Mobility -> FrameSpec := fun (m : Mobility) => pair "loan" (pair loanRoles (pair m (pair [] [])))
+def bound : Row -> Record := fun (xs : Row) => pair "loan" (pair xs unmarked)
+def tryRows : Mobility -> Row -> Alignment := fun (m : Mobility) (ys : Row) => align (exampleFrame m) (bound rAB) (bound ys)
+
+def reindexLaw : Path (List Alignment) [tryRows permute rAB, tryRows permute rBA, tryRows fixed rBA, tryRows fixed rAB, tryRows permute rSwitch, tryRows permute rOther, align (exampleFrame permute) (bound rAB) (pair "other" (pair rAB unmarked))] [resOk Conflict Reindex (pair [0, 1] [0, 1]), resOk Conflict Reindex (pair [1, 0] [1, 0]), resErr Conflict Reindex wrongOrder, resOk Conflict Reindex (pair [0, 1] [0, 1]), resErr Conflict Reindex wrongRoles, resErr Conflict Reindex wrongPeople, resErr Conflict Reindex wrongFrame] := refl
+def rABC : Row := [pair "sender" "Nora", pair "courier" "Theo", pair "recipient" "Paz"]
+def rCAB : Row := [pair "recipient" "Paz", pair "sender" "Nora", pair "courier" "Theo"]
+def cycleLaw : Path (Prod Reindex Reindex) (pair (indices rABC rCAB) (indices rCAB rABC)) (pair (pair [1, 2, 0] [2, 0, 1]) (pair [2, 0, 1] [1, 2, 0])) := refl
+
+def duplicateRole : Row := [pair "lender" "Suri", pair "lender" "Tao"]
+def duplicateName : Row := [pair "lender" "Suri", pair "borrower" "Suri"]
+def domainLaw : Path (List Alignment) [tryRows permute duplicateRole, tryRows permute duplicateName, align (exampleFrame permute) (bound duplicateRole) (bound duplicateRole), align (exampleFrame permute) (bound duplicateName) (bound duplicateName), align (exampleFrame permute) (pair "other" (pair rAB unmarked)) (bound rAB)] [resErr Conflict Reindex wrongRoles, resErr Conflict Reindex wrongPeople, resErr Conflict Reindex wrongRoles, resErr Conflict Reindex wrongPeople, resErr Conflict Reindex wrongFrame] := refl
+def missing : Row := [pair "lender" "Suri"]
+def domainOrderLaw : Path (List Bool) [permutationOf (rowRoles missing) loanRoles, permutationOf loanRoles (rowRoles missing), permittedOrder fixed rAB rABC, permittedOrder fixed rABC rAB] [false, false, false, false] := refl

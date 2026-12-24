@@ -1,0 +1,15 @@
+{
+  "schema": "semantic-frame-v1",
+  "frame": "delivery",
+  "roles": ["sender", "courier", "recipient"],
+  "order": "permutation",
+  "states": ["completed", "planned", "cancelled"],
+  "owners": [
+    {"name": "parcel", "keys": ["carrier", "parcel"], "interval": false, "states": []},
+    {"name": "trip", "keys": ["carrier", "parcel", "event"], "interval": true, "states": ["completed"]}
+  ],
+  "fields": [
+    {"name": "tracking", "owner": "parcel"},
+    {"name": "receipt", "owner": "trip"}
+  ]
+}

@@ -1,0 +1,15 @@
+import "frame-model.lang"
+import "frame-route.lang" (project, surface)
+import "frame-literal.lang" (numbered, tuple, writeSpec, writeRecord, writeReason, writeReading, writeIndices)
+import "frame-slots.lang" (finiteAction, displayLine)
+import "checking.lang" (Source)
+import "loan-proof.lang" (sourceLiteral)
+
+def Numbered : Type 0 := Prod Int Verdict
+def grantTerm : FrameName -> Numbered -> Source := fun (name : FrameName) (x : Numbered) => resultCase Denial Grant Source (fun (_ : Denial) => "") (fun (g : Grant) => "def label{intToText (first x)} : Label := {tuple (sourceLiteral name) (sourceLiteral (first (second x)))}\ndef field{intToText (first x)} : Path Label label{intToText (first x)} (pair (first scheme) {sourceLiteral (first (second x))}) := refl\ndef grant{intToText (first x)} : Grant := {tuple (writeReading (first g)) (writeReading (second g))}\n") (second (second x))
+def resultTerm : Numbered -> Source := fun (x : Numbered) => tuple (sourceLiteral (first (second x))) (resultCase Denial Grant Source (fun (d : Denial) => "(resErr Denial Grant {writeReason d})") (fun (_ : Grant) => "(resOk Denial Grant grant{intToText (first x)})") (second (second x)))
+def movement : Text -> Source := fun (n : Text) => "def owner{n} : Path Stamp (first (first grant{n})) (first (second grant{n})) := refl\ndef movement{n} : PathP (fun (i : I) => Situated (slotLine @ i) (roleLine @ i) label{n} (owner{n} @ i)) (locate Slot (roleLine @ i0) label{n} (first grant{n})) (locate Slot (roleLine @ i1) label{n} (second grant{n})) := fieldLaw Slot change chart label{n} (first grant{n}) (second grant{n}) owner{n} refl\n"
+def proofTerm : Numbered -> Source := fun (x : Numbered) => resultCase Denial Grant Source (fun (_ : Denial) => "") (fun (_ : Grant) => movement (intToText (first x))) (second (second x))
+def declared : FrameSpec -> Record -> Record -> Source := fun (f : FrameSpec) (a b : Record) => "def scheme : FrameSpec := {writeSpec f}\ndef origin : Record := {writeRecord a}\ndef destination : Record := {writeRecord b}\n"
+def checkPolicy : FrameName -> Reindex -> List Numbered -> Source := fun (name : FrameName) (p : Reindex) (vs : List Numbered) => "{textJoin "" (project Numbered Source (grantTerm name) vs)}def decisionLaw : Path Decision (decide scheme origin destination) (resOk Conflict Transport (pair {tuple (writeIndices (first p)) (writeIndices (second p))} [{textJoin ", " (project Numbered Source resultTerm vs)}])) := refl\n"
+def errandProgram : FrameSpec -> Record -> Record -> Transport -> Source := fun (f : FrameSpec) (a b : Record) (t : Transport) => "{declared f a b}\n{checkPolicy (first f) (first t) (numbered Verdict (second t))}\n{finiteAction (surface b) (first t)}{displayLine (surface b)}\n{textJoin "" (project Numbered Source proofTerm (numbered Verdict (second t)))}"

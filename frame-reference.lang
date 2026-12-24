@@ -1,0 +1,35 @@
+-- Test oracle. This imports the original two comparators and field policy,
+-- with no dependency on the generic interpreter or either proof generator.
+import "alignment.lang" (Conflict, Alignment, LoanPair, DeliveryPair, loanChange, deliveryChange, compareClaims)
+import "roles.lang" (Order)
+import "permutation.lang" (Permutation, Position, p0, p1, p2, destination)
+import "field-types.lang" (ReferenceKind, trackingKind, receiptKind, ParcelClaim)
+import "field-data.lang" (Evidence, intervalJSON, statusName, parcelOf)
+import "field-record.lang" (Document)
+import "field-policy.lang" (KeyPair, Occurrence, Transfer, ValuePair, Obstacle, Gap, TimeGap, authorize)
+import "field-output.lang" (intervalReason, gapReason)
+import "checking.lang" (objectOf)
+
+def abstain : Conflict -> Json := fun (e : Conflict) => objectOf [pair "status" (jsonText "abstained"), pair "reason" (jsonText (either (fun (_ : Unit) => "frame-mismatch") (either (fun (_ : Unit) => "participant-mismatch") (either (fun (_ : Unit) => "role-conflict") (fun (_ : Unit) => "unconfirmed-names"))) e))]
+def referenceReport : Text -> Json -> Json -> Json -> Json -> Json -> Json := fun (frame : Text) (a b f g fields : Json) => objectOf [pair "status" (jsonText "aligned"), pair "frame" (jsonText frame), pair "sourceOrder" a, pair "targetOrder" b, pair "forward" f, pair "inverse" g, pair "fields" fields]
+def two : Json -> Json -> Order -> Json := fun (a b : Json) => either (fun (_ : Unit) => jsonArray [a, b]) (fun (_ : Unit) => jsonArray [b, a])
+def loanOrder : Order -> Json := two (jsonText "lender") (jsonText "borrower")
+def loanSlots : Order -> Json := two (jsonInt 0) (jsonInt 1)
+def missingAgreement : Json := objectOf [pair "agreement" (objectOf [pair "status" (jsonText "refused"), pair "reason" (jsonText "missing-key"), pair "key" (jsonText "loan")])]
+def loanResult : LoanPair -> Json := fun (p : LoanPair) => referenceReport "loan" (loanOrder (first (first p))) (loanOrder (first (second p))) (loanSlots (loanChange p)) (loanSlots (loanChange (pair (second p) (first p)))) missingAgreement
+def three : Json -> Json -> Json -> Position -> Json := fun (a b c : Json) => either (fun (_ : Unit) => a) (either (fun (_ : Unit) => b) (fun (_ : Unit) => c))
+def arrange : (Position -> Json) -> Permutation -> Json := fun (show : Position -> Json) (p : Permutation) => jsonArray [show (destination p p0), show (destination p p1), show (destination p p2)]
+def slots : Permutation -> Json := arrange (three (jsonInt 0) (jsonInt 1) (jsonInt 2))
+def deliveryOrder : Permutation -> Json := arrange (three (jsonText "sender") (jsonText "courier") (jsonText "recipient"))
+
+-- Translate the old compound parcel obstacle to its first differing key.
+def badParcelKey : Evidence -> Evidence -> Text := fun (a b : Evidence) => option "carrier" (fun (p : ParcelClaim) => option "carrier" (fun (q : ParcelClaim) => boolIf (textEq (first p) (first q)) "parcel" "carrier") (parcelOf b)) (parcelOf a)
+def keyFailure : Text -> Gap -> Json := fun (name : Text) (g : Gap) => objectOf [pair "status" (jsonText "refused"), pair "reason" (jsonText (gapReason "missing-key" "key-mismatch" g)), pair "key" (jsonText name)]
+def otherFailure : Sum TimeGap (Sum Gap Gap) -> Json := fun (e : Sum TimeGap (Sum Gap Gap)) => objectOf [pair "status" (jsonText "refused"), pair "reason" (jsonText (either intervalReason (either (gapReason "missing-status" "status-not-allowed") (gapReason "missing-field" "field-conflict")) e))]
+def obstacle : Evidence -> Evidence -> Obstacle -> Json := fun (a b : Evidence) => either (either (keyFailure (badParcelKey a b)) (keyFailure "event")) otherFailure
+def parcelResult : ParcelClaim -> ValuePair -> Json := fun (p : ParcelClaim) (vs : ValuePair) => objectOf [pair "status" (jsonText "transferred"), pair "owner" (jsonText "parcel"), pair "keys" (objectOf [pair "carrier" (jsonText (first p)), pair "parcel" (jsonText (second p))]), pair "interval" jsonNull, pair "state" jsonNull, pair "witness" (jsonText "movement0"), pair "value" (jsonText (second vs))]
+def tripResult : Occurrence -> ValuePair -> Json := fun (e : Occurrence) (vs : ValuePair) => objectOf [pair "status" (jsonText "transferred"), pair "owner" (jsonText "trip"), pair "keys" (objectOf [pair "carrier" (jsonText (first (first e))), pair "parcel" (jsonText (second (first e))), pair "event" (jsonText (first (second e)))]), pair "interval" (intervalJSON (first (second (second e)))), pair "state" (jsonText (statusName (second (second (second e))))), pair "witness" (jsonText "movement1"), pair "value" (jsonText (second vs))]
+def permission : Transfer -> Json := either (fun (p : Prod (KeyPair ParcelClaim) ValuePair) => parcelResult (second (first p)) (second p)) (fun (e : Prod (KeyPair Occurrence) ValuePair) => tripResult (second (first e)) (second e))
+def field : ReferenceKind -> Evidence -> Evidence -> Json := fun (k : ReferenceKind) (a b : Evidence) => resultCase Obstacle Transfer Json (obstacle a b) permission (authorize k a b)
+def deliveryResult : Evidence -> Evidence -> DeliveryPair -> Json := fun (a b : Evidence) (p : DeliveryPair) => referenceReport "delivery" (deliveryOrder (first (first p))) (deliveryOrder (first (second p))) (slots (deliveryChange p)) (slots (deliveryChange (pair (second p) (first p)))) (objectOf [pair "tracking" (field trackingKind a b), pair "receipt" (field receiptKind a b)])
+def reference : Document -> Document -> Json := fun (a b : Document) => resultCase Conflict Alignment Json abstain (either loanResult (deliveryResult (second a) (second b))) (compareClaims (first (first a)) (first (first b)))

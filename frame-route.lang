@@ -1,0 +1,30 @@
+import "frame-model.lang"
+
+def project : (A B : Type 0) -> (A -> B) -> List A -> List B := fun (A B : Type 0) (f : A -> B) (xs : List A) => fold (fun (x : A) (tail : List B) => cons (f x) tail) nil xs
+def evidenceOf : Record -> Evidence := fun (r : Record) => second (second r)
+def surface : Record -> Row := fun (r : Record) => first (second r)
+def roleOrder : FrameSpec -> Roles := fun (f : FrameSpec) => first (second f)
+def mobility : FrameSpec -> Mobility := fun (f : FrameSpec) => first (second (second f))
+def vocabulary : FrameSpec -> States := fun (f : FrameSpec) => first (second (second (second f)))
+def rulesOf : FrameSpec -> Rules := fun (f : FrameSpec) => second (second (second (second f)))
+
+def has : Text -> List Text -> Bool := fun (s : Text) (xs : List Text) => fold (fun (x : Text) (ok : Bool) => boolOr (textEq s x) ok) false xs
+def noTags : Prod (List Text) Bool := pair [] true
+def unique : List Text -> Bool := fun (xs : List Text) => second (fold (fun (x : Text) (rest : Prod (List Text) Bool) => pair (cons x (first rest)) (boolAnd (second rest) (boolNot (has x (first rest))))) noTags xs)
+def subset : List Text -> List Text -> Bool := fun (xs ys : List Text) => fold (fun (x : Text) (ok : Bool) => boolAnd (has x ys) ok) true xs
+def permutationOf : List Text -> List Text -> Bool := fun (xs ys : List Text) => boolAnd (intEq (natToInt (listLen xs)) (natToInt (listLen ys))) (boolAnd (unique xs) (subset xs ys))
+def rowRoles : Row -> Roles := project Binding Role (fun (x : Binding) => first x)
+def people : Row -> List Person := project Binding Person (fun (x : Binding) => second x)
+def lookupTag : (A : Type 0) -> Text -> List (Prod Text A) -> Option A := fun (A : Type 0) (s : Text) (xs : List (Prod Text A)) => fold (fun (x : Prod Text A) (rest : Option A) => boolIf (textEq (first x) s) (some (second x)) rest) none xs
+def agrees : Row -> Row -> Bool := fun (xs ys : Row) => fold (fun (x : Binding) (ok : Bool) => boolAnd ok (option false (textEq (second x)) (lookupTag Person (first x) ys))) true xs
+
+-- This lookup runs after the two rows are known to be permutations.
+def emptyRow : Row := []
+def positionOf : Role -> Row -> SlotIndex := fun (r : Role) (xs : Row) => listLen (fold (fun (x : Binding) (rest : Row) => boolIf (textEq (first x) r) emptyRow (cons x rest)) emptyRow xs)
+def forward : Row -> Row -> Positions := fun (xs ys : Row) => project Binding SlotIndex (fun (x : Binding) => positionOf (first x) ys) xs
+def indices : Row -> Row -> Reindex := fun (xs ys : Row) => pair (forward xs ys) (forward ys xs)
+def permittedOrder : Mobility -> Row -> Row -> Bool := fun (m : Mobility) (xs ys : Row) => either (fun (_ : Unit) => fold (fun (r : Role) (ok : Bool) => boolAnd ok (intEq (natToInt (positionOf r xs)) (natToInt (positionOf r ys)))) true (rowRoles xs)) (fun (_ : Unit) => true) m
+def samePeople : Row -> Row -> Bool := fun (xs ys : Row) => boolAnd (unique (people ys)) (permutationOf (people xs) (people ys))
+def sameBindings : Roles -> Row -> Row -> Bool := fun (rs : Roles) (xs ys : Row) => boolAnd (permutationOf (rowRoles xs) rs) (boolAnd (permutationOf (rowRoles ys) rs) (agrees xs ys))
+def matchRows : FrameSpec -> Row -> Row -> Alignment := fun (f : FrameSpec) (xs ys : Row) => boolIf (samePeople xs ys) (boolIf (sameBindings (roleOrder f) xs ys) (boolIf (permittedOrder (mobility f) xs ys) (resOk Conflict Reindex (indices xs ys)) (resErr Conflict Reindex wrongOrder)) (resErr Conflict Reindex wrongRoles)) (resErr Conflict Reindex wrongPeople)
+def align : FrameSpec -> Record -> Record -> Alignment := fun (f : FrameSpec) (a b : Record) => boolIf (boolAnd (textEq (first f) (first a)) (textEq (first f) (first b))) (matchRows f (surface a) (surface b)) (resErr Conflict Reindex wrongFrame)

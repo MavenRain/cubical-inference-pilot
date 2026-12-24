@@ -1,0 +1,12 @@
+import "frame-model.lang"
+import "frame-rzk.lang"
+import "frame-field-laws.lang" (tagReading, tripReading, fromRow, partial, toRow)
+import "frame-errand-laws.lang" (sample)
+import "checking.lang" (Source)
+import "rzk-proof.lang" (hasEvent)
+
+def tupleLaw : Path (List Source) [nested ["x"], nested ["a", "b", "c"], coordinates [0], coordinates [2, 0, 1], coordinates [1, 2, 0]] ["x", "(a , (b , c))", "v", "(second (second v) , (first v , first (second v)))", "(first (second v) , (second (second v) , first v))"] := refl
+def tokenLaw : Path (List Source) [escaped "P-104", escaped "P_104", escaped "obj\n#end", stampToken (first tagReading), stampToken (first tripReading)] ["P_h104", "", "", "parcel_zcarrier_zPOST_zparcel_zP_h104_znoTime_znoState", "trip_zcarrier_zPOST_zparcel_zP_h104_zevent_zD_h7_ztime_z10_z20_zstate_zcompleted"] := refl
+def example : Source := rzkProgram fromRow (toRow partial) sample
+def present : Text -> Bool := fun (x : Text) => boolNot (textEq example (textReplace x "" example))
+def witnessLaw : Path (List Bool) [hasEvent example, present "#define undo", present "#define forward-inverse", present "#define inverse-forward", present "#define movement0", present "#define movement1", present "delivery_ztracking_zparcel", present "value0-T_h17", present "role-courier", present "role-sender"] [true, true, true, true, true, false, true, true, true, true] := refl

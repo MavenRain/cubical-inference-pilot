@@ -1,0 +1,14 @@
+import "frame-model.lang"
+import "frame-bound.lang"
+import "frame-schema-laws.lang" (sampleSpec)
+import "checking.lang" (asObject)
+
+def example : Text := "\{\"schema\":\"bound-frame-v1\",\"frame\":\"sample\",\"mentions\":[\"Ivy\",\"Mo\"],\"roles\":\{\"actor\":\"Mo\",\"witness\":\"Ivy\"},\"keys\":\{\"id\":\"K-1\"},\"status\":\"seen\",\"interval\":null,\"fields\":\{\"label\":\"V-8\"}}"
+def parsed : Text -> Option Record := fun (s : Text) => readBound sampleSpec (asObject s)
+def row : Row := [pair "witness" "Ivy", pair "actor" "Mo"]
+def recordLaw : Path (Option Record) (parsed example) (some (pair "sample" (pair row (pair (pair [pair "id" "K-1"] (pair none (some "seen"))) [pair "label" "V-8"])))) := refl
+def edit : Text -> Text -> Option Record := fun (a b : Text) => parsed (textReplace a b example)
+def badLaw : Path (List (Option Record)) [edit "sample" "other", edit "Ivy" "Mo", edit "Ivy" "bad!", edit "actor" "wrong", edit "\"Ivy\",\"Mo\"" "\"Ivy\",\"Leo\"", edit "id" "other", edit "label" "wrong", edit "seen" "waiting", edit "\"K-1\"" "null", edit "\"V-8\"" "false", edit "null" "\{\"start\":10,\"end\":10}", edit "\"roles\":" "\"code\":\"x\",\"roles\":"] [none, none, none, none, none, none, none, none, none, none, none, none] := refl
+def incompleteLaw : Path (Option Record) (parsed (textReplace "\"seen\"" "null" (textReplace "\"label\":\"V-8\"" "" (textReplace "\"id\":\"K-1\"" "" example)))) (some (pair "sample" (pair row (pair (pair [] (pair none none)) [])))) := refl
+def boundsLaw : Path (List (Option (Option Bounds))) [readWindow jsonNull, readWindow (asObject "\{\"start\":0,\"end\":1}"), readWindow (asObject "\{\"start\":-1,\"end\":1}"), readWindow (asObject "\{\"start\":0,\"end\":0}"), readWindow (asObject "\{\"start\":1,\"end\":0}"), readWindow (asObject "\{\"start\":1,\"end\":253402300800}"), readWindow (asObject "\{\"start\":1,\"end\":253402300801}")] [some none, some (some (pair 0 1)), none, none, none, some (some (pair 1 253402300800)), none] := refl
+def mentionLaw : Path (List (Option Row)) [reorder row ["Ivy"], reorder row ["Ivy", "Mo", "Leo"], reorder row ["Ivy", "Ivy"], reorder row ["Mo", "Ivy"]] [none, none, none, some [pair "actor" "Mo", pair "witness" "Ivy"]] := refl

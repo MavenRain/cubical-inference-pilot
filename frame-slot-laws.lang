@@ -1,0 +1,8 @@
+import "frame-model.lang"
+import "frame-slots.lang"
+import "frame-route-laws.lang" (rABC, rAB)
+import "checking.lang" (Source)
+
+def shapeLaw : Path (List Source) [slotShape 1, slotShape 2, slotShape 3, slotShape 4, injection 1 0 "u", injection 3 0 "u", injection 3 1 "u", injection 3 2 "u"] ["Unit", "(Sum Unit Unit)", "(Sum Unit (Sum Unit Unit))", "(Sum Unit (Sum Unit (Sum Unit Unit)))", "u", "(inl u)", "(inr (inl u))", "(inr (inr u))"] := refl
+def tableLaw : Path (List Source) [permutationTerm [0], permutationTerm [1, 2, 0], permutationTerm [2, 0, 1], endpoints rABC "chart"] ["slot0", "(either slot1 (either slot2 slot0))", "(either slot2 (either slot0 slot1))", "[chart (slot0 u), chart (slot1 u), chart (slot2 u)]"] := refl
+def centersLaw : Path Source (proveSlots rAB "Preimage" centerAt) "(fun (s0 : (Sum Unit Unit)) => elim (fun (w : (Sum Unit Unit)) => Preimage w) (fun (u : Unit) => pack (toSource (slot0 u)) refl) (fun (u : Unit) => pack (toSource (slot1 u)) refl) s0)" := refl

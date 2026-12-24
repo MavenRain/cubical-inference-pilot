@@ -1,0 +1,30 @@
+import "frame-model.lang"
+import "frame-route.lang"
+import "frame-fields.lang"
+import "frame-route-laws.lang" (rABC, rCAB, duplicateRole, unmarked)
+
+def parcel : Owner := pair "parcel" (pair ["carrier", "parcel"] (pair timeless []))
+def trip : Owner := pair "trip" (pair ["carrier", "parcel", "event"] (pair exactWindow ["completed"]))
+def delivery : FrameSpec := pair "delivery" (pair ["sender", "courier", "recipient"] (pair permute (pair ["completed", "cancelled", "planned"] [pair "tracking" parcel, pair "receipt" trip])))
+def tagKeys : Keys := [pair "carrier" "POST", pair "parcel" "P-104"]
+def tripKeys : Keys := [pair "carrier" "POST", pair "parcel" "P-104", pair "event" "D-7"]
+def eventContext : Bounds -> Status -> Context := fun (b : Bounds) (s : Status) => pair tripKeys (pair (some b) (some s))
+def original : Context := eventContext (pair 10 20) "completed"
+def partial : Context := pair tagKeys (pair none none)
+def source : Evidence := pair original [pair "tracking" "T-17", pair "receipt" "R-28"]
+def fromRow : Record := pair "delivery" (pair rABC source)
+def toRow : Context -> Record := fun (c : Context) => pair "delivery" (pair rCAB (pair c []))
+def tagReading : Reading := pair (pair "parcel" partial) "T-17"
+def tripReading : Reading := pair (pair "trip" original) "R-28"
+def sent : Reading -> Transfer := fun (r : Reading) => resOk Denial Grant (pair r r)
+def refused : Denial -> Transfer := resErr Denial Grant
+def expected : Transfer -> Transfer -> Decision := fun (a b : Transfer) => resOk Conflict Transport (pair (pair [1, 2, 0] [2, 0, 1]) [pair "tracking" a, pair "receipt" b])
+def compareTo : Context -> Decision := fun (c : Context) => decide delivery fromRow (toRow c)
+def fieldLaw : Path (List Decision) [compareTo original, compareTo partial, compareTo (eventContext (pair 10 20) "planned"), decide delivery fromRow (pair "delivery" (pair duplicateRole unmarked))] [expected (sent tagReading) (sent tripReading), expected (sent tagReading) (refused (keyGap "event" absent)), expected (sent tagReading) (refused (stateGap changed)), resErr Conflict Transport wrongPeople] := refl
+def receiptAt : Context -> Transfer := fun (c : Context) => transfer (pair "receipt" trip) source (pair c [])
+def keyLaw : Path (List Transfer) [receiptAt (pair [] (second original)), receiptAt (pair [pair "carrier" "AIR", pair "parcel" "P-104", pair "event" "D-7"] (second original)), receiptAt (pair [pair "event" "D-8", pair "parcel" "P-104", pair "carrier" "POST"] (second original)), receiptAt (pair [pair "event" "D-7", pair "parcel" "P-104", pair "carrier" "POST"] (second original))] [refused (keyGap "carrier" absent), refused (keyGap "carrier" changed), refused (keyGap "event" changed), sent tripReading] := refl
+def windowLaw : Path (List Transfer) [receiptAt (pair tripKeys (pair none (some "completed"))), receiptAt (eventContext (pair 9 20) "completed"), receiptAt (eventContext (pair 10 21) "completed"), receiptAt (eventContext (pair 11 20) "completed"), receiptAt (eventContext (pair 10 19) "completed"), receiptAt (eventContext (pair 0 10) "completed"), receiptAt (eventContext (pair 20 30) "completed"), receiptAt (pair tripKeys (pair (some (pair 10 20)) none))] [refused (windowGap noWindow), refused (windowGap overlaps), refused (windowGap overlaps), refused (windowGap overlaps), refused (windowGap overlaps), refused (windowGap disjoint), refused (windowGap disjoint), refused (stateGap absent)] := refl
+def refTest : Evidence -> Evidence -> Transfer := transfer (pair "receipt" trip)
+def valueLaw : Path (List Transfer) [refTest source source, refTest (pair original []) source, refTest source (pair original [pair "receipt" "R-29"]), refTest (pair (eventContext (pair 10 20) "planned") (second source)) (pair (eventContext (pair 10 20) "planned") [])] [sent tripReading, refused (valueGap absent), refused (valueGap changed), refused (stateGap changed)] := refl
+def selectedStates : States -> Result Denial (Option Status) := fun (ss : States) => sharedState ss (some "open") (some "open")
+def statesLaw : Path (List (Result Denial (Option Status))) [selectedStates [], selectedStates ["open"], selectedStates ["closed", "open"], selectedStates ["closed"], sharedState ["closed", "open"] (some "closed") (some "open")] [resOk Denial (Option Status) none, resOk Denial (Option Status) (some "open"), resOk Denial (Option Status) (some "open"), resErr Denial (Option Status) (stateGap changed), resErr Denial (Option Status) (stateGap changed)] := refl

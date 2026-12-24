@@ -1,0 +1,34 @@
+{
+  "schema": "frame-cases-v1",
+  "source": {
+    "sentence": "Eight slots in alphabetical order.",
+    "binding": {
+      "schema": "bound-frame-v1", "frame": "eight",
+      "mentions": ["Ann", "Ben", "Cal", "Dan", "Eve", "Fay", "Gus", "Hal"],
+      "roles": {"a": "Ann", "b": "Ben", "c": "Cal", "d": "Dan", "e": "Eve", "f": "Fay", "g": "Gus", "h": "Hal"},
+      "keys": {"id": "T-8"}, "status": "ok", "interval": {"start": 10, "end": 20}, "fields": {"note": "V-8"}
+    }
+  },
+  "cases": [
+    {
+      "id": "rotate",
+      "sentence": "The last three slots come first.",
+      "binding": {
+        "schema": "bound-frame-v1", "frame": "eight",
+        "mentions": ["Fay", "Gus", "Hal", "Ann", "Ben", "Cal", "Dan", "Eve"],
+        "roles": {"a": "Ann", "b": "Ben", "c": "Cal", "d": "Dan", "e": "Eve", "f": "Fay", "g": "Gus", "h": "Hal"},
+        "keys": {"id": "T-8"}, "status": "ok", "interval": {"start": 10, "end": 20}, "fields": {}
+      },
+      "expected": {
+        "frame": "eight", "status": "aligned",
+        "sourceOrder": ["a", "b", "c", "d", "e", "f", "g", "h"],
+        "targetOrder": ["f", "g", "h", "a", "b", "c", "d", "e"],
+        "forward": [3, 4, 5, 6, 7, 0, 1, 2], "inverse": [5, 6, 7, 0, 1, 2, 3, 4],
+        "fields": {"note": {
+          "status": "transferred", "owner": "row", "keys": {"id": "T-8"},
+          "state": "ok", "interval": {"start": 10, "end": 20}, "value": "V-8", "witness": "movement0"
+        }}
+      }
+    }
+  ]
+}

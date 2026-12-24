@@ -1,0 +1,12 @@
+import "frame-model.lang"
+import "frame-output.lang"
+import "frame-errand-laws.lang" (sample)
+import "frame-field-laws.lang" (fromRow, toRow, partial)
+import "checking.lang" (asObject, strField, fieldAt, Source, failed)
+import "output.lang" (Output, problem, lineOutput)
+
+def sampleReport : Json := asObject "\{\"status\":\"aligned\",\"frame\":\"delivery\",\"sourceOrder\":[\"sender\",\"courier\",\"recipient\"],\"targetOrder\":[\"recipient\",\"sender\",\"courier\"],\"forward\":[1,2,0],\"inverse\":[2,0,1],\"fields\":\{\"tracking\":\{\"status\":\"transferred\",\"owner\":\"parcel\",\"keys\":\{\"carrier\":\"POST\",\"parcel\":\"P-104\"},\"interval\":null,\"state\":null,\"value\":\"T-17\",\"witness\":\"movement0\"},\"receipt\":\{\"status\":\"refused\",\"reason\":\"missing-key\",\"key\":\"event\"}}}"
+def reportLaw : Path Json (alignedReport fromRow (toRow partial) sample) sampleReport := refl
+def conflictLaw : Path (List Text) [conflictName wrongFrame, conflictName wrongPeople, conflictName wrongRoles, conflictName wrongOrder] ["frame-mismatch", "participant-mismatch", "role-conflict", "unsupported-permutation"] := refl
+def withoutProofs : Json := asObject "\{\"schema\":\"frame-comparison-v1\",\"decision\":null,\"checkedBy\":[\"errand\",\"rzk\"]}"
+def onCheckLaw : Path (List Output) [onChecked true jsonNull "E" (failed "checker-rzk-rejected"), onChecked false jsonNull "E" (resOk Text Source "R"), onChecked true jsonNull "E" (resOk Text Source "R")] [problem "checker-rzk-rejected", lineOutput withoutProofs, lineOutput (asObject "\{\"schema\":\"frame-comparison-v1\",\"decision\":null,\"checkedBy\":[\"errand\",\"rzk\"],\"errand\":\"E\",\"rzk\":\"R\"}")] := refl

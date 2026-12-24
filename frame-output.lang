@@ -1,0 +1,25 @@
+import "frame-model.lang"
+import "frame-route.lang" (project, surface, rowRoles)
+import "frame-literal.lang" (numbered)
+import "checking.lang" (Source, CheckedSource, objectOf)
+import "output.lang" (Output, problem, lineOutput)
+import "field-data.lang" (intervalJSON)
+
+def conflictName : Conflict -> Text := either (either (fun (_ : Unit) => "frame-mismatch") (fun (_ : Unit) => "participant-mismatch")) (either (fun (_ : Unit) => "role-conflict") (fun (_ : Unit) => "unsupported-permutation"))
+def gapName : Text -> Text -> Gap -> Text := fun (missing changed : Text) => either (fun (_ : Unit) => missing) (fun (_ : Unit) => changed)
+def timeName : TimeGap -> Text := either (fun (_ : Unit) => "missing-interval") (either (fun (_ : Unit) => "interval-overlap") (fun (_ : Unit) => "interval-disjoint"))
+def Attributes : Type 0 := List (Prod Text Json)
+def refusal : Text -> Attributes -> Json := fun (reason : Text) (more : Attributes) => objectOf (cons (pair "status" (jsonText "refused")) (cons (pair "reason" (jsonText reason)) more))
+def keyReport : Prod Key Gap -> Json := fun (k : Prod Key Gap) => refusal (gapName "missing-key" "key-mismatch" (second k)) [pair "key" (jsonText (first k))]
+def denialReport : Denial -> Json := either keyReport (fun (d : Sum TimeGap (Sum Gap Gap)) => refusal (either timeName (either (gapName "missing-status" "status-not-allowed") (gapName "missing-field" "field-conflict")) d) [])
+def keysReport : Keys -> Json := fun (ks : Keys) => objectOf (project (Prod Key Identifier) (Prod Text Json) (fun (k : Prod Key Identifier) => pair (first k) (jsonText (second k))) ks)
+def entryReport : Int -> OwnerName -> Context -> Value -> Json := fun (i : Int) (owner : OwnerName) (c : Context) (v : Value) => objectOf [pair "status" (jsonText "transferred"), pair "owner" (jsonText owner), pair "keys" (keysReport (first c)), pair "interval" (option jsonNull intervalJSON (first (second c))), pair "state" (option jsonNull jsonText (second (second c))), pair "value" (jsonText v), pair "witness" (jsonText "movement{intToText i}")]
+def grantReport : Int -> Reading -> Json := fun (i : Int) (r : Reading) => entryReport i (first (first r)) (second (first r)) (second r)
+def verdictReport : Prod Int Verdict -> Prod Text Json := fun (x : Prod Int Verdict) => pair (first (second x)) (resultCase Denial Grant Json denialReport (fun (g : Grant) => grantReport (first x) (second g)) (second (second x)))
+def decisionsReport : Decisions -> Json := fun (ds : Decisions) => objectOf (project (Prod Int Verdict) (Prod Text Json) verdictReport (numbered Verdict ds))
+def slotsReport : Positions -> Json := fun (ps : Positions) => jsonArray (project SlotIndex Json (fun (i : SlotIndex) => jsonInt (natToInt i)) ps)
+def orderReport : Record -> Json := fun (r : Record) => jsonArray (project Role Json jsonText (rowRoles (surface r)))
+def alignedReport : Record -> Record -> Transport -> Json := fun (a b : Record) (t : Transport) => objectOf [pair "status" (jsonText "aligned"), pair "frame" (jsonText (first a)), pair "sourceOrder" (orderReport a), pair "targetOrder" (orderReport b), pair "forward" (slotsReport (first (first t))), pair "inverse" (slotsReport (second (first t))), pair "fields" (decisionsReport (second t))]
+def checkers : Json := jsonArray [jsonText "errand", jsonText "rzk"]
+def comparison : Bool -> Json -> Source -> Source -> Json := fun (full : Bool) (j : Json) (e r : Source) => objectOf (listAppend [pair "schema" (jsonText "frame-comparison-v1"), pair "decision" j, pair "checkedBy" checkers] (boolIf full [pair "errand" (jsonText e), pair "rzk" (jsonText r)] []))
+def onChecked : Bool -> Json -> Source -> CheckedSource -> Output := fun (full : Bool) (j : Json) (e : Source) => resultCase Text Source Output problem (fun (r : Source) => lineOutput (comparison full j e r))

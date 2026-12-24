@@ -1,0 +1,23 @@
+import "frame-model.lang"
+import "frame-route.lang" (project, unique, has)
+import "frame-schema.lang" (readArray, symbol)
+import "frame-bound.lang" (readBound)
+import "frame-study.lang" (Trial, trialsA, trialsB, runTrials)
+import "frames.lang" (declaration, compareRows)
+import "checking.lang" (fieldAt, strField, every)
+import "inference.lang" (sizedObject)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+import "pathc.lang" (arg, inputOK, arity, dispatch, onStop)
+
+-- Sentence text is a human label only. The interpreter receives the binding.
+def described : FrameSpec -> Json -> Option Record := fun (f : FrameSpec) (j : Json) => boolIf (textEq (textTrim (strField j "sentence")) "") none (readBound f (fieldAt j "binding"))
+def pairCase : FrameSpec -> Record -> Json -> Option Trial := fun (f : FrameSpec) (a : Record) (j : Json) => boolIf (every [sizedObject j 4, symbol (strField j "id"), has (strField (fieldAt j "expected") "status") ["aligned", "abstained"]]) (bind (described f j) (fun (b : Record) => some (pair (strField j "id") (pair (pair a b) (fieldAt j "expected"))))) none
+def distinctTrials : List Trial -> Option (List Trial) := fun (xs : List Trial) => boolIf (unique (project Trial Text (fun (x : Trial) => first x) xs)) (some xs) none
+def readCases : FrameSpec -> Json -> Option (List Trial) := fun (f : FrameSpec) (j : Json) => boolIf (every [sizedObject j 3, textEq (strField j "schema") "frame-cases-v1", sizedObject (fieldAt j "source") 2]) (bind (described f (fieldAt j "source")) (fun (a : Record) => bind (readArray Trial false (pairCase f a) (fieldAt j "cases")) distinctTrials)) none
+def selectTrial : Text -> List Trial -> Option Trial := fun (id : Text) (xs : List Trial) => fold (fun (x : Trial) (rest : Option Trial) => boolIf (textEq id (first x)) (some x) rest) none xs
+def emitTrial : FrameSpec -> Text -> List Trial -> Script ExitCode := fun (f : FrameSpec) (id : Text) (xs : List Trial) => option (stopWith "unknown-case") (fun (x : Trial) => compareRows true f (trialsA x) (trialsB x)) (selectTrial id xs)
+def execute : Bool -> List Bytes -> FrameSpec -> Script ExitCode := fun (export : Bool) (xs : List Bytes) (f : FrameSpec) => readJSON (arg xs 1) (fun (j : Json) => option (stopWith "invalid-cases") (boolIf export (emitTrial f (arg xs 2)) (runTrials f)) (readCases f j))
+def casesOut : Bool -> List Bytes -> Script ExitCode := fun (export : Bool) (xs : List Bytes) => boolIf (every [inputOK (arg xs 0), inputOK (arg xs 1), boolIf export (boolAnd (arity xs 3) (symbol (arg xs 2))) (arity xs 2)]) (declaration (arg xs 0) (execute export xs)) (stopWith "usage")
+def check : Entry := entryOf 8388608 4 (dispatch (casesOut false)) onStop
+def bundle : Entry := entryOf 4194304 4 (dispatch (casesOut true)) onStop

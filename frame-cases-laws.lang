@@ -1,0 +1,14 @@
+import "frame-cases.lang" (readCases, selectTrial)
+import "frame-model.lang"
+import "frame-study.lang" (Trial)
+import "frame-schema-laws.lang" (sampleSpec)
+import "frame-bound-laws.lang" (example, row)
+import "checking.lang" (asObject)
+
+def one : Text := "\{\"id\":\"unchanged\",\"sentence\":\"A second description.\",\"binding\":{example},\"expected\":\{\"status\":\"aligned\"}}"
+def cases : Text -> Text := fun (items : Text) => "\{\"schema\":\"frame-cases-v1\",\"source\":\{\"sentence\":\"A first description.\",\"binding\":{example}},\"cases\":[{items}]}"
+def parse : Text -> Option (List Trial) := fun (s : Text) => readCases sampleSpec (asObject s)
+def record : Record := pair "sample" (pair row (pair (pair [pair "id" "K-1"] (pair none (some "seen"))) [pair "label" "V-8"]))
+def single : Trial := pair "unchanged" (pair (pair record record) (asObject "\{\"status\":\"aligned\"}"))
+def fixtureLaw : Path (List (Option (List Trial))) [parse (cases one), parse (cases "{one},{one}"), parse (cases ""), parse (cases (textReplace "expected" "other" one)), parse (cases (textReplace "Mo" "?" one)), parse (cases (textReplace "A second description." " " one)), parse (textReplace "frame-cases-v1" "other" (cases one))] [some [single], none, none, none, none, none, none] := refl
+def chooseLaw : Path (List (Option Trial)) [selectTrial "unchanged" [single], selectTrial "absent" [single]] [some single, none] := refl

@@ -1,0 +1,24 @@
+import "frame-model.lang"
+import "frame-output.lang" (alignedReport, checkers)
+import "frame-route.lang" (project)
+import "frame-fields.lang" (decide)
+import "frame-kit.lang" (kit)
+import "frames.lang" (rejected, certify)
+import "output.lang" (stopWith, writeResult)
+import "checking.lang" (objectOf, boolField, Source, CheckedSource)
+
+-- Expected decisions come from the fixture or from the old comparison,
+-- independently of the interpreter under test.
+def Trial : Type 0 := Prod Text (Prod (Prod Record Record) Json)
+def trialsA : Trial -> Record := fun (x : Trial) => first (first (second x))
+def trialsB : Trial -> Record := fun (x : Trial) => second (first (second x))
+def observation : Trial -> Json -> Json -> Json := fun (x : Trial) (actual checked : Json) => objectOf [pair "id" (jsonText (first x)), pair "expected" (second (second x)), pair "actual" actual, pair "matched" (jsonBool (textEq (jsonPrint (second (second x))) (jsonPrint actual))), pair "checkedBy" checked]
+def overall : List Json -> ExitCode := fun (xs : List Json) => boolIf (fold (fun (j : Json) (ok : Bool) => boolAnd (boolField j "matched") ok) true xs) (exitCodeOf 0) (exitCodeOf 1)
+def finish : List Json -> Script ExitCode := fun (xs : List Json) => writeResult (pair "{textJoin "\n" (project Json Text jsonPrint xs)}\n" (overall xs))
+def Report : Type 0 := List Json -> Script ExitCode
+def addObservation : Trial -> Report -> List Json -> Json -> Json -> Script ExitCode := fun (x : Trial) (k : Report) (xs : List Json) (actual checked : Json) => k (listAppend xs [observation x actual checked])
+def ReportCase : Type 0 := Json -> Json -> Script ExitCode
+def confirmed : Source -> FrameSpec -> Record -> Record -> ReportCase -> Transport -> Script ExitCode := fun (core : Source) (f : FrameSpec) (a b : Record) (k : ReportCase) (t : Transport) => certify core f a b t (fun (_ : Source) => resultCase Text Source (Script ExitCode) stopWith (fun (_ : Source) => k (alignedReport a b t) checkers))
+def measure : Source -> FrameSpec -> Record -> Record -> ReportCase -> Script ExitCode := fun (core : Source) (f : FrameSpec) (a b : Record) (k : ReportCase) => resultCase Conflict Transport (Script ExitCode) (fun (e : Conflict) => k (rejected e) (jsonArray [])) (confirmed core f a b k) (decide f a b)
+def step : Source -> FrameSpec -> Trial -> Report -> Report := fun (core : Source) (f : FrameSpec) (x : Trial) (k : Report) (xs : List Json) => measure core f (trialsA x) (trialsB x) (addObservation x k xs)
+def runTrials : FrameSpec -> List Trial -> Script ExitCode := fun (f : FrameSpec) (ts : List Trial) => kit (fun (core : Source) => fold (step core f) finish ts [])

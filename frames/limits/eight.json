@@ -1,0 +1,7 @@
+{
+  "schema": "semantic-frame-v1", "frame": "eight",
+  "roles": ["a", "b", "c", "d", "e", "f", "g", "h"],
+  "order": "permutation", "states": ["ok"],
+  "owners": [{"name": "row", "keys": ["id"], "interval": true, "states": ["ok"]}],
+  "fields": [{"name": "note", "owner": "row"}]
+}

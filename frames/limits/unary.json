@@ -1,0 +1,4 @@
+{
+  "schema": "semantic-frame-v1", "frame": "unary", "roles": ["single"],
+  "order": "fixed", "states": [], "owners": [], "fields": []
+}
