@@ -1,0 +1,12 @@
+import "permutation.lang" (row3, Position, p0, p1, p2)
+import "neural-input.lang"
+import "neural-audit.lang"
+import "neural-decode-laws.lang" (rotated)
+import "neural-net-laws.lang" (varied)
+
+def fullMatch : Path Hits (scores (some rotated) (some (some rotated))) (pair 0 (row3 Int 1 1 1)) := refl
+def rightMap : Path Hits (scores (some rotated) (some (some (pair (first rotated) varied)))) (pair 0 (row3 Int 1 0 0)) := refl
+def rightField : Path Hits (scores (some rotated) (some (some (pair (row3 Position p0 p1 p2) (second rotated))))) (pair 0 (row3 Int 0 1 0)) := refl
+def refusalAccounting : Path (Prod Hits Hits) (pair (scores none (some none)) (scores none none)) (pair (pair 1 (row3 Int 0 0 0)) (pair 0 (row3 Int 0 0 0))) := refl
+def spaces : Path (Prod Int Int) (pair (natToInt (listLen assignmentSpace)) (natToInt (listLen payloadSpace))) (pair 64 27) := refl
+def scoreAxes : Path (Prod Text Text) (pair (edgeCode (first rotated)) (fieldCode (second rotated))) (pair "120" "NHI") := refl

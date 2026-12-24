@@ -1,0 +1,25 @@
+import "permutation.lang" (Triple, Position, Images, choose3)
+import "delivery-circuit.lang" (controlName)
+import "disclosure.lang" (DisclosureLevel)
+import "alignment.lang" (deliveryChange)
+import "alignment-proof.lang" (alignmentDelivery)
+import "alignment-rzk.lang" (deliveryBridgeRzk)
+import "neural-input.lang" (Disclosures, Transfer3)
+import "neural-trial.lang" (Claim3)
+import "checking.lang" (Source)
+def ProofPair : Type 0 := Prod Source Source
+def errandRow : (A : Type 0) -> Text -> (A -> Text) -> Triple A -> Source := fun (A : Type 0) (kind : Text) (show : A -> Text) (xs : Triple A) => "(row3 {kind} {show (first xs)} {show (first (second xs))} {show (second (second xs))})"
+def errandMap : Images -> Source := errandRow Position "Position" (choose3 Text "p0" "p1" "p2")
+def errandField : Disclosures -> Source := errandRow DisclosureLevel "DisclosureLevel" (choose3 Text "hideName" "showInitials" "showName")
+def fieldLine : Text -> Disclosures -> Source := fun (h : Text) (ys : Disclosures) => "def outputField : Position -> DisclosureLevel := pick3 DisclosureLevel {errandField ys}\ndef transported : PathP (fun (i : I) => slotMap @ i -> DisclosureLevel) (fun (s : Position) => outputField (destination {h} s)) outputField := deliveryPayload {h} DisclosureLevel outputField\n"
+def fieldBoundary : Text -> Disclosures -> Transfer3 -> Source := fun (h : Text) (xs : Disclosures) (v : Transfer3) => "def neuralBoundary : Path (Prod Images (Prod (Triple DisclosureLevel) (Triple DisclosureLevel))) (pair (columns Position (destination {h})) (pair (columns DisclosureLevel (transported @ i0)) (columns DisclosureLevel (transported @ i1)))) (pair {errandMap (first v)} (pair {errandField xs} {errandField (second v)})) := refl\n"
+
+def dedekindRow : (A : Type 0) -> (A -> Text) -> Triple A -> Source := fun (A : Type 0) (show : A -> Text) (xs : Triple A) => "({show (first xs)} , ({show (first (second xs))} , {show (second (second xs))}))"
+def dedekindMap : Images -> Source := dedekindRow Position (choose3 Text "dest-a" "dest-b" "dest-c")
+def dedekindField : Disclosures -> Source := dedekindRow DisclosureLevel (choose3 Text "withheld" "abbreviated" "disclosed")
+def dedekindLine : Text -> Disclosures -> Disclosures -> Source := fun (h : Text) (xs ys : Disclosures) => "#data Disclosure := withheld | abbreviated | disclosed\n#define Payload : U := Triple Disclosure\n#define transfer : Payload -> Payload := {h} Disclosure\n#define supplied : Payload := {dedekindField xs}\n#define predicted : Payload := {dedekindField ys}\n#define transported\n  : PathP (chart-line Payload transfer) (supplied , \\ k -> supplied) (supplied , \\ k -> predicted)\n  := carry Payload transfer supplied\n"
+-- Reorder the forward images by the claimed action. Every target position
+-- must then carry its own tag, even when the disclosure values repeat.
+def dedekindBoundary : Text -> Images -> Source := fun (h : Text) (m : Images) => "#data TargetSlot := dest-a | dest-b | dest-c\n#define neural-map : Triple TargetSlot := {dedekindMap m}\n#define agreement\n  : {h} TargetSlot neural-map =_\{Triple TargetSlot} (dest-a , (dest-b , dest-c))\n  := refl\n"
+def proofsAt : ProofPair -> Text -> Disclosures -> Transfer3 -> ProofPair := fun (base : ProofPair) (h : Text) (xs : Disclosures) (v : Transfer3) => pair "{first base}\n{fieldLine h (second v)}{fieldBoundary h xs v}" "{textReplace "#define agreement" "#define participant-agreement" (second base)}\n{dedekindLine h xs (second v)}\n{dedekindBoundary h (first v)}"
+def proveTransfer : Claim3 -> ProofPair := fun (v : Claim3) => proofsAt (pair (second (alignmentDelivery (first v))) (deliveryBridgeRzk (first v))) (controlName (deliveryChange (first v))) (first (second v)) (second (second v))

@@ -1,0 +1,22 @@
+import "ranking-verify.lang" (Run, replayOne)
+import "neural-io.lang" (onBreak, publish)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+
+def Panel : Type 0 := Sum Unit (Sum Unit (Sum Unit Unit))
+def control : Panel := inl unit
+def aPanel : Panel := inr (inl unit)
+def bPanel : Panel := inr (inr (inl unit))
+def cPanel : Panel := inr (inr (inr unit))
+def panelId : Panel -> Text := either (fun (_ : Unit) => "control") (fun (p : Sum Unit (Sum Unit Unit)) => either (fun (_ : Unit) => "a") (fun (x : Sum Unit Unit) => either (fun (_ : Unit) => "b") (fun (_ : Unit) => "c") x) p)
+def asset : Panel -> Text -> Bytes := fun (p : Panel) (s : Text) => textToBytes "neural/{panelId p}-{s}.json"
+def scoreJob : Panel -> Run := fun (p : Panel) => pair (asset p "results") [b"/usr/bin/env", b"langc", b"run", b"neural-study.lang", b"score", asset p "questions", asset p "pool", asset p "answers"]
+def certificateJob : Panel -> Run := fun (p : Panel) => pair (asset p "proofs") [b"/usr/bin/env", b"langc", b"run", b"neural-study.lang", b"certificates", asset p "questions", asset p "pool"]
+def replayPanel : Panel -> List Run -> List Run := fun (p : Panel) (xs : List Run) => cons (scoreJob p) (cons (certificateJob p) xs)
+def weightsJob : Run := pair b"neural/weights.json" [b"/usr/bin/env", b"langc", b"run", b"neural-weights.lang", b"exportWeights"]
+def auditJob : Run := pair b"neural/sweep.json" [b"/usr/bin/env", b"./.neural-exhaustive"]
+def proofJob : Run := pair b"neural/proof-controls.json" [b"/usr/bin/env", b"langc", b"run", b"neural-check-laws.lang", b"selfTest"]
+def summaryJob : Run := pair b"neural/summary.json" [b"/usr/bin/env", b"langc", b"run", b"neural-summary.lang", b"summarize"]
+def archive : List Run := cons weightsJob (cons proofJob (cons auditJob (fold replayPanel [summaryJob] [control, aPanel, bPanel, cPanel])))
+def verifyJobs : List Run -> Script ExitCode := fun (xs : List Run) => fold replayOne (publish (objectOf [pair "verified" (jsonInt (natToInt (listLen xs)))])) xs
+def replayAll : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifyJobs archive) (stopWith "usage"))) onBreak

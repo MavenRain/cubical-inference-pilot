@@ -1,0 +1,20 @@
+import "permutation.lang" (Images, Triple)
+import "disclosure.lang" (DisclosureLevel)
+
+-- Roles are assigned to mentions. An absent assignment has no active channel.
+def DeliveryRole : Type 0 := Sum Unit (Sum Unit Unit)
+def senderRole : DeliveryRole := inl unit
+def courierRole : DeliveryRole := inr (inl unit)
+def recipientRole : DeliveryRole := inr (inr unit)
+def Mention : Type 0 := Option DeliveryRole
+def Assignment3 : Type 0 := Triple Mention
+def Readings3 : Type 0 := Prod Assignment3 Assignment3
+def Disclosures : Type 0 := Triple DisclosureLevel
+def Transfer3 : Type 0 := Prod Images Disclosures
+def Decision3 : Type 0 := Option Transfer3
+
+-- Input or activation rows in a 3 by 3 tensor.
+def Channels : Type 0 := Triple Int
+def Plane : Type 0 := Triple Channels
+def Routing : Type 0 := Prod Int Plane
+def Activations : Type 0 := Prod Routing Plane

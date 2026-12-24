@@ -1,0 +1,19 @@
+import "permutation.lang" (row3, abc, cab)
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster)
+import "neural-label.lang"
+import "synthesis-input.lang" (Sentence, Question)
+import "checking.lang" (objectOf)
+
+def namesKey : Roster := row3 PersonName "Una" "Otto" "Flo"
+def namedKey : Json := objectOf [pair "sender" (jsonText "Una"), pair "courier" (jsonText "Otto"), pair "recipient" (jsonText "Flo"), pair "status" (jsonText "completed")]
+def fromKey : KeySide := pair "completed" (pair namesKey (pair abc namesKey))
+def toKey : KeySide := pair "completed" (pair namesKey (pair cab (row3 PersonName "Flo" "Una" "Otto")))
+def keyText : Text := "Flo received a parcel from Una via Otto."
+def sampleText : Text -> Sentence := fun (s : Text) => pair s (pair [] (pair none []))
+def keyPair : Question := pair "fixture" (pair (sampleText "Una sent Otto to Flo.") (sampleText keyText))
+def keyPacket : Text -> Json := fun (id : Text) => objectOf [pair "schema" (jsonText "delivery-answers-v1"), pair "answers" (jsonArray [objectOf [pair "id" (jsonText id), pair "source" namedKey, pair "target" namedKey, pair "expected" (jsonText "120/NHI")]])]
+def keyGrounding : Path (Option KeySide) (keySide keyText namedKey) (some toKey) := refl
+def keyPositions : Path (List Bool) [validAnswer fromKey toKey "120/NHI", validAnswer fromKey toKey "201/NHI", validAnswer fromKey toKey "120/HIN", validAnswer fromKey toKey "refuse"] [true, false, false, false] := refl
+def keyPlan : Path Bool (validAnswer fromKey (pair "planned" (second toKey)) "refuse") true := refl
+def keyIds : Path (Prod (Option Answers) (Option Answers)) (pair (readAnswers [keyPair] (keyPacket "fixture")) (readAnswers [keyPair] (keyPacket "different"))) (pair (some [pair "fixture" (pair (pair fromKey toKey) "120/NHI")]) none) := refl

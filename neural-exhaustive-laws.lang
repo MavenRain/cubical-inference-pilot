@@ -1,0 +1,14 @@
+import "permutation.lang" (row3)
+import "neural-input.lang" (Mention)
+import "neural-sweep.lang" (SampleTotals, sweepJSON)
+import "neural-exhaustive.lang"
+import "neural-net-laws.lang" (scrRoles, rscRoles)
+import "checking.lang" (objectOf)
+
+def validPart : SampleTotals := pair (pair 162 1566) (pair (pair 1566 (row3 Int 162 162 162)) (pair 1566 (row3 Int 27 60 27)))
+def refusalPart : SampleTotals := pair (pair 0 1728) (pair (pair 1728 (row3 Int 0 0 0)) (pair 1728 (row3 Int 0 0 0)))
+def receipt : Json := objectOf [pair "source" (jsonText "abc"), pair "sweep" (sweepJSON (pair validPart none))]
+def laneTag : Path (Prod (Option SampleTotals) (Option SampleTotals)) (pair (acceptLane scrRoles receipt) (acceptLane rscRoles receipt)) (pair (some validPart) none) := refl
+def wrongTotals : Path (Option SampleTotals) (acceptLane scrRoles (objectOf [pair "source" (jsonText "abc"), pair "sweep" (sweepJSON (pair refusalPart none))])) none := refl
+def addTwo : Path SampleTotals (addTotals validPart refusalPart) (pair (pair 162 3294) (pair (pair 3294 (row3 Int 162 162 162)) (pair 3294 (row3 Int 27 60 27)))) := refl
+def includeBoth : Path SampleTotals (addTotals refusalPart validPart) (pair (pair 162 3294) (pair (pair 3294 (row3 Int 162 162 162)) (pair 3294 (row3 Int 27 60 27)))) := refl

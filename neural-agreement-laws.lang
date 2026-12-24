@@ -1,0 +1,14 @@
+import "permutation.lang" (Permutation, Position, destination, columns, group, overGroup)
+import "neural-input.lang" (Mention, Assignment3, Readings3)
+import "neural-net.lang" (forward)
+import "neural-decode.lang" (Decoded, decodeSignals)
+import "neural-net-laws.lang" (varied)
+import "neural-reference.lang" (reference)
+
+-- Enumerate the six valid inputs on each side. Neither arm receives the
+-- change of coordinates. The payload distinguishes every source mention.
+def completeOrder : Permutation -> Assignment3 := fun (p : Permutation) => columns Mention (fun (i : Position) => some (destination p i))
+def ActionGrid : Type 0 := List (List Decoded)
+def actionGrid : (Readings3 -> Decoded) -> ActionGrid := fun (f : Readings3 -> Decoded) => overGroup (List Decoded) (fun (p : Permutation) => overGroup Decoded (fun (q : Permutation) => f (pair (completeOrder p) (completeOrder q))) group) group
+def candidateGrid : Readings3 -> Decoded := fun (v : Readings3) => decodeSignals (forward v varied)
+def allOrderPairs : Path ActionGrid (actionGrid candidateGrid) (actionGrid (fun (v : Readings3) => some (reference v varied))) := refl

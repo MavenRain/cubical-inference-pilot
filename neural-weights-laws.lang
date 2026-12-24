@@ -1,0 +1,6 @@
+import "neural-net.lang" (Kernel)
+import "neural-weights.lang"
+
+def negativeUnit : Int := intSub 0 1
+def freezeWeights : Path FixedWeights fixedWeights [pair negativeUnit (pair 1 1), pair 1 (pair negativeUnit 0), pair 0 (pair 1 negativeUnit), pair 0 (pair 1 0)] := refl
+def exportOrder : Path Text (jsonPrint (kernelJSON (pair negativeUnit (pair 1 0)))) "[-1,1,0]" := refl

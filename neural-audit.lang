@@ -1,0 +1,27 @@
+import "permutation.lang" (Position, Images, Permutation, Triple, row3, choose3)
+import "disclosure.lang" (DisclosureLevel, hideName, showInitials, showName)
+import "neural-input.lang"
+import "neural-net.lang" (neuralRouting, carry)
+import "neural-decode.lang" (Decoded, decodeSignals)
+import "neural-reference.lang" (code3, assignmentCode, exactMove, moveWith, keep3, reference, unchanged)
+import "checking.lang" (objectOf)
+import "neural-io.lang" (publish, onBreak)
+
+def Hits : Type 0 := Prod Int (Triple Int)
+def triplesOf : (A : Type 0) -> List A -> List (Triple A) := fun (A : Type 0) (xs : List A) => fold (fun (x : A) (as : List (Triple A)) => fold (fun (y : A) (bs : List (Triple A)) => fold (fun (z : A) (cs : List (Triple A)) => cons (row3 A x y z) cs) bs xs) as xs) nil xs
+def assignmentSpace : List Assignment3 := triplesOf Mention [none, some senderRole, some courierRole, some recipientRole]
+def payloadSpace : List Disclosures := triplesOf DisclosureLevel [hideName, showInitials, showName]
+
+def edgeCode : Images -> Text := code3 Position (choose3 Text "0" "1" "2")
+def fieldCode : Disclosures -> Text := code3 DisclosureLevel (choose3 Text "H" "I" "N")
+def transferCode : Transfer3 -> Text := fun (v : Transfer3) => "{edgeCode (first v)}/{fieldCode (second v)}"
+def decisionCode : Decision3 -> Text := option "refuse" transferCode
+def resultCode : Decoded -> Text := option "fault" decisionCode
+
+-- Correct refusal, correct map, correct payload, both correct. A fault never earns credit.
+def noHits : Hits := pair 0 (row3 Int 0 0 0)
+def bit3 : Bool -> Int := fun (b : Bool) => boolIf b 1 0
+def components : Bool -> Bool -> Hits := fun (m d : Bool) => pair 0 (row3 Int (bit3 m) (bit3 d) (bit3 (boolAnd m d)))
+def compareTransfers : Transfer3 -> Transfer3 -> Hits := fun (a b : Transfer3) => components (textEq (edgeCode (first a)) (edgeCode (first b))) (textEq (fieldCode (second a)) (fieldCode (second b)))
+def decisions : Decision3 -> Decision3 -> Hits := fun (a b : Decision3) => option (option (pair 1 (row3 Int 0 0 0)) (fun (_ : Transfer3) => noHits) b) (fun (x : Transfer3) => option noHits (compareTransfers x) b) a
+def scores : Decision3 -> Decoded -> Hits := fun (a : Decision3) => option noHits (decisions a)

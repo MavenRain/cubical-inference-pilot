@@ -1,0 +1,4 @@
+import "output.lang" (writeResult, lineOutput)
+
+def publish : Json -> Script ExitCode := fun (j : Json) => writeResult (lineOutput j)
+def onBreak : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)

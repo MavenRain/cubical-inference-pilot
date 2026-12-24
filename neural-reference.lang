@@ -1,0 +1,16 @@
+import "permutation.lang"
+import "delivery-circuit.lang" (readControl, route3)
+import "disclosure.lang" (DisclosureLevel)
+import "neural-input.lang"
+
+-- Separate symbolic baseline. Parse each complete order with the original
+-- six controls and apply its change of coordinates using the existing wires.
+def code3 : (A : Type 0) -> (A -> Text) -> Triple A -> Text := fun (A : Type 0) (f : A -> Text) (xs : Triple A) => "{f (first xs)}{f (first (second xs))}{f (second (second xs))}"
+def mentionCode : Mention -> Text := option "_" (choose3 Text "a" "b" "c")
+def assignmentCode : Assignment3 -> Text := code3 Mention mentionCode
+def orderOf : Assignment3 -> Option Permutation := fun (a : Assignment3) => readControl (assignmentCode a)
+def exactMove : Readings3 -> Option Permutation := fun (x : Readings3) => option none (fun (p : Permutation) => option none (fun (q : Permutation) => some (chartChange p q)) (orderOf (second x))) (orderOf (first x))
+def moveWith : Permutation -> Disclosures -> Transfer3 := fun (p : Permutation) (d : Disclosures) => pair (columns Position (destination p)) (route3 DisclosureLevel p d)
+def reference : Readings3 -> Disclosures -> Decision3 := fun (x : Readings3) (d : Disclosures) => option none (fun (p : Permutation) => some (moveWith p d)) (exactMove x)
+def keep3 : Disclosures -> Transfer3 := fun (d : Disclosures) => pair (row3 Position p0 p1 p2) d
+def unchanged : Readings3 -> Disclosures -> Decision3 := fun (x : Readings3) (d : Disclosures) => option none (fun (_ : Permutation) => some (keep3 d)) (exactMove x)

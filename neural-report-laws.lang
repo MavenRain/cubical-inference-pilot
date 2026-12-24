@@ -1,0 +1,13 @@
+import "neural-report.lang"
+import "neural-trial.lang" (endToEnd)
+import "neural-score-laws.lang" (positiveKey, negativeKey)
+import "neural-label-laws.lang" (keyPair)
+import "neural-reading-laws.lang" (usual)
+import "checking.lang" (strField, fieldAt, intField)
+
+def simulated : Run3 := runOne keyPair (jsonPrint usual) (jsonPrint usual)
+def actionsJSON : Json := reportActions (endToEnd (second simulated))
+def recordsAll : Path (List Text) [strField actionsJSON "network", strField actionsJSON "exact", strField actionsJSON "unchanged"] ["120/NHI", "120/NHI", "012/HIN"] := refl
+def countAt : Text -> Option Json -> Int := fun (s : Text) => option 0 (fun (j : Json) => intField (fieldAt j "totals") s)
+def marksBad : Path Int (countAt "networkFalseTransfers" (assessRuns [simulated] [pair "fixture" negativeKey])) 1 := refl
+def requiresKey : Path (Option Json) (assessRuns [simulated] [pair "other" positiveKey]) none := refl

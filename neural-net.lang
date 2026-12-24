@@ -1,0 +1,38 @@
+import "permutation.lang" (Triple, row3, Position, columns, pick3, p0, p1, p2)
+import "disclosure.lang" (DisclosureLevel)
+import "neural-input.lang"
+
+-- Each kernel shares one weight across each of two input groups.
+-- Store (bias, first weight, second weight). A missing group contributes zero.
+def Kernel : Type 0 := Prod Int (Prod Int Int)
+def minusOne : Int := intSub 0 1
+def coincideK : Kernel := pair minusOne (pair 1 1)
+def missingK : Kernel := pair 1 (pair minusOne 0)
+def inhibitK : Kernel := pair 0 (pair 1 minusOne)
+def combineK : Kernel := pair 0 (pair 1 0)
+
+def relu : Int -> Int := fun (x : Int) => boolIf (intLt x 0) 0 x
+def activate : Kernel -> Int -> Int -> Int := fun (k : Kernel) (x y : Int) => relu (intAdd (first k) (intAdd (intMul (first (second k)) x) (intMul (second (second k)) y)))
+def total3 : Channels -> Int := fun (xs : Channels) => intAdd (first xs) (intAdd (first (second xs)) (second (second xs)))
+def cell : Plane -> Position -> Position -> Int := fun (m : Plane) (i : Position) => pick3 Int (pick3 Channels m i)
+def across : (Position -> Int) -> Int := fun (f : Position -> Int) => total3 (columns Int f)
+
+-- Fixed input encoding. No coordinates of the answer enter either bank.
+def basis3 : Sum Unit (Sum Unit Unit) -> Channels := either (fun (_ : Unit) => row3 Int 1 0 0) (fun (u : Sum Unit Unit) => either (fun (_ : Unit) => row3 Int 0 1 0) (fun (_ : Unit) => row3 Int 0 0 1) u)
+def encodeRoles : Assignment3 -> Plane := fun (a : Assignment3) => columns Channels (fun (i : Position) => option (row3 Int 0 0 0) basis3 (pick3 Mention a i))
+def encodeField : Disclosures -> Plane := fun (d : Disclosures) => columns Channels (fun (i : Position) => basis3 (pick3 DisclosureLevel d i))
+
+-- Layer 1. A bank of 27 coincidences and six missing-role detectors.
+def absentChannels : Plane -> Channels := fun (m : Plane) => columns Int (fun (r : Position) => activate missingK (across (fun (i : Position) => cell m i r)) 0)
+def matchesAt : Plane -> Plane -> Position -> Position -> Channels := fun (s t : Plane) (i j : Position) => columns Int (fun (r : Position) => activate coincideK (cell s i r) (cell t j r))
+
+-- Layer 2. Suppress every edge when either bank lacks a role.
+def alignLayer : Plane -> Plane -> Int -> Routing := fun (s t : Plane) (errors : Int) => pair (activate missingK errors 0) (columns Channels (fun (i : Position) => columns Int (fun (j : Position) => activate inhibitK (total3 (matchesAt s t i j)) errors)))
+def alignInputs : Plane -> Plane -> Routing := fun (s t : Plane) => alignLayer s t (intAdd (total3 (absentChannels s)) (total3 (absentChannels t)))
+def neuralRouting : Readings3 -> Routing := fun (x : Readings3) => alignInputs (encodeRoles (first x)) (encodeRoles (second x))
+
+-- Layers 3 and 4. A skip connection supplies the original disclosure inputs.
+def carryAt : Plane -> Plane -> Position -> Position -> Int := fun (edges field : Plane) (j k : Position) => activate combineK (across (fun (i : Position) => activate coincideK (cell edges i j) (cell field i k))) 0
+def fieldLayer : Plane -> Plane -> Plane := fun (edges field : Plane) => columns Channels (fun (j : Position) => columns Int (carryAt edges field j))
+def carry : Routing -> Disclosures -> Activations := fun (r : Routing) (d : Disclosures) => pair r (fieldLayer (second r) (encodeField d))
+def forward : Readings3 -> Disclosures -> Activations := fun (x : Readings3) => carry (neuralRouting x)

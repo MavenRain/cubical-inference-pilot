@@ -1,0 +1,27 @@
+import "permutation.lang" (row3)
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Delivery, Roster, locate3, same3)
+import "frame-model.lang" (Status)
+import "frame-route.lang" (has, project, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "synthesis-input.lang" (CaseId, Question, Questions, sourceOf, targetOf, identifiers)
+import "synthesis-prompt.lang" (strings)
+import "inference.lang" (sizedObject)
+import "checking.lang" (fieldAt, strField, every)
+import "neural-reference.lang" (code3)
+
+-- A label lists names by role. The independent span sorter recovers mention order.
+def KeySide : Type 0 := Prod Status (Prod Roster Delivery)
+def Answer : Type 0 := Prod (Prod KeySide KeySide) Text
+def Answers : Type 0 := List (Prod CaseId Answer)
+def keyNames : Json -> Roster := fun (j : Json) => row3 PersonName (strField j "sender") (strField j "courier") (strField j "recipient")
+def keySide : Text -> Json -> Option KeySide := fun (s : Text) (j : Json) => boolIf (boolAnd (sizedObject j 4) (has (strField j "status") ["completed", "planned", "cancelled"])) (bind (locate3 s (keyNames j)) (fun (v : Delivery) => some (pair (strField j "status") (pair (keyNames j) v)))) none
+
+-- Check the hand-written label directly by person, without composing controls.
+def byPerson : Roster -> Text -> Text -> Text -> PersonName -> Text := fun (xs : Roster) (a b c name : Text) => boolIf (textEq name (first xs)) a (boolIf (textEq name (first (second xs))) b (boolIf (textEq name (second (second xs))) c "?"))
+def nameMatch : Roster -> Roster -> Text := fun (xs ys : Roster) => "{code3 PersonName (byPerson ys "0" "1" "2") xs}/{code3 PersonName (byPerson xs "H" "I" "N") ys}"
+def validAnswer : KeySide -> KeySide -> Text -> Bool := fun (a b : KeySide) (expected : Text) => boolIf (every [textEq (first a) "completed", textEq (first b) "completed", same3 (first (second a)) (first (second b))]) (textEq expected (nameMatch (second (second (second a))) (second (second (second b))))) (textEq expected "refuse")
+def readAnswer : Question -> Json -> Option (Prod CaseId Answer) := fun (q : Question) (j : Json) => boolIf (sizedObject j 4) (bind (keySide (first (sourceOf q)) (fieldAt j "source")) (fun (a : KeySide) => bind (keySide (first (targetOf q)) (fieldAt j "target")) (fun (b : KeySide) => boolIf (validAnswer a b (strField j "expected")) (some (pair (first q) (pair (pair a b) (strField j "expected")))) none))) none
+def indexedKey : Json -> Prod CaseId Json := fun (j : Json) => pair (strField j "id") j
+def orderedAnswers : Questions -> List (Prod CaseId Json) -> Option Answers := fun (qs : Questions) (js : List (Prod CaseId Json)) => boolIf (textEq (jsonPrint (strings (identifiers qs))) (jsonPrint (strings (project (Prod CaseId Json) CaseId (fun (x : Prod CaseId Json) => first x) js)))) (decodeList Question (Prod CaseId Answer) (fun (q : Question) => bind (lookupTag Json (first q) js) (readAnswer q)) qs) none
+def readAnswers : Questions -> Json -> Option Answers := fun (qs : Questions) (j : Json) => boolIf (boolAnd (sizedObject j 2) (textEq (strField j "schema") "delivery-answers-v1")) (bind (jsonAsArray (fieldAt j "answers")) (fun (xs : List Json) => orderedAnswers qs (project Json (Prod CaseId Json) indexedKey xs))) none

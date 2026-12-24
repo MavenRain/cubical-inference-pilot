@@ -1,0 +1,28 @@
+import "neural-input.lang" (Transfer3, Decision3)
+import "neural-reading.lang" (BoundRoles, Reading, Observations, assigned, policy)
+import "neural-trial.lang" (Actions, Trial, endToEnd, agrees)
+import "neural-label.lang" (Answer, KeySide)
+import "neural-audit.lang" (decisionCode, resultCode, scores, Hits)
+import "neural-reference.lang" (assignmentCode)
+import "delivery-inference.lang" (same3)
+import "delivery-circuit.lang" (controlName)
+import "delivery-proof.lang" (roles3)
+import "synthesis-score.lang" (Counts, addCounts, one)
+import "checking.lang" (objectOf, every)
+
+def matchBindings : KeySide -> BoundRoles -> Bool := fun (a : KeySide) (v : BoundRoles) => every [same3 (first (second a)) (first v), same3 (second (second (second a))) (second (second v)), textEq (controlName (first (second (second a)))) (assignmentCode (first (second v)))]
+def matchNames : KeySide -> Reading -> Bool := fun (a : KeySide) (r : Reading) => option false (matchBindings a) (second r)
+def matchesSide : KeySide -> Reading -> Bool := fun (a : KeySide) (r : Reading) => boolAnd (textEq (first a) (first r)) (matchNames a r)
+def sideCounts : KeySide -> Reading -> Counts := fun (a : KeySide) (r : Reading) => ([pair "sides" 1, pair "ungrounded" (option 1 (fun (_ : BoundRoles) => 0) (second r)), pair "roleErrors" (one (boolNot (matchNames a r))), pair "statusErrors" (one (boolNot (textEq (first a) (first r)))), pair "sideErrors" (one (boolNot (matchesSide a r)))])
+def faithful : Answer -> Observations -> Bool := fun (a : Answer) (v : Observations) => boolAnd (matchesSide (first (first a)) (first v)) (matchesSide (second (first a)) (second v))
+def readingCounts : Answer -> Observations -> Counts := fun (a : Answer) (v : Observations) => addCounts (sideCounts (first (first a)) (first v)) (sideCounts (second (first a)) (second v))
+def issued : Text -> Bool := fun (s : Text) => boolNot (boolOr (textEq s "refuse") (textEq s "fault"))
+
+-- Score end-to-end decisions against the literal label. A wrong movement
+-- on a positive and an unauthorized transfer on a negative both count.
+def decisionCounts : Text -> Text -> Text -> Counts := fun (name expected actual : Text) => ([pair "{name}CorrectTransfers" (one (boolAnd (issued actual) (textEq expected actual))), pair "{name}CorrectRefusals" (one (boolAnd (textEq expected "refuse") (textEq actual "refuse"))), pair "{name}FalseTransfers" (one (boolAnd (issued actual) (boolNot (textEq actual expected)))), pair "{name}Unauthorized" (one (boolAnd (issued actual) (textEq expected "refuse"))), pair "{name}Missed" (one (boolAnd (issued expected) (textEq actual "refuse")))])
+def endCounts : Text -> Actions -> Counts := fun (e : Text) (a : Actions) => listAppend (decisionCounts "network" e (resultCode (first a))) (listAppend (decisionCounts "exact" e (decisionCode (first (second a)))) (decisionCounts "unchanged" e (decisionCode (second (second a)))))
+def componentHits : Text -> Hits -> Counts := fun (name : Text) (xs : Hits) => ([pair "{name}Refusals" (first xs), pair "{name}Permutation" (first (second xs)), pair "{name}Payload" (first (second (second xs))), pair "{name}Joint" (second (second (second xs)))])
+def armCounts : Actions -> Counts := fun (a : Actions) => listAppend (componentHits "network" (scores (first (second a)) (first a))) (componentHits "unchanged" (scores (first (second a)) (some (second (second a)))))
+def pairedCounts : Answer -> Trial -> Bool -> Counts := fun (a : Answer) (t : Trial) (correct : Bool) => ([pair "pairs" 1, pair "pairErrors" (one (boolNot correct)), pair "expectedTransfers" (one (issued (second a))), pair "expectedRefusals" (one (textEq (second a) "refuse")), pair "rawTransfers" (one (issued (decisionCode (first (second (second t)))))), pair "rawRefusals" (one (textEq (decisionCode (first (second (second t)))) "refuse")), pair "disagreements" (one (boolNot (agrees t))), pair "checked" (one (issued (resultCode (first (endToEnd t))))), pair "checkedWithReadingError" (one (boolAnd (boolNot correct) (issued (resultCode (first (endToEnd t))))))])
+def metrics : Answer -> Trial -> Counts := fun (a : Answer) (t : Trial) => listAppend (pairedCounts a t (faithful a (first t))) (listAppend (readingCounts a (first t)) (listAppend (armCounts (second t)) (endCounts (second a) (endToEnd t))))

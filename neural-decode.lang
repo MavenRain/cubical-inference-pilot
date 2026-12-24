@@ -1,0 +1,15 @@
+import "permutation.lang" (Triple, Position, p0, p1, p2, Images, row3)
+import "disclosure.lang" (DisclosureLevel, hideName, showInitials, showName)
+import "neural-input.lang"
+
+-- Outer none is a circuit fault. Only a fully dark output is a refusal.
+def Decoded : Type 0 := Option Decision3
+def sameChannels : Channels -> Channels -> Bool := fun (x y : Channels) => boolAnd (intEq (first x) (first y)) (boolAnd (intEq (first (second x)) (first (second y))) (intEq (second (second x)) (second (second y))))
+def allDark : Plane -> Bool := fun (m : Plane) => boolAnd (sameChannels (first m) (row3 Int 0 0 0)) (boolAnd (sameChannels (first (second m)) (row3 Int 0 0 0)) (sameChannels (second (second m)) (row3 Int 0 0 0)))
+def differentRows : Channels -> Channels -> Channels -> Bool := fun (a b c : Channels) => boolNot (boolOr (sameChannels a b) (boolOr (sameChannels a c) (sameChannels b c)))
+
+def category : (A : Type 0) -> Triple A -> Channels -> Option A := fun (A : Type 0) (v : Triple A) (x : Channels) => boolIf (sameChannels x (row3 Int 1 0 0)) (some (first v)) (boolIf (sameChannels x (row3 Int 0 1 0)) (some (first (second v))) (boolIf (sameChannels x (row3 Int 0 0 1)) (some (second (second v))) none))
+def decodeRows : (A : Type 0) -> Triple A -> Plane -> Option (Triple A) := fun (A : Type 0) (v : Triple A) (m : Plane) => option none (fun (a : A) => option none (fun (b : A) => option none (fun (c : A) => some (row3 A a b c)) (category A v (second (second m)))) (category A v (first (second m)))) (category A v (first m))
+def decodeActive : Plane -> Plane -> Decoded := fun (m d : Plane) => boolIf (differentRows (first m) (first (second m)) (second (second m))) (option none (fun (xs : Images) => option none (fun (ys : Disclosures) => some (some (pair xs ys))) (decodeRows DisclosureLevel (row3 DisclosureLevel hideName showInitials showName) d)) (decodeRows Position (row3 Position p0 p1 p2) m)) none
+def decodeOutput : Int -> Plane -> Plane -> Decoded := fun (valid : Int) (m d : Plane) => boolIf (intEq valid 1) (decodeActive m d) (boolIf (boolAnd (intEq valid 0) (boolAnd (allDark m) (allDark d))) (some none) none)
+def decodeSignals : Activations -> Decoded := fun (x : Activations) => decodeOutput (first (first x)) (second (first x)) (second x)

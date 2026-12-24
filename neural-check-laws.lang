@@ -1,0 +1,17 @@
+import "neural-check.lang"
+import "neural-io.lang" (onBreak, publish)
+import "neural-proof.lang" (proveTransfer)
+import "neural-proof-laws.lang" (sampleClaim, goodClaims)
+import "neural-trial-laws.lang" (expectedMove, keptMove)
+import "checking.lang" (Source, CheckedSource, objectOf, failed)
+
+def denied : Checks := pair (failed "proof-rejected") (failed "checker-rzk-rejected")
+def offline : Checks := pair (failed "checker-interrupted") (failed "checker-rzk-unavailable")
+def allowed : CheckedSource := resOk Text Source "checked"
+def twoPass : Path (Prod Bool Bool) (pair (meets mustPass (pair allowed allowed)) (meets mustReject (pair allowed allowed))) (pair true false) := refl
+def twoReject : Path (Prod Bool Bool) (pair (meets mustPass denied) (meets mustReject denied)) (pair false true) := refl
+def noCreditOffline : Path (Prod Bool Bool) (pair (meets mustPass offline) (meets mustReject offline)) (pair false false) := refl
+def splitCheck : Path (Prod Bool Bool) (pair (meets mustPass (pair allowed (second denied))) (meets mustReject (pair allowed (second denied)))) (pair false false) := refl
+
+def negativeControls : Script ExitCode := requireProof "valid" mustPass goodClaims (fun (_ : Unit) => requireProof "altered-map" mustReject (proveTransfer (sampleClaim (pair (first keptMove) (second expectedMove)))) (fun (_ : Unit) => requireProof "altered-payload" mustReject (proveTransfer (sampleClaim (pair (first expectedMove) (second keptMove)))) (fun (_ : Unit) => publish (objectOf [pair "valid" (jsonText "both-accepted"), pair "altered-map" (jsonText "both-rejected"), pair "altered-payload" (jsonText "both-rejected")]))))
+def selfTest : Entry := entryOf 8388608 4 negativeControls onBreak

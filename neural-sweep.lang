@@ -1,0 +1,37 @@
+import "permutation.lang" (Triple, Permutation, row3)
+import "disclosure.lang" (DisclosureLevel, hideName, showInitials, showName)
+import "neural-input.lang"
+import "neural-net.lang" (neuralRouting, carry)
+import "neural-decode.lang" (Decoded, decodeSignals)
+import "neural-reference.lang" (assignmentCode, exactMove, moveWith, keep3)
+import "neural-audit.lang" (Hits, noHits, assignmentSpace, payloadSpace, scores, fieldCode, decisionCode, resultCode)
+import "neural-io.lang" (publish, onBreak)
+import "checking.lang" (objectOf)
+import "output.lang" (writeResult, stopWith)
+
+def SampleTotals : Type 0 := Prod (Prod Int Int) (Prod Hits Hits)
+def Violation : Type 0 := Prod Readings3 (Prod Disclosures (Prod Decision3 Decoded))
+def Sweep : Type 0 := Prod SampleTotals (Option Violation)
+def emptySweep : Sweep := pair (pair (pair 0 0) (pair noHits noHits)) none
+def refHit : Hits -> Int := fun (h : Hits) => first h
+def mapHit : Hits -> Int := fun (h : Hits) => first (second h)
+def fieldHit : Hits -> Int := fun (h : Hits) => first (second (second h))
+def jointHit : Hits -> Int := fun (h : Hits) => second (second (second h))
+def addHits : Hits -> Hits -> Hits := fun (h k : Hits) => pair (intAdd (refHit h) (refHit k)) (row3 Int (intAdd (mapHit h) (mapHit k)) (intAdd (fieldHit h) (fieldHit k)) (intAdd (jointHit h) (jointHit k)))
+def increment : Decision3 -> Prod Int Int -> Prod Int Int := fun (a : Decision3) (counts : Prod Int Int) => option (pair (first counts) (intAdd (second counts) 1)) (fun (_ : Transfer3) => pair (intAdd (first counts) 1) (second counts)) a
+def recordHit : Readings3 -> Disclosures -> Decision3 -> Decoded -> Hits -> Hits -> Sweep -> Sweep := fun (x : Readings3) (d : Disclosures) (expected : Decision3) (given : Decoded) (net control : Hits) (tail : Sweep) => pair (pair (increment expected (first (first tail))) (pair (addHits net (first (second (first tail)))) (addHits control (second (second (first tail)))))) (boolIf (intEq (intAdd (refHit net) (jointHit net)) 1) (second tail) (some (pair x (pair d (pair expected given)))))
+def scoreRun : Readings3 -> Disclosures -> Decision3 -> Decoded -> Decision3 -> Sweep -> Sweep := fun (x : Readings3) (d : Disclosures) (a : Decision3) (b : Decoded) (c : Decision3) => recordHit x d a b (scores a b) (scores a (some c))
+def sweepField : Readings3 -> Routing -> Option Permutation -> Disclosures -> Sweep -> Sweep := fun (x : Readings3) (r : Routing) (p : Option Permutation) (d : Disclosures) => scoreRun x d (option none (fun (q : Permutation) => some (moveWith q d)) p) (decodeSignals (carry r d)) (option none (fun (_ : Permutation) => some (keep3 d)) p)
+-- Cache the first two layers only. They have no disclosure inputs.
+def sweepPair : List Disclosures -> Readings3 -> Sweep -> Sweep := fun (ds : List Disclosures) (x : Readings3) (tail : Sweep) => fold (sweepField x (neuralRouting x) (exactMove x)) tail ds
+def sweepSource : Assignment3 -> Sweep -> Sweep := fun (a : Assignment3) (rest : Sweep) => fold (fun (b : Assignment3) => sweepPair payloadSpace (pair a b)) rest assignmentSpace
+def acceptedSweep : Sweep -> Bool := fun (s : Sweep) => option true (fun (_ : Violation) => false) (second s)
+def hitJSON : Hits -> Json := fun (h : Hits) => objectOf [pair "refusals" (jsonInt (refHit h)), pair "permutation" (jsonInt (mapHit h)), pair "payload" (jsonInt (fieldHit h)), pair "joint" (jsonInt (jointHit h))]
+def witnessJSON : Violation -> Json := fun (v : Violation) => objectOf [pair "source" (jsonText (assignmentCode (first (first v)))), pair "target" (jsonText (assignmentCode (second (first v)))), pair "input" (jsonText (fieldCode (first (second v)))), pair "exact" (jsonText (decisionCode (first (second (second v))))), pair "network" (jsonText (resultCode (second (second (second v)))))]
+def sweepJSON : Sweep -> Json := fun (v : Sweep) => objectOf [pair "schema" (jsonText "delivery-sweep-v1"), pair "ordersPerSide" (jsonInt (natToInt (listLen assignmentSpace))), pair "payloads" (jsonInt (natToInt (listLen payloadSpace))), pair "transfers" (jsonInt (first (first (first v)))), pair "refused" (jsonInt (second (first (first v)))), pair "network" (hitJSON (first (second (first v)))), pair "unchanged" (hitJSON (second (second (first v)))), pair "firstCounterexample" (option jsonNull witnessJSON (second v))]
+def finishSweep : Sweep -> Script ExitCode := fun (v : Sweep) => boolIf (acceptedSweep v) (publish (sweepJSON v)) (writeResult (pair "{jsonPrint (sweepJSON v)}\n" (exitCodeOf 1)))
+def sourceNamed : Text -> Option Assignment3 := fun (s : Text) => fold (fun (a : Assignment3) (rest : Option Assignment3) => boolIf (textEq s (assignmentCode a)) (some a) rest) none assignmentSpace
+def sourceResult : Assignment3 -> Sweep -> Script ExitCode := fun (a : Assignment3) (v : Sweep) => boolIf (acceptedSweep v) (publish (objectOf [pair "source" (jsonText (assignmentCode a)), pair "sweep" (sweepJSON v)])) (finishSweep v)
+def runSource : Assignment3 -> Script ExitCode := fun (a : Assignment3) => sourceResult a (sweepSource a emptySweep)
+def oneSource : List Bytes -> Script ExitCode := fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 1) (option (stopWith "usage") runSource (bind (bind (listGet args 0) bytesToText) sourceNamed)) (stopWith "usage")
+def lane : Entry := entryOf 0 0 (scriptBind (List Bytes) ExitCode argv oneSource) onBreak

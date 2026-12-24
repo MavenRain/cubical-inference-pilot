@@ -1,0 +1,22 @@
+import "checking.lang" (fieldAt, strField, objectOf, every)
+import "synthesis-score.lang" (Count, Counts, addCounts, number, countJSON)
+import "frame-schema.lang" (decodeList)
+import "frame-route.lang" (project, unique)
+import "inference.lang" (sizedObject)
+import "align-input.lang" (readJSON)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+-- One panel has 12 pairs and 24 sentences. No count can exceed 24.
+def readCount : Json -> Text -> Option Count := fun (j : Json) (s : Text) => bind (jsonAsInt (fieldAt j s)) (fun (n : Int) => boolIf (boolAnd (intLe 0 n) (intLe n 24)) (some (pair s n)) none)
+def operationKeys : Text -> List Text := fun (s : Text) => (["{s}Refusals", "{s}Permutation", "{s}Payload", "{s}Joint"])
+def outcomeKeys : Text -> List Text := fun (s : Text) => (["{s}CorrectTransfers", "{s}CorrectRefusals", "{s}FalseTransfers", "{s}Unauthorized", "{s}Missed"])
+def readingKeys : List Text := ["pairs", "pairErrors", "expectedTransfers", "expectedRefusals", "rawTransfers", "rawRefusals", "disagreements", "checked", "checkedWithReadingError", "sides", "ungrounded", "roleErrors", "statusErrors", "sideErrors"]
+def allKeys : List Text := listAppend readingKeys (listAppend (operationKeys "network") (listAppend (operationKeys "unchanged") (listAppend (outcomeKeys "network") (listAppend (outcomeKeys "exact") (outcomeKeys "unchanged")))))
+def coverage : Counts -> Bool := fun (cs : Counts) => every [intEq (number cs "pairs") 12, intEq (number cs "sides") 24, intEq (number cs "expectedTransfers") 6, intEq (number cs "expectedRefusals") 6, intEq (intAdd (number cs "rawTransfers") (number cs "rawRefusals")) 12, intEq (number cs "disagreements") 0]
+def namedPanel : Text -> List Json -> Bool := fun (p : Text) (xs : List Json) => every [intEq (natToInt (listLen xs)) 12, unique (project Json Text (fun (x : Json) => strField x "id") xs), every (project Json Bool (fun (x : Json) => textStartsWith p (strField x "id")) xs)]
+def readPanel : Text -> Json -> Option Counts := fun (p : Text) (j : Json) => boolIf (every [textEq (strField j "schema") "delivery-neural-study-v1", textEq (strField j "sourceField") "HIN", sizedObject (fieldAt j "totals") (natToInt (listLen allKeys)), option false (namedPanel p) (jsonAsArray (fieldAt j "cases"))]) (bind (decodeList Text Count (readCount (fieldAt j "totals")) allKeys) (fun (cs : Counts) => boolIf (coverage cs) (some cs) none)) none
+def panel : Text -> (Counts -> Script ExitCode) -> Script ExitCode := fun (p : Text) (k : Counts -> Script ExitCode) => readJSON "neural/{textLower p}-results.json" (fun (j : Json) => option (stopWith "invalid-panel-{p}") k (readPanel p j))
+def sumPanels : Counts -> Counts -> Counts -> Json := fun (a b c : Counts) => countJSON (addCounts a (addCounts b c))
+def combine : Counts -> Counts -> Counts -> Script ExitCode := fun (a b c : Counts) => publish (objectOf [pair "schema" (jsonText "delivery-neural-summary-v1"), pair "panels" (jsonArray [jsonText "A", jsonText "B", jsonText "C"]), pair "totals" (sumPanels a b c)])
+def summarize : Entry := entryOf 1048576 4 (panel "A" (fun (a : Counts) => panel "B" (fun (b : Counts) => panel "C" (combine a b)))) onBreak

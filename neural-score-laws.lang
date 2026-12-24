@@ -1,0 +1,15 @@
+import "neural-score.lang"
+import "neural-label.lang" (Answer)
+import "neural-label-laws.lang" (fromKey, toKey)
+import "neural-trial-laws.lang" (fixtureRun, swapRun)
+import "neural-reading-laws.lang" (observedPair)
+import "synthesis-score.lang" (Counts, number)
+
+def positiveKey : Answer := pair (pair fromKey toKey) "120/NHI"
+def negativeKey : Answer := pair (pair fromKey (pair "planned" (second toKey))) "refuse"
+def scoreProbe : Counts -> List Int := fun (cs : Counts) => ([number cs "sideErrors", number cs "pairErrors", number cs "networkJoint", number cs "networkCorrectTransfers", number cs "networkFalseTransfers", number cs "networkMissed", number cs "networkCorrectRefusals", number cs "unchangedFalseTransfers", number cs "checkedWithReadingError"])
+def correctSide : Path Bool (matchesSide toKey (second observedPair)) true := refl
+def compareControl : Path (List Int) (scoreProbe (metrics positiveKey fixtureRun)) [0, 0, 1, 1, 0, 0, 0, 1, 0] := refl
+def wrongReading : Path (List Int) (scoreProbe (metrics negativeKey fixtureRun)) [1, 1, 1, 0, 1, 0, 0, 1, 1] := refl
+def deniedPositive : Path (List Int) (scoreProbe (metrics positiveKey swapRun)) [1, 1, 1, 0, 0, 1, 0, 0, 0] := refl
+def countPair : Path Int (number (metrics positiveKey fixtureRun) "pairs") 1 := refl

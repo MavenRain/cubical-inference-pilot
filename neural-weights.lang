@@ -1,0 +1,14 @@
+import "neural-net.lang" (Kernel, coincideK, missingK, inhibitK, combineK)
+import "checking.lang" (objectOf)
+import "neural-io.lang" (publish, onBreak)
+
+def FixedWeights : Type 0 := List Kernel
+def fixedWeights : FixedWeights := [coincideK, missingK, inhibitK, combineK]
+def kernelJSON : Kernel -> Json := fun (k : Kernel) => jsonArray [jsonInt (first k), jsonInt (first (second k)), jsonInt (second (second k))]
+def population : Text -> Int -> Int -> Text -> Text -> Json := fun (name : Text) (size kernel : Int) (x y : Text) => objectOf [pair "name" (jsonText name), pair "units" (jsonInt size), pair "kernel" (jsonInt kernel), pair "groups" (jsonArray [jsonText x, jsonText y])]
+def layerOne : Json := jsonArray [population "match[i,j,r]" 27 0 "S[i,r]" "T[j,r]", population "missS[r]" 3 1 "sum_i S[i,r]" "0", population "missT[r]" 3 1 "sum_j T[j,r]" "0"]
+def layerTwo : Json := jsonArray [population "valid" 1 1 "sum_r (missS[r]+missT[r])" "0", population "edge[i,j]" 9 2 "sum_r match[i,j,r]" "sum_r (missS[r]+missT[r])"]
+def layerThree : Json := jsonArray [population "copy[i,j,k]" 27 0 "edge[i,j]" "D[i,k]"]
+def layerFour : Json := jsonArray [population "field[j,k]" 9 3 "sum_i copy[i,j,k]" "0"]
+def manifest : Json := objectOf [pair "schema" (jsonText "delivery-relu-v1"), pair "indexRange" (jsonArray [jsonInt 0, jsonInt 1, jsonInt 2]), pair "inputs" (jsonArray [jsonText "S[i,r]", jsonText "T[j,r]", jsonText "D[i,k]"]), pair "nonlinearity" (jsonText "ReLU"), pair "coefficientOrder" (jsonArray [jsonText "bias", jsonText "x", jsonText "y"]), pair "kernels" (jsonArray (fold (fun (k : Kernel) (xs : List Json) => cons (kernelJSON k) xs) nil fixedWeights)), pair "layers" (jsonArray [layerOne, layerTwo, layerThree, layerFour]), pair "outputs" (jsonArray [jsonText "valid", jsonText "edge[i,j]", jsonText "field[j,k]"])]
+def exportWeights : Entry := entryOf 0 0 (publish manifest) onBreak

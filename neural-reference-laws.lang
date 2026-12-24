@@ -1,0 +1,12 @@
+import "permutation.lang" (Position, row3, p0, p1, p2, Permutation, bca)
+import "neural-input.lang"
+import "neural-net-laws.lang" (scrRoles, rscRoles, varied)
+import "neural-decode-laws.lang" (rotated)
+import "neural-reference.lang"
+
+def moveCase : Readings3 := pair scrRoles rscRoles
+def invalidCase : Readings3 := pair (row3 Mention (some recipientRole) (some courierRole) (some courierRole)) scrRoles
+def ReferenceCheck : Type 0 := Prod (Option Permutation) (Prod Decision3 Decision3)
+def observeReference : Readings3 -> ReferenceCheck := fun (x : Readings3) => pair (exactMove x) (pair (reference x varied) (unchanged x varied))
+def rotatedReference : Path ReferenceCheck (observeReference moveCase) (pair (some bca) (pair (some rotated) (some (pair (row3 Position p0 p1 p2) varied)))) := refl
+def brokenReference : Path ReferenceCheck (observeReference invalidCase) (pair none (pair none none)) := refl

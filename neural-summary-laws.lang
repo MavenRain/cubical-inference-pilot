@@ -1,0 +1,13 @@
+import "neural-summary.lang"
+import "synthesis-score.lang" (Count, Counts, countJSON)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf, intField)
+
+def probes : Json := objectOf [pair "zero" (jsonInt 0), pair "high" (jsonInt 24), pair "over" (jsonInt 25), pair "negative" (jsonInt (intSub 0 1)), pair "text" (jsonText "2")]
+def admissibleCounts : Path (List (Option Count)) [readCount probes "zero", readCount probes "high", readCount probes "over", readCount probes "negative", readCount probes "text", readCount probes "absent"] [some (pair "zero" 0), some (pair "high" 24), none, none, none, none] := refl
+def threePanels : Path Int (intField (sumPanels [pair "ok" 2] [pair "ok" 5] [pair "ok" 1]) "ok") 8 := refl
+def mockNumber : Text -> Int := fun (s : Text) => boolIf (textEq s "sides") 24 (boolIf (textEq s "pairs") 12 (boolIf (textEq s "disagreements") 0 6))
+def mockTotals : Counts := project Text Count (fun (s : Text) => pair s (mockNumber s)) allKeys
+def mockReport : Text -> Json := fun (lastId : Text) => objectOf [pair "schema" (jsonText "delivery-neural-study-v1"), pair "sourceField" (jsonText "HIN"), pair "totals" (countJSON mockTotals), pair "cases" (jsonArray (project Text Json (fun (id : Text) => objectOf [pair "id" (jsonText id)]) ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10", "A11", lastId]))]
+def mockOK : Text -> Text -> Bool := fun (p id : Text) => option false (fun (_ : Counts) => true) (readPanel p (mockReport id))
+def panelMembership : Path (List Bool) [mockOK "A" "A12", mockOK "A" "A11", mockOK "B" "A12", mockOK "A" "B12"] [true, false, false, false] := refl

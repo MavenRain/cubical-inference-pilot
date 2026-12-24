@@ -1,0 +1,27 @@
+import "permutation.lang" (row3, Permutation)
+import "disclosure.lang" (DisclosureLevel, hideName, showInitials, showName)
+import "neural-input.lang"
+import "neural-net.lang" (forward)
+import "neural-decode.lang" (Decoded, decodeSignals)
+import "neural-reference.lang" (reference, unchanged, orderOf)
+import "neural-reading.lang" (BoundRoles, Reading, Observations, policy, inputsFor)
+import "neural-audit.lang" (decisionCode, resultCode)
+import "alignment.lang" (DeliveryPair)
+import "delivery-inference.lang" (Delivery)
+
+def sourceField : Disclosures := row3 DisclosureLevel hideName showInitials showName
+def Actions : Type 0 := Prod Decoded (Prod Decision3 Decision3)
+def Trial : Type 0 := Prod Observations Actions
+def Claim3 : Type 0 := Prod DeliveryPair (Prod Disclosures Transfer3)
+-- Each arm sees exactly the same pair of proposals and source field.
+def compareArms : Readings3 -> Actions := fun (x : Readings3) => pair (decodeSignals (forward x sourceField)) (pair (reference x sourceField) (unchanged x sourceField))
+def evaluate : Observations -> Trial := fun (v : Observations) => pair v (compareArms (inputsFor v))
+def gated : Actions -> Actions := fun (a : Actions) => pair (option none (fun (_ : Decision3) => some none) (first a)) (pair none none)
+def endToEnd : Trial -> Actions := fun (t : Trial) => boolIf (policy (first t)) (second t) (gated (second t))
+def agrees : Trial -> Bool := fun (t : Trial) => textEq (resultCode (first (second t))) (decisionCode (first (second (second t))))
+
+-- Only the checker needs a symbolic chart. Its payload and destination
+-- claims come directly from the network, even when the reference disagrees.
+def chartFor : Reading -> Option Delivery := fun (x : Reading) => bind (second x) (fun (b : BoundRoles) => bind (orderOf (first (second b))) (fun (p : Permutation) => some (pair p (second (second b)))))
+def networkDecision : Actions -> Decision3 := fun (a : Actions) => option none (fun (v : Decision3) => v) (first a)
+def claimFor : Trial -> Option Claim3 := fun (t : Trial) => bind (networkDecision (endToEnd t)) (fun (v : Transfer3) => bind (chartFor (first (first t))) (fun (s : Delivery) => bind (chartFor (second (first t))) (fun (u : Delivery) => some (pair (pair s u) (pair sourceField v)))))

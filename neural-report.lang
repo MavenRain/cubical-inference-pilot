@@ -1,0 +1,26 @@
+import "neural-trial.lang" (Actions, Trial, endToEnd, evaluate, claimFor, Claim3, agrees)
+import "neural-reading.lang" (Reading, BoundRoles, assigned, interpretOne, policy)
+import "neural-audit.lang" (resultCode, decisionCode)
+import "neural-reference.lang" (assignmentCode)
+import "neural-label.lang" (Answers, Answer, KeySide)
+import "neural-score.lang" (matchesSide, metrics)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (lookupTag, project)
+import "frame-schema.lang" (decodeList)
+import "synthesis-input.lang" (CaseId, Question, Questions, sourceOf, targetOf)
+import "synthesis-readings.lang" (Pool, singlePrompt)
+import "synthesis-report.lang" (Grade, summary)
+import "delivery-proof.lang" (roles3)
+import "checking.lang" (asObject, objectOf)
+
+def Run3 : Type 0 := Prod CaseId Trial
+def Runs3 : Type 0 := List Run3
+def reportActions : Actions -> Json := fun (a : Actions) => objectOf [pair "network" (jsonText (resultCode (first a))), pair "exact" (jsonText (decisionCode (first (second a)))), pair "unchanged" (jsonText (decisionCode (second (second a))))]
+def runOne : Question -> Text -> Text -> Run3 := fun (q : Question) (x y : Text) => pair (first q) (evaluate (pair (interpretOne (first (sourceOf q)) (asObject x)) (interpretOne (first (targetOf q)) (asObject y))))
+def fromPool : FrameSpec -> Pool -> Question -> Option Run3 := fun (f : FrameSpec) (p : Pool) (q : Question) => bind (lookupTag Text (singlePrompt f (sourceOf q)) p) (fun (x : Text) => bind (lookupTag Text (singlePrompt f (targetOf q)) p) (fun (y : Text) => some (runOne q x y)))
+def runAll : FrameSpec -> Questions -> Pool -> Option Runs3 := fun (f : FrameSpec) (qs : Questions) (p : Pool) => decodeList Question Run3 (fromPool f p) qs
+
+def reportReading : KeySide -> Reading -> Json := fun (a : KeySide) (r : Reading) => objectOf [pair "status" (jsonText (first r)), pair "roles" (option jsonNull (fun (b : BoundRoles) => roles3 (first b)) (second r)), pair "order" (jsonText (assignmentCode (assigned r))), pair "correct" (jsonBool (matchesSide a r))]
+def caseReport : CaseId -> Answer -> Trial -> Json := fun (id : CaseId) (a : Answer) (t : Trial) => objectOf [pair "id" (jsonText id), pair "source" (reportReading (first (first a)) (first (first t))), pair "target" (reportReading (second (first a)) (second (first t))), pair "expected" (jsonText (second a)), pair "operation" (reportActions (second t)), pair "permitted" (jsonBool (policy (first t))), pair "decision" (reportActions (endToEnd t)), pair "proof" (option jsonNull (fun (_ : Claim3) => jsonText id) (claimFor t))]
+def gradeOne : Answers -> Run3 -> Option Grade := fun (key : Answers) (r : Run3) => bind (lookupTag Answer (first r) key) (fun (a : Answer) => some (pair (metrics a (second r)) (caseReport (first r) a (second r))))
+def assessRuns : Runs3 -> Answers -> Option Json := fun (rs : Runs3) (key : Answers) => boolIf (intEq (natToInt (listLen rs)) (natToInt (listLen key))) (bind (decodeList Run3 Grade (gradeOne key) rs) (fun (gs : List Grade) => some (summary gs))) none

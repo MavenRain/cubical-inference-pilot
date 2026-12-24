@@ -1,0 +1,16 @@
+import "permutation.lang" (row3, abc, cab, Position, p0, p1, p2)
+import "disclosure.lang" (DisclosureLevel, hideName, showName, showInitials)
+import "embedding.lang" (PersonName)
+import "neural-input.lang"
+import "neural-reading.lang" (interpretOne)
+import "neural-reading-laws.lang" (observedPair, replyFor, toFlo)
+import "neural-trial.lang"
+
+def expectedMove : Transfer3 := pair (row3 Position p1 p2 p0) (row3 DisclosureLevel showName hideName showInitials)
+def keptMove : Transfer3 := pair (row3 Position p0 p1 p2) sourceField
+def fixtureRun : Trial := evaluate observedPair
+def runArms : Path (Prod Actions Bool) (pair (endToEnd fixtureRun) (agrees fixtureRun)) (pair (pair (some (some expectedMove)) (pair (some expectedMove) (some keptMove))) true) := refl
+def claimBinds : Path (Option Claim3) (claimFor fixtureRun) (some (pair (pair (pair abc (row3 PersonName "Una" "Otto" "Flo")) (pair cab (row3 PersonName "Flo" "Una" "Otto"))) (pair sourceField expectedMove))) := refl
+def swapRun : Trial := evaluate (pair (first observedPair) (interpretOne toFlo (replyFor "Flo" "Otto" "Una" "completed")))
+def sharedVeto : Path (Prod Actions (Option Claim3)) (pair (endToEnd swapRun) (claimFor swapRun)) (pair (pair (some none) (pair none none)) none) := refl
+def blockFault : Path Bool (agrees (pair observedPair (pair none (pair none none)))) false := refl

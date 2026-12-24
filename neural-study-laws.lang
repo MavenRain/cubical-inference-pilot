@@ -1,0 +1,17 @@
+import "neural-trial-laws.lang" (fixtureRun, swapRun)
+import "neural-trial.lang" (Trial)
+import "neural-study.lang"
+import "synthesis-input.lang" (Sentence)
+import "checking.lang" (strField)
+
+def simpleSentence : Sentence := pair "Una sent a package." (pair [] (pair none []))
+def withMetadata : Sentence := pair "Una sent a package." (pair [pair "carrier" "A"] (pair none []))
+def onlySentence : Path (Prod Bool Bool) (pair (plain simpleSentence) (plain withMetadata)) (pair true false) := refl
+def argumentsRead : Path (Prod (Option Text) (Option Text)) (pair (parameter [b"sample"] 0) (parameter [b"sample"] 1)) (pair (some "sample") none) := refl
+def exampleProof : Json := proofRecord "x" (pair "proof-one" "proof-two")
+def recordBoth : Path (List Text) [strField exampleProof "id", strField exampleProof "errand", strField exampleProof "rzk"] ["x", "proof-one", "proof-two"] := refl
+def mismatched : Trial := pair (first fixtureRun) (pair (some none) (second (second fixtureRun)))
+def scoreGate : Path (List Bool) [claimReady fixtureRun, claimReady swapRun, claimReady mismatched] [true, true, false] := refl
+def withWindow : Sentence := pair "Una sent a package." (pair [] (pair (some (pair 1 2)) []))
+def withField : Sentence := pair "Una sent a package." (pair [] (pair none [pair "tracking" "A"]))
+def noWindowOrField : Path (Prod Bool Bool) (pair (plain withWindow) (plain withField)) (pair false false) := refl

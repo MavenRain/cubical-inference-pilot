@@ -1,0 +1,7 @@
+import "neural-verify.lang"
+import "ranking-verify.lang" (Run)
+
+def exampleScore : Run := pair b"neural/b-results.json" [b"/usr/bin/env", b"langc", b"run", b"neural-study.lang", b"score", b"neural/b-questions.json", b"neural/b-pool.json", b"neural/b-answers.json"]
+def exampleCertificates : Run := pair b"neural/b-proofs.json" [b"/usr/bin/env", b"langc", b"run", b"neural-study.lang", b"certificates", b"neural/b-questions.json", b"neural/b-pool.json"]
+def separated : Path (Prod Run Run) (pair (scoreJob bPanel) (certificateJob bPanel)) (pair exampleScore exampleCertificates) := refl
+def replaySize : Path Nat (listLen archive) 12 := refl

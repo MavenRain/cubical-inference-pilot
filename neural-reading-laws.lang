@@ -1,0 +1,20 @@
+import "permutation.lang" (row3)
+import "embedding.lang" (PersonName)
+import "neural-input.lang"
+import "neural-reading.lang"
+import "checking.lang" (objectOf)
+
+def replyFor : Text -> Text -> Text -> Text -> Json := fun (s c r status : Text) => objectOf [pair "roles" (objectOf [pair "sender" (jsonText s), pair "courier" (jsonText c), pair "recipient" (jsonText r)]), pair "status" (jsonText status)]
+def usual : Json := replyFor "Una" "Otto" "Flo" "completed"
+def fromUna : Text := "Una hired Otto to deliver the parcel to Flo."
+def toFlo : Text := "Flo received a parcel from Una via Otto."
+def observedPair : Observations := pair (interpretOne fromUna usual) (interpretOne toFlo usual)
+def inOrder : Assignment3 := row3 Mention (some senderRole) (some courierRole) (some recipientRole)
+def reversedStart : Assignment3 := row3 Mention (some recipientRole) (some senderRole) (some courierRole)
+def groundedInputs : Path (Prod Readings3 Bool) (pair (inputsFor observedPair) (policy observedPair)) (pair (pair inOrder reversedStart) true) := refl
+def namedMentions : Path Reading (second observedPair) (pair "completed" (some (pair (row3 PersonName "Una" "Otto" "Flo") (pair reversedStart (row3 PersonName "Flo" "Una" "Otto"))))) := refl
+def swappedPeople : Path Bool (policy (pair (first observedPair) (interpretOne toFlo (replyFor "Flo" "Otto" "Una" "completed")))) false := refl
+def planVeto : Path Bool (policy (pair (interpretOne fromUna (replyFor "Una" "Otto" "Flo" "planned")) (second observedPair))) false := refl
+def ambiguousName : Path Reading (interpretOne "Flo received it from Una via Otto and Otto." usual) (pair "completed" none) := refl
+def unknownRole : Path Reading (interpretOne "Flo received it from Una." usual) (pair "completed" none) := refl
+def repeatedPerson : Path Reading (interpretOne toFlo (replyFor "Una" "Flo" "Flo" "completed")) (pair "completed" none) := refl

@@ -1,0 +1,14 @@
+import "permutation.lang" (row3)
+import "disclosure.lang" (DisclosureLevel, hideName)
+import "neural-input.lang"
+import "neural-net-laws.lang" (varied, scrRoles)
+import "neural-reference-laws.lang" (moveCase, invalidCase)
+import "neural-sweep.lang"
+
+def sameSetting : Disclosures := row3 DisclosureLevel hideName hideName hideName
+def smallSweep : Sweep := sweepPair [varied, sameSetting] moveCase (sweepPair [varied] invalidCase emptySweep)
+def sweepBoundary : Path Sweep smallSweep (pair (pair (pair 2 1) (pair (pair 1 (row3 Int 2 2 2)) (pair 1 (row3 Int 0 1 0)))) none) := refl
+def checkSweep : Path Bool (acceptedSweep smallSweep) true := refl
+def catchFault : Path Bool (acceptedSweep (pair (first smallSweep) (some (pair invalidCase (pair varied (pair none none)))))) false := refl
+def selectSource : Path (Prod (Option Assignment3) (Option Assignment3)) (pair (sourceNamed "abc") (sourceNamed "abab")) (pair (some scrRoles) none) := refl
+def recordFault : Path Bool (acceptedSweep (scoreRun invalidCase varied none none none emptySweep)) false := refl

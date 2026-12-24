@@ -1,0 +1,17 @@
+import "permutation.lang" (row3, Position, p0, p1, p2)
+import "disclosure.lang"
+import "neural-input.lang"
+import "neural-net-laws.lang" (cycleSignals, dark, blankPlane, eSender, eCourier, eRecipient)
+import "neural-decode.lang"
+
+def rotated : Transfer3 := pair (row3 Position p1 p2 p0) (row3 DisclosureLevel showName hideName showInitials)
+def decodeCycle : Path Decoded (decodeSignals cycleSignals) (some (some rotated)) := refl
+def decodeDark : Path Decoded (decodeSignals dark) (some none) := refl
+def vetoLeak : Path Decoded (decodeSignals (pair (pair 0 blankPlane) (second cycleSignals))) none := refl
+def vetoCollision : Path Decoded (decodeSignals (pair (pair 1 (row3 Channels eSender eSender eRecipient)) (second cycleSignals))) none := refl
+def vetoMulti : Path Decoded (decodeSignals (pair (first cycleSignals) (row3 Channels eSender (row3 Int 1 0 1) eCourier))) none := refl
+def vetoGain : Path Decoded (decodeSignals (pair (first cycleSignals) (row3 Channels eSender (row3 Int 0 2 0) eCourier))) none := refl
+def vetoGate : Path Decoded (decodeSignals (pair (pair 2 (second (first cycleSignals))) (second cycleSignals))) none := refl
+def oneResidual : Plane := row3 Channels (row3 Int 0 0 0) eSender (row3 Int 0 0 0)
+def noEdgeLeak : Path Decoded (decodeSignals (pair (pair 0 oneResidual) blankPlane)) none := refl
+def noNegativeGate : Path Decoded (decodeSignals (pair (pair (intSub 0 1) blankPlane) blankPlane)) none := refl

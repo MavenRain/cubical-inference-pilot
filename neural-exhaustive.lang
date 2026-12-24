@@ -1,0 +1,25 @@
+import "permutation.lang" (row3, Permutation)
+import "neural-input.lang" (Assignment3)
+import "neural-audit.lang" (Hits, noHits, assignmentSpace)
+import "neural-reference.lang" (orderOf, assignmentCode)
+import "neural-sweep.lang" (SampleTotals, Sweep, addHits, emptySweep, sweepJSON, finishSweep)
+import "neural-io.lang" (onBreak)
+import "checking.lang" (objectOf, fieldAt, intField, strField, asObject, every)
+import "output.lang" (stopWith, writeResult)
+
+-- Independent combinatorial cross-check. For a valid source, 6 targets
+-- transfer and 58 refuse. Only the identity fixes every payload. Each of
+-- three transpositions fixes 9 payloads and each cyclic shift fixes 3.
+def expectedLane : Assignment3 -> SampleTotals := fun (a : Assignment3) => option (pair (pair 0 1728) (pair (pair 1728 (row3 Int 0 0 0)) (pair 1728 (row3 Int 0 0 0)))) (fun (_ : Permutation) => pair (pair 162 1566) (pair (pair 1566 (row3 Int 162 162 162)) (pair 1566 (row3 Int 27 60 27)))) (orderOf a)
+def readHits : Json -> Hits := fun (j : Json) => pair (intField j "refusals") (row3 Int (intField j "permutation") (intField j "payload") (intField j "joint"))
+def readTotals : Json -> SampleTotals := fun (j : Json) => pair (pair (intField j "transfers") (intField j "refused")) (pair (readHits (fieldAt j "network")) (readHits (fieldAt j "unchanged")))
+def acceptLane : Assignment3 -> Json -> Option SampleTotals := fun (a : Assignment3) (j : Json) => boolIf (textEq (jsonPrint j) (jsonPrint (objectOf [pair "source" (jsonText (assignmentCode a)), pair "sweep" (sweepJSON (pair (expectedLane a) none))]))) (some (readTotals (fieldAt j "sweep"))) none
+def addTotals : SampleTotals -> SampleTotals -> SampleTotals := fun (x y : SampleTotals) => pair (pair (intAdd (first (first x)) (first (first y))) (intAdd (second (first x)) (second (first y)))) (pair (addHits (first (second x)) (first (second y))) (addHits (second (second x)) (second (second y))))
+
+-- A native lane has its own arena and fuel allowance. Stop on any mismatch.
+def Accumulate : Type 0 := SampleTotals -> Script ExitCode
+def readLane : Assignment3 -> Accumulate -> SampleTotals -> Nat -> Bytes -> Bytes -> Script ExitCode := fun (a : Assignment3) (k : Accumulate) (acc : SampleTotals) (n : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt n) 0) (intEq (natToInt (bytesLen err)) 0)) (option (stopWith "invalid-lane-{assignmentCode a}") (fun (v : SampleTotals) => k (addTotals acc v)) (bind (bytesToText out) (fun (s : Text) => acceptLane a (asObject s)))) (option (stopWith "failed-lane-{assignmentCode a}") (fun (s : Text) => writeResult (pair "lane {assignmentCode a} failed\n{s}\n" (exitCodeOf 1))) (bytesToText err))
+def afterLane : Assignment3 -> Accumulate -> SampleTotals -> ProcResult -> Script ExitCode := fun (a : Assignment3) (k : Accumulate) (t : SampleTotals) (r : ProcResult) => fold (readLane a k t) (fun (_ : Nat) (_ _ : Bytes) => stopWith "interrupted-lane") (fun (_ : FsErr) => stopWith "missing-lane") (fun (_ _ : Bytes) => stopWith "timeout-lane") (stopWith "lane-cap") r
+def runLane : Assignment3 -> Accumulate -> Accumulate := fun (a : Assignment3) (k : Accumulate) (t : SampleTotals) => option (stopWith "lane-setup") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (afterLane a k t)) (cmdSpec [b"/usr/bin/env", b"./.neural-lane", textToBytes (assignmentCode a)] (durationOf 30000000000) 4096 4096)
+def sweepAll : List Assignment3 -> Script ExitCode := fun (xs : List Assignment3) => fold runLane (fun (t : SampleTotals) => finishSweep (pair t none)) xs (first emptySweep)
+def exhaustive : Entry := entryOf 524288 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (stopWith "usage") sweepAll (boolIf (intEq (natToInt (listLen args)) 0) (some assignmentSpace) none))) onBreak

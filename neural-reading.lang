@@ -1,0 +1,29 @@
+import "permutation.lang" (row3, Triple)
+import "neural-input.lang"
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster, same3, different3)
+import "frame-model.lang" (Row, Binding, Status)
+import "frame-bound.lang" (readExact)
+import "synthesis-readings.lang" (orderedRow)
+import "spans.lang" (validName, uniqueHit, tokenHits, Slot)
+import "inference.lang" (sizedObject)
+import "checking.lang" (fieldAt, strField, every)
+
+-- Semantic names, then roles and names in surface order.
+def BoundRoles : Type 0 := Prod Roster (Prod Assignment3 Roster)
+def Reading : Type 0 := Prod Status (Option BoundRoles)
+def Observations : Type 0 := Prod Reading Reading
+def bindingRole : Binding -> Mention := fun (b : Binding) => boolIf (textEq (first b) "sender") (some senderRole) (boolIf (textEq (first b) "courier") (some courierRole) (boolIf (textEq (first b) "recipient") (some recipientRole) none))
+def inSurfaceOrder : Roster -> Binding -> Binding -> Binding -> BoundRoles := fun (names : Roster) (a b c : Binding) => pair names (pair (row3 Mention (bindingRole a) (bindingRole b) (bindingRole c)) (row3 PersonName (second a) (second b) (second c)))
+def surfaceRow : Roster -> Row -> Option BoundRoles := fun (names : Roster) (xs : Row) => boolIf (intEq (natToInt (listLen xs)) 3) (bind (listGet xs 0) (fun (a : Binding) => bind (listGet xs 1) (fun (b : Binding) => bind (listGet xs 2) (fun (c : Binding) => some (inSurfaceOrder names a b c))))) none
+def foundOnce : List Slot -> PersonName -> Bool := fun (hits : List Slot) (s : PersonName) => option false (fun (_ : Slot) => true) (uniqueHit hits s)
+def supported : List Slot -> PersonName -> PersonName -> PersonName -> Bool := fun (hits : List Slot) (s c r : PersonName) => every [different3 s c r, foundOnce hits s, foundOnce hits c, foundOnce hits r]
+def bindNames : Text -> Row -> PersonName -> PersonName -> PersonName -> Option BoundRoles := fun (text : Text) (xs : Row) (s c r : PersonName) => boolIf (supported (tokenHits text) s c r) (surfaceRow (row3 PersonName s c r) (orderedRow text xs)) none
+def roleBindings : Text -> Json -> Option BoundRoles := fun (s : Text) (j : Json) => bind (readExact validName j ["sender", "courier", "recipient"]) (fun (xs : Row) => bindNames s xs (strField j "sender") (strField j "courier") (strField j "recipient"))
+def interpretOne : Text -> Json -> Reading := fun (s : Text) (j : Json) => boolIf (sizedObject j 2) (pair (strField j "status") (roleBindings s (fieldAt j "roles"))) (pair "" none)
+
+-- A failed grounding has no reliable mention positions. Encode three empty slots.
+def assigned : Reading -> Assignment3 := fun (x : Reading) => option (row3 Mention none none none) (fun (v : BoundRoles) => first (second v)) (second x)
+def inputsFor : Observations -> Readings3 := fun (xs : Observations) => pair (assigned (first xs)) (assigned (second xs))
+def agreePeople : Observations -> Bool := fun (xs : Observations) => option false (fun (a : BoundRoles) => option false (fun (b : BoundRoles) => same3 (first a) (first b)) (second (second xs))) (second (first xs))
+def policy : Observations -> Bool := fun (xs : Observations) => every [textEq (first (first xs)) "completed", textEq (first (second xs)) "completed", agreePeople xs]

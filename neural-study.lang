@@ -1,0 +1,50 @@
+import "neural-report.lang" (Run3, Runs3, reportActions, runAll, assessRuns)
+import "neural-trial.lang" (Claim3, Trial, sourceField, agrees, claimFor, endToEnd)
+import "neural-audit.lang" (fieldCode, resultCode)
+import "neural-label.lang" (Answers, readAnswers)
+import "neural-proof.lang" (ProofPair, proveTransfer)
+import "neural-check.lang" (requireProof, mustPass)
+import "neural-io.lang" (publish, onBreak)
+import "frame-model.lang" (FrameSpec, Bounds)
+import "frame-schema.lang" (readFrame)
+import "frame-route.lang" (roleOrder, vocabulary, project)
+import "synthesis-input.lang" (Sentence, CaseId, Question, Questions, sourceOf, targetOf, readQuestions)
+import "synthesis-prompt.lang" (strings)
+import "synthesis-readings.lang" (prompts, readPool, Pool)
+import "align-input.lang" (readJSON)
+import "checking.lang" (every, objectOf, fieldAt)
+import "output.lang" (stopWith, writeResult)
+
+def plain : Sentence -> Bool := fun (s : Sentence) => every [intEq (natToInt (listLen (first (second s)))) 0, option true (fun (_ : Bounds) => false) (first (second (second s))), intEq (natToInt (listLen (second (second (second s))))) 0]
+def parameter : List Bytes -> Nat -> Option Text := fun (args : List Bytes) (n : Nat) => bind (listGet args n) bytesToText
+def proofRecord : CaseId -> ProofPair -> Json := fun (id : CaseId) (p : ProofPair) => objectOf [pair "id" (jsonText id), pair "errand" (jsonText (first p)), pair "rzk" (jsonText (second p))]
+def frameOK : FrameSpec -> Bool := fun (f : FrameSpec) => every [textEq (first f) "delivery", textEq (jsonPrint (strings (roleOrder f))) (jsonPrint (strings ["sender", "courier", "recipient"])), textEq (jsonPrint (strings (vocabulary f))) (jsonPrint (strings ["completed", "planned", "cancelled"]))]
+def plainBatch : FrameSpec -> Questions -> Bool := fun (f : FrameSpec) (qs : Questions) => boolAnd (intEq (natToInt (listLen (prompts f qs))) (intMul 2 (natToInt (listLen qs)))) (every (project Question Bool (fun (q : Question) => boolAnd (plain (sourceOf q)) (plain (targetOf q))) qs))
+def BatchStep : Type 0 := FrameSpec -> Questions -> Script ExitCode
+def fromQuestions : Text -> BatchStep -> FrameSpec -> Script ExitCode := fun (path : Text) (k : BatchStep) (f : FrameSpec) => boolIf (frameOK f) (readJSON path (fun (j : Json) => option (stopWith "invalid-questions") (fun (qs : Questions) => boolIf (plainBatch f qs) (k f qs) (stopWith "expected-distinct-bare-sentences")) (readQuestions f j))) (stopWith "expected-delivery")
+def withStudy : Text -> BatchStep -> Script ExitCode := fun (path : Text) (k : BatchStep) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "invalid-frame") (fromQuestions path k) (readFrame j))
+def withKey : Text -> Questions -> (Answers -> Script ExitCode) -> Script ExitCode := fun (path : Text) (qs : Questions) (k : Answers -> Script ExitCode) => readJSON path (fun (j : Json) => option (stopWith "invalid-answer-key") k (readAnswers qs j))
+def validateKey : Text -> Text -> Script ExitCode := fun (path key : Text) => withStudy path (fun (f : FrameSpec) (qs : Questions) => withKey key qs (fun (a : Answers) => publish (objectOf [pair "pairs" (jsonInt (natToInt (listLen a))), pair "prompts" (jsonInt (natToInt (listLen (prompts f qs))))])))
+def TwoFiles : Type 0 := Text -> Text -> Script ExitCode
+def readTwo : TwoFiles -> List Bytes -> Script ExitCode := fun (k : TwoFiles) (args : List Bytes) => option (stopWith "usage") (fun (a : Text) => option (stopWith "usage") (k a) (parameter args 1)) (parameter args 0)
+def twoFiles : TwoFiles -> List Bytes -> Script ExitCode := fun (k : TwoFiles) (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 2) (readTwo k args) (stopWith "usage")
+def preflight : Entry := entryOf 1048576 4 (scriptBind (List Bytes) ExitCode argv (twoFiles validateKey)) onBreak
+
+-- A run with a disagreement or an unconstructible positive cannot be scored.
+def claimReady : Trial -> Bool := fun (t : Trial) => boolAnd (agrees t) (option (textEq (resultCode (first (endToEnd t))) "refuse") (fun (_ : Claim3) => true) (claimFor t))
+def Proofs : Type 0 := List Json
+def ContinueProofs : Type 0 := Proofs -> Script ExitCode
+def certifyOne : CaseId -> ContinueProofs -> Proofs -> ProofPair -> Script ExitCode := fun (id : CaseId) (k : ContinueProofs) (ps : Proofs) (p : ProofPair) => requireProof id mustPass p (fun (_ : Unit) => k (listAppend ps [proofRecord id p]))
+def processRun : Run3 -> ContinueProofs -> ContinueProofs := fun (r : Run3) (k : ContinueProofs) (ps : Proofs) => boolIf (claimReady (second r)) (fun (_ : Unit) => option (k ps) (fun (c : Claim3) => certifyOne (first r) k ps (proveTransfer c)) (claimFor (second r))) (fun (_ : Unit) => writeResult (pair "{jsonPrint (objectOf [pair "counterexample" (jsonText (first r)), pair "operation" (reportActions (second (second r)))])}\n" (exitCodeOf 1))) unit
+def AfterProofs : Type 0 := Questions -> Runs3 -> ContinueProofs
+def verified : Questions -> AfterProofs -> Runs3 -> Script ExitCode := fun (qs : Questions) (k : AfterProofs) (rs : Runs3) => fold processRun (k qs rs) rs []
+def replayWith : Text -> AfterProofs -> BatchStep := fun (path : Text) (k : AfterProofs) (f : FrameSpec) (qs : Questions) => readJSON path (fun (j : Json) => option (stopWith "invalid-sentence-pool") (verified qs k) (bind (readPool f qs j) (runAll f qs)))
+def replayFiles : AfterProofs -> TwoFiles := fun (k : AfterProofs) (input pool : Text) => withStudy input (replayWith pool k)
+def certificateDoc : AfterProofs := fun (_ : Questions) (_ : Runs3) (ps : Proofs) => publish (objectOf [pair "schema" (jsonText "delivery-neural-proofs-v1"), pair "proofs" (jsonArray ps)])
+def certificates : Entry := entryOf 16777216 4 (scriptBind (List Bytes) ExitCode argv (twoFiles (replayFiles certificateDoc))) onBreak
+
+-- Read the key only after every accepted network action has passed both checkers.
+def scoredDoc : Json -> Script ExitCode := fun (j : Json) => publish (objectOf [pair "schema" (jsonText "delivery-neural-study-v1"), pair "sourceField" (jsonText (fieldCode sourceField)), pair "totals" (fieldAt j "totals"), pair "cases" (fieldAt j "cases")])
+def scoreAfter : Text -> AfterProofs := fun (key : Text) (qs : Questions) (rs : Runs3) (_ : Proofs) => withKey key qs (fun (a : Answers) => option (stopWith "unscored-run") scoredDoc (assessRuns rs a))
+def runScore : List Bytes -> Script ExitCode := fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 3) (option (stopWith "usage") (fun (key : Text) => readTwo (replayFiles (scoreAfter key)) args) (parameter args 2)) (stopWith "usage")
+def score : Entry := entryOf 16777216 4 (scriptBind (List Bytes) ExitCode argv runScore) onBreak

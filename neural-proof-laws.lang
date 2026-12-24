@@ -1,0 +1,14 @@
+import "permutation.lang" (row3, abc, cab)
+import "embedding.lang" (PersonName)
+import "neural-trial.lang" (Claim3, sourceField)
+import "neural-trial-laws.lang" (expectedMove, keptMove)
+import "neural-proof.lang"
+import "delivery-proof.lang" (appears)
+import "rzk-proof.lang" (hasEvent)
+import "neural-input.lang" (Transfer3)
+import "checking.lang" (every)
+
+def sampleClaim : Transfer3 -> Claim3 := fun (u : Transfer3) => pair (pair (pair abc (row3 PersonName "Una" "Otto" "Flo")) (pair cab (row3 PersonName "Flo" "Una" "Otto"))) (pair sourceField u)
+def goodClaims : ProofPair := proveTransfer (sampleClaim expectedMove)
+def bindsOutputs : Path (Prod Bool Bool) (pair (every [appears "PathP (fun (i : I) => slotMap @ i -> DisclosureLevel)" (first goodClaims), appears "(row3 Position p1 p2 p0)" (first goodClaims), appears "row3 DisclosureLevel showName hideName showInitials" (first goodClaims)]) (every [hasEvent (second goodClaims), appears "PathP (chart-line Payload transfer)" (second goodClaims), appears "(dest-b , (dest-c , dest-a))" (second goodClaims), appears "(disclosed , (withheld , abbreviated))" (second goodClaims)])) (pair true true) := refl
+def checkSequence : Path Bool (every [appears "#define participant-agreement" (second goodClaims), appears "#define agreement\n  : bca TargetSlot neural-map" (second goodClaims)]) true := refl

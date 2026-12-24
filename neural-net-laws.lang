@@ -1,0 +1,19 @@
+import "permutation.lang" (row3)
+import "disclosure.lang"
+import "neural-input.lang"
+import "neural-net.lang"
+
+def scrRoles : Assignment3 := row3 Mention (some senderRole) (some courierRole) (some recipientRole)
+def rscRoles : Assignment3 := row3 Mention (some recipientRole) (some senderRole) (some courierRole)
+def varied : Disclosures := row3 DisclosureLevel hideName showInitials showName
+def blank3 : Channels := row3 Int 0 0 0
+def blankPlane : Plane := row3 Channels blank3 blank3 blank3
+def eSender : Channels := row3 Int 1 0 0
+def eCourier : Channels := row3 Int 0 1 0
+def eRecipient : Channels := row3 Int 0 0 1
+def cycleSignals : Activations := pair (pair 1 (row3 Channels eCourier eRecipient eSender)) (row3 Channels eRecipient eSender eCourier)
+def dark : Activations := pair (pair 0 blankPlane) blankPlane
+
+def matchAndCarry : Path Activations (forward (pair scrRoles rscRoles) varied) cycleSignals := refl
+def repeatedSource : Path Activations (forward (pair (row3 Mention (some senderRole) (some senderRole) (some recipientRole)) rscRoles) varied) dark := refl
+def missingTarget : Path Activations (forward (pair scrRoles (row3 Mention (some senderRole) none (some recipientRole))) varied) dark := refl

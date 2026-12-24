@@ -1,0 +1,13 @@
+import "neural-proof.lang" (ProofPair)
+import "checking.lang" (Source, CheckedSource, objectOf)
+import "output.lang" (moduleText, deliveryModules, verifyErrand, verifyRzk, writeResult)
+
+def Checks : Type 0 := Prod CheckedSource CheckedSource
+def Requirement : Type 0 := Sum Unit Unit
+def mustPass : Requirement := inl unit
+def mustReject : Requirement := inr unit
+def verdict : CheckedSource -> Text := resultCase Text Source Text (fun (e : Text) => e) (fun (_ : Source) => "accepted")
+def meets : Requirement -> Checks -> Bool := fun (mode : Requirement) (v : Checks) => either (fun (_ : Unit) => boolAnd (textEq (verdict (first v)) "accepted") (textEq (verdict (second v)) "accepted")) (fun (_ : Unit) => boolAnd (textEq (verdict (first v)) "proof-rejected") (textEq (verdict (second v)) "checker-rzk-rejected")) mode
+def afterBoth : Text -> Requirement -> (Unit -> Script ExitCode) -> Checks -> Script ExitCode := fun (id : Text) (mode : Requirement) (k : Unit -> Script ExitCode) (v : Checks) => boolIf (meets mode v) k (fun (_ : Unit) => writeResult (pair "{jsonPrint (objectOf [pair "case" (jsonText id), pair "errand" (jsonText (verdict (first v))), pair "rzk" (jsonText (verdict (second v)))])}\n" (exitCodeOf 1))) unit
+def checkWith : Source -> ProofPair -> (Checks -> Script ExitCode) -> Script ExitCode := fun (prefix : Source) (p : ProofPair) (k : Checks -> Script ExitCode) => verifyErrand prefix (pair jsonNull (first p)) (fun (a : CheckedSource) => verifyRzk (second p) (fun (b : CheckedSource) => k (pair a b)))
+def requireProof : Text -> Requirement -> ProofPair -> (Unit -> Script ExitCode) -> Script ExitCode := fun (id : Text) (mode : Requirement) (p : ProofPair) (k : Unit -> Script ExitCode) => deliveryModules (fun (frame : Source) => moduleText b"disclosure.lang" (fun (d : Source) => checkWith "{frame}\n{d}" p (afterBoth id mode k)))
