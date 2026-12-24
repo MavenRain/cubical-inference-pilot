@@ -1,0 +1,17 @@
+import "history-transport.lang" (Branch)
+import "group-rank.lang" (SourceHits, Ranked, allHistories)
+import "group-classes.lang" (Depth)
+import "history-slots.lang" (branchWord)
+import "field-types.lang" (DeliveryIdentity)
+import "permutation.lang" (Controls)
+import "journey-frame.lang" (RoleFrame)
+
+-- A history keeps its index, its ranked source and its certified depth.
+-- The origin, lineage, register and delivery proofs use these same indices.
+def RankedAt : SourceHits -> Nat -> Ranked -> Depth -> Type 0 := fun (xs : SourceHits) (i : Nat) (r : Ranked) (d : Depth) => Path (Prod (Option Ranked) (Option Depth)) (pair (listGet (allHistories xs) i) (second (first (second r)))) (pair (some r) (some d))
+def RankedOccurrence : SourceHits -> Type 0 := fun (xs : SourceHits) => Sigma (i : Nat) Sigma (r : Ranked) Sigma (d : Depth) (RankedAt xs i r d)
+def BranchLocation : Type 0 -> Type 0 := fun (H : Type 0) => Prod H Branch
+def DeliveryBase : Type 0 -> Type 0 := fun (H : Type 0) => BranchLocation H -> DeliveryIdentity
+def RoleFrames : Type 0 -> Type 0 := fun (H : Type 0) => BranchLocation H -> RoleFrame
+def branchControls : (H : Type 0) -> (H -> Depth) -> BranchLocation H -> Controls := fun (H : Type 0) (depth : H -> Depth) (k : BranchLocation H) => branchWord (depth (first k)) (second k)
+def occurrenceDepth : (xs : SourceHits) -> RankedOccurrence xs -> Depth := fun (xs : SourceHits) (h : RankedOccurrence xs) => witness (payload (payload h))

@@ -1,0 +1,33 @@
+import "scope-predict.lang" (Claim, Claims, Inputs, Deliveries, compare, stations, select, inspect, directory, items)
+import "collection-record.lang" (CollectorId)
+import "lineage-graph.lang" (OriginId)
+import "lineage-support.lang" (Witness)
+import "bench-search.lang" (mapList, collect)
+import "checking.lang" (fieldAt, strField)
+
+-- Independent reconstruction for the singleton-root study only.
+def Observation : Type 0 := Prod OriginId (Option CollectorId)
+def Row : Type 0 := List Observation
+def Identified : Type 0 := Prod OriginId CollectorId
+def Owners : Type 0 := List Identified
+def Pairs : Type 0 := List Witness
+def Reading : Type 0 := Prod Row (Prod Owners Pairs)
+def Readings : Type 0 := List Reading
+def Report : Type 0 := Prod Text Readings
+def Reports : Type 0 := List Report
+def Profile : Type 0 := Prod Text Reports
+def Profiles : Type 0 := List Profile
+
+def retained : Observation -> Owners -> Owners := fun (x : Observation) (xs : Owners) => option xs (fun (c : CollectorId) => cons (pair (first x) c) xs) (second x)
+def different : Identified -> Identified -> Pairs -> Pairs := fun (a b : Identified) (ps : Pairs) => boolIf (textEq (second a) (second b)) ps (cons (pair (first a) (first b)) ps)
+def extend : Identified -> Prod Owners Pairs -> Prod Owners Pairs := fun (x : Identified) (r : Prod Owners Pairs) => pair (cons x (first r)) (fold (different x) (second r) (first r))
+def begin : Prod Owners Pairs := pair [] []
+def sample : Row -> Reading := fun (xs : Row) => pair xs (fold extend begin (fold retained (first begin) xs))
+def add : Identified -> List CollectorId -> List CollectorId := fun (x : Identified) (xs : List CollectorId) => boolIf (fold (fun (c : CollectorId) (found : Bool) => boolOr found (textEq c (second x))) false xs) xs (cons (second x) xs)
+def noIds : List CollectorId := []
+def census : Reading -> Int := fun (x : Reading) => natToInt (listLen (fold add noIds (first (second x))))
+
+def observe : Deliveries -> Json -> Claim -> Observation := fun (d : Deliveries) (q : Json) (x : Claim) => (fun (c : CollectorId) => pair (first x) (boolIf (textEq (compare q (mapLookup (stations d c) (second (second x)))) "matched") (some c) none)) (first (second x))
+def forecast : Deliveries -> Inputs -> Report := fun (d : Deliveries) (x : Inputs) => pair (first (first x)) (mapList Claims Reading (fun (cs : Claims) => sample (mapList Claim Observation (observe d (second (first x))) cs)) (second x))
+def predict : (Json -> Json -> Option Inputs) -> Deliveries -> List Json -> Json -> Option Profile := fun (f : Json -> Json -> Option Inputs) (d : Deliveries) (qs : List Json) (j : Json) => bind (collect Json Inputs (f (fieldAt j "originsByQuery")) qs) (fun (xs : List Inputs) => some (pair (strField j "profile") (mapList Inputs Report (forecast d) xs)))
+def compute : Json -> Json -> Json -> Json -> Option Profiles := fun (catalog prior events scopes : Json) => collect Json Profile (predict (select (inspect events)) (directory scopes) (items catalog "queries")) (items prior "scenarios")

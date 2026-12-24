@@ -163,4 +163,4 @@ As a negative control, `langc check --json wrong-delivery.negative` must report 
 
 ## Next experiment
 
-**Count distinct collectors behind the pickups.** Eight pickups can still come from one depot. Hold the delivery and pickup counts fixed and compare a single depot with several collectors. Report collector counts and which pairs of fully covered labels have disjoint collector sets. Keep the pickup evidence and ranked path available by projection. Different declared collectors alone cannot establish that the observations are independent.
+[Count distinct collectors behind the pickups](../collectors/README.md). The same eight pickups can come from one depot or several collectors. The follow-up holds the event numbers and deliveries fixed, lists every pair of fully covered origins with disjoint collector sets, and preserves this entire response in `deliveryResult`.

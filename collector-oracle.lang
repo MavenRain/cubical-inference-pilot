@@ -1,0 +1,37 @@
+import "collector-archive.lang" (catalogPin, auditPin, scopeHash, documents, references, Data, Inputs)
+import "collector-predict.lang" (Observation, Reading, Readings, Report, Reports, Profile, Profiles, census, compute)
+import "scope-predict.lang" (texts)
+import "lineage-support.lang" (Witness)
+import "bench-search.lang" (mapList, collect)
+import "bench-sim.lang" (readAsset)
+import "bench-input.lang" (cancelledRun, arrayOf)
+import "checking.lang" (objectOf)
+import "hybrid-vectors.lang" (emitJSON, oneArgument)
+import "output.lang" (stopWith)
+
+def assigned : Reading -> Int := fun (x : Reading) => natToInt (listLen (first (second x)))
+def pairs : Reading -> Int := fun (x : Reading) => natToInt (listLen (second (second x)))
+def many : Reading -> Bool := fun (x : Reading) => intLt 1 (census x)
+def apart : Reading -> Bool := fun (x : Reading) => intLe 1 (pairs x)
+def sum : (Reading -> Int) -> Readings -> Json := fun (f : Reading -> Int) (xs : Readings) => jsonInt (fold (fun (x : Reading) (n : Int) => intAdd (f x) n) 0 xs)
+def number : (Reading -> Bool) -> Readings -> Json := fun (f : Reading -> Bool) => sum (fun (r : Reading) => boolIf (f r) 1 0)
+def total : Readings -> Json := fun (xs : Readings) => objectOf [pair "fields" (sum (fun (_ : Reading) => 1) xs), pair "withEvents" (number (fun (x : Reading) => intLe 1 (assigned x)) xs), pair "atLeastTwoEvents" (number (fun (x : Reading) => intLt 1 (assigned x)) xs), pair "atLeastTwoCollectors" (number many xs), pair "twoDisjointOrigins" (number apart xs), pair "eventCredits" (sum assigned xs), pair "collectorCredits" (sum census xs), pair "disjointPairs" (sum pairs xs)]
+def absent : Reading := pair [] (pair [] [])
+def columns : (Reading -> Bool) -> Reports -> Json := fun (f : Reading -> Bool) (rs : Reports) => arrayOf Nat (fun (i : Nat) => number f (mapList Report Reading (fun (r : Report) => option absent (fun (x : Reading) => x) (listGet (second r) i)) rs)) [0, 1, 2, 3]
+def flatten : Reports -> Readings := fun (rs : Reports) => fold (fun (r : Report) (xs : Readings) => listAppend (second r) xs) nil rs
+def statistics : Reports -> Json := fun (rs : Reports) => objectOf [pair "totals" (total (flatten rs)), pair "atLeastTwoCollectorsByField" (columns many rs), pair "twoDisjointOriginsByField" (columns apart rs)]
+
+def record : Reading -> Json := fun (x : Reading) => jsonArray [arrayOf Observation (fun (o : Observation) => option jsonNull jsonText (second o)) (first x), arrayOf Witness (fun (w : Witness) => texts [first w, second w]) (second (second x))]
+def details : Bool -> Reports -> Json := fun (full : Bool) (rs : Reports) => boolIf full (fun (_ : Unit) => objectOf (mapList Report (Prod Text Json) (fun (r : Report) => pair (first r) (arrayOf Reading record (second r))) rs)) (fun (_ : Unit) => jsonNull) unit
+def scenario : Bool -> Profile -> Json := fun (full : Bool) (x : Profile) => objectOf [pair "profile" (jsonText (first x)), pair "summary" (statistics (second x)), pair "byQuery" (details full (second x))]
+def reports : Profiles -> Reports := fun (xs : Profiles) => fold (fun (x : Profile) (rs : Reports) => listAppend (second x) rs) nil xs
+def plan : Bool -> Json -> Json -> Data -> Option Json := fun (full : Bool) (catalog prior : Json) (d : Data) => bind (compute catalog prior (first (second d)) (second (second d))) (fun (ps : Profiles) => some (objectOf [pair "plan" (jsonText (first d)), pair "summary" (statistics (reports ps)), pair "profiles" (arrayOf Profile (scenario full) ps)]))
+def expected : Bool -> List Json -> Json := fun (full : Bool) (ps : List Json) => objectOf [pair "schema" (jsonText "collector-study-v1"), pair "basis" (jsonText "declared-collectors-of-scoped-pickups"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText catalogPin), pair "collectionAuditSha256" (jsonText auditPin), pair "deliveryAuditSha256" (jsonText scopeHash), pair "collectionPlan" (jsonText "separate"), pair "deliveryPlan" (jsonText "aligned"), pair "inputs" documents, pair "fieldOrder" (texts ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "evidenceOrder" (texts ["collectorByOrigin", "disjointPairs"]), pair "plans" (jsonArray ps)]
+def equal : Bytes -> Json -> Bool := fun (b : Bytes) (j : Json) => (fun (s : Text) => boolOr (bytesEq b (textToBytes s)) (bytesEq b (textToBytes "{s}\n"))) (jsonPrint j)
+def compare : Bool -> Bytes -> Json -> Script ExitCode := fun (full : Bool) (b : Bytes) (goal : Json) => boolIf (equal b goal) (emitJSON (objectOf [pair "profiles" (jsonInt 10), pair "plans" (jsonInt 4), pair "comparedQueries" (jsonInt (boolIf full 960 0)), pair "comparedFieldAssignments" (jsonInt (boolIf full 15360 0))])) (stopWith "collector-audit-mismatch")
+def verify : Bool -> Bytes -> Json -> Json -> Json -> Inputs -> Script ExitCode := fun (full : Bool) (b : Bytes) (catalog prior _ : Json) (ds : Inputs) => option (stopWith "invalid-collector-baseline") (fun (ps : List Json) => compare full b (expected full ps)) (collect Data Json (plan full catalog prior) ds)
+def validate : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (b : Bytes) => references (verify full b)
+def stdin : Bool -> Capped StdioErr Bytes -> Script ExitCode := fun (full : Bool) (r : Capped StdioErr Bytes) => fold (validate full) (stopWith "input-too-large") (fun (_ : StdioErr) => stopWith "input-failed") r
+def fromFile : Bool -> Bytes -> Script ExitCode := fun (full : Bool) (p : Bytes) => boolIf (bytesEq p b"-") (scriptBind (Capped StdioErr Bytes) ExitCode (readStdin 1572864) (stdin full)) (readAsset p (validate full))
+def check : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile true))) cancelledRun
+def summary : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fromFile false))) cancelledRun

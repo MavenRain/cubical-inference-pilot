@@ -1,0 +1,27 @@
+import "scope-certificate.lang" (trip11, subject, shared)
+import "scope-transport.lang" (SheetFor, target)
+import "scope-model.lang" (Visit, visit)
+import "scope-resolution.lang" (scopeIndex, review, admitted)
+import "collection-record.lang" (EventKey, record, index, decide, Decision)
+import "collection-support.lang" (checks, Support, Corroboration, report, corroborate)
+import "collection-transport.lang" (Register, number)
+import "lineage-graph.lang" (Traces, OriginId)
+import "field-types.lang" (tagTracking, trackingKind, completed)
+
+def a : EventKey := pair "DEPOT-1" "P-1"
+def b : EventKey := pair "DEPOT-1" "P-2"
+def c : EventKey := pair "DEPOT-2" "P-1"
+def book : Register := pack [record a trackingKind (inr "T-A07") "R-1" [], record b trackingKind (inr "T-A07") "R-2" [], record c trackingKind (inr "T-A07") "R-3" []] refl
+def current : Visit := visit (pair "PLOVER" "A-07") "E-A11" (pair 1880432000 1880435600) completed
+def earlier : Visit := visit (pair "PLOVER" "A-07") "E-A07" (pair 1880086400 1880090000) completed
+def aligned : SheetFor book := pack [pair a current, pair b current, pair c current] refl
+def mixed : SheetFor book := pack [pair a current, pair b current, pair c earlier] refl
+def traces : Traces := mapInsert (mapInsert (mapInsert mapEmpty "L-1" (pair 1 ["R-1"])) "L-2" (pair 1 ["R-2"])) "L-3" (pair 1 ["R-3"])
+def Evidence : Type 0 := Prod Support Corroboration
+def sharedDepot : Evidence := pair (report [a, b] [] ["L-1", "L-2"] (some (pair "L-1" "L-2"))) (pair ["DEPOT-1"] (pair [pair "L-1" (pair ["DEPOT-1"] []), pair "L-2" (pair ["DEPOT-1"] [])] []))
+def separate : Evidence := pair (report [a, c] [] ["L-1", "L-3"] (some (pair "L-1" "L-3"))) (pair ["DEPOT-1", "DEPOT-2"] (pair [pair "L-1" (pair ["DEPOT-1"] []), pair "L-3" (pair ["DEPOT-2"] [])] [pair "L-1" "L-3"]))
+def rejected : Evidence := pair (report [a] ["R-3"] ["L-1"] none) (pair ["DEPOT-1"] (pair [pair "L-1" (pair ["DEPOT-1"] []), pair "L-3" (pair [] ["R-3"])] []))
+
+def findRoot : OriginId -> Decision := fun (id : OriginId) => decide (index (witness book)) trackingKind id (inr (number trip11 (tagTracking subject shared)))
+def credit : SheetFor book -> OriginId -> Option Evidence := fun (s : SheetFor book) (id : OriginId) => corroborate (checks (admitted (review (target trip11) (scopeIndex (witness s)) [pair "R-1" (findRoot "R-1"), pair "R-2" (findRoot "R-2"), pair "R-3" (findRoot "R-3")]))) traces ["L-1", id]
+def certificate : Path (List (Option Evidence)) [credit aligned "L-2", credit aligned "L-3", credit mixed "L-3"] [some sharedDepot, some separate, some rejected] := refl

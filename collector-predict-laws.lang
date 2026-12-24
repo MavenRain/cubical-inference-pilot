@@ -1,0 +1,15 @@
+import "collector-predict.lang" (Row, Reading, Report, sample, census, forecast)
+import "checking.lang" (objectOf)
+import "scope-predict.lang" (Inputs, Deliveries)
+
+def rows : Row := [pair "L-1" (some "A-1"), pair "L-2" none, pair "L-3" (some "B-1"), pair "L-4" (some "A-1"), pair "L-5" (some "C-1")]
+def multi : Reading := pair rows (pair [pair "L-1" "A-1", pair "L-3" "B-1", pair "L-4" "A-1", pair "L-5" "C-1"] [pair "L-1" "L-3", pair "L-1" "L-5", pair "L-3" "L-4", pair "L-3" "L-5", pair "L-4" "L-5"])
+def single : Reading := pair [pair "L-1" (some "A-1"), pair "L-2" (some "A-1")] (pair [pair "L-1" "A-1", pair "L-2" "A-1"] [])
+def silent : Reading := pair [pair "L-2" none] (pair [] [])
+def forecastLaw : Path (List Reading) [sample rows, sample (first single), sample (first silent), sample []] [multi, single, silent, pair [] (pair [] [])] := refl
+def censusLaw : Path (List Int) [census multi, census single, census silent] [3, 1, 0] := refl
+
+def trip : Text -> Json := fun (s : Text) => objectOf [pair "status" (jsonText "completed"), pair "event" (jsonText s), pair "parcel" (objectOf [pair "carrier" (jsonText "PLOVER"), pair "id" (jsonText "A-01")]), pair "interval" (objectOf [pair "start" (jsonInt 0), pair "end" (jsonInt 1)])]
+def visits : Deliveries := mapInsert (mapInsert mapEmpty "A-1" (mapInsert mapEmpty "E-1" (trip "E-A01"))) "B-1" (mapInsert mapEmpty "E-1" (trip "E-A02"))
+def inputs : Inputs := pair (pair "Q-1" (trip "E-A01")) [[pair "L-1" (pair "A-1" "E-1"), pair "L-2" (pair "B-1" "E-1"), pair "L-3" (pair "A-1" "E-2")]]
+def joinLaw : Path Report (forecast visits inputs) (pair "Q-1" [pair [pair "L-1" (some "A-1"), pair "L-2" none, pair "L-3" none] (pair [pair "L-1" "A-1"] [])]) := refl

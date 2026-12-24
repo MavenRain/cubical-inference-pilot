@@ -685,6 +685,25 @@ langc run delivery-scope.lang search collection/unlinked.json collection/depot.j
 
 With the parent links, both copies trace back to a single registered pickup on the right delivery. Without them, both roots are unregistered. [Read the file format and reproduce the eight comparisons](delivery-scopes/README.md).
 
+## Check which collectors the origins share
+
+Start from the [saved response](collectors/result.json) or reproduce it with the pinned compiler.
+
+```sh
+langc run delivery-scope.lang collectorReplay collection/query.json collectors/study/history-register.json collectors/study/history-scopes.json
+```
+
+For the supplied tracking field, open `deliveryResult.support.supplied.tracking`. It lists eight pickups. Now open `support.supplied.tracking`. The four three-handoff origins share one collector. The other four share a second collector. That leaves 16 pairs with no collector in common. The receipt conflict remains visible inside the delivery result, with zero collector credit for that field.
+
+To see why a count alone can mislead, run two new searches for `Q-A01`.
+
+```sh
+langc run delivery-scope.lang collectorSearch collectors/query.json collectors/overlap-register.json collectors/overlap-scopes.json
+langc run delivery-scope.lang collectorSearch collectors/query.json collectors/separate-register.json collectors/separate-scopes.json
+```
+
+Both have four matched pickups and three collectors. Compare `byOrigin` for the two copies. In the first run, both rely on `DEPOT-2`. In the second, pickup `P-2` belongs to `DEPOT-1`, so the two collector sets are disjoint. Each result retains the delivery report, proof and ranking. See [the collector study](collectors/README.md) for the partial-coverage control and the independent audit.
+
 ## Live inference
 
 Use the existing shared Ollama instance at `127.0.0.1:11434` with `qwen3:4b-instruct-2507-q4_K_M` already installed. The workload check in [local-model.lang](local-model.lang) uses macOS tools. Confirm `env OLLAMA_HOST=127.0.0.1:11434 ollama ps` and account for all `llama-server` processes first. If another model is loaded, a worker is stopping, or ownership is unclear, defer the live commands. Leave other workloads running.

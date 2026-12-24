@@ -1,0 +1,28 @@
+import "collector-tests.lang" (audit, summary, full, compact, positive)
+import "group-controls.lang" (Edit, modify, changeFirst)
+import "group-tests.lang" (check)
+import "history-tests.lang" (replace, named)
+import "hybrid-vectors.lang" (readJson)
+import "tests.lang" (runAll, interruptTests)
+import "test-runner.lang" (Case, denied)
+import "provenance-tests.lang" (names, backwards)
+import "association-audit.lang" (at)
+
+def firstPair : Json := names ["O-S-A11-H3-DE", "O-S-A11-H3-DW"]
+def owners : Json := names ["DEPOT-1", "DEPOT-2"]
+def row : Json := jsonArray [owners, jsonArray [firstPair]]
+def pairs : Edit -> Edit := fun (e : Edit) (j : Json) => jsonArray [at j 0, e (at j 1)]
+def changesLaw : Path (List Json) [changeFirst backwards row, pairs backwards row, pairs (fun (_ : Json) => jsonArray []) row] [jsonArray [names ["DEPOT-2", "DEPOT-1"], jsonArray [firstPair]], row, jsonArray [owners, jsonArray []]] := refl
+
+def plan : Text -> Edit -> Edit := fun (p : Text) (e : Edit) => modify "plans" (named "plan" p e)
+def split : Text -> Edit -> Edit := fun (p : Text) (e : Edit) => plan p (modify "profiles" (named "profile" "split" e))
+def query : Text -> Text -> Edit -> Edit := fun (p q : Text) (e : Edit) => split p (modify "byQuery" (modify q e))
+def change : Text -> Edit -> Edit := fun (p : Text) (e : Edit) => query p "Q-A11" (changeFirst e)
+def reject : Json -> Text -> Edit -> Case := fun (j : Json) (s : Text) (e : Edit) => check s (audit b"-") (jsonPrint (e j)) (denied (exitCodeOf 3) "collector-audit-mismatch")
+def altered : Json -> List Case := fun (j : Json) => ([check "audit through stdin" (audit b"-") (jsonPrint j) (positive true), reject j "same totals, swapped collectors" (change "history" (changeFirst backwards)), reject j "lost pair" (change "history" (pairs (fun (_ : Json) => jsonArray []))), reject j "invented pair" (change "depot" (pairs (fun (_ : Json) => jsonArray [firstPair]))), reject j "same pair count, wrong pair" (change "history" (pairs (changeFirst (fun (_ : Json) => firstPair)))), reject j "pair order" (change "pickup" (pairs backwards)), reject j "rejected pickup credited" (query "history" "Q-A13" (changeFirst (changeFirst (changeFirst (fun (_ : Json) => jsonText "DEPOT-1"))))), reject j "wrong role" (query "source" "Q-A11" backwards), reject j "missing query" (split "source" (modify "byQuery" (replace "Q-A11" jsonNull))), reject j "extra query" (split "source" (modify "byQuery" (replace "Q-Z01" jsonNull)))])
+def tampering : Entry := entryOf 134217728 4 (readJson full (fun (j : Json) => runAll (altered j))) interruptTests
+
+def rejectSummary : Json -> Text -> Edit -> Case := fun (j : Json) (s : Text) (e : Edit) => check s (summary b"-") (jsonPrint (e j)) (denied (exitCodeOf 3) "collector-audit-mismatch")
+def quantity : Text -> Edit := fun (k : Text) => plan "history" (modify "summary" (modify "totals" (replace k (jsonInt 0))))
+def reports : Json -> List Case := fun (j : Json) => ([check "summary through stdin" (summary b"-") (jsonPrint j) (positive false), rejectSummary j "independence" (replace "independenceVerified" (jsonBool true)), rejectSummary j "basis" (replace "basis" (jsonText "verified")), rejectSummary j "delivery baseline" (replace "deliveryPlan" (jsonText "mixed")), rejectSummary j "scope file hash" (modify "inputs" (modify "history" (replace "scopesSha256" (jsonText "other")))), rejectSummary j "register hash" (modify "inputs" (modify "source" (replace "registerSha256" (jsonText "other")))), rejectSummary j "delivery audit hash" (replace "deliveryAuditSha256" (jsonText "other")), rejectSummary j "prior credit hash" (replace "collectionAuditSha256" (jsonText "other")), rejectSummary j "field order" (modify "fieldOrder" backwards), rejectSummary j "collector credits" (quantity "collectorCredits"), rejectSummary j "pickup credits" (quantity "eventCredits"), rejectSummary j "pairs" (quantity "disjointPairs"), rejectSummary j "field counts" (split "history" (modify "summary" (replace "twoDisjointOriginsByField" (jsonArray [])))), rejectSummary j "missing profiles" (plan "pickup" (replace "profiles" (jsonArray []))), rejectSummary j "unexpected property" (replace "ignored" jsonNull)])
+def metadata : Entry := entryOf 134217728 4 (readJson compact (fun (j : Json) => runAll (reports j))) interruptTests

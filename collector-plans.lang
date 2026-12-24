@@ -1,0 +1,26 @@
+import "collector-archive.lang" (Scenario)
+import "collection-record.lang" (EventKey, EventId, CollectorId, Record)
+import "scope-resolution.lang" (Assignment)
+import "bridge-bank.lang" (Group, groups, sourceName)
+import "bench-search.lang" (mapList)
+
+def Plan : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def depot : Plan := inl (inl unit)
+def source : Plan := inl (inr unit)
+def history : Plan := inr (inl unit)
+def pickup : Plan := inr (inr unit)
+def plans : List Plan := [depot, source, history, pickup]
+def Owners : Type 0 := Map EventId CollectorId
+
+def choose : (A : Type 0) -> Plan -> A -> A -> A -> A -> A := fun (A : Type 0) (p : Plan) (a b c d : A) => either (fun (x : Sum Unit Unit) => either (fun (_ : Unit) => a) (fun (_ : Unit) => b) x) (fun (x : Sum Unit Unit) => either (fun (_ : Unit) => c) (fun (_ : Unit) => d) x) p
+def name : Plan -> Text := fun (p : Plan) => choose Text p "depot" "source" "history" "pickup"
+def select : Bytes -> Option Plan := fun (s : Bytes) => fold (fun (p : Plan) (v : Option Plan) => boolIf (bytesEq s (textToBytes (name p))) (some p) v) none plans
+
+-- Only the routed source has several event numbers per history. Native
+-- sources each keep their own number as the suffix on their collector.
+def assignRoutes : Plan -> Text -> Text -> Owners -> Owners := fun (p : Plan) (s h : Text) (m : Owners) => fold (fun (branch : Text) (a : Owners) => mapInsert a "{s}-{h}-{branch}" (choose CollectorId p s s "{s}-{h}" "{s}-{h}-{branch}")) m ["DE", "DW", "RE", "RW"]
+def groupOwners : Plan -> Group -> Owners -> Owners := fun (p : Plan) (g : Group) (m : Owners) => (fun (s : Text) => assignRoutes p s "H3" (assignRoutes p s "H4" m)) "O-{sourceName g "11"}"
+def owners : Plan -> Owners := fun (p : Plan) => fold (groupOwners p) mapEmpty groups
+def rename : Plan -> Owners -> EventKey -> EventKey := fun (p : Plan) (m : Owners) (e : EventKey) => (fun (id : CollectorId) => pair (choose CollectorId p (first e) id id id) (second e)) "{first e}-{option (second e) (fun (s : CollectorId) => s) (mapLookup m (second e))}"
+def applyKeys : (EventKey -> EventKey) -> Scenario -> Scenario := fun (f : EventKey -> EventKey) (x : Scenario) => pair (mapList Record Record (fun (r : Record) => pair (f (first r)) (second r)) (first x)) (mapList Assignment Assignment (fun (r : Assignment) => pair (f (first r)) (second r)) (second x))
+def allocate : Plan -> Scenario -> Scenario := fun (p : Plan) => applyKeys (rename p (owners p))

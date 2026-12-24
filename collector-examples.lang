@@ -1,0 +1,25 @@
+import "collector-archive.lang" (Scenario, Documents, publish, parse)
+import "collection-record.lang" (EventKey, Record, record)
+import "field-types.lang" (trackingKind, completed)
+import "scope-model.lang" (Visit, visit)
+import "hybrid-vectors.lang" (emitJSON, oneArgument, usage)
+import "bench-input.lang" (cancelledRun)
+
+def a : EventKey := pair "DEPOT-1" "P-1"
+def b : EventKey := pair "DEPOT-2" "P-2"
+def replacement : EventKey := pair "DEPOT-1" "P-2"
+def c : EventKey := pair "DEPOT-2" "P-3"
+def d : EventKey := pair "DEPOT-3" "P-4"
+def current : Visit := visit (pair "PLOVER" "A-01") "E-A01" (pair 1880000000 1880003600) completed
+def claim : EventKey -> Record := fun (e : EventKey) => record e trackingKind (inr "T-A01") (second e) []
+def linked : Scenario := pair [claim a, claim b, claim c, claim d] [pair a current, pair b current, pair c current, pair d current]
+def unlinked : Scenario := pair [claim a, claim replacement, claim c, claim d] [pair a current, pair replacement current, pair c current, pair d current]
+def incomplete : Scenario := pair (first unlinked) [pair a current, pair c current, pair d current]
+
+def select : Bytes -> Option Scenario := fun (s : Bytes) => boolIf (bytesEq s b"overlap") (some linked) (boolIf (bytesEq s b"separate") (some unlinked) (boolIf (bytesEq s b"partial") (some incomplete) none))
+def example : Bytes -> Option Scenario := fun (s : Bytes) => bind (select s) (fun (x : Scenario) => parse (publish x))
+def exampleLaw : Path (List (Option Scenario)) [example b"overlap", example b"separate", example b"partial", example b"other"] [some linked, some unlinked, some incomplete, none] := refl
+
+def generate : (Documents -> Json) -> Script ExitCode := fun (f : Documents -> Json) => scriptBind (List Bytes) ExitCode argv (oneArgument (fun (s : Bytes) => option usage (fun (x : Scenario) => emitJSON (f (publish x))) (example s)))
+def register : Entry := entryOf 134217728 4 (generate (fun (x : Documents) => first x)) cancelledRun
+def scopes : Entry := entryOf 134217728 4 (generate (fun (x : Documents) => second x)) cancelledRun

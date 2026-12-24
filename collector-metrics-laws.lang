@@ -1,0 +1,21 @@
+import "collector-measure.lang" (Score, Scores, Answers)
+import "collector-measure-laws.lang" (bothRead, missed)
+import "collector-metrics.lang" (columns, multiple, disjoint, totals, summary, byQuery)
+import "collection-support.lang" (report)
+import "scope-model.lang" (agreed)
+import "checking.lang" (objectOf)
+
+def shared : Score := pair (pair [agreed, agreed] (report [pair "D-1" "A-1", pair "D-1" "B-1"] [] ["A-1", "B-1"] (some (pair "A-1" "B-1")))) (pair ["D-1"] (pair [pair "A-1" (pair ["D-1"] []), pair "B-1" (pair ["D-1"] [])] []))
+def silent : Score := pair (pair [] (report [] [] [] none)) (pair [] (pair [] []))
+def cases : Scores := [shared, bothRead, missed, silent]
+def sample : Answers := [pair "Q-1" cases]
+def expected : Json := objectOf [pair "fields" (jsonInt 4), pair "withEvents" (jsonInt 3), pair "atLeastTwoEvents" (jsonInt 2), pair "atLeastTwoCollectors" (jsonInt 1), pair "twoDisjointOrigins" (jsonInt 1), pair "eventCredits" (jsonInt 5), pair "collectorCredits" (jsonInt 4), pair "disjointPairs" (jsonInt 1)]
+def statsLaw : Path (Prod Json Json) (pair (totals cases) (summary sample)) (pair expected (objectOf [pair "totals" expected, pair "atLeastTwoCollectorsByField" (jsonArray [jsonInt 0, jsonInt 1, jsonInt 0, jsonInt 0]), pair "twoDisjointOriginsByField" (jsonArray [jsonInt 0, jsonInt 1, jsonInt 0, jsonInt 0])])) := refl
+def observations : Json := jsonArray [jsonArray [jsonArray [jsonText "D-1", jsonText "D-1"], jsonArray []], jsonArray [jsonArray [jsonText "D-1", jsonText "D-2"], jsonArray [jsonArray [jsonText "A-1", jsonText "B-1"]]], jsonArray [jsonArray [jsonText "D-1", jsonNull], jsonArray []], jsonArray [jsonArray [], jsonArray []]]
+def queryLaw : Path (Prod Json Json) (pair (byQuery true sample) (byQuery false sample)) (pair (objectOf [pair "Q-1" observations]) jsonNull) := refl
+
+-- The first column has two matches. An absent position contributes
+-- zero, including on a row shorter than all the regular study rows.
+def repeated : Answers := [pair "Q-1" [bothRead, missed, shared, bothRead], pair "Q-2" [bothRead], pair "Q-3" []]
+def expectedColumns : Json := jsonArray [jsonInt 2, jsonInt 0, jsonInt 0, jsonInt 1]
+def repeatedLaw : Path (Prod Json Json) (pair (columns multiple repeated) (columns disjoint repeated)) (pair expectedColumns expectedColumns) := refl

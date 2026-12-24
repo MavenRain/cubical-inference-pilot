@@ -1,0 +1,51 @@
+import "scope-model.lang" (Target, agreed, wrongOccurrence)
+import "scope-resolution.lang" (Finding, accepted)
+import "scope-transport.lang" (SheetFor, Observed, Screened)
+import "collection-record.lang" (CollectorId, Collectors, collectors, EventKey, Decision, Mismatch, registered, missing)
+import "origin-transport.lang" (Origin)
+import "bench-search.lang" (mapList)
+import "scope-section.lang" (SlotDecisions, TrackingFindings, ReceiptFindings, FindingsAtSlot, VerifiedAt, VerifiedSection, DeliveryPath, verifySection)
+import "collection-transport.lang" (Register)
+import "collection-path.lang" (settle)
+import "lineage-path.lang" (Reports)
+import "ranked-occurrence.lang" (BranchLocation, DeliveryBase, RoleFrames)
+import "history-transport.lang" (Cell, Observation)
+import "history-slots.lang" (tagObservation)
+import "field-types.lang" (ReferenceKind, DeliveryIdentity, trackingKind, receiptKind)
+import "group-classes.lang" (Depth)
+import "journey-frame.lang" (slotSpan)
+import "permutation.lang" (Position)
+
+def Attribution : Type 0 := Option CollectorId
+def AtRoot : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Origin k) Attribution
+def Roster : ReferenceKind -> Type 0 := fun (k : ReferenceKind) => Prod (Prod (AtRoot k) (List (AtRoot k))) Collectors
+
+def owner : Decision -> Attribution := either (fun (_ : Mismatch) => none) (fun (e : EventKey) => some (first e))
+def attribute : (k : ReferenceKind) -> Observed k -> AtRoot k := fun (k : ReferenceKind) (x : Observed k) => pair (first x) (owner (accepted (second x)))
+def keep : (k : ReferenceKind) -> Observed k -> List EventKey -> List EventKey := fun (k : ReferenceKind) (x : Observed k) (es : List EventKey) => either (fun (_ : Mismatch) => es) (fun (e : EventKey) => cons e es) (accepted (second x))
+def pickups : (k : ReferenceKind) -> Screened k -> List EventKey := fun (k : ReferenceKind) (xs : Screened k) => fold (keep k) nil (cons (first xs) (second xs))
+def roster : (k : ReferenceKind) -> Screened k -> Roster k := fun (k : ReferenceKind) (xs : Screened k) => pair (pair (attribute k (first xs)) (mapList (Observed k) (AtRoot k) (attribute k) (second xs))) (collectors (pickups k xs))
+
+def creditLaw : (k : ReferenceKind) -> (o : Origin k) -> (e : EventKey) -> (d : Target) -> Path (List (AtRoot k)) [attribute k (pair o (inr (pair e (pair d agreed)))), attribute k (pair o (inr (pair e (pair d wrongOccurrence))))] [pair o (some (first e)), pair o none] := fun (k : ReferenceKind) (o : Origin k) (e : EventKey) (d : Target) => refl
+def missedLaw : (k : ReferenceKind) -> (o : Origin k) -> (m : Mismatch) -> Path (Roster k) (roster k (pair (pair o (inl m)) [])) (pair (pair (pair o none) []) []) := fun (k : ReferenceKind) (o : Origin k) (m : Mismatch) => refl
+def projection : (x : Finding) -> (e : EventKey) -> Path Decision (accepted x) (registered e) -> Path Attribution (owner (accepted x)) (some (first e)) := fun (x : Finding) (e : EventKey) (p : Path Decision (accepted x) (registered e)) (i : I) => owner (p @ i)
+def rejection : (x : Finding) -> Path Decision (accepted x) missing -> Path Attribution (owner (accepted x)) none := fun (x : Finding) (p : Path Decision (accepted x) missing) (i : I) => owner (p @ i)
+
+def Tracking : Type 0 := Roster trackingKind
+def Receipt : Type 0 := Roster receiptKind
+def AtSlot : Type 0 := Cell Tracking Receipt
+def Ownership : Type 0 := Option AtSlot
+
+def atCell : FindingsAtSlot -> AtSlot := either (fun (x : Observation TrackingFindings) => inl (tagObservation TrackingFindings Tracking (roster trackingKind) x)) (either (fun (_ : Unit) => inr (inl unit)) (fun (x : Observation ReceiptFindings) => inr (inr (tagObservation ReceiptFindings Receipt (roster receiptKind) x))))
+def assign : SlotDecisions -> Ownership := fun (x : SlotDecisions) => bind x (fun (v : FindingsAtSlot) => some (atCell v))
+def statesLaw : Path (List Ownership) [assign none, assign (some (inl (inl unit))), assign (some (inr (inl unit))), assign (some (inr (inr (inl unit))))] [none, some (inl (inl unit)), some (inr (inl unit)), some (inr (inr (inl unit)))] := refl
+def observedLaw : (t : TrackingFindings) -> (r : ReceiptFindings) -> Path (Prod Ownership Ownership) (pair (assign (some (inl (inr t)))) (assign (some (inr (inr (inr r)))))) (pair (some (inl (inr (roster trackingKind t)))) (some (inr (inr (inr (roster receiptKind r)))))) := fun (t : TrackingFindings) (r : ReceiptFindings) => refl
+
+-- The scoped observation is retained in the fiber. Its computed roster
+-- is tied to this occurrence, delivery, register and assignment sheet.
+def Owned : (H : Type 0) -> BranchLocation H -> DeliveryIdentity -> (b : Register) -> SheetFor b -> Type 0 := fun (H : Type 0) (k : BranchLocation H) (d : DeliveryIdentity) (b : Register) (s : SheetFor b) => Sigma (x : VerifiedAt H k d b s) Sigma (r : Ownership) (Path Ownership r (assign (witness (payload x))))
+def attach : (H : Type 0) -> (k : BranchLocation H) -> (d : DeliveryIdentity) -> (b : Register) -> (s : SheetFor b) -> VerifiedAt H k d b s -> Owned H k d b s := fun (H : Type 0) (k : BranchLocation H) (d : DeliveryIdentity) (b : Register) (s : SheetFor b) (x : VerifiedAt H k d b s) => pack x (pack (assign (witness (payload x))) refl)
+def atEnd : (H : Type 0) -> (d : DeliveryBase H) -> (b : Register) -> (s : SheetFor b) -> VerifiedSection H d b s -> (k : BranchLocation H) -> Position -> Owned H k (d k) b s := fun (H : Type 0) (d : DeliveryBase H) (b : Register) (s : SheetFor b) (v : VerifiedSection H d b s) (k : BranchLocation H) (r : Position) => attach H k (d k) b s (v k r)
+def CollectorPath : (H : Type 0) -> (H -> Depth) -> (d e : DeliveryBase H) -> Path (DeliveryBase H) d e -> Reports H -> RoleFrames H -> RoleFrames H -> (b : Register) -> SheetFor b -> Type 0 := fun (H : Type 0) (depth : H -> Depth) (d e : DeliveryBase H) (p : Path (DeliveryBase H) d e) (v : Reports H) (a z : RoleFrames H) (b : Register) (s : SheetFor b) => PathP (fun (i : I) => (k : BranchLocation H) -> slotSpan (a k) (z k) @ i -> Owned H k ((p @ i) k) b s) (atEnd H d b s (verifySection H d b s (settle H depth d v a b))) (atEnd H e b s (verifySection H e b s (settle H depth e v z b)))
+def lift : (H : Type 0) -> (depth : H -> Depth) -> (d e : DeliveryBase H) -> (p : Path (DeliveryBase H) d e) -> (v : Reports H) -> (a z : RoleFrames H) -> (b : Register) -> (s : SheetFor b) -> DeliveryPath H depth d e p v a z b s -> CollectorPath H depth d e p v a z b s := fun (H : Type 0) (depth : H -> Depth) (d e : DeliveryBase H) (p : Path (DeliveryBase H) d e) (v : Reports H) (a z : RoleFrames H) (b : Register) (s : SheetFor b) (w : DeliveryPath H depth d e p v a z b s) (i : I) (k : BranchLocation H) (r : slotSpan (a k) (z k) @ i) => attach H k ((p @ i) k) b s ((w @ i) k r)
+def erase : (H : Type 0) -> (depth : H -> Depth) -> (d e : DeliveryBase H) -> (p : Path (DeliveryBase H) d e) -> (v : Reports H) -> (a z : RoleFrames H) -> (b : Register) -> (s : SheetFor b) -> CollectorPath H depth d e p v a z b s -> DeliveryPath H depth d e p v a z b s := fun (H : Type 0) (depth : H -> Depth) (d e : DeliveryBase H) (p : Path (DeliveryBase H) d e) (v : Reports H) (a z : RoleFrames H) (b : Register) (s : SheetFor b) (w : CollectorPath H depth d e p v a z b s) (i : I) (k : BranchLocation H) (r : slotSpan (a k) (z k) @ i) => witness ((w @ i) k r)

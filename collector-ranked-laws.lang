@@ -1,0 +1,11 @@
+import "collector-path.lang" (lift, erase)
+import "scope-section.lang" (DeliveryPath)
+import "collection-transport.lang" (Register)
+import "scope-transport.lang" (SheetFor)
+import "ranked-occurrence.lang" (RankedOccurrence, DeliveryBase, RoleFrames, occurrenceDepth)
+import "lineage-path.lang" (Reports)
+import "group-rank.lang" (SourceHits)
+
+-- Specialize to every occurrence in the actual ranked list. This covers
+-- the canonical delivery path and any other verified path at these indices.
+def rankedLaw : (xs : SourceHits) -> (d e : DeliveryBase (RankedOccurrence xs)) -> (p : Path (DeliveryBase (RankedOccurrence xs)) d e) -> (v : Reports (RankedOccurrence xs)) -> (a z : RoleFrames (RankedOccurrence xs)) -> (b : Register) -> (s : SheetFor b) -> (w : DeliveryPath (RankedOccurrence xs) (occurrenceDepth xs) d e p v a z b s) -> Path (DeliveryPath (RankedOccurrence xs) (occurrenceDepth xs) d e p v a z b s) (erase (RankedOccurrence xs) (occurrenceDepth xs) d e p v a z b s (lift (RankedOccurrence xs) (occurrenceDepth xs) d e p v a z b s w)) w := fun (xs : SourceHits) (d e : DeliveryBase (RankedOccurrence xs)) (p : Path (DeliveryBase (RankedOccurrence xs)) d e) (v : Reports (RankedOccurrence xs)) (a z : RoleFrames (RankedOccurrence xs)) (b : Register) (s : SheetFor b) (w : DeliveryPath (RankedOccurrence xs) (occurrenceDepth xs) d e p v a z b s) => refl

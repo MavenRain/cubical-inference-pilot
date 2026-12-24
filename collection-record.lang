@@ -6,12 +6,15 @@ import "lineage-graph.lang" (OriginId, Roots, Graph, Node, key, reading, parents
 import "bench-search.lang" (mapList)
 import "hybrid-input.lang" (unique)
 import "checking.lang" (every)
+import "group-classes.lang" (distinct)
 
 -- Every collection event registers one field reading and at least one
 -- name for it. Collector and event together identify the pickup.
 def CollectorId : Type 0 := Text
 def EventId : Type 0 := Text
 def EventKey : Type 0 := Prod CollectorId EventId
+def Collectors : Type 0 := List CollectorId
+def collectors : List EventKey -> Collectors := fun (es : List EventKey) => distinct CollectorId (fun (c : CollectorId) => c) (mapList EventKey CollectorId (fun (e : EventKey) => first e) es)
 def Aliases : Type 0 := Prod OriginId Roots
 def Record : Type 0 := Prod EventKey (Prod ReferenceKind (Prod Reading Aliases))
 def Collection : Type 0 := List Record

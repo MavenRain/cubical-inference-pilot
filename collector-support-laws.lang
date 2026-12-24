@@ -1,0 +1,29 @@
+import "collection-record.lang" (EventKey, Collectors, collectors, registered)
+import "collection-support.lang" (Checks, Support, report, CollectorRow, CollectorRows, Pairs, Corroboration, corroborate, covered, compareRows, twoCollectors, separateCollectors)
+import "lineage-graph.lang" (OriginId, Roots, Traces)
+import "collection-support-laws.lang" (a, b, c, set, results, traces, copies, separate, partial)
+
+def d : EventKey := pair "C-3" "E-3"
+def entries : Checks := mapInsert results "R-9" (registered d)
+def ledger : Traces := set "L-10" ["R-1", "R-5", "R-2"] (set "L-11" ["R-5", "R-9"] (set "L-12" ["R-9"] traces))
+def Evidence : Type 0 := Prod Support Corroboration
+def observe : List OriginId -> Option Evidence := corroborate entries ledger
+def row : OriginId -> Collectors -> Roots -> CollectorRow := fun (id : OriginId) (cs : Collectors) (rs : Roots) => pair id (pair cs rs)
+def expected : Support -> Collectors -> CollectorRows -> Pairs -> Option Evidence := fun (s : Support) (cs : Collectors) (xs : CollectorRows) (ps : Pairs) => some (pair s (pair cs (pair xs ps)))
+def x : CollectorRow := row "L-1" ["C-1"] []
+def y : CollectorRow := row "L-3" ["C-2"] []
+def z : CollectorRow := row "L-12" ["C-3"] []
+def shared : Support := report [a, c] [] ["L-1", "L-7"] (some (pair "L-1" "L-7"))
+def intersecting : Support := report [b, a, c, d] [] ["L-4", "L-11"] (some (pair "L-4" "L-11"))
+def separateThree : Support := report [d, a, b, c] [] ["L-12", "L-1", "L-3", "L-7"] (some (pair "L-12" "L-1"))
+
+def collectorOrderLaw : Path (List Collectors) [collectors [], collectors [a, a, c], collectors [b, a, b, c, d]] [[], ["C-1"], ["C-2", "C-1", "C-3"]] := refl
+def identityLaw : Path (List (Option Evidence)) [observe ["L-1", "L-2", "L-1"], observe ["L-10"], observe ["L-1", "L-7"], observe ["L-1", "L-3"]] [expected copies ["C-1"] [x, row "L-2" ["C-1"] []] [], expected (report [a, c] [] ["L-10"] none) ["C-1"] [row "L-10" ["C-1"] []] [], expected shared ["C-1"] [x, row "L-7" ["C-1"] []] [], expected separate ["C-1", "C-2"] [x, y] [pair "L-1" "L-3"]] := refl
+def overlapLaw : Path (List (Option Evidence)) [observe ["L-4", "L-11"], observe ["L-12", "L-1", "L-3", "L-7", "L-3"]] [expected intersecting ["C-2", "C-1", "C-3"] [row "L-4" ["C-2", "C-1"] [], row "L-11" ["C-1", "C-3"] []] [], expected separateThree ["C-3", "C-1", "C-2"] [z, x, y, row "L-7" ["C-1"] []] [pair "L-12" "L-1", pair "L-12" "L-3", pair "L-12" "L-7", pair "L-1" "L-3", pair "L-3" "L-7"]] := refl
+def coverageLaw : Path (List (Option Evidence)) [observe [], observe ["L-1", "L-5"], observe ["L-6", "L-3"], observe ["L-8"], observe ["L-9"], observe ["L-0"]] [expected (report [] [] [] none) [] [] [], expected partial ["C-1", "C-2"] [x, row "L-5" ["C-2"] ["R-4"]] [], expected (report [b] ["R-4", "R-6", "R-7"] ["L-3"] none) ["C-2"] [row "L-6" [] ["R-4", "R-6", "R-7"], y] [], none, none, none] := refl
+def thresholds : List OriginId -> Option (Prod Bool Bool) := fun (ids : List OriginId) => bind (observe ids) (fun (v : Evidence) => some (pair (twoCollectors (second v)) (separateCollectors (second v))))
+def countsLaw : Path (List (Option (Prod Bool Bool))) [thresholds [], thresholds ["L-1", "L-7"], thresholds ["L-1", "L-5"], thresholds ["L-4", "L-11"], thresholds ["L-1", "L-3"]] [some (pair false false), some (pair false false), some (pair true false), some (pair true false), some (pair true true)] := refl
+
+def unavailable : CollectorRow := row "L-0" [] []
+def incomplete : CollectorRow := row "L-5" ["C-2"] ["R-4"]
+def nonemptyLaw : Path (Prod (List Bool) Pairs) (pair [covered unavailable, covered incomplete, covered x, covered (row "L-4" ["C-2", "C-1"] [])] (compareRows [unavailable, x, incomplete, y])) (pair [false, false, true, true] [pair "L-1" "L-3"]) := refl

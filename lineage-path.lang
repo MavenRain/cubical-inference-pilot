@@ -1,6 +1,6 @@
 import "lineage-arrivals.lang" (Declaration, Input, locate)
 import "lineage-transport.lang" (Evidence, wrap)
-import "origin-path.lang" (Occurrence, Location, Base, Frames, commands, depthAt)
+import "ranked-occurrence.lang" (RankedOccurrence, BranchLocation, DeliveryBase, RoleFrames, branchControls, occurrenceDepth)
 import "history-transport.lang" (Cell, walk, readings)
 import "group-rank.lang" (SourceHits)
 import "group-classes.lang" (Depth)
@@ -13,16 +13,16 @@ import "journey-frame.lang" (slotSpan)
 def TEvidence : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Evidence trackingKind (TrackingAt (first d))
 def REvidence : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Evidence receiptKind (ReceiptAt d)
 def Slot : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Cell (TEvidence d) (REvidence d)
-def Reports : Type 0 -> Type 0 := fun (H : Type 0) => Location H -> Input
-def Value : (H : Type 0) -> Location H -> DeliveryIdentity -> Type 0 := fun (H : Type 0) (k : Location H) (d : DeliveryIdentity) => Indexed (Location H) (Option (Slot d)) k
+def Reports : Type 0 -> Type 0 := fun (H : Type 0) => BranchLocation H -> Input
+def Value : (H : Type 0) -> BranchLocation H -> DeliveryIdentity -> Type 0 := fun (H : Type 0) (k : BranchLocation H) (d : DeliveryIdentity) => Indexed (BranchLocation H) (Option (Slot d)) k
 def inspect : (d : DeliveryIdentity) -> Declaration -> Controls -> Position -> Slot d := fun (d : DeliveryIdentity) (v : Declaration) (ps : Controls) => pick3 (Slot d) (walk (TEvidence d) (REvidence d) ps (readings (TEvidence d) (REvidence d) (wrap (TrackingAt (first d)) (ReceiptAt d) (locate d v))))
-def observe : (H : Type 0) -> (H -> Depth) -> (k : Location H) -> (d : DeliveryIdentity) -> Input -> Position -> Value H k d := fun (H : Type 0) (depth : H -> Depth) (k : Location H) (d : DeliveryIdentity) (v : Input) (s : Position) => atKey (Location H) (Option (Slot d)) k (bind v (fun (r : Declaration) => some (inspect d r (commands H depth k) s)))
-def atLocation : (H : Type 0) -> (depth : H -> Depth) -> (k : Location H) -> (d : DeliveryIdentity) -> (v : Declaration) -> (s : Position) -> Path (Prod (Value H k d) (Value H k d)) (pair (observe H depth k d none s) (observe H depth k d (some v) s)) (pair (atKey (Location H) (Option (Slot d)) k none) (atKey (Location H) (Option (Slot d)) k (some (inspect d v (commands H depth k) s)))) := fun (H : Type 0) (depth : H -> Depth) (k : Location H) (d : DeliveryIdentity) (v : Declaration) (s : Position) => refl
+def observe : (H : Type 0) -> (H -> Depth) -> (k : BranchLocation H) -> (d : DeliveryIdentity) -> Input -> Position -> Value H k d := fun (H : Type 0) (depth : H -> Depth) (k : BranchLocation H) (d : DeliveryIdentity) (v : Input) (s : Position) => atKey (BranchLocation H) (Option (Slot d)) k (bind v (fun (r : Declaration) => some (inspect d r (branchControls H depth k) s)))
+def atLocation : (H : Type 0) -> (depth : H -> Depth) -> (k : BranchLocation H) -> (d : DeliveryIdentity) -> (v : Declaration) -> (s : Position) -> Path (Prod (Value H k d) (Value H k d)) (pair (observe H depth k d none s) (observe H depth k d (some v) s)) (pair (atKey (BranchLocation H) (Option (Slot d)) k none) (atKey (BranchLocation H) (Option (Slot d)) k (some (inspect d v (branchControls H depth k) s)))) := fun (H : Type 0) (depth : H -> Depth) (k : BranchLocation H) (d : DeliveryIdentity) (v : Declaration) (s : Position) => refl
 
 -- The location index is fixed throughout this dependent path.
-def Section : (H : Type 0) -> Base H -> Type 0 := fun (H : Type 0) (d : Base H) => (k : Location H) -> Position -> Value H k (d k)
-def endpoint : (H : Type 0) -> (H -> Depth) -> (d : Base H) -> Reports H -> Frames H -> Section H d := fun (H : Type 0) (depth : H -> Depth) (d : Base H) (v : Reports H) (a : Frames H) (k : Location H) (s : Position) => observe H depth k (d k) (v k) (witness (a k) s)
-def Transport : (H : Type 0) -> (H -> Depth) -> (d e : Base H) -> Path (Base H) d e -> Reports H -> Frames H -> Frames H -> Type 0 := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a b : Frames H) => PathP (fun (i : I) => (k : Location H) -> slotSpan (a k) (b k) @ i -> Value H k ((p @ i) k)) (endpoint H depth d v a) (endpoint H depth e v b)
-def carryAncestry : (H : Type 0) -> (depth : H -> Depth) -> (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a b : Frames H) -> Transport H depth d e p v a b := fun (H : Type 0) (depth : H -> Depth) (d e : Base H) (p : Path (Base H) d e) (v : Reports H) (a b : Frames H) (i : I) (k : Location H) (s : slotSpan (a k) (b k) @ i) => observe H depth k ((p @ i) k) (v k) (unglue s)
-def Lift : (H : Type 0) -> (H -> Depth) -> Type 0 := fun (H : Type 0) (depth : H -> Depth) => (d e : Base H) -> (p : Path (Base H) d e) -> (v : Reports H) -> (a b : Frames H) -> Transport H depth d e p v a b
-def ranked : (xs : SourceHits) -> Lift (Occurrence xs) (depthAt xs) := fun (xs : SourceHits) => carryAncestry (Occurrence xs) (depthAt xs)
+def Section : (H : Type 0) -> DeliveryBase H -> Type 0 := fun (H : Type 0) (d : DeliveryBase H) => (k : BranchLocation H) -> Position -> Value H k (d k)
+def endpoint : (H : Type 0) -> (H -> Depth) -> (d : DeliveryBase H) -> Reports H -> RoleFrames H -> Section H d := fun (H : Type 0) (depth : H -> Depth) (d : DeliveryBase H) (v : Reports H) (a : RoleFrames H) (k : BranchLocation H) (s : Position) => observe H depth k (d k) (v k) (witness (a k) s)
+def Transport : (H : Type 0) -> (H -> Depth) -> (d e : DeliveryBase H) -> Path (DeliveryBase H) d e -> Reports H -> RoleFrames H -> RoleFrames H -> Type 0 := fun (H : Type 0) (depth : H -> Depth) (d e : DeliveryBase H) (p : Path (DeliveryBase H) d e) (v : Reports H) (a b : RoleFrames H) => PathP (fun (i : I) => (k : BranchLocation H) -> slotSpan (a k) (b k) @ i -> Value H k ((p @ i) k)) (endpoint H depth d v a) (endpoint H depth e v b)
+def carryAncestry : (H : Type 0) -> (depth : H -> Depth) -> (d e : DeliveryBase H) -> (p : Path (DeliveryBase H) d e) -> (v : Reports H) -> (a b : RoleFrames H) -> Transport H depth d e p v a b := fun (H : Type 0) (depth : H -> Depth) (d e : DeliveryBase H) (p : Path (DeliveryBase H) d e) (v : Reports H) (a b : RoleFrames H) (i : I) (k : BranchLocation H) (s : slotSpan (a k) (b k) @ i) => observe H depth k ((p @ i) k) (v k) (unglue s)
+def Lift : (H : Type 0) -> (H -> Depth) -> Type 0 := fun (H : Type 0) (depth : H -> Depth) => (d e : DeliveryBase H) -> (p : Path (DeliveryBase H) d e) -> (v : Reports H) -> (a b : RoleFrames H) -> Transport H depth d e p v a b
+def ranked : (xs : SourceHits) -> Lift (RankedOccurrence xs) (occurrenceDepth xs) := fun (xs : SourceHits) => carryAncestry (RankedOccurrence xs) (occurrenceDepth xs)

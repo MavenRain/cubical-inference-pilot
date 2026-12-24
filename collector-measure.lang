@@ -1,0 +1,38 @@
+import "collector-archive.lang" (Data, Scenario, parse)
+import "collection-record.lang" (Record, EventKey, keyTag)
+import "collection-input.lang" (recordJSON)
+import "collection-support.lang" (Events, checks, Support, Corroboration, corroborate)
+import "scope-input.lang" (assignmentJSON)
+import "scope-model.lang" (QueryId, Target, Verdict)
+import "scope-resolution.lang" (Assignment, Sheet, Scopes, scopeIndex, Findings, EntryAtRoot, review, admitted)
+import "scope-measure.lang" (Trial, FieldScore, labels, roots, assessments, verdict)
+import "scope-metrics.lang" (evidence)
+import "checking.lang" (fieldAt)
+import "bridge-input.lang" (sameJSON)
+import "bench-search.lang" (collect, zipExact)
+import "bench-input.lang" (arrayOf)
+
+def Rename : Type 0 := Map Text EventKey
+def Records : Type 0 := Prod Record Record
+def Panel : Type 0 := Prod Rename Scopes
+def Plan : Type 0 := Prod Text Panel
+def Score : Type 0 := Prod FieldScore Corroboration
+def Scores : Type 0 := List Score
+def Answer : Type 0 := Prod QueryId Scores
+def Answers : Type 0 := List Answer
+
+-- Match the two registers in order. Only collector IDs may change.
+-- Require the very same renaming on the separate delivery assignments.
+def link : Records -> Option Rename -> Option Rename := fun (rs : Records) (rest : Option Rename) => bind rest (fun (m : Rename) => (fun (a b : Record) => boolIf (boolAnd (textEq (second (first a)) (second (first b))) (sameJSON (recordJSON a) (recordJSON (pair (first a) (second b))))) (some (mapInsert m (keyTag (first a)) (first b))) none) (first rs) (second rs))
+def renamed : Rename -> EventKey -> Option EventKey := fun (m : Rename) (e : EventKey) => mapLookup m (keyTag e)
+def move : Rename -> Assignment -> Option Assignment := fun (m : Rename) (x : Assignment) => bind (renamed m (first x)) (fun (e : EventKey) => some (pair e (second x)))
+def align : Sheet -> Sheet -> Rename -> Option Panel := fun (xs ys : Sheet) (m : Rename) => bind (collect Assignment Assignment (move m) xs) (fun (rs : Sheet) => boolIf (sameJSON (arrayOf Assignment assignmentJSON rs) (arrayOf Assignment assignmentJSON ys)) (some (pair m (scopeIndex ys))) none)
+def compare : Scenario -> Scenario -> Option Panel := fun (a b : Scenario) => bind (zipExact Record Record (first a) (first b)) (fun (rs : List Records) => bind (fold link (some mapEmpty) rs) (align (second a) (second b)))
+def prepare : Scenario -> Data -> Option Plan := fun (a : Scenario) (d : Data) => bind (parse (second d)) (fun (b : Scenario) => bind (compare a b) (fun (p : Panel) => some (pair (first d) p)))
+
+-- The separate register identifies each root by its event number.
+def score : Events -> Findings -> Option Score := fun (es : Events) (xs : Findings) => bind (collect EntryAtRoot Verdict verdict xs) (fun (vs : List Verdict) => bind (corroborate (checks (admitted xs)) (roots es) (labels es)) (fun (r : Prod Support Corroboration) => some (pair (pair vs (first r)) (second r))))
+def noEvents : Option Score := score [] []
+def measure : Panel -> Target -> Events -> Option Score := fun (p : Panel) (q : Target) (es : Events) => boolIf (intEq (natToInt (listLen es)) 0) (fun (_ : Unit) => noEvents) (fun (_ : Unit) => bind (collect EventKey EventKey (renamed (first p)) es) (fun (ys : Events) => score ys (review q (second p) (assessments ys)))) unit
+def previous : Scores -> Json := arrayOf Score (fun (s : Score) => evidence (first s))
+def answer : Panel -> Json -> Trial -> Option Answer := fun (p : Panel) (j : Json) (t : Trial) => bind (collect Events Score (measure p (second (first t))) (second t)) (fun (xs : Scores) => boolIf (sameJSON (fieldAt j (first (first t))) (previous xs)) (some (pair (first (first t)) xs)) none)

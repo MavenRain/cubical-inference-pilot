@@ -1,0 +1,8 @@
+import "collector-archive.lang" (Reference, manifest, catalogPin, auditPin, unchanged)
+import "scope-archive.lang" (hashes, registerHash, priorHash)
+import "origin-archive.lang" (sourceHash)
+import "checking.lang" (strField)
+import "hybrid-vectors.lang" (digest)
+
+def byteLaw : Path (Prod Bool Bool) (pair (unchanged (digest b"sample\n") b"sample\n") (unchanged (digest b"sample\n") b"sample")) (pair true false) := refl
+def pinLaw : Path (Prod (Prod Text Text) (Option Reference)) (pair (pair catalogPin auditPin) (listGet manifest 0)) (pair (pair sourceHash priorHash) (some (pair "depot" (pair registerHash (strField hashes "aligned"))))) := refl

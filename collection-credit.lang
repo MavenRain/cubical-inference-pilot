@@ -1,6 +1,7 @@
 import "collection-record.lang" (EventKey, Decision, Mismatch, Assessment, Assessments, Bindings, bindings)
 import "collection-input.lang" (keyJSON)
-import "collection-support.lang" (Support, Checks, checks, events, eventCount, twoEvents, unmatched, complete, disjoint, eventPair, credit)
+import "collection-support.lang" (Support, Checks, checks, events, eventCount, twoEvents, unmatched, complete, disjoint, eventPair, credit, CollectorRow, Corroboration, corroborate, covered, collectorCount, twoCollectors, separateCollectors)
+import "lineage-support.lang" (Witness)
 import "lineage-graph.lang" (OriginId, Traces)
 import "lineage-input.lang" (Ledger, Tables)
 import "lineage-credit.lang" (Attributed, fields, pairJSON, names)
@@ -23,8 +24,18 @@ def auditJSON : Assessments -> Json := fun (xs : Assessments) => objectOf (mapLi
 def supportJSON : Support -> Json := fun (s : Support) => objectOf [pair "events" (arrayOf EventKey keyJSON (events s)), pair "distinctEvents" (jsonInt (eventCount s)), pair "atLeastTwoEvents" (jsonBool (twoEvents s)), pair "unmatchedRootIds" (names (unmatched s)), pair "fullyMatchedOrigins" (names (complete s)), pair "twoDisjointOrigins" (jsonBool (disjoint s)), pair "disjointPair" (option jsonNull pairJSON (eventPair s))]
 
 -- Project only the origins credited by the existing reconciliation.
-def evaluate : (k : ReferenceKind) -> Checks -> Traces -> Credit k -> Option Support := fun (k : ReferenceKind) (m : Checks) (ts : Traces) (cs : Credit k) => credit m ts (mapList (Origin k) OriginId (label k) (usable k cs))
+def creditIds : (k : ReferenceKind) -> Credit k -> List OriginId := fun (k : ReferenceKind) (cs : Credit k) => mapList (Origin k) OriginId (label k) (usable k cs)
+def evaluate : (k : ReferenceKind) -> Checks -> Traces -> Credit k -> Option Support := fun (k : ReferenceKind) (m : Checks) (ts : Traces) (cs : Credit k) => credit m ts (creditIds k cs)
 def role : Crosswalk -> Ledger -> FieldPair -> Option Json := fun (m : Crosswalk) (ts : Ledger) (cs : FieldPair) => bind (evaluate trackingKind (first m) (first ts) (first cs)) (fun (t : Support) => bind (evaluate receiptKind (second m) (second ts) (second cs)) (fun (r : Support) => some (fields (supportJSON t) (supportJSON r))))
 def both : Crosswalk -> Ledger -> BothRoles -> Option Json := fun (m : Crosswalk) (ts : Ledger) (cs : BothRoles) => bind (role m ts (first cs)) (fun (a : Json) => bind (role m ts (second cs)) (fun (b : Json) => some (objectOf [pair "supplied" a, pair "qwenReplay" b])))
 def assemble : RegisterDigest -> Json -> Audit -> Json -> Json := fun (h : RegisterDigest) (j : Json) (a : Audit) (s : Json) => objectOf [pair "schema" (jsonText "collection-retrieval-v1"), pair "basis" (jsonText "supplied-collection-register"), pair "independenceVerified" (jsonBool false), pair "registerSha256" (jsonText h), pair "lineageResult" j, pair "bindings" (fields (auditJSON (first a)) (auditJSON (second a))), pair "support" s]
 def evaluated : RegisterDigest -> Audit -> Ledger -> Attributed -> Option Json := fun (h : RegisterDigest) (a : Audit) (ts : Ledger) (r : Attributed) => bind (both (checked a) ts (first r)) (fun (s : Json) => some (assemble h (second r) a s))
+
+-- Produce both views from a single assessment of the usable origins.
+def Views : Type 0 := Prod Json Json
+def collectorRowJSON : CollectorRow -> Prod Text Json := fun (x : CollectorRow) => pair (first x) (objectOf [pair "collectorIds" (names (first (second x))), pair "unmatchedRootIds" (names (second (second x))), pair "fullyMatched" (jsonBool (covered x))])
+def collectorJSON : Corroboration -> Json := fun (v : Corroboration) => objectOf [pair "collectorIds" (names (first v)), pair "distinctCollectors" (jsonInt (collectorCount v)), pair "atLeastTwoCollectors" (jsonBool (twoCollectors v)), pair "byOrigin" (objectOf (mapList CollectorRow (Prod Text Json) collectorRowJSON (first (second v)))), pair "twoDisjointOrigins" (jsonBool (separateCollectors v)), pair "disjointPairs" (arrayOf Witness pairJSON (second (second v)))]
+def collectorField : (k : ReferenceKind) -> Checks -> Traces -> Credit k -> Option Views := fun (k : ReferenceKind) (m : Checks) (ts : Traces) (cs : Credit k) => bind (corroborate m ts (creditIds k cs)) (fun (p : Prod Support Corroboration) => some (pair (supportJSON (first p)) (collectorJSON (second p))))
+def joinViews : (Json -> Json -> Json) -> Views -> Views -> Views := fun (f : Json -> Json -> Json) (a b : Views) => pair (f (first a) (first b)) (f (second a) (second b))
+def collectorRole : Crosswalk -> Ledger -> FieldPair -> Option Views := fun (m : Crosswalk) (ts : Ledger) (cs : FieldPair) => bind (collectorField trackingKind (first m) (first ts) (first cs)) (fun (t : Views) => bind (collectorField receiptKind (second m) (second ts) (second cs)) (fun (r : Views) => some (joinViews fields t r)))
+def collectorBoth : Crosswalk -> Ledger -> BothRoles -> Option Views := fun (m : Crosswalk) (ts : Ledger) (cs : BothRoles) => bind (collectorRole m ts (first cs)) (fun (a : Views) => bind (collectorRole m ts (second cs)) (fun (b : Views) => some (joinViews (fun (x y : Json) => objectOf [pair "supplied" x, pair "qwenReplay" y]) a b)))

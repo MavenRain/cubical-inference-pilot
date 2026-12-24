@@ -1,0 +1,25 @@
+import "collection-credit.lang" (checked, both, collectorBoth, collectorJSON, supportJSON, Views)
+import "collection-credit-laws.lang" (granted, seen, silent, one, emptySupport, bank)
+import "collection-record.lang" (Collectors)
+import "collection-support.lang" (Labels, Support, pickups, withCollectors, CollectorRow, Corroboration)
+import "lineage-credit.lang" (names, fields, pairJSON)
+import "origin-credit.lang" (BothRoles)
+import "origin-ledger.lang" (noCredit)
+import "field-types.lang" (trackingKind, receiptKind)
+import "checking.lang" (objectOf)
+
+def projectionLaw : (xs : Labels) -> Path Support (first (withCollectors xs (pickups xs))) (pickups xs) := fun (xs : Labels) => refl
+def record : Collectors -> Bool -> List Json -> List (Prod Text Json) -> Json := fun (cs : Collectors) (many : Bool) (ps : List Json) (xs : List (Prod Text Json)) => objectOf [pair "collectorIds" (names cs), pair "distinctCollectors" (jsonInt (natToInt (listLen cs))), pair "atLeastTwoCollectors" (jsonBool many), pair "byOrigin" (objectOf xs), pair "twoDisjointOrigins" (jsonBool (intLt 0 (natToInt (listLen ps)))), pair "disjointPairs" (jsonArray ps)]
+def a : Json := objectOf [pair "collectorIds" (names ["C-1"]), pair "unmatchedRootIds" (names []), pair "fullyMatched" (jsonBool true)]
+def b : Json := objectOf [pair "collectorIds" (names ["C-2"]), pair "unmatchedRootIds" (names []), pair "fullyMatched" (jsonBool true)]
+def c : Json := objectOf [pair "collectorIds" (names ["C-2"]), pair "unmatchedRootIds" (names ["R-3"]), pair "fullyMatched" (jsonBool false)]
+def yes : CollectorRow := pair "O-1" (pair ["C-1"] [])
+def many : Corroboration := pair ["C-1", "C-2"] (pair [yes, pair "O-2" (pair ["C-2"] []), pair "O-3" (pair ["C-2"] ["R-3"])] [pair "O-1" "O-2"])
+def renderLaw : Path Json (collectorJSON many) (record ["C-1", "C-2"] true [pairJSON (pair "O-1" "O-2")] [pair "O-1" a, pair "O-2" b, pair "O-3" c]) := refl
+
+def noCollectors : Json := record [] false [] []
+def roles : BothRoles := pair (pair granted (noCredit receiptKind)) (pair (noCredit trackingKind) (noCredit receiptKind))
+def response : Json -> Json -> Json := fun (x y : Json) => objectOf [pair "supplied" (fields x y), pair "qwenReplay" (fields y y)]
+def pickupsOnly : Json := response (supportJSON one) (supportJSON emptySupport)
+def appropriate : Json := response (record ["C-1"] false [] [pair "O-1" a]) noCollectors
+def viewsLaw : Path (Prod (Option Json) (List (Option Views))) (pair (both (checked (pair seen silent)) (pair bank bank) roles) [collectorBoth (checked (pair seen silent)) (pair bank bank) roles, collectorBoth (checked (pair seen silent)) (pair mapEmpty bank) roles]) (pair (some pickupsOnly) [some (pair pickupsOnly appropriate), none]) := refl

@@ -1,0 +1,57 @@
+import "collector-tests.lang" (search, replay, book, scope, register, sheet, plans, saved, full, native)
+import "scope-tests.lang" (command, previous, trip, path)
+import "collection-tests.lang" (query, separate, pickup, grid)
+import "group-tests.lang" (check, fresh)
+import "lineage-tests.lang" (after, copies)
+import "provenance-tests.lang" (support, names, locate, sameNumber)
+import "association-audit.lang" (at, items)
+import "test-runner.lang" (Case, Transcript, cleanRun, stdoutText)
+import "bridge-input.lang" (sameJSON)
+import "tests.lang" (runAll, interruptTests)
+import "hybrid-vectors.lang" (readJson)
+import "checking.lang" (objectOf, fieldAt, strField, every, asObject)
+import "bench-search.lang" (mapList)
+
+def shortList : List Text := ["DEPOT-2", "DEPOT-3", "DEPOT-1"]
+def example : Json := objectOf [pair "collectorIds" (names ["DEPOT-1"]), pair "unmatchedRootIds" (names ["P-2"]), pair "fullyMatched" (jsonBool false)]
+def byOrigin : List Text -> List Text -> Json := fun (cs rs : List Text) => objectOf [pair "collectorIds" (names cs), pair "unmatchedRootIds" (names rs), pair "fullyMatched" (jsonBool (intEq 0 (natToInt (listLen rs))))]
+def report : List Text -> Json -> Json -> Json := fun (cs : List Text) (os ps : Json) => objectOf [pair "collectorIds" (names cs), pair "distinctCollectors" (jsonInt (natToInt (listLen cs))), pair "atLeastTwoCollectors" (jsonBool (intLt 1 (natToInt (listLen cs)))), pair "byOrigin" os, pair "twoDisjointOrigins" (jsonBool (boolNot (sameJSON ps (jsonArray [])))), pair "disjointPairs" ps]
+def noSupport : Json := report [] (objectOf []) (jsonArray [])
+def nativeExpected : Text -> Json := fun (p : Text) => report shortList (objectOf [pair "O-COPY-1" (byOrigin (boolIf (textEq p "overlap") ["DEPOT-1", "DEPOT-2"] ["DEPOT-1"]) (boolIf (textEq p "partial") ["P-2"] [])), pair "O-COPY-2" (byOrigin ["DEPOT-2", "DEPOT-3"] [])]) (boolIf (textEq p "separate") (jsonArray [names copies]) (jsonArray []))
+def partialLaw : Path (Prod Json Json) (pair (byOrigin ["DEPOT-1"] ["P-2"]) (fieldAt (nativeExpected "partial") "disjointPairs")) (pair example (jsonArray [])) := refl
+def samplesLaw : Path (List Json) [fieldAt (nativeExpected "overlap") "disjointPairs", fieldAt (nativeExpected "separate") "disjointPairs", fieldAt (nativeExpected "partial") "collectorIds"] [jsonArray [], jsonArray [names ["O-COPY-2", "O-COPY-1"]], names shortList] := refl
+
+def small : Json := objectOf [pair "schema" (jsonText "collector-retrieval-v1"), pair "basis" (jsonText "declared-collectors-of-scoped-pickups"), pair "independenceVerified" (jsonBool false), pair "deliveryResult" (jsonText "original"), pair "support" jsonNull]
+def project : Json -> Json -> Bool := fun (prior j : Json) => sameJSON j (objectOf [pair "schema" (jsonText "collector-retrieval-v1"), pair "basis" (jsonText "declared-collectors-of-scoped-pickups"), pair "independenceVerified" (jsonBool false), pair "deliveryResult" prior, pair "support" (fieldAt j "support")])
+def owners : Text -> List Text := fun (s : Text) => boolIf (textEq s "depot") ["DEPOT-1"] (boolIf (textEq s "source") ["DEPOT-1-O-S-A11"] (boolIf (textEq s "history") ["DEPOT-1-O-S-A11-H3", "DEPOT-1-O-S-A11-H4"] (mapList Text Text (fun (r : Text) => "DEPOT-1-{r}") grid)))
+def headerLaw : Path (List Bool) [project (jsonText "original") small, project (jsonText "different") small, project jsonNull jsonNull] [true, false, false] := refl
+def routeLaw : Path (List (List Text)) [owners "depot", owners "source", owners "history", owners "pickup"] [["DEPOT-1"], ["DEPOT-1-O-S-A11"], ["DEPOT-1-O-S-A11-H3", "DEPOT-1-O-S-A11-H4"], ["DEPOT-1-O-S-A11-H3-DE", "DEPOT-1-O-S-A11-H3-DW", "DEPOT-1-O-S-A11-H3-RE", "DEPOT-1-O-S-A11-H3-RW", "DEPOT-1-O-S-A11-H4-DE", "DEPOT-1-O-S-A11-H4-DW", "DEPOT-1-O-S-A11-H4-RE", "DEPOT-1-O-S-A11-H4-RW"]] := refl
+
+def both : Json -> Json -> Bool := fun (j expected : Json) => every [sameJSON (support j "supplied" "tracking") expected, sameJSON (support j "qwenReplay" "tracking") expected, sameJSON (support j "supplied" "receipt") noSupport, sameJSON (support j "qwenReplay" "receipt") noSupport]
+def evidence : Json -> Text -> Text -> Bool := fun (prior : Json) (p role : Text) => (fun (partial : Bool) (s : Json) => every [sameNumber s "distinctEvents" (boolIf partial 3 4), sameJSON (fieldAt s "disjointPair") (boolIf partial jsonNull (names copies)), sameJSON (fieldAt s "unmatchedRootIds") (boolIf partial (names ["P-2"]) (names [])), sameNumber (support (fieldAt prior "collectionResult") role "tracking") "distinctEvents" 4]) (textEq p "partial") (support prior role "tracking")
+def nativeResult : Text -> Json -> Bool := fun (p : Text) (j : Json) => (fun (prior : Json) => every [project prior j, both j (nativeExpected p), evidence prior p "supplied", evidence prior p "qwenReplay"]) (fieldAt j "deliveryResult")
+def runExample : Text -> List Bytes := fun (p : Text) => search native (book (boolIf (textEq p "partial") "separate" p)) (scope p)
+def exampleCase : Text -> Case := fun (p : Text) => check "multi-root {p}" (runExample p) "" (fun (t : Transcript) => boolAnd (cleanRun t) (nativeResult p (asObject (stdoutText t))))
+def roots : Entry := entryOf 134217728 4 (runAll (mapList Text Case exampleCase ["overlap", "separate", "partial"])) interruptTests
+def proofs : Entry := entryOf 134217728 4 (runAll [fresh "fresh history search equals archived proof" (search query (register "history") (sheet "history")) saved]) interruptTests
+
+-- Compare the entire inner response with its own delivery-only process.
+def compare : Text -> Bytes -> Bytes -> (Json -> Bool) -> Case := fun (title : Text) (r s : Bytes) (test : Json -> Bool) => pair title (after (command b"replay" [query, r, s]) "" (fun (prev : Transcript) => second (check title (replay query r s) "" (fun (t : Transcript) => (fun (j : Json) => every [cleanRun t, project (asObject (stdoutText prev)) j, test j]) (asObject (stdoutText t))))))
+def frozen : Json -> Text -> Json := fun (a : Json) (p : Text) => fieldAt (fieldAt (locate "profile" "split" (fieldAt (locate "plan" p (fieldAt a "plans")) "profiles")) "byQuery") "Q-A11"
+def onePerRoot : Json -> Json := fun (s : Json) => objectOf (mapList Json (Prod Text Json) (fun (e : Json) => pair (strField e "event") (byOrigin [strField e "collector"] [])) (items (fieldAt s "events")))
+def ownerList : Json -> Json := fun (s : Json) => names (mapList Json Text (fun (e : Json) => strField e "collector") (items (fieldAt s "events")))
+def compareRole : Json -> Text -> Text -> Json -> Bool := fun (j : Json) (p role : Text) (expected : Json) => (fun (s : Json) => every [sameNumber s "distinctEvents" 8, sameJSON (fieldAt s "fullyMatchedOrigins") (names grid), sameJSON (ownerList s) (at expected 0), sameJSON (support j role "tracking") (report (owners p) (onePerRoot s) (at expected 1)), sameJSON (support j role "receipt") noSupport]) (support (fieldAt j "deliveryResult") role "tracking")
+def allFields : Json -> Text -> Json -> Bool := fun (a : Json) (p : Text) (j : Json) => (fun (xs silent : Json) => every [compareRole j p "supplied" (at xs 0), sameJSON (at xs 1) silent, compareRole j p "qwenReplay" (at xs 2), sameJSON (at xs 3) silent]) (frozen a p) (jsonArray [jsonArray [], jsonArray []])
+def aligned : Json -> Text -> Case := fun (a : Json) (p : Text) => compare "audit and full delivery result for {p}" (register p) (sheet p) (allFields a p)
+def coverage : Entry := entryOf 134217728 4 (readJson full (fun (a : Json) => runAll (mapList Text Case (aligned a) plans))) interruptTests
+
+def credit : List Text -> Text -> Prod Text Json := fun (ids : List Text) (s : Text) => (fun (ok : Bool) => pair s (boolIf ok (byOrigin ["DEPOT-1"] []) (byOrigin [] [s]))) (fold (fun (id : Text) (found : Bool) => boolOr found (textEq id s)) false ids)
+def linked : List Text -> Json := fun (ids : List Text) => report (boolIf (intEq 0 (natToInt (listLen ids))) [] ["DEPOT-1"]) (objectOf (mapList Text (Prod Text Json) (credit ids) grid)) (jsonArray [])
+def onTrip : List Text -> Json -> Bool := fun (ids : List Text) (j : Json) => both j (linked ids)
+def visits : Entry := entryOf 134217728 4 (runAll [compare "eight aliases, one pickup" pickup trip (onTrip grid), compare "earlier delivery only" pickup previous (onTrip []), compare "only one eligible root" separate (path "mixed") (onTrip ["O-S-A11-H3-DE"]), compare "no assigned route" separate (path "omitted") (onTrip [])]) interruptTests
+
+def single : Text -> Json := fun (c : Text) => report [c] (objectOf [pair "O-S-A02" (byOrigin [c] [])]) (jsonArray [])
+def isolationLaw : Path (List Json) [fieldAt (single "DEPOT-1") "collectorIds", fieldAt (single "DEPOT-2") "collectorIds"] [names ["DEPOT-1"], names ["DEPOT-2"]] := refl
+def fieldAtRole : Json -> Text -> Text -> Text -> Bool := fun (j : Json) (role k c : Text) => boolAnd (sameJSON (support j role k) (single c)) (sameJSON (fieldAt (support (fieldAt j "deliveryResult") role k) "events") (jsonArray [objectOf [pair "collector" (jsonText c), pair "event" (jsonText "O-S-A02")]]))
+def separateFields : Transcript -> Bool := fun (t : Transcript) => (fun (j : Json) => every [cleanRun t, fieldAtRole j "supplied" "tracking" "DEPOT-1", fieldAtRole j "supplied" "receipt" "DEPOT-2", fieldAtRole j "qwenReplay" "tracking" "DEPOT-1", fieldAtRole j "qwenReplay" "receipt" "DEPOT-2"]) (asObject (stdoutText t))
+def fields : Entry := entryOf 134217728 4 (runAll [check "same event number across fields" (search b"collectors/fields.json" separate (path "aligned")) "" separateFields]) interruptTests

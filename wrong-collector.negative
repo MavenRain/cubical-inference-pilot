@@ -1,0 +1,5 @@
+import "collector-certificate.lang" (aligned, credit, Evidence)
+import "collection-support.lang" (Pairs)
+
+-- Distinct event numbers at one depot cannot witness disjoint collectors.
+def inventedPair : Path (Option Pairs) (bind (credit aligned "L-2") (fun (x : Evidence) => some (second (second (second x))))) (some [pair "L-1" "L-2"]) := refl

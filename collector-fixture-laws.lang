@@ -1,0 +1,10 @@
+import "collector-archive.lang" (Documents, Scenario, parse, publish)
+import "collector-plan-laws.lang" (example)
+import "collection-input.lang" (registerJSON)
+import "scope-input.lang" (sheetJSON)
+import "hybrid-vectors.lang" (digest)
+
+def original : Scenario := example (pair "DEPOT-2" "O-S-A11-H4-DW")
+def updated : Scenario := example (pair "DEPOT-2-O-S-A11-H4" "O-S-A11-H4-DW")
+def documentsLaw : (x : Scenario) -> Path Documents (publish x) (pair (registerJSON (first x)) (sheetJSON (digest (textToBytes "{jsonPrint (registerJSON (first x))}\n")) (second x))) := fun (x : Scenario) => refl
+def bindingLaw : Path (List (Option Scenario)) [parse (publish original), parse (publish updated), parse (pair (first (publish updated)) (second (publish original))), parse (publish (pair (first updated) (second original)))] [some original, some updated, none, none] := refl

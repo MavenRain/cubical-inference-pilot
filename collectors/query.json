@@ -1,0 +1,23 @@
+{
+  "schema": "lineage-query-v1",
+  "request": {
+    "schema": "provenance-query-v1",
+    "query": "Q-A01",
+    "observations": [],
+    "nativeOrigins": [
+      {"source": "S-A01", "tracking": "O-COPY-1", "receipt": null},
+      {"source": "S-A12", "tracking": "O-COPY-2", "receipt": null}
+    ]
+  },
+  "lineage": {
+    "tracking": [
+      {"origin": "O-COPY-1", "reading": "T-A01", "parents": ["P-1", "P-2"]},
+      {"origin": "O-COPY-2", "reading": "T-A01", "parents": ["P-3", "P-4"]},
+      {"origin": "P-1", "reading": "T-A01", "parents": []},
+      {"origin": "P-2", "reading": "T-A01", "parents": []},
+      {"origin": "P-3", "reading": "T-A01", "parents": []},
+      {"origin": "P-4", "reading": "T-A01", "parents": []}
+    ],
+    "receipt": []
+  }
+}

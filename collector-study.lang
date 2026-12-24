@@ -1,0 +1,58 @@
+import "collector-archive.lang" (Data, Inputs, Scenario, parse, catalogPin, auditPin, scopeHash, documents, references, Reference, manifest)
+import "test-runner.lang" (Transcript, cleanRun, recorded, stdoutText)
+import "collector-measure.lang" (Panel, Plan, prepare, Answer, Answers, answer)
+import "collector-metrics.lang" (Profile, Profiles, render)
+import "scope-model.lang" (Subject, evidenceFor)
+import "scope-measure.lang" (Trial, Trials, trial)
+import "checking.lang" (objectOf, fieldAt, strField, every)
+import "bench-input.lang" (arrayOf, cancelledRun)
+import "bench-search.lang" (collect, zipExact)
+import "hybrid-vectors.lang" (oneArgument, usage, emitJSON)
+import "output.lang" (stopWith)
+
+def Subjects : Type 0 := List Subject
+def Source : Type 0 := Prod Json Json
+def Batch : Type 0 := Prod Text (Prod Trials Json)
+def Batches : Type 0 := List Batch
+def Plans : Type 0 := List Plan
+
+def dimensions : Nat -> Nat -> Nat -> Bool := fun (n q p : Nat) => every [intEq (natToInt n) 10, intEq (natToInt q) 96, intEq (natToInt p) 4]
+def verbose : List Bytes -> Option Bool := fun (xs : List Bytes) => boolIf (intLe (natToInt (listLen xs)) 1) (option (some false) (fun (s : Bytes) => boolIf (bytesEq s b"--queries") (some true) none) (listGet xs 0)) none
+def compatible : Text -> Text -> Text -> Text -> Bool := fun (a b x y : Text) => every [textEq a b, textEq x "separate", textEq y "aligned"]
+def dimensionsLaw : Path (List Bool) [dimensions 10 96 4, dimensions 9 96 4, dimensions 11 96 4, dimensions 10 95 4, dimensions 10 97 4, dimensions 10 96 3, dimensions 10 96 5] [true, false, false, false, false, false, false] := refl
+def flagsLaw : Path (List (Option Bool)) [verbose [], verbose [b"--queries"], verbose [b"-"], verbose [b"--queries", b"--queries"]] [some false, some true, none, none] := refl
+def profileLaw : Path (List Bool) [compatible "agreement" "agreement" "separate" "aligned", compatible "agreement" "conflict" "separate" "aligned", compatible "agreement" "agreement" "shared" "aligned", compatible "agreement" "agreement" "separate" "mixed"] [true, false, false, false] := refl
+
+def firstPlan : Json -> Option Json := fun (j : Json) => bind (jsonAsArray (fieldAt j "plans")) (fun (xs : List Json) => listGet xs 0)
+def align : Subjects -> Source -> Json -> Json -> Option Batch := fun (qs : Subjects) (x : Source) (a b : Json) => boolIf (compatible (strField (first x) "profile") (strField (second x) "profile") (strField a "plan") (strField b "plan")) (fun (_ : Unit) => bind (collect Subject Trial (trial (fieldAt a "evidenceByQuery") (fieldAt (first x) "originsByQuery")) qs) (fun (ts : Trials) => some (pair (strField (first x) "profile") (pair ts (fieldAt b "byQuery"))))) (fun (_ : Unit) => none) unit
+def batch : Subjects -> Source -> Option Batch := fun (qs : Subjects) (x : Source) => bind (firstPlan (first x)) (fun (a : Json) => bind (firstPlan (second x)) (align qs x a))
+def evaluate : Panel -> Batch -> Option Profile := fun (p : Panel) (x : Batch) => bind (collect Trial Answer (answer p (second (second x))) (first (second x))) (fun (rs : Answers) => some (pair (first x) rs))
+def results : Bool -> Batches -> Plan -> Option Json := fun (full : Bool) (bs : Batches) (p : Plan) => bind (collect Batch Profile (evaluate (second p)) bs) (fun (xs : Profiles) => some (render full (first p) xs))
+def study : Bool -> List Json -> Json := fun (full : Bool) (ps : List Json) => objectOf [pair "schema" (jsonText "collector-study-v1"), pair "basis" (jsonText "declared-collectors-of-scoped-pickups"), pair "independenceVerified" (jsonBool false), pair "queriesIncluded" (jsonBool full), pair "catalogSha256" (jsonText catalogPin), pair "collectionAuditSha256" (jsonText auditPin), pair "deliveryAuditSha256" (jsonText scopeHash), pair "collectionPlan" (jsonText "separate"), pair "deliveryPlan" (jsonText "aligned"), pair "inputs" documents, pair "fieldOrder" (arrayOf Text jsonText ["supplied.tracking", "supplied.receipt", "qwenReplay.tracking", "qwenReplay.receipt"]), pair "evidenceOrder" (arrayOf Text jsonText ["collectorByOrigin", "disjointPairs"]), pair "plans" (jsonArray ps)]
+def pick : Bytes -> Plans -> Option Plan := fun (s : Bytes) (ps : Plans) => fold (fun (p : Plan) (o : Option Plan) => boolIf (bytesEq s (textToBytes (first p))) (some p) o) none ps
+def summarize : Plans -> Batches -> Option Json := fun (ps : Plans) (bs : Batches) => bind (collect Plan Json (results false bs) ps) (fun (ys : List Json) => some (study false ys))
+def compare : Option Bytes -> Subjects -> Plans -> List Source -> Option Json := fun (request : Option Bytes) (qs : Subjects) (ps : Plans) (xs : List Source) => boolIf (dimensions (listLen xs) (listLen qs) (listLen ps)) (fun (_ : Unit) => bind (collect Source Batch (batch qs) xs) (fun (bs : Batches) => option (fun (_ : Unit) => summarize ps bs) (fun (s : Bytes) (_ : Unit) => bind (pick s ps) (results true bs)) request unit)) (fun (_ : Unit) => none) unit
+def profiles : Json -> Json -> Option (List Source) := fun (a b : Json) => bind (jsonAsArray (fieldAt a "scenarios")) (fun (xs : List Json) => bind (jsonAsArray (fieldAt b "scenarios")) (zipExact Json Json xs))
+def plans : Inputs -> Option Plans := fun (ds : Inputs) => bind (listGet ds 0) (fun (d : Data) => bind (parse (second d)) (fun (a : Scenario) => collect Data Plan (prepare a) ds))
+def runStudy : Option Bytes -> Json -> Json -> Json -> Inputs -> Option Json := fun (request : Option Bytes) (catalog a b : Json) (ds : Inputs) => bind (bind (jsonAsArray (fieldAt catalog "queries")) (collect Json Subject evidenceFor)) (fun (qs : Subjects) => bind (plans ds) (fun (ps : Plans) => bind (profiles a b) (compare request qs ps)))
+def execute : Option Bytes -> Json -> Json -> Json -> Inputs -> Script ExitCode := fun (request : Option Bytes) (catalog a b : Json) (ds : Inputs) => option (stopWith "invalid-collector-study") emitJSON (runStudy request catalog a b ds)
+def planQueries : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (oneArgument (fun (s : Bytes) => references (execute (some s))))) cancelledRun
+
+-- Each detailed plan has its own evaluation arena. The parent emits
+-- nothing until all four processes have returned their named profiles.
+def invocation : Text -> List Bytes := fun (name : Text) => ([b"/usr/bin/env", b"langc", b"run", b"collector-study.lang", b"planQueries", textToBytes name])
+def accept : Text -> Transcript -> Option Json := fun (p : Text) (t : Transcript) => bind (jsonDecode (stdoutText t)) (fun (j : Json) => bind (jsonAsArray (fieldAt j "profiles")) (fun (ps : List Json) => boolIf (every [cleanRun t, textEq p (strField j "plan"), intEq 10 (natToInt (listLen ps))]) (some j) none))
+def Finish : Type 0 := List Json -> Script ExitCode
+def Gather : Type 0 := Finish -> Script ExitCode
+def next : Reference -> Gather -> Gather := fun (x : Reference) (rest : Gather) (k : Finish) => option (stopWith "invalid-collector-command") (fun (spec : CmdSpec) => scriptBind ProcResult ExitCode (procRun spec b"") (fun (v : ProcResult) => option (stopWith "collector-plan-failed") (fun (j : Json) => rest (fun (js : List Json) => k (cons j js))) (bind (recorded v) (accept (first x))))) (cmdSpec (invocation (first x)) (durationOf 90000000000) 1048576 8192)
+def gather : Gather := fold next (fun (k : Finish) => k nil) manifest
+def run : List Bytes -> Script ExitCode := fun (args : List Bytes) => option usage (fun (full : Bool) => boolIf full (fun (_ : Unit) => gather (fun (js : List Json) => emitJSON (study true js))) (fun (_ : Unit) => references (execute none)) unit) (verbose args)
+def benchmark : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv run) cancelledRun
+
+def dispatchLaw : Path (List Bytes) (invocation "history") [b"/usr/bin/env", b"langc", b"run", b"collector-study.lang", b"planQueries", b"history"] := refl
+def transcript : ExitCode -> Text -> Text -> Transcript := fun (e : ExitCode) (s w : Text) => pair e (pair s w)
+def sized : List Json -> Json := fun (ps : List Json) => objectOf [pair "plan" (jsonText "history"), pair "profiles" (jsonArray ps)]
+def tenProfiles : List Json := [jsonNull, jsonNull, jsonNull, jsonNull, jsonNull, jsonNull, jsonNull, jsonNull, jsonNull, jsonNull]
+def validPlan : Json := sized tenProfiles
+def extraProfile : Json := sized (cons jsonNull tenProfiles)
+def childLaw : Path (List (Option Json)) [accept "history" (transcript (exitCodeOf 0) (jsonPrint validPlan) ""), accept "source" (transcript (exitCodeOf 0) (jsonPrint validPlan) ""), accept "history" (transcript (exitCodeOf 1) (jsonPrint validPlan) ""), accept "history" (transcript (exitCodeOf 0) (jsonPrint validPlan) "error"), accept "history" (transcript (exitCodeOf 0) "!" ""), accept "history" (transcript (exitCodeOf 0) (jsonPrint (sized [])) ""), accept "history" (transcript (exitCodeOf 0) (jsonPrint extraProfile) "")] [some validPlan, none, none, none, none, none, none] := refl

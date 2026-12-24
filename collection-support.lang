@@ -1,4 +1,4 @@
-import "collection-record.lang" (Decision, Mismatch, EventKey, Assessment, Assessments, keyTag)
+import "collection-record.lang" (CollectorId, Collectors, collectors, Decision, Mismatch, EventKey, Assessment, Assessments, keyTag)
 import "lineage-graph.lang" (OriginId, Roots, Traces, unionRoots)
 import "lineage-support.lang" (Witness, Bundle, bundle)
 import "bench-search.lang" (mapList, collect)
@@ -38,4 +38,30 @@ def Candidates : Type 0 := Prod Labels (Option Witness)
 def scan : Label -> Candidates -> Candidates := fun (x : Label) (tail : Candidates) => pair (cons x (first tail)) (fold (choose (first x) (eventSet x)) (second tail) (first tail))
 def initial : Candidates := pair [] none
 def summarize : Coverage -> Labels -> Support := fun (c : Coverage) (xs : Labels) => report (distinct EventKey keyTag (first c)) (unionRoots (second c)) (mapList Label OriginId (fun (x : Label) => first x) xs) (second (fold scan initial xs))
-def credit : Checks -> Traces -> List OriginId -> Option Support := fun (m : Checks) (ts : Traces) (ids : List OriginId) => bind (collect OriginId Label (assess m ts) (unionRoots ids)) (fun (xs : Labels) => some (summarize (fold merge emptyCoverage xs) (fold full nil xs)))
+def assessAll : Checks -> Traces -> List OriginId -> Option Labels := fun (m : Checks) (ts : Traces) (ids : List OriginId) => collect OriginId Label (assess m ts) (unionRoots ids)
+def pickups : Labels -> Support := fun (xs : Labels) => summarize (fold merge emptyCoverage xs) (fold full nil xs)
+def credit : Checks -> Traces -> List OriginId -> Option Support := fun (m : Checks) (ts : Traces) (ids : List OriginId) => bind (assessAll m ts ids) (fun (xs : Labels) => some (pickups xs))
+
+-- Each row names a credited origin, its observed collectors, and any
+-- unresolved roots. Pairs retain the order of credit in the projection.
+def CollectorRow : Type 0 := Prod OriginId (Prod Collectors Roots)
+def CollectorRows : Type 0 := List CollectorRow
+def Pairs : Type 0 := List Witness
+def Corroboration : Type 0 := Prod Collectors (Prod CollectorRows Pairs)
+
+def CollectorSet : Type 0 := Map CollectorId Unit
+def Comparison : Type 0 := Prod CollectorRows Pairs
+def byOrigin : Label -> CollectorRow := fun (x : Label) => pair (first x) (pair (collectors (first (second x))) (second (second x)))
+def covered : CollectorRow -> Bool := fun (x : CollectorRow) => boolAnd (intLt 0 (natToInt (listLen (first (second x))))) (intEq (natToInt (listLen (second (second x)))) 0)
+def collectorSet : Collectors -> CollectorSet := fun (cs : Collectors) => fold (fun (c : CollectorId) (m : CollectorSet) => mapInsert m c unit) mapEmpty cs
+def noCommonCollector : CollectorSet -> Collectors -> Bool := fun (m : CollectorSet) (cs : Collectors) => fold (fun (c : CollectorId) (ok : Bool) => option ok (fun (_ : Unit) => false) (mapLookup m c)) true cs
+def compareRow : OriginId -> CollectorSet -> CollectorRow -> Pairs -> Pairs := fun (id : OriginId) (m : CollectorSet) (y : CollectorRow) (ps : Pairs) => boolIf (noCommonCollector m (first (second y))) (cons (pair id (first y)) ps) ps
+def compareAll : CollectorRow -> Comparison -> Comparison := fun (x : CollectorRow) (tail : Comparison) => boolIf (covered x) (fun (_ : Unit) => pair (cons x (first tail)) (fold (compareRow (first x) (collectorSet (first (second x)))) (second tail) (first tail))) (fun (_ : Unit) => tail) unit
+def noComparisons : Comparison := pair [] []
+def compareRows : CollectorRows -> Pairs := fun (xs : CollectorRows) => second (fold compareAll noComparisons xs)
+def attribution : Support -> CollectorRows -> Corroboration := fun (s : Support) (ys : CollectorRows) => pair (collectors (events s)) (pair ys (compareRows ys))
+def withCollectors : Labels -> Support -> Prod Support Corroboration := fun (xs : Labels) (s : Support) => pair s (attribution s (mapList Label CollectorRow byOrigin xs))
+def corroborate : Checks -> Traces -> List OriginId -> Option (Prod Support Corroboration) := fun (m : Checks) (ts : Traces) (ids : List OriginId) => bind (assessAll m ts ids) (fun (xs : Labels) => some (withCollectors xs (pickups xs)))
+def collectorCount : Corroboration -> Int := fun (v : Corroboration) => natToInt (listLen (first v))
+def twoCollectors : Corroboration -> Bool := fun (v : Corroboration) => intLe 2 (collectorCount v)
+def separateCollectors : Corroboration -> Bool := fun (v : Corroboration) => intLt 0 (natToInt (listLen (second (second v))))

@@ -1,0 +1,15 @@
+{
+  "schema": "lineage-query-v1",
+  "request": {
+    "schema": "provenance-query-v1",
+    "query": "Q-A02",
+    "observations": [],
+    "nativeOrigins": [
+      {"source": "S-A02", "tracking": "O-S-A02", "receipt": "O-S-A02"}
+    ]
+  },
+  "lineage": {
+    "tracking": [{"origin": "O-S-A02", "reading": "T-A02", "parents": []}],
+    "receipt": [{"origin": "O-S-A02", "reading": "R-A02", "parents": []}]
+  }
+}

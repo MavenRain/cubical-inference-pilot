@@ -1,22 +1,21 @@
 import "origin-arrivals.lang" (Declaration, Input, locate)
 import "origin-transport.lang" (Claim, wrap)
 import "history-transport.lang" (Branch, Cell, walk, readings)
-import "group-rank.lang" (SourceHits, Ranked, allHistories)
+import "group-rank.lang" (SourceHits, Ranked)
 import "group-classes.lang" (Depth)
-import "history-slots.lang" (branchWord)
 import "field-types.lang" (DeliveryIdentity, Indexed, atKey, TrackingAt, ReceiptAt, trackingKind, receiptKind)
 import "permutation.lang" (Controls, Position, pick3)
 import "journey-frame.lang" (RoleFrame, slotSpan)
+import "ranked-occurrence.lang" (RankedAt, RankedOccurrence, BranchLocation, DeliveryBase, RoleFrames, branchControls, occurrenceDepth)
 
--- The same ranked occurrence as source-path, without importing its
--- unit proofs into the transport checker.
-def Located : SourceHits -> Nat -> Ranked -> Depth -> Type 0 := fun (xs : SourceHits) (i : Nat) (r : Ranked) (d : Depth) => Path (Prod (Option Ranked) (Option Depth)) (pair (listGet (allHistories xs) i) (second (first (second r)))) (pair (some r) (some d))
-def Occurrence : SourceHits -> Type 0 := fun (xs : SourceHits) => Sigma (i : Nat) Sigma (r : Ranked) Sigma (d : Depth) (Located xs i r d)
-def Location : Type 0 -> Type 0 := fun (H : Type 0) => Prod H Branch
-def Base : Type 0 -> Type 0 := fun (H : Type 0) => Location H -> DeliveryIdentity
-def Frames : Type 0 -> Type 0 := fun (H : Type 0) => Location H -> RoleFrame
-def commands : (H : Type 0) -> (H -> Depth) -> Location H -> Controls := fun (H : Type 0) (depth : H -> Depth) (k : Location H) => branchWord (depth (first k)) (second k)
-def depthAt : (xs : SourceHits) -> Occurrence xs -> Depth := fun (xs : SourceHits) (h : Occurrence xs) => witness (payload (payload h))
+-- Keep the original names for callers of the origin proofs.
+def Located : SourceHits -> Nat -> Ranked -> Depth -> Type 0 := RankedAt
+def Occurrence : SourceHits -> Type 0 := RankedOccurrence
+def Location : Type 0 -> Type 0 := BranchLocation
+def Base : Type 0 -> Type 0 := DeliveryBase
+def Frames : Type 0 -> Type 0 := RoleFrames
+def commands : (H : Type 0) -> (H -> Depth) -> Location H -> Controls := branchControls
+def depthAt : (xs : SourceHits) -> Occurrence xs -> Depth := occurrenceDepth
 
 def TClaim : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Claim trackingKind (TrackingAt (first d))
 def RClaim : DeliveryIdentity -> Type 0 := fun (d : DeliveryIdentity) => Claim receiptKind (ReceiptAt d)

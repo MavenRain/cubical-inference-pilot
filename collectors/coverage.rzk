@@ -1,0 +1,76 @@
+#lang rzk-1
+
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I)
+  : U := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+#define Pickup (C : U) (Event : C -> U)
+  : U := Σ (c : C) , Event c
+
+-- R is the root family of one credited label. Good includes the
+-- register, field, reading and delivery requirements for that root.
+#define Covered (C : U) (E : C -> U) (R : U) (Good : R -> Pickup C E -> U)
+  : U := Σ (nonempty : R) , ((r : R) -> Σ (k : Pickup C E) , Good r k)
+
+#define Uses (C : U) (E : C -> U) (R : U) (Good : R -> Pickup C E -> U)
+    (x : Covered C E R Good) (k : Pickup C E)
+  : U := Σ (r : R) , first (second x r) = k
+
+#define SharedPickup (C : U) (E : C -> U) (P Q : Pickup C E -> U)
+  : U := Σ (c : C) , Σ (e : E c) , Σ (left : P (c , e)) , Q (c , e)
+
+#define SharedCollector (C : U) (E : C -> U) (P Q : Pickup C E -> U)
+  : U := Σ (c : C) , Σ (e : E c) , Σ (f : E c) ,
+         Σ (left : P (c , e)) , Q (c , f)
+
+#define common (C : U) (E : C -> U) (P Q : Pickup C E -> U)
+    (x : SharedPickup C E P Q)
+  : SharedCollector C E P Q
+  := (first x , (first (second x) , (first (second x) , second (second x))))
+
+-- Taking Z to be empty gives disjoint pickups for any two covered
+-- labels whose collector sets are disjoint. Event numbers may repeat.
+#define exclude (C : U) (E : C -> U) (R S : U)
+    (G : R -> Pickup C E -> U) (H : S -> Pickup C E -> U)
+    (x : Covered C E R G) (y : Covered C E S H) (Z : U)
+    (apart : SharedCollector C E (Uses C E R G x) (Uses C E S H y) -> Z)
+  : SharedPickup C E (Uses C E R G x) (Uses C E S H y) -> Z
+  := \ s -> apart (common C E (Uses C E R G x) (Uses C E S H y) s)
+
+-- The supplied path retains its label and all registered observations.
+-- The collector attached to a root must be the owner of its own pickup.
+#define Tagged (C : U) (E : C -> U) (A : U)
+    (R : A -> U) (key : (x : A) -> R x -> Pickup C E)
+  : U := Σ (x : A) , ((r : R x) -> Σ (c : C) , c = first (key x r))
+
+#define mark (C : U) (E : C -> U) (A : U)
+    (R : A -> U) (key : (x : A) -> R x -> Pickup C E) (x : A)
+  : Tagged C E A R key
+  := (x , \ r -> (first (key x r) , refl))
+
+#define extend (C : U) (E : C -> U) (A : (i : II) -> U)
+    (R : (i : II) -> A i -> U)
+    (key : (i : II) -> (x : A i) -> R i x -> Pickup C E)
+    (x : A 0_I) (y : A 1_I) (p : PathP A x y)
+  : PathP (\ i -> Tagged C E (A i) (R i) (key i))
+      (mark C E (A 0_I) (R 0_I) (key 0_I) x)
+      (mark C E (A 1_I) (R 1_I) (key 1_I) y)
+  := \ i -> mark C E (A i) (R i) (key i) (p i)
+
+#define forget (C : U) (E : C -> U) (A : (i : II) -> U)
+    (R : (i : II) -> A i -> U)
+    (key : (i : II) -> (x : A i) -> R i x -> Pickup C E)
+    (u : Tagged C E (A 0_I) (R 0_I) (key 0_I))
+    (v : Tagged C E (A 1_I) (R 1_I) (key 1_I))
+    (p : PathP (\ i -> Tagged C E (A i) (R i) (key i)) u v)
+  : PathP A (first u) (first v)
+  := \ i -> first (p i)
+
+#define recover (C : U) (E : C -> U) (A : (i : II) -> U)
+    (R : (i : II) -> A i -> U)
+    (key : (i : II) -> (x : A i) -> R i x -> Pickup C E)
+    (x : A 0_I) (y : A 1_I) (p : PathP A x y)
+  : forget C E A R key
+      (mark C E (A 0_I) (R 0_I) (key 0_I) x)
+      (mark C E (A 1_I) (R 1_I) (key 1_I) y)
+      (extend C E A R key x y p) = p
+  := refl

@@ -1,0 +1,29 @@
+import "collector-measure.lang" (Score, Scores, Answer, Answers)
+import "collection-support.lang" (eventCount, twoEvents, collectorCount, CollectorRow, covered, twoCollectors, separateCollectors)
+import "lineage-support.lang" (Witness)
+import "bench-search.lang" (mapList)
+import "bench-input.lang" (arrayOf)
+import "checking.lang" (objectOf)
+
+def Profile : Type 0 := Prod Text Answers
+def Profiles : Type 0 := List Profile
+
+def total : (Score -> Int) -> Scores -> Json := fun (f : Score -> Int) (xs : Scores) => jsonInt (fold (fun (x : Score) (n : Int) => intAdd n (f x)) 0 xs)
+def count : (Score -> Bool) -> Scores -> Json := fun (f : Score -> Bool) => total (fun (x : Score) => boolIf (f x) 1 0)
+def multiple : Score -> Bool := fun (x : Score) => twoCollectors (second x)
+def disjoint : Score -> Bool := fun (x : Score) => separateCollectors (second x)
+def pickups : Score -> Int := fun (x : Score) => eventCount (second (first x))
+def totals : Scores -> Json := fun (xs : Scores) => objectOf [pair "fields" (jsonInt (natToInt (listLen xs))), pair "withEvents" (count (fun (x : Score) => intLt 0 (pickups x)) xs), pair "atLeastTwoEvents" (count (fun (x : Score) => twoEvents (second (first x))) xs), pair "atLeastTwoCollectors" (count multiple xs), pair "twoDisjointOrigins" (count disjoint xs), pair "eventCredits" (total pickups xs), pair "collectorCredits" (total (fun (x : Score) => collectorCount (second x)) xs), pair "disjointPairs" (total (fun (x : Score) => natToInt (listLen (second (second (second x))))) xs)]
+def column : (Score -> Bool) -> Answers -> Nat -> Json := fun (f : Score -> Bool) (rs : Answers) (i : Nat) => jsonInt (fold (fun (r : Answer) (n : Int) => boolIf (option false f (listGet (second r) i)) (intAdd 1 n) n) 0 rs)
+def columns : (Score -> Bool) -> Answers -> Json := fun (f : Score -> Bool) (rs : Answers) => arrayOf Nat (column f rs) [0, 1, 2, 3]
+def flatten : Answers -> Scores := fun (rs : Answers) => fold (fun (r : Answer) (xs : Scores) => listAppend (second r) xs) nil rs
+def summary : Answers -> Json := fun (rs : Answers) => objectOf [pair "totals" (totals (flatten rs)), pair "atLeastTwoCollectorsByField" (columns multiple rs), pair "twoDisjointOriginsByField" (columns disjoint rs)]
+
+-- Frozen trials have one event per label. Null preserves the position
+-- of an uncredited event in the earlier audit.
+def owner : CollectorRow -> Json := fun (x : CollectorRow) => boolIf (covered x) (option jsonNull jsonText (listGet (first (second x)) 0)) jsonNull
+def evidence : Score -> Json := fun (x : Score) => jsonArray [arrayOf CollectorRow owner (first (second (second x))), arrayOf Witness (fun (p : Witness) => jsonArray [jsonText (first p), jsonText (second p)]) (second (second (second x)))]
+def byQuery : Bool -> Answers -> Json := fun (full : Bool) (rs : Answers) => boolIf full (fun (_ : Unit) => objectOf (mapList Answer (Prod Text Json) (fun (r : Answer) => pair (first r) (arrayOf Score evidence (second r))) rs)) (fun (_ : Unit) => jsonNull) unit
+def profile : Bool -> Profile -> Json := fun (full : Bool) (p : Profile) => objectOf [pair "profile" (jsonText (first p)), pair "summary" (summary (second p)), pair "byQuery" (byQuery full (second p))]
+def combined : Profiles -> Answers := fun (ps : Profiles) => fold (fun (p : Profile) (rs : Answers) => listAppend (second p) rs) nil ps
+def render : Bool -> Text -> Profiles -> Json := fun (full : Bool) (name : Text) (ps : Profiles) => objectOf [pair "plan" (jsonText name), pair "summary" (summary (combined ps)), pair "profiles" (arrayOf Profile (profile full) ps)]

@@ -1,0 +1,38 @@
+import "collection-tests.lang" (query, pickup, separate)
+import "scope-tests.lang" (path, trip, previous, command)
+import "group-tests.lang" (fresh, check)
+import "hybrid-tests.lang" (run, fails)
+import "test-runner.lang" (Case, Transcript, cleanRun, stdoutText)
+import "bridge-input.lang" (sameJSON)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (objectOf, asObject)
+
+def saved : Bytes := b"collectors/result.json"
+def full : Bytes := b"collectors/audit.json"
+def compact : Bytes := b"collectors/study.json"
+def native : Bytes := b"collectors/query.json"
+def plans : List Text := ["depot", "source", "history", "pickup"]
+
+def register : Text -> Bytes := fun (p : Text) => boolIf (textEq p "depot") separate (textToBytes "collectors/study/{p}-register.json")
+def sheet : Text -> Bytes := fun (p : Text) => boolIf (textEq p "depot") (path "aligned") (textToBytes "collectors/study/{p}-scopes.json")
+def book : Text -> Bytes := fun (p : Text) => textToBytes "collectors/{p}-register.json"
+def scope : Text -> Bytes := fun (p : Text) => textToBytes "collectors/{p}-scopes.json"
+def search : Bytes -> Bytes -> Bytes -> List Bytes := fun (q r s : Bytes) => command b"collectorSearch" [q, r, s]
+def replay : Bytes -> Bytes -> Bytes -> List Bytes := fun (q r s : Bytes) => command b"collectorReplay" [q, r, s]
+def benchmark : List Bytes -> List Bytes := run b"collector-study.lang" b"benchmark"
+def audit : Bytes -> List Bytes := fun (p : Bytes) => run b"collector-oracle.lang" b"check" [p]
+def summary : Bytes -> List Bytes := fun (p : Bytes) => run b"collector-oracle.lang" b"summary" [p]
+def generate : Bytes -> Bytes -> Text -> List Bytes := fun (f op : Bytes) (s : Text) => run f op [textToBytes s]
+def fixture : Bytes -> Text -> List Bytes := generate b"collector-fixtures.lang"
+def sample : Bytes -> Text -> List Bytes := generate b"collector-examples.lang"
+def commandsLaw : Path (List (List Bytes)) [search b"-" (register "history") (sheet "history"), replay query (register "depot") (sheet "depot"), search native (book "separate") (scope "partial")] [[b"run", b"delivery-scope.lang", b"collectorSearch", b"-", b"collectors/study/history-register.json", b"collectors/study/history-scopes.json"], [b"run", b"delivery-scope.lang", b"collectorReplay", b"collection/query.json", b"collection/separate.json", b"delivery-scopes/study/aligned.json"], [b"run", b"delivery-scope.lang", b"collectorSearch", b"collectors/query.json", b"collectors/separate-register.json", b"collectors/partial-scopes.json"]] := refl
+def studyLaw : Path (List (List Bytes)) [benchmark [], benchmark [b"--queries"], audit full, summary compact] [[b"run", b"collector-study.lang", b"benchmark"], [b"run", b"collector-study.lang", b"benchmark", b"--queries"], [b"run", b"collector-oracle.lang", b"check", full], [b"run", b"collector-oracle.lang", b"summary", compact]] := refl
+
+def flags : List Case := [fails "missing paths" (command b"collectorReplay" []) "usage", fails "missing assignments" (command b"collectorSearch" [native, book "separate"]) "usage", fails "extra path" (command b"collectorReplay" [query, pickup, trip, previous]) "usage", fails "stdin register" (replay query b"-" trip) "usage", fails "stdin assignments" (search native (book "overlap") b"-") "usage", fails "bad query" (replay pickup pickup trip) "invalid-lineage-query", fails "bad register" (replay query query trip) "invalid-collection-register", fails "bad assignments" (replay query pickup pickup) "invalid-delivery-scopes", fails "wrong collector plan" (replay query (register "history") (sheet "pickup")) "invalid-delivery-scopes", fails "swapped sheets before search" (search native (book "separate") (scope "overlap")) "invalid-delivery-scopes", fails "wrong replay query" (replay native (book "separate") (scope "separate")) "invalid-scoped-binding", fails "unknown study plan" (fixture b"register" "none") "usage", fails "unknown example" (sample b"scopes" "none") "usage", fails "unknown option" (benchmark [b"--other"]) "usage", fails "repeated option" (benchmark [b"--queries", b"--queries"]) "usage", fails "unknown detailed plan" (run b"collector-study.lang" b"planQueries" [b"unlisted"]) "invalid-collector-study", fails "missing audit" (run b"collector-oracle.lang" b"check" []) "usage"]
+def checks : Entry := entryOf 134217728 4 (runAll flags) interruptTests
+def recreate : Text -> List Case -> List Case := fun (s : Text) (xs : List Case) => cons (fresh "register {s}" (fixture b"register" s) (register s)) (cons (fresh "assignments {s}" (fixture b"scopes" s) (sheet s)) xs)
+def cases : List Case := [fresh "overlapping collectors" (sample b"register" "overlap") (book "overlap"), fresh "overlap scopes" (sample b"scopes" "overlap") (scope "overlap"), fresh "disjoint collectors" (sample b"register" "separate") (book "separate"), fresh "disjoint scopes" (sample b"scopes" "separate") (scope "separate"), fresh "partial register stays fixed" (sample b"register" "partial") (book "separate"), fresh "partial coverage" (sample b"scopes" "partial") (scope "partial")]
+def fixtures : Entry := entryOf 134217728 4 (runAll (fold recreate cases plans)) interruptTests
+def reports : Entry := entryOf 134217728 4 (runAll [fresh "compact study" (benchmark []) compact, fresh "full study" (benchmark [b"--queries"]) full, fresh "history replay" (replay query (register "history") (sheet "history")) saved]) interruptTests
+def positive : Bool -> Transcript -> Bool := fun (detail : Bool) (t : Transcript) => boolAnd (cleanRun t) (sameJSON (asObject (stdoutText t)) (objectOf [pair "profiles" (jsonInt 10), pair "plans" (jsonInt 4), pair "comparedQueries" (jsonInt (boolIf detail 960 0)), pair "comparedFieldAssignments" (jsonInt (boolIf detail 15360 0))]))
+def verification : Entry := entryOf 134217728 4 (runAll [check "all 15,360 field assignments" (audit full) "" (positive true), check "summary only" (summary compact) "" (positive false), fails "summary as full audit" (audit compact) "collector-audit-mismatch", fails "audit as summary" (summary full) "collector-audit-mismatch"]) interruptTests

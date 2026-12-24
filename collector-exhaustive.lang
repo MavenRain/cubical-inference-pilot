@@ -1,0 +1,49 @@
+import "collection-record.lang" (CollectorId, Decision, registered, missing)
+import "collection-support.lang" (Checks, checks, credit, corroborate, Support, Corroboration, Pairs, collectorCount, twoCollectors, separateCollectors)
+import "collection-credit.lang" (supportJSON)
+import "lineage-graph.lang" (OriginId, Traces)
+import "bench-search.lang" (mapList)
+import "test-runner.lang" (Case)
+import "tests.lang" (runAll, interruptTests)
+import "checking.lang" (every)
+import "bridge-input.lang" (sameJSON)
+import "bench-input.lang" (arrayOf)
+import "lineage-support.lang" (Witness)
+
+-- Two roots per origin A and B, one root for C. An unregistered root
+-- contributes no collector. Each registered root has its own number.
+def Owner : Type 0 := Option CollectorId
+def Pairing : Type 0 := Prod Owner Owner
+def left : Owner := some "C-1"
+def middle : Owner := some "C-2"
+def right : Owner := some "C-3"
+def choices : List Owner := [none, left, middle, right]
+def trace : Traces := mapInsert (mapInsert (mapInsert mapEmpty "L-1" (pair 1 ["R-1", "R-2"])) "L-2" (pair 1 ["R-3", "R-4"])) "L-3" (pair 1 ["R-5"])
+def ids : List OriginId := ["L-1", "L-2", "L-3", "L-1"]
+def sample : Pairing := pair left middle
+def repeated : Pairing := pair right right
+def incomplete : Pairing := pair right none
+
+def grid : List Pairing := fold (fun (x : Owner) (xs : List Pairing) => listAppend (mapList Owner Pairing (fun (y : Owner) => pair x y) choices) xs) nil choices
+def apart : Owner -> Owner -> Bool := fun (x y : Owner) => option false (fun (a : CollectorId) => option false (fun (b : CollectorId) => boolNot (textEq a b)) y) x
+def different : Pairing -> Owner -> Bool := fun (a : Pairing) (b : Owner) => boolAnd (apart (first a) b) (apart (second a) b)
+def include : OriginId -> OriginId -> Bool -> Pairs -> Pairs := fun (a b : OriginId) (ok : Bool) (ps : Pairs) => boolIf ok (cons (pair a b) ps) ps
+def expected : Pairing -> Pairing -> Owner -> Pairs := fun (a b : Pairing) (c : Owner) => include "L-1" "L-2" (boolAnd (different a (first b)) (different a (second b))) (include "L-1" "L-3" (different a c) (include "L-2" "L-3" (different b c) []))
+def seen : CollectorId -> List Owner -> Int := fun (c : CollectorId) (xs : List Owner) => boolIf (fold (fun (x : Owner) (found : Bool) => boolOr found (option false (textEq c) x)) false xs) 1 0
+def size : List Owner -> Int := fun (xs : List Owner) => intAdd (seen "C-1" xs) (intAdd (seen "C-2" xs) (seen "C-3" xs))
+
+def gridLaw : Path (Prod Nat (List Owner)) (pair (listLen grid) choices) (pair 16 [none, some "C-1", some "C-2", some "C-3"]) := refl
+def boundariesLaw : Path (List Pairs) [expected sample repeated left, expected sample repeated none, expected sample incomplete right, expected (pair left left) (pair middle middle) right, expected incomplete sample middle] [[pair "L-1" "L-2", pair "L-2" "L-3"], [pair "L-1" "L-2"], [pair "L-1" "L-3"], [pair "L-1" "L-2", pair "L-1" "L-3", pair "L-2" "L-3"], []] := refl
+def sizeLaw : Path (List Int) [size [none, none], size [left, left], size [none, right, middle], size [left, middle, right, left]] [0, 1, 2, 3] := refl
+
+def observation : OriginId -> Owner -> Prod OriginId Decision := fun (r : OriginId) (c : Owner) => pair r (option missing (fun (id : CollectorId) => registered (pair id r)) c)
+def table : Pairing -> Pairing -> Owner -> Checks := fun (a b : Pairing) (c : Owner) => checks [observation "R-1" (first a), observation "R-2" (second a), observation "R-3" (first b), observation "R-4" (second b), observation "R-5" c]
+def show : Pairs -> Json := arrayOf Witness (fun (p : Witness) => jsonArray [jsonText (first p), jsonText (second p)])
+def match : Support -> Int -> Pairs -> Prod Support Corroboration -> Bool := fun (prior : Support) (n : Int) (ps : Pairs) (x : Prod Support Corroboration) => every [sameJSON (supportJSON prior) (supportJSON (first x)), intEq (collectorCount (second x)) n, sameJSON (jsonBool (twoCollectors (second x))) (jsonBool (intLt 1 n)), sameJSON (show (second (second (second x)))) (show ps), sameJSON (jsonBool (separateCollectors (second x))) (jsonBool (intLe 1 (natToInt (listLen ps))))]
+def agrees : Pairing -> Pairing -> Owner -> Bool := fun (a b : Pairing) (c : Owner) => (fun (m : Checks) => option false (fun (prior : Support) => option false (match prior (size [first a, second a, first b, second b, c]) (expected a b c)) (corroborate m trace ids)) (credit m trace ids)) (table a b c)
+def compareLaw : Path (List Bool) [agrees sample repeated left, agrees incomplete repeated left, agrees (pair none none) (pair none none) none] [true, true, true] := refl
+
+def matrix : Owner -> Bool := fun (c : Owner) => every (mapList Pairing Bool (fun (a : Pairing) => every (mapList Pairing Bool (fun (b : Pairing) => agrees a b c) grid)) grid)
+def one : Owner -> Case := fun (c : Owner) => pair (option "256 with last root missing" (fun (id : CollectorId) => "256 with last root at {id}") c) (scriptPure Bool (matrix c))
+def run : List Bytes -> Script ExitCode := fun (xs : List Bytes) => option (scriptPure ExitCode (exitCodeOf 2)) (fun (cs : List Owner) => runAll (mapList Owner Case one cs)) (boolIf (intEq 0 (natToInt (listLen xs))) (some choices) none)
+def checksAll : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv run) interruptTests

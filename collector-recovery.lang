@@ -1,0 +1,10 @@
+import "collector-path.lang" (lift, erase)
+import "scope-section.lang" (DeliveryPath)
+import "collection-transport.lang" (Register)
+import "scope-transport.lang" (SheetFor)
+import "ranked-occurrence.lang" (DeliveryBase, RoleFrames)
+import "lineage-path.lang" (Reports)
+import "group-classes.lang" (Depth)
+
+-- The section projects back to the given path for any history type.
+def recover : (H : Type 0) -> (depth : H -> Depth) -> (d e : DeliveryBase H) -> (p : Path (DeliveryBase H) d e) -> (v : Reports H) -> (a z : RoleFrames H) -> (b : Register) -> (s : SheetFor b) -> (w : DeliveryPath H depth d e p v a z b s) -> Path (DeliveryPath H depth d e p v a z b s) (erase H depth d e p v a z b s (lift H depth d e p v a z b s w)) w := fun (H : Type 0) (depth : H -> Depth) (d e : DeliveryBase H) (p : Path (DeliveryBase H) d e) (v : Reports H) (a z : RoleFrames H) (b : Register) (s : SheetFor b) (w : DeliveryPath H depth d e p v a z b s) => refl

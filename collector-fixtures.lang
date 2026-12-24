@@ -1,0 +1,15 @@
+import "collector-plans.lang" (Plan, select, allocate)
+import "collector-archive.lang" (Scenario, Documents, parse, publish)
+import "scope-archive.lang" (registerHash, hashes)
+import "origin-archive.lang" (pinned)
+import "checking.lang" (strField)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (oneArgument, usage, emitJSON)
+import "output.lang" (stopWith)
+
+def baseline : (Scenario -> Script ExitCode) -> Script ExitCode := fun (k : Scenario -> Script ExitCode) => pinned b"collection/separate.json" registerHash (fun (j : Json) => pinned b"delivery-scopes/study/aligned.json" (strField hashes "aligned") (fun (s : Json) => option (stopWith "invalid-collector-baseline") k (parse (pair j s))))
+def validate : (Documents -> Json) -> Documents -> Script ExitCode := fun (project : Documents -> Json) (v : Documents) => option (stopWith "invalid-collector-allocation") (fun (_ : Scenario) => emitJSON (project v)) (parse v)
+def generate : (Documents -> Json) -> Plan -> Script ExitCode := fun (project : Documents -> Json) (p : Plan) => baseline (fun (x : Scenario) => validate project (publish (allocate p x)))
+def command : (Documents -> Json) -> Script ExitCode := fun (project : Documents -> Json) => scriptBind (List Bytes) ExitCode argv (oneArgument (fun (s : Bytes) => option usage (generate project) (select s)))
+def register : Entry := entryOf 134217728 4 (command (fun (v : Documents) => first v)) cancelledRun
+def scopes : Entry := entryOf 134217728 4 (command (fun (v : Documents) => second v)) cancelledRun

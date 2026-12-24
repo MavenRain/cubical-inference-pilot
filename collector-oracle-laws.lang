@@ -1,0 +1,18 @@
+import "collector-oracle.lang" (total, statistics, record, equal, details, expected)
+import "collector-predict.lang" (Reports, Reading, sample)
+import "collector-predict-laws.lang" (multi, single, silent)
+import "checking.lang" (objectOf, fieldAt)
+import "scope-predict.lang" (texts)
+
+def rs : Reports := [pair "Q-1" [single, silent, multi, silent]]
+def counts : Json := objectOf [pair "fields" (jsonInt 4), pair "withEvents" (jsonInt 2), pair "atLeastTwoEvents" (jsonInt 2), pair "atLeastTwoCollectors" (jsonInt 1), pair "twoDisjointOrigins" (jsonInt 1), pair "eventCredits" (jsonInt 6), pair "collectorCredits" (jsonInt 4), pair "disjointPairs" (jsonInt 5)]
+def cols : Json := jsonArray [jsonInt 0, jsonInt 0, jsonInt 1, jsonInt 0]
+def aggregateLaw : Path Json (statistics rs) (objectOf [pair "totals" counts, pair "atLeastTwoCollectorsByField" cols, pair "twoDisjointOriginsByField" cols]) := refl
+def pairs : Json := jsonArray [texts ["L-1", "L-3"], texts ["L-1", "L-5"], texts ["L-3", "L-4"], texts ["L-3", "L-5"], texts ["L-4", "L-5"]]
+def row : Json := jsonArray [jsonArray [jsonText "A-1", jsonNull, jsonText "B-1", jsonText "A-1", jsonText "C-1"], pairs]
+def rowLaw : Path (List Json) [record multi, details false rs, fieldAt (details true rs) "Q-1", fieldAt (expected true []) "independenceVerified"] [row, jsonNull, jsonArray [record single, record silent, row, record silent], jsonBool false] := refl
+def compareLaw : Path (List Bool) [equal b"[]\n" (jsonArray []), equal b"[]" (jsonArray []), equal b"[]\n\n" (jsonArray []), equal b"null" (jsonArray [])] [true, true, false, false] := refl
+
+def onlyOne : Reading := sample [pair "L-1" (some "A-1")]
+def exactlyTwo : Reading := sample [pair "L-1" (some "A-1"), pair "L-2" (some "B-1")]
+def boundaryLaw : Path Json (total [onlyOne, exactlyTwo]) (objectOf [pair "fields" (jsonInt 2), pair "withEvents" (jsonInt 2), pair "atLeastTwoEvents" (jsonInt 1), pair "atLeastTwoCollectors" (jsonInt 1), pair "twoDisjointOrigins" (jsonInt 1), pair "eventCredits" (jsonInt 3), pair "collectorCredits" (jsonInt 3), pair "disjointPairs" (jsonInt 1)]) := refl

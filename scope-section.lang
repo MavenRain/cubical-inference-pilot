@@ -1,0 +1,27 @@
+import "scope-transport.lang" (SheetFor, Screened, screen)
+import "collection-transport.lang" (Register)
+import "collection-path.lang" (Tracking, Receipt, ReadingCell, ResultAt, Checked, Section, settle)
+import "lineage-path.lang" (Reports)
+import "ranked-occurrence.lang" (BranchLocation, DeliveryBase, RoleFrames)
+import "history-transport.lang" (Cell, Observation)
+import "history-slots.lang" (tagObservation)
+import "field-types.lang" (DeliveryIdentity, trackingKind, receiptKind)
+import "group-classes.lang" (Depth)
+import "journey-frame.lang" (slotSpan)
+import "permutation.lang" (Position)
+
+def TrackingFindings : Type 0 := Screened trackingKind
+def ReceiptFindings : Type 0 := Screened receiptKind
+def FindingsAtSlot : Type 0 := Cell TrackingFindings ReceiptFindings
+def SlotDecisions : Type 0 := Option FindingsAtSlot
+
+-- A check depends on the delivery at the current occurrence. Preserve
+-- the missing-report, center-slot and withdrawn-reading alternatives.
+def screenCell : DeliveryIdentity -> (b : Register) -> SheetFor b -> ReadingCell -> FindingsAtSlot := fun (d : DeliveryIdentity) (b : Register) (s : SheetFor b) => either (fun (x : Observation Tracking) => inl (tagObservation Tracking TrackingFindings (screen trackingKind d b s) x)) (either (fun (_ : Unit) => inr (inl unit)) (fun (x : Observation Receipt) => inr (inr (tagObservation Receipt ReceiptFindings (screen receiptKind d b s) x))))
+def screenResult : DeliveryIdentity -> (b : Register) -> SheetFor b -> ResultAt -> SlotDecisions := fun (d : DeliveryIdentity) (b : Register) (s : SheetFor b) (r : ResultAt) => bind r (fun (x : ReadingCell) => some (screenCell d b s x))
+def VerifiedAt : (H : Type 0) -> (k : BranchLocation H) -> (d : DeliveryIdentity) -> (b : Register) -> SheetFor b -> Type 0 := fun (H : Type 0) (k : BranchLocation H) (d : DeliveryIdentity) (b : Register) (s : SheetFor b) => Sigma (x : Checked H k d b) Sigma (r : SlotDecisions) (Path SlotDecisions r (screenResult d b s (witness (payload x))))
+def verifyAt : (H : Type 0) -> (k : BranchLocation H) -> (d : DeliveryIdentity) -> (b : Register) -> (s : SheetFor b) -> Checked H k d b -> VerifiedAt H k d b s := fun (H : Type 0) (k : BranchLocation H) (d : DeliveryIdentity) (b : Register) (s : SheetFor b) (x : Checked H k d b) => pack x (pack (screenResult d b s (witness (payload x))) refl)
+def VerifiedSection : (H : Type 0) -> DeliveryBase H -> (b : Register) -> SheetFor b -> Type 0 := fun (H : Type 0) (d : DeliveryBase H) (b : Register) (s : SheetFor b) => (k : BranchLocation H) -> Position -> VerifiedAt H k (d k) b s
+def verifySection : (H : Type 0) -> (d : DeliveryBase H) -> (b : Register) -> (s : SheetFor b) -> Section H d b -> VerifiedSection H d b s := fun (H : Type 0) (d : DeliveryBase H) (b : Register) (s : SheetFor b) (x : Section H d b) (k : BranchLocation H) (i : Position) => verifyAt H k (d k) b s (x k i)
+
+def DeliveryPath : (H : Type 0) -> (H -> Depth) -> (d e : DeliveryBase H) -> Path (DeliveryBase H) d e -> Reports H -> RoleFrames H -> RoleFrames H -> (b : Register) -> SheetFor b -> Type 0 := fun (H : Type 0) (depth : H -> Depth) (d e : DeliveryBase H) (p : Path (DeliveryBase H) d e) (v : Reports H) (a z : RoleFrames H) (b : Register) (s : SheetFor b) => PathP (fun (i : I) => (k : BranchLocation H) -> slotSpan (a k) (z k) @ i -> VerifiedAt H k ((p @ i) k) b s) (verifySection H d b s (settle H depth d v a b)) (verifySection H e b s (settle H depth e v z b))

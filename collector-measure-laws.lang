@@ -1,0 +1,30 @@
+import "collector-measure.lang" (noEvents, renamed, score, compare, measure, answer, Score, Answer, Panel)
+import "collector-archive.lang" (Scenario)
+import "collection-record.lang" (EventKey, record, keyTag)
+import "collection-support.lang" (report, Events)
+import "scope-model.lang" (Target, visit, agreed, wrongOccurrence)
+import "scope-resolution.lang" (scopeIndex, review)
+import "scope-measure.lang" (assessments)
+import "bench-search.lang" (collect)
+import "field-types.lang" (trackingKind, completed)
+import "checking.lang" (objectOf)
+
+def a : EventKey := pair "D-1" "A-1"
+def b : EventKey := pair "D-1" "B-1"
+def c : EventKey := pair "D-2" "B-1"
+def currentTrip : Text -> Scenario := fun (s : Text) => pair [record a trackingKind (inr "T-1") "A-1" [], record c trackingKind (inr "T-1") "B-1" []] [pair a (visit (pair "PLOVER" "A-07") "E-1" (pair 0 1) completed), pair c (visit (pair "PLOVER" "A-07") s (pair 0 1) completed)]
+def baseline : Scenario := pair [record a trackingKind (inr "T-1") "A-1" [], record b trackingKind (inr "T-1") "B-1" []] [pair a (visit (pair "PLOVER" "A-07") "E-1" (pair 0 1) completed), pair b (visit (pair "PLOVER" "A-07") "E-1" (pair 0 1) completed)]
+def panel : Panel := pair (mapInsert (mapInsert mapEmpty (keyTag b) c) (keyTag a) a) (scopeIndex (second (currentTrip "E-1")))
+def changed : Scenario := pair [record a trackingKind (inr "T-2") "A-1" [], record c trackingKind (inr "T-1") "B-1" []] (second (currentTrip "E-1"))
+def pairedLaw : Path (List (Option Panel)) [compare baseline (currentTrip "E-1"), compare baseline (currentTrip "E-2"), compare baseline changed, compare baseline (pair (first baseline) []), compare baseline (pair [] [])] [some panel, none, none, none, none] := refl
+def bothRead : Score := pair (pair [agreed, agreed] (report [a, c] [] ["A-1", "B-1"] (some (pair "A-1" "B-1")))) (pair ["D-1", "D-2"] (pair [pair "A-1" (pair ["D-1"] []), pair "B-1" (pair ["D-2"] [])] [pair "A-1" "B-1"]))
+def missed : Score := pair (pair [agreed, wrongOccurrence] (report [a] ["B-1"] ["A-1"] none)) (pair ["D-1"] (pair [pair "A-1" (pair ["D-1"] []), pair "B-1" (pair [] ["B-1"])] []))
+def query : Text -> Option Score := fun (s : Text) => measure (pair (first panel) (scopeIndex (second (currentTrip s)))) (some (visit (pair "PLOVER" "A-07") "E-1" (pair 0 1) completed)) [a, b]
+def measureLaw : Path (List (Option Score)) [query "E-1", query "E-2", measure panel none [c]] [some bothRead, some missed, none] := refl
+def replay : Json -> Option Answer := fun (j : Json) => answer panel j (pair (pair "Q-1" (some (visit (pair "PLOVER" "A-07") "E-1" (pair 0 1) completed))) [[a, b]])
+def expected : Json := objectOf [pair "Q-1" (jsonArray [jsonArray [jsonArray [jsonText "matched", jsonText "matched"], jsonArray [jsonText "A-1", jsonText "B-1"]]])]
+def replayLaw : Path (List (Option Answer)) [replay expected, replay jsonNull, replay (objectOf [pair "Q-1" (jsonArray [])])] [some (pair "Q-1" [bothRead]), none, none] := refl
+
+-- A shortcut for empty fields must agree with the full delivery join.
+def noCredit : Option Score := some (pair (pair [] (report [] [] [] none)) (pair [] (pair [] [])))
+def emptyLaw : (p : Panel) -> (q : Target) -> Path (List (Option Score)) [measure p q [], noEvents, bind (collect EventKey EventKey (renamed (first p)) []) (fun (ys : Events) => score ys (review q (second p) (assessments ys)))] [noCredit, noCredit, noCredit] := fun (p : Panel) (q : Target) => refl

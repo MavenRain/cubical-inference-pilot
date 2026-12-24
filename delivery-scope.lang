@@ -2,7 +2,8 @@ import "scope-input.lang" (FileSet, files, readSheet, audit)
 import "scope-model.lang" (Target, lookup, view)
 import "scope-resolution.lang" (Sheet, Scopes, registerKeys, scopeIndex, Findings, review, admitted)
 import "collection-record.lang" (Bindings, Collection, index)
-import "collection-credit.lang" (RegisterDigest, Audit, checked, both, reason, assess, evaluated)
+import "collection-credit.lang" (RegisterDigest, Audit, checked, both, reason, assess, evaluated, Crosswalk, Views, collectorBoth)
+import "origin-credit.lang" (BothRoles)
 import "collection-input.lang" (readCollection)
 import "lineage-input.lang" (Query, Ledger, preflight, readQuery)
 import "lineage-credit.lang" (Attributed, withCredits, fields)
@@ -30,14 +31,20 @@ def assemble : Target -> ScopeDigest -> CheckedRoots -> Json -> Json -> Json := 
 def requestLaw : (q : Query) -> (d : Target) -> (fs : Files) -> Path Json (request (pair q (pair d fs))) (projection (first q)) := fun (q : Query) (d : Target) (fs : Files) => refl
 def erasureLaw : (d : Target) -> (h : ScopeDigest) -> (a : CheckedRoots) -> (j s : Json) -> Path (Prod Json Json) (pair (fieldAt (assemble d h a j s) "collectionResult") (fieldAt (assemble d h a j s) "independenceVerified")) (pair j (jsonBool false)) := fun (d : Target) (h : ScopeDigest) (a : CheckedRoots) (j s : Json) => refl
 
--- The two reports use the very same credits and traces. The inner one
--- remains the complete result of collection.lang for this register.
-def extend : Target -> ScopeDigest -> CheckedRoots -> Ledger -> Attributed -> Json -> Option Json := fun (d : Target) (h : ScopeDigest) (a : CheckedRoots) (ts : Ledger) (r : Attributed) (base : Json) => bind (both (checked (counters a)) ts (first r)) (fun (s : Json) => some (assemble d h a base s))
-def combine : Target -> Assignments -> RegisterDigest -> Audit -> Ledger -> Attributed -> Option Json := fun (d : Target) (p : Assignments) (h : RegisterDigest) (a : Audit) (ts : Ledger) (r : Attributed) => bind (evaluated h a ts r) (extend d (first p) (examine d (second p) a) ts r)
-def describe : Job -> Natives -> Ledger -> Json -> Option Json := fun (x : Job) (ns : Natives) (ts : Ledger) (j : Json) => (fun (fs : Files) => bind (withCredits ns (first x) ts j) (combine (first (second x)) (second fs) (first (first fs)) (assess (second (first fs)) (second (first x))) ts)) (second (second x))
+def enclose : Json -> Json -> Json := fun (j s : Json) => objectOf [pair "schema" (jsonText "collector-retrieval-v1"), pair "basis" (jsonText "declared-collectors-of-scoped-pickups"), pair "independenceVerified" (jsonBool false), pair "deliveryResult" j, pair "support" s]
+def enclosureLaw : (j r : Json) -> Path (Prod Json (Prod Json Json)) (pair (fieldAt (enclose j r) "deliveryResult") (pair (fieldAt (enclose j r) "support") (fieldAt (enclose j r) "independenceVerified"))) (pair j (pair r (jsonBool false))) := fun (j r : Json) => refl
+
+-- The delivery result is built from the same checked roots, ledger and
+-- usable credits in either view. Both commands share the request path.
+def Render : Type 0 := Crosswalk -> Ledger -> BothRoles -> (Json -> Json) -> Option Json
+def deliveryView : Render := fun (m : Crosswalk) (ts : Ledger) (cs : BothRoles) (build : Json -> Json) => bind (both m ts cs) (fun (s : Json) => some (build s))
+def collectorView : Render := fun (m : Crosswalk) (ts : Ledger) (cs : BothRoles) (build : Json -> Json) => bind (collectorBoth m ts cs) (fun (v : Views) => some (enclose (build (first v)) (second v)))
+def extend : Render -> Target -> ScopeDigest -> CheckedRoots -> Ledger -> Attributed -> Json -> Option Json := fun (render : Render) (d : Target) (h : ScopeDigest) (a : CheckedRoots) (ts : Ledger) (r : Attributed) (base : Json) => render (checked (counters a)) ts (first r) (assemble d h a base)
+def combine : Render -> Target -> Assignments -> RegisterDigest -> Audit -> Ledger -> Attributed -> Option Json := fun (render : Render) (d : Target) (p : Assignments) (h : RegisterDigest) (a : Audit) (ts : Ledger) (r : Attributed) => bind (evaluated h a ts r) (extend render d (first p) (examine d (second p) a) ts r)
+def describe : Render -> Job -> Natives -> Ledger -> Json -> Option Json := fun (render : Render) (x : Job) (ns : Natives) (ts : Ledger) (j : Json) => (fun (fs : Files) => bind (withCredits ns (first x) ts j) (combine render (first (second x)) (second fs) (first (first fs)) (assess (second (first fs)) (second (first x))) ts)) (second (second x))
 def Handler : Type 0 := Job -> Natives -> Ledger -> Script ExitCode
-def fresh : Handler := fun (x : Job) (ns : Natives) (ts : Ledger) => runBranch (request x) "invalid-scoped-binding" (describe x ns ts)
-def archived : Handler := fun (x : Job) (ns : Natives) (ts : Ledger) => pinned b"branch-fields/result.json" proofHash (fun (j : Json) => option (stopWith "invalid-scoped-binding") emitJSON (describe x ns ts j))
+def fresh : Render -> Handler := fun (render : Render) (x : Job) (ns : Natives) (ts : Ledger) => runBranch (request x) "invalid-scoped-binding" (describe render x ns ts)
+def archived : Render -> Handler := fun (render : Render) (x : Job) (ns : Natives) (ts : Ledger) => pinned b"branch-fields/result.json" proofHash (fun (j : Json) => option (stopWith "invalid-scoped-binding") emitJSON (describe render x ns ts j))
 
 -- Resolve the expected delivery by query ID, before reading any claims
 -- about where pickups took place.
@@ -46,5 +53,7 @@ def inputs : Handler -> Query -> Natives -> Target -> Prod Bytes Bytes -> Ledger
 def prepare : Handler -> Prod Bytes Bytes -> Query -> Json -> Script ExitCode := fun (k : Handler) (ps : Prod Bytes Bytes) (q : Query) (j : Json) => option (stopWith "invalid-native-catalog") (fun (ns : Natives) => option (stopWith "unknown-scope-query") (fun (d : Target) => either stopWith (inputs k q ns d ps) (preflight ns q)) (lookup j (first (first q)))) (natives j)
 def openFiles : Handler -> FileSet -> Script ExitCode := fun (k : Handler) (fs : FileSet) => requestUsing (fun (j : Json) => option (stopWith "invalid-lineage-query") (fun (q : Query) => pinned b"bridges/labeled.json" sourceHash (prepare k (second fs) q)) (readQuery j)) (first fs)
 def command : Handler -> Script ExitCode := fun (k : Handler) => scriptBind (List Bytes) ExitCode argv (fun (xs : List Bytes) => option usage (openFiles k) (files xs))
-def search : Entry := entryOf 134217728 4 (command fresh) cancelledRun
-def replay : Entry := entryOf 134217728 4 (command archived) cancelledRun
+def search : Entry := entryOf 134217728 4 (command (fresh deliveryView)) cancelledRun
+def replay : Entry := entryOf 134217728 4 (command (archived deliveryView)) cancelledRun
+def collectorSearch : Entry := entryOf 134217728 4 (command (fresh collectorView)) cancelledRun
+def collectorReplay : Entry := entryOf 134217728 4 (command (archived collectorView)) cancelledRun

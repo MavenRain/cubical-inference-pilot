@@ -1,0 +1,14 @@
+import "collector-archive.lang" (Scenario)
+import "collector-plans.lang" (Plan, plans, depot, source, history, pickup, name, select, choose, owners, rename, allocate)
+import "collection-record.lang" (EventKey, record)
+import "scope-model.lang" (visit)
+import "field-types.lang" (receiptKind, completed)
+import "bench-search.lang" (mapList)
+
+def examples : List EventKey := [pair "DEPOT-1" "O-S-A11-H3-DE", pair "DEPOT-1" "O-S-A11-H3-RW", pair "DEPOT-1" "O-S-A11-H4-DE", pair "DEPOT-2" "O-S-A11-H3-DE", pair "DEPOT-2" "O-S-D12"]
+def choices : Plan -> List EventKey := fun (p : Plan) => mapList EventKey EventKey (rename p (owners p)) examples
+def choiceLaw : (A : Type 0) -> (a b c d : A) -> Path (List A) [choose A depot a b c d, choose A source a b c d, choose A history a b c d, choose A pickup a b c d] [a, b, c, d] := fun (A : Type 0) (a b c d : A) => refl
+def planLaw : Path (Prod (List Text) (List (Option Plan))) (pair (mapList Plan Text name plans) (mapList Bytes (Option Plan) select [b"depot", b"source", b"history", b"pickup", b"unlisted"])) (pair ["depot", "source", "history", "pickup"] [some depot, some source, some history, some pickup, none]) := refl
+def assignmentLaw : Path (List (List EventKey)) (mapList Plan (List EventKey) choices plans) [examples, [pair "DEPOT-1-O-S-A11" "O-S-A11-H3-DE", pair "DEPOT-1-O-S-A11" "O-S-A11-H3-RW", pair "DEPOT-1-O-S-A11" "O-S-A11-H4-DE", pair "DEPOT-2-O-S-A11" "O-S-A11-H3-DE", pair "DEPOT-2-O-S-D12" "O-S-D12"], [pair "DEPOT-1-O-S-A11-H3" "O-S-A11-H3-DE", pair "DEPOT-1-O-S-A11-H3" "O-S-A11-H3-RW", pair "DEPOT-1-O-S-A11-H4" "O-S-A11-H4-DE", pair "DEPOT-2-O-S-A11-H3" "O-S-A11-H3-DE", pair "DEPOT-2-O-S-D12" "O-S-D12"], [pair "DEPOT-1-O-S-A11-H3-DE" "O-S-A11-H3-DE", pair "DEPOT-1-O-S-A11-H3-RW" "O-S-A11-H3-RW", pair "DEPOT-1-O-S-A11-H4-DE" "O-S-A11-H4-DE", pair "DEPOT-2-O-S-A11-H3-DE" "O-S-A11-H3-DE", pair "DEPOT-2-O-S-D12" "O-S-D12"]] := refl
+def example : EventKey -> Scenario := fun (k : EventKey) => pair [record k receiptKind (inr "R-A11") "A-1" ["A-2"]] [pair k (visit (pair "PLOVER" "A-07") "E-A11" (pair 50 60) completed)]
+def linkedLaw : Path Scenario (allocate history (example (pair "DEPOT-2" "O-S-A11-H4-DW"))) (example (pair "DEPOT-2-O-S-A11-H4" "O-S-A11-H4-DW")) := refl

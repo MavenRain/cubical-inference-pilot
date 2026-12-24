@@ -351,6 +351,19 @@ langc run scope-totals.lang overview
 
 For `Q-A11`, the first run credits one tracking pickup. The second finds the same parcel on an earlier delivery and credits zero. Both retain the complete collection response. Across ten synthetic profiles, the number of field decisions supported by at least two pickups fell from 496 to 316 when the delivery also had to match. The assignments are supplied claims. The experiment does not authenticate collectors or establish independence.
 
+### Count the collectors behind those pickups
+
+[Collector-level retrieval](collectors/README.md) reports who collected each credited origin's evidence. Try the same eight tracking pickups with one collector and with one collector per history.
+
+```sh
+langc run delivery-scope.lang collectorReplay collection/query.json collection/separate.json delivery-scopes/study/aligned.json
+langc run delivery-scope.lang collectorReplay collection/query.json collectors/study/history-register.json collectors/study/history-scopes.json
+```
+
+For `Q-A11` both runs credit eight pickups. The first has no pair of origins with disjoint collector sets. The second has 16. Inspect `support.supplied.tracking.byOrigin` and `disjointPairs`. The complete earlier result is in `deliveryResult`.
+
+The [multi-root example](collectors/README.md#when-the-count-isnt-enough) keeps four pickups and three collectors fixed. Whether the same collector helped both origins changes the answer. These are declared identities. Different IDs alone cannot establish independence.
+
 ## Original loan experiment
 
 This pilot embeds a two-person loan description as a change from mention order to the ordered roles (lender, borrower). The frozen model proposes a binding. A small program turns a valid binding into a univalent path and a dependent path carrying the two names. The checker can compare both endpoints with an independent annotation.
@@ -426,7 +439,7 @@ The original model-calling entry points are `main` in `probe.lang` and `compare`
 
 ## Follow-up
 
-Next, [count distinct collectors behind the pickups](delivery-scopes/README.md#next-experiment). Eight pickups can still come from one depot. Hold the pickup counts and delivery fixed, change who collected the evidence and check whether two fully supported labels still rely on different collectors.
+Next, [check for a common operator behind distinct collectors](collectors/README.md#next-experiment). Keep the pickups, collector IDs and deliveries fixed. Compare two collectors run by one operator with two run by different operators. Report unknown affiliations explicitly.
 
 The [three-role extension](GUIDE.md) now covers every permutation of sender, courier and recipient. An independent routing table is checked against the cubical action. The composition tests cover every pair of permutations and an arbitrary new field. Reapplying the map needs no model call.
 
