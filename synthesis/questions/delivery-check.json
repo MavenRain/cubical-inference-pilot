@@ -1,0 +1,24 @@
+{
+  "schema": "path-questions-v1",
+  "frame": "delivery",
+  "pairs": [
+    {"id":"D21",
+     "source":{"text":"Sasha sent a letter which Peter delivered to Nell.","keys":{"carrier":"Post","parcel":"P-81","event":"D-81"},"interval":{"start":20,"end":30},"fields":{"tracking":"T-81","receipt":"R-81"}},
+     "target":{"text":"Nell received Sasha's letter via courier Peter.","keys":{"carrier":"Post","parcel":"P-81","event":"D-81"},"interval":{"start":20,"end":30},"fields":{}}},
+    {"id":"D22",
+     "source":{"text":"Sasha sent a letter which Peter delivered to Nell.","keys":{"carrier":"Post","parcel":"P-81","event":"D-81"},"interval":{"start":20,"end":30},"fields":{"tracking":"T-81","receipt":"R-81"}},
+     "target":{"text":"Peter received Sasha's letter via courier Nell.","keys":{"carrier":"Post","parcel":"P-81","event":"D-81"},"interval":{"start":20,"end":30},"fields":{}}},
+    {"id":"D23",
+     "source":{"text":"Sasha sent a letter which Peter delivered to Nell.","keys":{"carrier":"Post","parcel":"P-81","event":"D-81"},"interval":{"start":20,"end":30},"fields":{"tracking":"T-81","receipt":"R-81"}},
+     "target":{"text":"Peter is scheduled to deliver Sasha's letter to Nell.","keys":{"carrier":"Post","parcel":"P-81","event":"D-81"},"interval":{"start":20,"end":30},"fields":{}}},
+    {"id":"D24",
+     "source":{"text":"Courier Leah brought Hugo the book that Omar sent.","keys":{"carrier":"Post","parcel":"P-82","event":"D-82"},"interval":{"start":20,"end":30},"fields":{"tracking":"T-82","receipt":"R-82"}},
+     "target":{"text":"Hugo got Omar's book from courier Leah.","keys":{"carrier":"Post","parcel":"P-82","event":"D-82"},"interval":{"start":20,"end":30},"fields":{}}},
+    {"id":"D25",
+     "source":{"text":"Courier Leah brought Hugo the book that Omar sent.","keys":{"carrier":"Post","parcel":"P-82","event":"D-82"},"interval":{"start":20,"end":30},"fields":{"tracking":"T-82","receipt":"R-82"}},
+     "target":{"text":"Omar got Hugo's book from courier Leah.","keys":{"carrier":"Post","parcel":"P-82","event":"D-82"},"interval":{"start":20,"end":30},"fields":{}}},
+    {"id":"D26",
+     "source":{"text":"Courier Leah brought Hugo the book that Omar sent.","keys":{"carrier":"Post","parcel":"P-82","event":"D-82"},"interval":{"start":20,"end":30},"fields":{"tracking":"T-82","receipt":"R-82"}},
+     "target":{"text":"Hugo got Omar's book from courier Pavel.","keys":{"carrier":"Post","parcel":"P-82","event":"D-82"},"interval":{"start":20,"end":30},"fields":{}}}
+  ]
+}

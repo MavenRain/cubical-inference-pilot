@@ -1,0 +1,36 @@
+{
+  "schema": "path-labels-v1",
+  "frame": "delivery",
+  "labels": [
+    {"id":"D21","proposal":{
+       "source":{"mentions":["Sasha","Peter","Nell"],"roles":{"sender":"Sasha","courier":"Peter","recipient":"Nell"},"status":"completed"},
+       "target":{"mentions":["Nell","Sasha","Peter"],"roles":{"sender":"Sasha","courier":"Peter","recipient":"Nell"},"status":"completed"},
+       "forward":[1,2,0]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-81"},"receipt":{"transfer":"R-81"}}}},
+    {"id":"D22","proposal":{
+       "source":{"mentions":["Sasha","Peter","Nell"],"roles":{"sender":"Sasha","courier":"Peter","recipient":"Nell"},"status":"completed"},
+       "target":{"mentions":["Peter","Sasha","Nell"],"roles":{"sender":"Sasha","courier":"Nell","recipient":"Peter"},"status":"completed"},
+       "forward":[1,0,2]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"D23","proposal":{
+       "source":{"mentions":["Sasha","Peter","Nell"],"roles":{"sender":"Sasha","courier":"Peter","recipient":"Nell"},"status":"completed"},
+       "target":{"mentions":["Peter","Sasha","Nell"],"roles":{"sender":"Sasha","courier":"Peter","recipient":"Nell"},"status":"planned"},
+       "forward":[1,0,2]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-81"},"receipt":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"D24","proposal":{
+       "source":{"mentions":["Leah","Hugo","Omar"],"roles":{"sender":"Omar","courier":"Leah","recipient":"Hugo"},"status":"completed"},
+       "target":{"mentions":["Hugo","Omar","Leah"],"roles":{"sender":"Omar","courier":"Leah","recipient":"Hugo"},"status":"completed"},
+       "forward":[2,0,1]},
+     "expected":{"alignment":"aligned","fields":{"tracking":{"transfer":"T-82"},"receipt":{"transfer":"R-82"}}}},
+    {"id":"D25","proposal":{
+       "source":{"mentions":["Leah","Hugo","Omar"],"roles":{"sender":"Omar","courier":"Leah","recipient":"Hugo"},"status":"completed"},
+       "target":{"mentions":["Omar","Hugo","Leah"],"roles":{"sender":"Hugo","courier":"Leah","recipient":"Omar"},"status":"completed"},
+       "forward":[2,1,0]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"D26","proposal":{
+       "source":{"mentions":["Leah","Hugo","Omar"],"roles":{"sender":"Omar","courier":"Leah","recipient":"Hugo"},"status":"completed"},
+       "target":{"mentions":["Hugo","Omar","Pavel"],"roles":{"sender":"Omar","courier":"Pavel","recipient":"Hugo"},"status":"completed"},
+       "forward":[-1,0,1]},
+     "expected":{"alignment":"participant-mismatch"}}
+  ]
+}

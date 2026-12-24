@@ -1,0 +1,24 @@
+{
+  "schema": "path-questions-v1",
+  "frame": "loan",
+  "pairs": [
+    {"id":"L21",
+     "source":{"text":"Selma borrowed a flute from Dorian for the current month.","keys":{"loan":"LN-81"},"interval":null,"fields":{"agreement":"AG-81"}},
+     "target":{"text":"Dorian is lending Selma a flute.","keys":{"loan":"LN-81"},"interval":null,"fields":{}}},
+    {"id":"L22",
+     "source":{"text":"Selma borrowed a flute from Dorian for the current month.","keys":{"loan":"LN-81"},"interval":null,"fields":{"agreement":"AG-81"}},
+     "target":{"text":"Selma is lending Dorian a flute.","keys":{"loan":"LN-81"},"interval":null,"fields":{}}},
+    {"id":"L23",
+     "source":{"text":"Selma borrowed a flute from Dorian for the current month.","keys":{"loan":"LN-81"},"interval":null,"fields":{"agreement":"AG-81"}},
+     "target":{"text":"Dorian suggested a future loan of the flute to Selma.","keys":{"loan":"LN-81"},"interval":null,"fields":{}}},
+    {"id":"L24",
+     "source":{"text":"Arun owes Mae the balance on a cash loan.","keys":{"loan":"LN-82"},"interval":null,"fields":{"agreement":"AG-82"}},
+     "target":{"text":"Arun took out a cash loan from Mae yesterday.","keys":{"loan":"LN-82"},"interval":null,"fields":{}}},
+    {"id":"L25",
+     "source":{"text":"Arun owes Mae the balance on a cash loan.","keys":{"loan":"LN-82"},"interval":null,"fields":{"agreement":"AG-82"}},
+     "target":{"text":"Mae took out a cash loan from Arun yesterday.","keys":{"loan":"LN-82"},"interval":null,"fields":{}}},
+    {"id":"L26",
+     "source":{"text":"Arun owes Mae the balance on a cash loan.","keys":{"loan":"LN-82"},"interval":null,"fields":{"agreement":"AG-82"}},
+     "target":{"text":"Arun took out a cash loan from Celine yesterday.","keys":{"loan":"LN-82"},"interval":null,"fields":{}}}
+  ]
+}

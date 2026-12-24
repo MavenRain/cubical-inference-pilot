@@ -1,0 +1,24 @@
+{
+  "schema": "path-questions-v1",
+  "frame": "hiring",
+  "pairs": [
+    {"id":"H21",
+     "source":{"text":"Nadia appointed Victor to the salaried position.","keys":{"event":"H-81"},"interval":null,"fields":{"hiringRecordId":"HR-81"}},
+     "target":{"text":"Victor was hired as an employee by Nadia.","keys":{"event":"H-81"},"interval":null,"fields":{}}},
+    {"id":"H22",
+     "source":{"text":"Nadia appointed Victor to the salaried position.","keys":{"event":"H-81"},"interval":null,"fields":{"hiringRecordId":"HR-81"}},
+     "target":{"text":"Nadia was hired as an employee by Victor.","keys":{"event":"H-81"},"interval":null,"fields":{}}},
+    {"id":"H23",
+     "source":{"text":"Nadia appointed Victor to the salaried position.","keys":{"event":"H-81"},"interval":null,"fields":{"hiringRecordId":"HR-81"}},
+     "target":{"text":"Nadia merely weighed the possibility of hiring Victor.","keys":{"event":"H-81"},"interval":null,"fields":{}}},
+    {"id":"H24",
+     "source":{"text":"Tobin now works for Edda as a new employee.","keys":{"event":"H-82"},"interval":null,"fields":{"hiringRecordId":"HR-82"}},
+     "target":{"text":"Edda took Tobin onto the staff.","keys":{"event":"H-82"},"interval":null,"fields":{}}},
+    {"id":"H25",
+     "source":{"text":"Tobin now works for Edda as a new employee.","keys":{"event":"H-82"},"interval":null,"fields":{"hiringRecordId":"HR-82"}},
+     "target":{"text":"Tobin took Edda onto the staff.","keys":{"event":"H-82"},"interval":null,"fields":{}}},
+    {"id":"H26",
+     "source":{"text":"Tobin now works for Edda as a new employee.","keys":{"event":"H-82"},"interval":null,"fields":{"hiringRecordId":"HR-82"}},
+     "target":{"text":"Edda took Rafi onto the staff.","keys":{"event":"H-82"},"interval":null,"fields":{}}}
+  ]
+}

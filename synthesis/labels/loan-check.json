@@ -1,0 +1,36 @@
+{
+  "schema": "path-labels-v1",
+  "frame": "loan",
+  "labels": [
+    {"id":"L21","proposal":{
+       "source":{"mentions":["Selma","Dorian"],"roles":{"lender":"Dorian","borrower":"Selma"},"status":"active"},
+       "target":{"mentions":["Dorian","Selma"],"roles":{"lender":"Dorian","borrower":"Selma"},"status":"active"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"transfer":"AG-81"}}}},
+    {"id":"L22","proposal":{
+       "source":{"mentions":["Selma","Dorian"],"roles":{"lender":"Dorian","borrower":"Selma"},"status":"active"},
+       "target":{"mentions":["Selma","Dorian"],"roles":{"lender":"Selma","borrower":"Dorian"},"status":"active"},
+       "forward":[0,1]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"L23","proposal":{
+       "source":{"mentions":["Selma","Dorian"],"roles":{"lender":"Dorian","borrower":"Selma"},"status":"active"},
+       "target":{"mentions":["Dorian","Selma"],"roles":{"lender":"Dorian","borrower":"Selma"},"status":"proposed"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"L24","proposal":{
+       "source":{"mentions":["Arun","Mae"],"roles":{"lender":"Mae","borrower":"Arun"},"status":"active"},
+       "target":{"mentions":["Arun","Mae"],"roles":{"lender":"Mae","borrower":"Arun"},"status":"active"},
+       "forward":[0,1]},
+     "expected":{"alignment":"aligned","fields":{"agreement":{"transfer":"AG-82"}}}},
+    {"id":"L25","proposal":{
+       "source":{"mentions":["Arun","Mae"],"roles":{"lender":"Mae","borrower":"Arun"},"status":"active"},
+       "target":{"mentions":["Mae","Arun"],"roles":{"lender":"Arun","borrower":"Mae"},"status":"active"},
+       "forward":[1,0]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"L26","proposal":{
+       "source":{"mentions":["Arun","Mae"],"roles":{"lender":"Mae","borrower":"Arun"},"status":"active"},
+       "target":{"mentions":["Arun","Celine"],"roles":{"lender":"Celine","borrower":"Arun"},"status":"active"},
+       "forward":[0,-1]},
+     "expected":{"alignment":"participant-mismatch"}}
+  ]
+}

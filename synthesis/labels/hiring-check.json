@@ -1,0 +1,36 @@
+{
+  "schema": "path-labels-v1",
+  "frame": "hiring",
+  "labels": [
+    {"id":"H21","proposal":{
+       "source":{"mentions":["Nadia","Victor"],"roles":{"employer":"Nadia","employee":"Victor"},"status":"hired"},
+       "target":{"mentions":["Victor","Nadia"],"roles":{"employer":"Nadia","employee":"Victor"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"transfer":"HR-81"}}}},
+    {"id":"H22","proposal":{
+       "source":{"mentions":["Nadia","Victor"],"roles":{"employer":"Nadia","employee":"Victor"},"status":"hired"},
+       "target":{"mentions":["Nadia","Victor"],"roles":{"employer":"Victor","employee":"Nadia"},"status":"hired"},
+       "forward":[0,1]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"H23","proposal":{
+       "source":{"mentions":["Nadia","Victor"],"roles":{"employer":"Nadia","employee":"Victor"},"status":"hired"},
+       "target":{"mentions":["Nadia","Victor"],"roles":{"employer":"Nadia","employee":"Victor"},"status":"considered"},
+       "forward":[0,1]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"status":"refused","reason":"status-not-allowed"}}}},
+    {"id":"H24","proposal":{
+       "source":{"mentions":["Tobin","Edda"],"roles":{"employer":"Edda","employee":"Tobin"},"status":"hired"},
+       "target":{"mentions":["Edda","Tobin"],"roles":{"employer":"Edda","employee":"Tobin"},"status":"hired"},
+       "forward":[1,0]},
+     "expected":{"alignment":"aligned","fields":{"hiringRecordId":{"transfer":"HR-82"}}}},
+    {"id":"H25","proposal":{
+       "source":{"mentions":["Tobin","Edda"],"roles":{"employer":"Edda","employee":"Tobin"},"status":"hired"},
+       "target":{"mentions":["Tobin","Edda"],"roles":{"employer":"Tobin","employee":"Edda"},"status":"hired"},
+       "forward":[0,1]},
+     "expected":{"alignment":"role-conflict"}},
+    {"id":"H26","proposal":{
+       "source":{"mentions":["Tobin","Edda"],"roles":{"employer":"Edda","employee":"Tobin"},"status":"hired"},
+       "target":{"mentions":["Edda","Rafi"],"roles":{"employer":"Edda","employee":"Rafi"},"status":"hired"},
+       "forward":[-1,0]},
+     "expected":{"alignment":"participant-mismatch"}}
+  ]
+}
