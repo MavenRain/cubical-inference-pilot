@@ -1,0 +1,60 @@
+import "synthesis-score.lang" (Count, Counts, number, totals, countJSON)
+import "frame-model.lang" (FrameName)
+import "frame-route.lang" (project)
+import "frame-schema.lang" (decodeList)
+import "inference.lang" (sizedObject)
+import "checking.lang" (asObject, objectOf, fieldAt)
+import "test-runner.lang" (Outcome, Transcript, cleanRun, stdoutText, fromRun)
+import "pathc.lang" (onStop)
+import "output.lang" (stopWith, moduleText, writeResult, lineOutput)
+
+def Dataset : Type 0 := Prod FrameName Text
+def Variant : Type 0 := Sum Unit (Sum Unit Unit)
+def paired : Variant := inl unit
+def names : Variant := inr (inl unit)
+def single : Variant := inr (inr unit)
+def Arm : Type 0 := Prod Text Counts
+def Table : Type 0 := List Arm
+
+-- Each dataset has three reports, with two arms in each report.
+def variants : List Variant := [paired, names, single]
+def arms : Variant -> List Text := either (fun (_ : Unit) => (["supplied", "automatic"])) (either (fun (_ : Unit) => (["indicesOnly", "orderAndIndices"])) (fun (_ : Unit) => (["isolated", "agreement"])))
+def program : Variant -> Bytes := either (fun (_ : Unit) => b"synthesis.lang") (either (fun (_ : Unit) => b"synthesis-names.lang") (fun (_ : Unit) => b"synthesis-isolated.lang"))
+def suffix : Variant -> Text := either (fun (_ : Unit) => "") (either (fun (_ : Unit) => "-grounding") (fun (_ : Unit) => "-isolated"))
+def sentences : Dataset -> Variant -> List Bytes := fun (d : Dataset) => either (fun (_ : Unit) => ([])) (either (fun (_ : Unit) => ([])) (fun (_ : Unit) => ([textToBytes "synthesis/sentences/{second d}.json"])))
+def command : Dataset -> Variant -> List Bytes := fun (d : Dataset) (v : Variant) => listAppend [b"run", program v, b"score", textToBytes "frames/{first d}.json", textToBytes "synthesis/questions/{second d}.json"] (listAppend (sentences d v) [textToBytes "synthesis/replies/{second d}.json", textToBytes "synthesis/labels/{second d}.json"])
+def pathOf : Dataset -> Variant -> Text := fun (d : Dataset) (v : Variant) => "synthesis/results/{second d}{suffix v}.json"
+
+def baseKeys : List Text := ["pairs", "alignmentAbstentions", "checkerFailures", "checked", "checkedWrongReading", "correctDecisions", "exactEndToEnd", "expectedTransfers", "correctTransfers", "incorrectTransfers", "missingTransfers", "refusedFields"]
+def fullKeys : List Text := listAppend ["roleErrors", "mentionErrors", "statusErrors", "mapErrors", "exactProposals", "modelAbstentions", "invalidProposals"] baseKeys
+def readCount : Json -> Text -> Option Count := fun (j : Json) (k : Text) => bind (jsonAsInt (fieldAt j k)) (fun (n : Int) => boolIf (intLe 0 n) (some (pair k n)) none)
+def extractCounts : List Text -> Json -> Option Counts := fun (ks : List Text) (j : Json) => boolIf (sizedObject j (natToInt (listLen ks))) (bind (decodeList Text Count (readCount j) ks) (fun (cs : Counts) => boolIf (boolAnd (intLt 0 (number cs "pairs")) (intLe (number cs "checked") (number cs "pairs"))) (some cs) none)) none
+def readArm : Json -> Text -> Option Arm := fun (j : Json) (k : Text) => bind (extractCounts (boolIf (textEq k "agreement") (cons "unconfirmed" baseKeys) fullKeys) (fieldAt (fieldAt j k) "totals")) (fun (cs : Counts) => some (pair k cs))
+def sumArm : Text -> Table -> Counts := fun (key : Text) (xs : Table) => totals (fold (fun (x : Arm) (rest : List Counts) => boolIf (textEq (first x) key) (cons (second x) rest) rest) nil xs)
+def combine : Table -> Json := fun (xs : Table) => objectOf (project Text (Prod Text Json) (fun (key : Text) => pair key (countJSON (sumArm key xs))) (fold (fun (v : Variant) (tail : List Text) => listAppend (arms v) tail) nil variants))
+def exact : Text -> Outcome -> Bool := fun (s : Text) => option false (fun (t : Transcript) => boolAnd (cleanRun t) (textEq (stdoutText t) s))
+
+def ReplayIssue : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def changed : ReplayIssue := inl (inl unit)
+def runFailed : ReplayIssue := inl (inr unit)
+def timedOut : ReplayIssue := inr (inl unit)
+def capped : ReplayIssue := inr (inr unit)
+def issueName : ReplayIssue -> Text := either (either (fun (_ : Unit) => "replay-mismatch") (fun (_ : Unit) => "replay-failed")) (either (fun (_ : Unit) => "replay-timeout") (fun (_ : Unit) => "replay-output-cap"))
+def Verified : Type 0 := Result ReplayIssue Text
+def refused : ReplayIssue -> Verified := resErr ReplayIssue Text
+def verifyExit : Text -> Outcome -> Verified := fun (s : Text) (o : Outcome) => boolIf (exact s o) (resOk ReplayIssue Text s) (refused (option runFailed (fun (t : Transcript) => boolIf (cleanRun t) changed runFailed) o))
+def verifyResult : Text -> ProcResult -> Verified := fun (s : Text) (p : ProcResult) => fold (fun (n : Nat) (out err : Bytes) => verifyExit s (fromRun n out err)) (fun (_ : Nat) (_ _ : Bytes) => refused runFailed) (fun (_ : FsErr) => refused runFailed) (fun (_ _ : Bytes) => refused timedOut) (refused capped) p
+-- One score can run 12 pairs through two methods and two 15-second
+-- checkers. Allow a minute of overhead in addition to those 720 seconds.
+def batchCommand : List Bytes -> Option CmdSpec := fun (args : List Bytes) => cmdSpec (cons b"/usr/bin/env" (cons b"langc" args)) (durationOf 780000000000) 32768 8192
+
+-- Re-run each score from the saved prompts and replies. Never use a live
+-- model or count a stale report. A failed checker is a measured outcome.
+def Continue : Type 0 := Table -> Script ExitCode
+def accept : Dataset -> Variant -> Continue -> Table -> Text -> ProcResult -> Script ExitCode := fun (d : Dataset) (v : Variant) (k : Continue) (xs : Table) (s : Text) (run : ProcResult) => resultCase ReplayIssue Text (Script ExitCode) (fun (e : ReplayIssue) => stopWith "{issueName e}-{second d}{suffix v}") (fun (t : Text) => option (stopWith "invalid-report-{second d}{suffix v}") (fun (ys : Table) => k (listAppend xs ys)) (decodeList Text Arm (readArm (asObject t)) (arms v))) (verifyResult s run)
+def verifyOne : Dataset -> Variant -> Continue -> Continue := fun (d : Dataset) (v : Variant) (k : Continue) (xs : Table) => moduleText (textToBytes (pathOf d v)) (fun (s : Text) => option (stopWith "invalid-command-{second d}{suffix v}") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (accept d v k xs s)) (batchCommand (command d v)))
+def verifySet : Dataset -> Continue -> Continue := fun (d : Dataset) (k : Continue) => fold (verifyOne d) k variants
+def collect : List Dataset -> (Json -> Script ExitCode) -> Script ExitCode := fun (ds : List Dataset) (k : Json -> Script ExitCode) => fold verifySet (fun (xs : Table) => k (combine xs)) ds []
+def frames : Text -> List Dataset := fun (tag : Text) => project Text Dataset (fun (name : Text) => pair name "{name}{tag}") ["hiring", "loan", "delivery"]
+def summarize : Script ExitCode := collect [pair "hiring" "smoke"] (fun (a : Json) => collect (frames "") (fun (b : Json) => collect (frames "-check") (fun (c : Json) => writeResult (lineOutput (objectOf [pair "schema" (jsonText "path-summary-v1"), pair "smoke" a, pair "development" b, pair "fresh" c])))))
+def verify : Entry := entryOf 8388608 4 summarize onStop

@@ -2,7 +2,7 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-This experiment turns a sentence about a loan or delivery into a checked change of coordinates. Frozen Qwen proposes who did what. A small circuit outside the model maps the order in which people appear to their roles. A dependent path (`PathP`) carries a field through that change. There is no training or weight editing.
+This experiment turns a sentence about a loan, a delivery or a hiring decision into a checked change of coordinates. Frozen Qwen proposes who did what. A small circuit outside the model maps the order in which people appear to their roles. A dependent path (`PathP`) carries a field through that change. There is no training or weight editing.
 
 > Paz received a parcel that Nora sent via courier Theo.
 
@@ -14,6 +14,8 @@ This experiment turns a sentence about a loan or delivery into a checked change 
 The same map, `cab`, works on both rows. The second row can be computed after inference without another model call.
 
 [Generic semantic frames](frames/README.md) now cover loans, deliveries and hiring from supplied bindings. The same interpreter carries a hiring record ID from “Alice hired Bob” to “Bob was hired by Alice” and refuses it for “Alice considered hiring Bob.” [See the eight decisions](frames/results/hiring.jsonl).
+
+[Automatic path synthesis](synthesis/README.md) tests frozen Qwen on 57 sentence pairs. On the 18 fresh pairs, requiring two readings to agree gave 11 exact decisions and withheld seven. It preserved six of nine expected transfers without a false transfer. [Replay the results offline](synthesis/REPLAY.md) or inspect [a checked proof from a mistaken reading](synthesis/results/false-grant-D25.json).
 
 ## Try it offline
 

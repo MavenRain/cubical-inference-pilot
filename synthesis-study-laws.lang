@@ -1,0 +1,17 @@
+import "synthesis-study.lang"
+import "synthesis-score.lang" (Counts)
+import "checking.lang" (asObject)
+import "test-runner.lang" (Transcript)
+
+def loan : Dataset := pair "loan" "loan-check"
+def commandsLaw : Path (List (List Bytes)) [command loan paired, command loan names, command loan single] [[b"run", b"synthesis.lang", b"score", b"frames/loan.json", b"synthesis/questions/loan-check.json", b"synthesis/replies/loan-check.json", b"synthesis/labels/loan-check.json"], [b"run", b"synthesis-names.lang", b"score", b"frames/loan.json", b"synthesis/questions/loan-check.json", b"synthesis/replies/loan-check.json", b"synthesis/labels/loan-check.json"], [b"run", b"synthesis-isolated.lang", b"score", b"frames/loan.json", b"synthesis/questions/loan-check.json", b"synthesis/sentences/loan-check.json", b"synthesis/replies/loan-check.json", b"synthesis/labels/loan-check.json"]] := refl
+def read : Text -> Option Counts := fun (s : Text) => extractCounts ["pairs", "checked"] (asObject s)
+def totalsLaw : Path (List (Option Counts)) [read "\{\"pairs\":4,\"checked\":0}", read "\{\"pairs\":0,\"checked\":1}", read "\{\"pairs\":1,\"checked\":-1}", read "\{\"pairs\":4}", read "\{\"pairs\":4,\"checked\":null}", read "\{\"pairs\":4,\"checked\":false}", read "\{\"pairs\":4,\"checked\":0,\"extra\":1}", read "\{\"pairs\":1,\"checked\":2}", read "\{\"pairs\":1,\"checked\":1}", read "\{\"pairs\":0,\"checked\":0}", read "\{\"pairs\":2,\"checked\":1}"] [some [pair "pairs" 4, pair "checked" 0], none, none, none, none, none, none, none, some [pair "pairs" 1, pair "checked" 1], none, some [pair "pairs" 2, pair "checked" 1]] := refl
+def rows : Table := [pair "isolated" [pair "pairs" 3, pair "checked" 1], pair "agreement" [pair "pairs" 3, pair "unconfirmed" 2], pair "isolated" [pair "pairs" 2, pair "checked" 1]]
+def groupingLaw : Path (List Counts) [sumArm "isolated" rows, sumArm "agreement" rows, sumArm "absent" rows] [[pair "pairs" 5, pair "checked" 2], [pair "pairs" 3, pair "unconfirmed" 2], []] := refl
+def run : Transcript := pair (exitCodeOf 0) (pair "report\n" "")
+def equalityLaw : Path (List Bool) [exact "report\n" (some run), exact "report" (some run), exact "other\n" (some run), exact "report\n" none, exact "report\n" (some (pair (exitCodeOf 1) (second run))), exact "report\n" (some (pair (first run) (pair "report\n" "error")))] [true, false, false, false, false, false] := refl
+def batchBudgetLaw : Path (Option CmdSpec) (batchCommand (command loan names)) (cmdSpec (cons b"/usr/bin/env" (cons b"langc" (command loan names))) (durationOf 780000000000) 32768 8192) := refl
+def inspectRun : ProcResult -> Verified := verifyResult "report\n"
+def replayLaw : Path (List Verified) [inspectRun (procExited 0 b"report\n" b""), inspectRun (procExited 0 b"report" b""), inspectRun (procExited 1 b"report\n" b""), inspectRun (procExited 0 b"report\n" b"warning"), inspectRun (procTimedOut b"report\n" b""), inspectRun procOver, inspectRun (procSignaled 9 b"report\n" b"")] [resOk ReplayIssue Text "report\n", refused changed, refused runFailed, refused runFailed, refused timedOut, refused capped, refused runFailed] := refl
+def diagnosisLaw : Path (List Text) [issueName changed, issueName runFailed, issueName timedOut, issueName capped] ["replay-mismatch", "replay-failed", "replay-timeout", "replay-output-cap"] := refl
