@@ -1,0 +1,32 @@
+import "intent-rule.lang" (Verb, send, ship, dispatch, verb)
+import "embedding.lang" (PersonName)
+import "frame-route.lang" (project)
+import "frame-schema.lang" (decodeList)
+
+-- The sender is the name proposed for this role in a grounded reading.
+def Form : Type 0 := Sum Unit (Sum Unit Unit)
+def will : Form := inl unit
+def going : Form := inr (inl unit)
+def due : Form := inr (inr unit)
+def Commitment : Type 0 := Prod Form Verb
+def Match : Type 0 := Option Commitment
+def Action : Type 0 := Sum Unit (Sum Commitment Unit)
+def keep : Action := inl unit
+def veto : Commitment -> Action := fun (c : Commitment) => inr (inl c)
+def promote : Action := inr (inr unit)
+
+def words : Commitment -> Text := fun (c : Commitment) => "{either (fun (_ : Unit) => "will") (either (fun (_ : Unit) => "is going to") (fun (_ : Unit) => "is to")) (first c)} {verb (second c)}"
+def choices : List Commitment := [pair will send, pair will ship, pair will dispatch, pair going send, pair going ship, pair going dispatch, pair due send, pair due ship, pair due dispatch]
+def labels : List Text := ["will send", "will ship", "will dispatch", "is going to send", "is going to ship", "is going to dispatch", "is to send", "is to ship", "is to dispatch"]
+def vocabulary : Path (List Text) (project Commitment Text words choices) labels := refl
+def parse : Text -> Match := fun (s : Text) => fold (fun (c : Commitment) (xs : Match) => boolIf (textEq s (words c)) (some c) xs) none choices
+def prefix : PersonName -> Text -> Match := fun (name : PersonName) (s : Text) => fold (fun (c : Commitment) (xs : Match) => boolIf (textStartsWith "{name} {words c} " s) (some c) xs) none choices
+def exact : Path (Prod (Option (List Commitment)) (Option (List Commitment))) (pair (decodeList Text Commitment parse labels) (decodeList Text Commitment (prefix "Ada") ["Ada will send the lamp.", "Ada will ship the lamp.", "Ada will dispatch the lamp.", "Ada is going to send the lamp.", "Ada is going to ship the lamp.", "Ada is going to dispatch the lamp.", "Ada is to send the lamp.", "Ada is to ship the lamp.", "Ada is to dispatch the lamp."])) (pair (some choices) (some choices)) := refl
+def unknown : Path (List Match) (project Text Match parse ["will ship ", "will shipping", "shall send", ""]) [none, none, none, none] := refl
+def unrelated : Path (List Match) (project Text Match (prefix "Ada") ["Bea will send the lamp to Ada.", "Ada left with the lamp and will deliver it tomorrow.", "Ada is going to deliver it.", "Ada has shipped it.", "Ada will shipwreck it.", "Adaline will ship it.", "Tomorrow Ada will ship it.", "Ada is scheduled to dispatch it.", "Ada plans to send it.", "Ada will  send it.", "Ada Will send it."]) [none, none, none, none, none, none, none, none, none, none, none] := refl
+
+-- Only a promotion that Eight would issue can be vetoed.
+def guard : Match -> Bool -> Action := fun (m : Match) (b : Bool) => boolIf b (option promote veto m) keep
+def permitted : Action -> Bool := either (fun (_ : Unit) => false) (either (fun (_ : Commitment) => false) (fun (_ : Unit) => true))
+def out : Match -> Bool -> Prod Action Bool := fun (m : Match) (b : Bool) => pair (guard m b) (permitted (guard m b))
+def refinement : Path (Commitment -> List (Prod Action Bool)) (fun (c : Commitment) => ([out none false, out (some c) false, out none true, out (some c) true])) (fun (c : Commitment) => ([pair keep false, pair keep false, pair promote true, pair (veto c) false])) := refl
