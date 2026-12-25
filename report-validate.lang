@@ -1,0 +1,19 @@
+import "report-sheet.lang" (deal)
+import "report-bank.lang" (bank)
+import "report-prepare.lang" (assemble, select, questions, answers, panels)
+import "report-key.lang" (Labeled, LabeledPair)
+import "clause-input.lang" (readArchive)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (project)
+import "neural-io.lang" (publish, onBreak)
+import "checking.lang" (objectOf)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def matches : Json -> Json -> Json -> Json -> Bool := fun (q a x y : Json) => boolAnd (sameJSON q x) (sameJSON a y)
+def auditPairFiles : Labeled -> Text -> Script ExitCode -> Script ExitCode := fun (xs : Labeled) (p : Text) (next : Script ExitCode) => readJSON "reports/{p}-questions.json" (fun (q : Json) => readJSON "reports/{p}-answers.json" (fun (a : Json) => boolIf (matches (questions (select p xs)) (answers (select p xs)) q a) next (stopWith "fact-mismatch-{p}")))
+def checked : Labeled -> Script ExitCode := fun (xs : Labeled) => fold (auditPairFiles xs) (publish (objectOf [pair "schema" (jsonText "report-validated-v1"), pair "matchedToFacts" (strings (project LabeledPair Text first xs))])) panels
+def validate : Entry := entryOf 33554432 4 (readArchive "reports/wording.json" (fun (j : Json) => option (stopWith "invalid-wording") checked (assemble (deal bank) j))) onBreak
+
+def againstCards : Path (List Bool) [matches (jsonText "a") (jsonText "b") (jsonText "a") (jsonText "b"), matches (jsonText "a") (jsonText "b") (jsonText "x") (jsonText "b"), matches (jsonText "a") (jsonText "b") (jsonText "a") (jsonText "x")] [true, false, false] := refl

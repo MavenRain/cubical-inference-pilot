@@ -1,0 +1,28 @@
+import "clause-design.lang" (Panel, Mix, Collect, prior, gather, requireOriginals, append, deviations)
+import "clause-input.lang" (Labels, readLabels)
+import "mention-design.lang" (classes, transfers, orderCounts, histogram, sentences, frequency)
+import "neural-io.lang" (publish, onBreak)
+import "synthesis-input.lang" (Questions, identifiers, readQuestions)
+import "synthesis-score.lang" (countJSON)
+import "frame-model.lang" (FrameSpec)
+import "frame-schema.lang" (readFrame)
+import "frame-route.lang" (project, has, unique)
+import "checking.lang" (objectOf, every)
+import "synthesis-prompt.lang" (strings)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def panels : Mix := ["ba", "bb", "bc", "bd", "be", "bf"]
+def old : Mix := listAppend prior ["clauses/aa", "clauses/ab", "clauses/ac", "clauses/ad", "clauses/ae", "clauses/af"]
+
+def duplicates : Mix -> Mix -> Mix := fun (past xs : Mix) => fold (fun (s : Text) (ys : Mix) => boolIf (has s past) (cons s ys) ys) nil xs
+def repeats : Mix -> Mix := fun (xs : Mix) => fold (fun (s : Text) (ys : Mix) => boolIf (boolAnd (intLt 1 (frequency xs s)) (boolNot (has s ys))) (cons s ys) ys) nil xs
+def details : Mix -> Mix -> Panel -> Script ExitCode := fun (past fresh : Mix) (xs : Panel) => publish (objectOf [pair "schema" (jsonText "report-design-v1"), pair "historicalSentences" (jsonInt (natToInt (listLen past))), pair "newSentences" (jsonInt (natToInt (listLen fresh))), pair "reused" (strings (duplicates past fresh)), pair "repeated" (strings (repeats fresh)), pair "controlsMatch" (jsonBool true), pair "classes" (countJSON (histogram (listAppend transfers (listAppend deviations ["planned", "cancelled", "?"])) (classes (first (second xs))))), pair "positiveSource" (countJSON (orderCounts (first (second xs)) true first)), pair "positiveTarget" (countJSON (orderCounts (first (second xs)) true second)), pair "negativeSource" (countJSON (orderCounts (first (second xs)) false first)), pair "negativeTarget" (countJSON (orderCounts (first (second xs)) false second))])
+def done : Mix -> Panel -> Script ExitCode := fun (past : Mix) (xs : Panel) => boolIf (every [unique (identifiers (first xs)), intEq (natToInt (listLen (first xs))) 72, intEq (natToInt (listLen past)) 744]) (details past (sentences (first xs)) xs) (stopWith "wrong-input-count")
+def More : Type 0 := Panel -> Script ExitCode
+def readPanel : FrameSpec -> Text -> More -> More := fun (f : FrameSpec) (p : Text) (k : More) (all : Panel) => readJSON "reports/{p}-questions.json" (fun (q : Json) => option (stopWith "bad-questions-{p}") (fun (qs : Questions) => readJSON "reports/{p}-answers.json" (fun (j : Json) => option (stopWith "bad-key-{p}") (fun (a : Labels) => k (append all (pair qs a))) (readLabels qs j))) (readQuestions f q))
+def current : Collect := fun (past : Mix) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => fold (readPanel f) (done past) panels (pair nil (pair nil nil))) (readFrame j))
+def audit : Entry := entryOf 33554432 4 (requireOriginals "questions" "pairs" (requireOriginals "answers" "answers" (fold gather current old nil))) onBreak
+
+def overlap : Path (Prod Mix Mix) (pair (duplicates ["a", "b", "c"] ["c", "a", "d", "a"]) (duplicates ["a", "b"] ["A", "d"])) (pair ["c", "a", "a"] nil) := refl
+def repeatedOnce : Path (List Mix) (project Mix Mix repeats [["x", "y", "x", "x", "z"], ["x", "y", "z"], ["z", "x", "z"]]) [cons "x" nil, nil, cons "z" nil] := refl

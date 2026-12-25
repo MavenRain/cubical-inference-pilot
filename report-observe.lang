@@ -1,0 +1,38 @@
+import "permutation.lang" (row3)
+import "neural-input.lang" (Mention, senderRole, courierRole, recipientRole)
+import "report-facts.lang" (Fact, actors, description, eventOf)
+import "clause-input.lang" (Event, dispatch, negated, referenceStatus)
+import "clause-rule.lang" (DispatchEvidence, Support, examine, grounded)
+import "clause-metrics.lang" (Side, before, after, statusChange, statusRight, admitted)
+import "delivery-inference.lang" (Roster, same3)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "spans.lang" (tokenHits)
+import "frame-route.lang" (project)
+
+-- Grammar eligibility, gate entry and evidence use are distinct.
+def Coverage : Type 0 := Prod Bool Bool
+def Refusals : Type 0 := Prod Bool Bool
+def Observation : Type 0 := Prod Text (Prod Fact (Prod Coverage (Prod Side Refusals)))
+def fact : Observation -> Fact := fun (x : Observation) => first (second x)
+def side : Observation -> Side := fun (x : Observation) => first (second (second (second x)))
+def refusals : Observation -> Refusals := fun (x : Observation) => second (second (second (second x)))
+def coverage : Observation -> Coverage := fun (x : Observation) => first (second (second x))
+def View : Type 0 := Observation -> Bool
+
+def present : Support -> Bool := option false (fun (_ : DispatchEvidence) => true)
+def matches : Text -> Roster -> Coverage := fun (s : Text) (v : Roster) => pair (present (examine s (tokenHits s) (first v) (first (second v)) (second (second v)))) (present (grounded s v))
+def roleCorrect : (Side -> Reading) -> View := fun (pick : Side -> Reading) (x : Observation) => option false (fun (b : BoundRoles) => same3 (first b) (actors (fact x))) (second (pick (side x)))
+-- Missing replies stay in the denominator. Only a requested reading
+-- can contribute an incorrect status on a refusal.
+def wrongOnRefusal : (Side -> Reading) -> (Refusals -> Bool) -> View := fun (pick : Side -> Reading) (refused : Refusals -> Bool) (x : Observation) => boolAnd (admitted (side x)) (boolAnd (refused (refusals x)) (boolNot (statusRight pick (side x))))
+
+def people : Roster := pair "Toni" (pair "Ira" "Lou")
+def grammarOnly : Path (List Coverage) [matches "Toni sent the box via Ira to Lou." people, matches "Toni sent the box via Ira to Lou." (pair "Lou" (pair "Ira" "Toni")), matches "Toni did not send the box via Ira to Lou." people, matches "Ira set out with Toni's box for Lou." people] [pair true true, pair false false, pair false false, pair false false] := refl
+def correctRoles : BoundRoles := pair people (pair (row3 Mention (some senderRole) (some courierRole) (some recipientRole)) people)
+def baseRead : Reading := pair "planned" (some correctRoles)
+def upgraded : Reading := pair "completed" (some correctRoles)
+def unset : Reading := pair "" none
+def trial : Event -> Bool -> Reading -> Reading -> Refusals -> Observation := fun (e : Event) (ok : Bool) (a b : Reading) (r : Refusals) => pair "trial" (pair (pair (inr e) (pair "box" people)) (pair (pair true true) (pair (pair e (pair ok (pair a b))) r)))
+def examples : List Observation := [trial dispatch true baseRead upgraded (pair true false), trial negated true baseRead baseRead (pair true true), trial dispatch false unset unset (pair true true), trial dispatch true baseRead baseRead (pair false false), trial dispatch true upgraded (pair "planned" none) (pair true true)]
+def result : Observation -> Prod (Prod Bool Bool) (Prod Bool Bool) := fun (x : Observation) => pair (pair (roleCorrect before x) (roleCorrect after x)) (pair (wrongOnRefusal before first x) (wrongOnRefusal after second x))
+def counted : Path (List (Prod (Prod Bool Bool) (Prod Bool Bool))) (project Observation (Prod (Prod Bool Bool) (Prod Bool Bool)) result examples) [pair (pair true true) (pair true false), pair (pair true true) (pair true true), pair (pair false false) (pair false false), pair (pair true true) (pair false false), pair (pair true false) (pair false true)] := refl

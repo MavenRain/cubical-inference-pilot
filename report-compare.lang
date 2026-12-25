@@ -1,0 +1,28 @@
+import "clause-compare.lang" (Archive, Next, complete, continueWith, finish)
+import "clause-run.lang" (readPool)
+import "clause-metrics.lang" (Panel)
+import "clause-input.lang" (Labels, readLabels, readArchive)
+import "neural-io.lang" (onBreak)
+import "frame-model.lang" (FrameSpec)
+import "frame-schema.lang" (readFrame)
+import "synthesis-input.lang" (Questions, readQuestions)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+import "frame-route.lang" (project)
+
+def fresh : List Text := ["ba", "bb", "bc", "bd", "be", "bf"]
+def controls : List Text := ["regression"]
+
+def archive : Text -> Text -> Text := fun (p s : Text) => "reports/{p}-{s}.json"
+def source : Text -> Text -> Text := fun (p s : Text) => boolIf (textEq p "regression") "clauses/regression-{s}.json" (archive p s)
+
+-- Validate and grade this archive with the frozen comparison procedure.
+def records : Text -> (Archive -> Script ExitCode) -> Script ExitCode := fun (p : Text) (k : Archive -> Script ExitCode) => readArchive (archive p "results") (fun (j : Json) => readArchive (archive p "proofs") (fun (a : Json) => k (pair j a)))
+def verifyPanel : FrameSpec -> Text -> Questions -> Labels -> Next -> Script ExitCode := fun (f : FrameSpec) (p : Text) (qs : Questions) (key : Labels) (k : Next) => readArchive (archive p "copy-pool") (fun (a : Json) => records p (fun (ar : Archive) => option (stopWith "invalid-report-evidence-{p}") k (bind (readPool f qs a) (complete f qs key ar))))
+def include : FrameSpec -> Text -> Next -> Next := fun (f : FrameSpec) (p : Text) (k : Next) (xs : Panel) => readJSON (source p "questions") (fun (j : Json) => option (stopWith "bad-questions-{p}") (fun (qs : Questions) => readJSON (source p "answers") (fun (a : Json) => option (stopWith "bad-labels-{p}") (fun (key : Labels) => verifyPanel f p qs key (continueWith p k xs)) (readLabels qs a))) (readQuestions f j))
+def run : List Text -> Next -> Script ExitCode := fun (ps : List Text) (k : Next) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => fold (include f) k ps (pair 0 nil)) (readFrame j))
+def separately : Next := fun (xs : Panel) => run controls (finish xs)
+def summarize : Entry := entryOf 134217728 4 (run fresh separately) onBreak
+
+def locations : Text -> Prod Text (Prod Text (Prod Text (Prod Text Text))) := fun (p : Text) => pair (source p "questions") (pair (source p "answers") (pair (archive p "copy-pool") (pair (archive p "proofs") (archive p "results"))))
+def separateControls : Path (List (Prod Text (Prod Text (Prod Text (Prod Text Text))))) (project Text (Prod Text (Prod Text (Prod Text (Prod Text Text)))) locations ["ba", "regression"]) [pair "reports/ba-questions.json" (pair "reports/ba-answers.json" (pair "reports/ba-copy-pool.json" (pair "reports/ba-proofs.json" "reports/ba-results.json"))), pair "clauses/regression-questions.json" (pair "clauses/regression-answers.json" (pair "reports/regression-copy-pool.json" (pair "reports/regression-proofs.json" "reports/regression-results.json")))] := refl

@@ -1,0 +1,78 @@
+import "neural-reading.lang" (Reading, roleBindings)
+import "delivery-inference.lang" (Roster)
+import "neural-label.lang" (indexedKey)
+import "align-input.lang" (readJSON)
+import "mention-spans.lang" (extract)
+import "report-bank.lang" (bank)
+import "report-facts.lang" (description, Fact, actors, eventOf)
+import "report-observe.lang" (Observation, View, Coverage, Refusals, matches, fact, coverage, side, refusals, roleCorrect, wrongOnRefusal, examples)
+import "clause-metrics.lang" (Decision, Side, before, after, admitted, statusChange, statusRight)
+import "clause-input.lang" (readArchive, referenceStatus)
+import "synthesis-prompt.lang" (strings)
+import "neural-io.lang" (publish, onBreak)
+import "frame-route.lang" (lookupTag, project, unique)
+import "frame-schema.lang" (decodeList)
+import "checking.lang" (objectOf, fieldAt, strField)
+import "output.lang" (stopWith)
+def Observations : Type 0 := List Observation
+def refusal : Decision -> Bool := fun (v : Decision) => textEq (first v) "refuse"
+def decisions : Path (List Bool) (project Decision Bool refusal [pair "refuse" true, pair "refuse" false, pair "012/HIN" false]) [true, true, false] := refl
+def answer : Json -> Text := fun (j : Json) => strField (fieldAt j "decision") "network"
+def flag : Json -> Text -> Option Bool := fun (j : Json) (s : Text) => jsonAsBool (fieldAt (fieldAt j s) "correct")
+def selected : Json -> Option Decision := fun (j : Json) => boolIf (boolAnd (boolNot (textEq (answer j) "")) (textEq (answer j) (strField (fieldAt j "decision") "exact"))) (bind (flag j "source") (fun (a : Bool) => bind (flag j "target") (fun (b : Bool) => some (pair (answer j) (boolAnd a b))))) none
+def Rows : Type 0 := List (Prod Text Json)
+def keyed : List Json -> Option Rows := fun (xs : List Json) => boolIf (unique (cons "" (project Json Text (fun (j : Json) => strField j "id") xs))) (some (project Json (Prod Text Json) indexedKey xs)) none
+def feedback : Text -> Text -> Bool -> Bool -> Json := fun (a b : Text) (x y : Bool) => objectOf [pair "decision" (objectOf [pair "network" (jsonText a), pair "exact" (jsonText b)]), pair "source" (objectOf [pair "correct" (jsonBool x)]), pair "target" (objectOf [pair "correct" (jsonBool y)])]
+def agreement : Path (List (Option Decision)) (project Json (Option Decision) selected [feedback "refuse" "refuse" true true, feedback "102/IHN" "102/IHN" false true, feedback "refuse" "refuse" true false, feedback "012/HIN" "refuse" true true, jsonNull]) [some (pair "refuse" true), some (pair "102/IHN" false), some (pair "refuse" false), none, none] := refl
+def example : Json := objectOf [pair "id" (jsonText "AA")]
+def duplicate : Path (List (Option (List (Prod Text Json)))) (project (List Json) (Option (List (Prod Text Json))) keyed [cons example nil, [example, example], cons jsonNull nil]) [some (cons (pair "AA" example) nil), none, none] := refl
+
+def Slots : Type 0 := Prod Coverage (Prod Bool Bool)
+def stages : Observation -> Slots := fun (x : Observation) => pair (coverage x) (pair (statusChange (side x)) (statusRight after (side x)))
+def fired : View := fun (x : Observation) => first (second (stages x))
+def wrongChange : View := fun (x : Observation) => boolAnd (fired x) (boolNot (second (second (stages x))))
+def skipped : View := fun (x : Observation) => boolNot (admitted (side x))
+def seen : Observation -> Prod Slots (Prod Bool Bool) := fun (x : Observation) => pair (stages x) (pair (wrongChange x) (skipped x))
+def yes : Coverage := pair true true
+def neither : Coverage := pair false false
+def both : Slots := pair yes yes
+def track : Path (List (Prod Slots (Prod Bool Bool))) (project Observation (Prod Slots (Prod Bool Bool)) seen examples) [pair both neither, pair (pair yes neither) neither, pair (pair yes neither) (pair false true), pair (pair yes neither) neither, pair (pair yes (pair true false)) (pair true false)] := refl
+
+-- The comparison replays and checks the full readings and decisions.
+-- Here we independently join that output to the facts, then probe the
+-- frozen grammar with the key roles, even when the extractor abstained.
+def reading : Text -> Json -> Reading := fun (s : Text) (j : Json) => pair (strField j "status") (roleBindings s (fieldAt j "roles"))
+def requested : Text -> Bool := fun (s : Text) => option false (fun (_ : Roster) => true) (second (extract s))
+def observe : Text -> Fact -> Text -> Json -> Json -> Refusals -> Observation := fun (id : Text) (f : Fact) (s : Text) (a b : Json) (r : Refusals) => pair id (pair f (pair (matches s (actors f)) (pair (pair (eventOf (first f)) (pair (requested s) (pair (reading s a) (reading s b)))) r)))
+def reportSide : Json -> Json -> Json -> Refusals -> Text -> Fact -> Observation := fun (q a b : Json) (r : Refusals) (k : Text) (f : Fact) => observe "{strField q "id"}/{k}" f (strField (fieldAt q k) "text") (fieldAt a k) (fieldAt b k) r
+def Two : Type 0 := Prod Observation Observation
+def pairReports : Json -> Prod Fact Fact -> Json -> Json -> Option Two := fun (q : Json) (facts : Prod Fact Fact) (a b : Json) => bind (selected a) (fun (x : Decision) => bind (selected b) (fun (y : Decision) => some (pair (reportSide q a b (pair (refusal x) (refusal y)) "source" (first facts)) (reportSide q a b (pair (refusal x) (refusal y)) "target" (second facts)))))
+def joinRow : Rows -> Rows -> Prod Text Json -> Option Two := fun (a b : Rows) (q : Prod Text Json) => bind (lookupTag (Prod Fact Fact) (first q) bank) (fun (f : Prod Fact Fact) => bind (lookupTag Json (first q) a) (fun (x : Json) => bind (lookupTag Json (first q) b) (pairReports (second q) f x)))
+def readRows : Json -> Option Rows := fun (j : Json) => bind (jsonAsArray j) keyed
+def collectRows : Json -> Json -> Option (List Two) := fun (q r : Json) => bind (readRows (fieldAt q "pairs")) (fun (qs : Rows) => bind (readRows (fieldAt (fieldAt r "joint") "cases")) (fun (as0 : Rows) => bind (readRows (fieldAt (fieldAt r "checked") "cases")) (fun (bs : Rows) => decodeList (Prod Text Json) Two (joinRow as0 bs) qs)))
+def unpack : List Two -> Observations := fun (xs : List Two) => fold (fun (x : Two) (ys : Observations) => cons (first x) (cons (second x) ys)) nil xs
+
+def accounted : Int -> List Text -> Bool := fun (n : Int) (ids0 : List Text) => boolAnd (intEq (natToInt (listLen ids0)) n) (unique ids0)
+def totals : Path (List Bool) [accounted 2 ["x", "y"], accounted 2 ["x", "x"], accounted 2 (cons "x" nil), accounted 2 ["x", "y", "z"]] [true, false, false, false] := refl
+def ids : View -> Observations -> List Text := fun (f : View) (xs : Observations) => fold (fun (x : Observation) (tail : List Text) => boolIf (f x) (cons (first x) tail) tail) nil xs
+def kind : Observation -> Text := fun (x : Observation) => description (first (fact x))
+def byKind : Text -> Observations -> Observations := fun (s : Text) (xs : Observations) => fold (fun (x : Observation) (ys : Observations) => boolIf (textEq (kind x) s) (cons x ys) ys) nil xs
+def complete : Observations -> Bool := fun (xs : Observations) => accounted 144 (project Observation Text first xs)
+def idsAndErrors : Path (Prod (List Text) (Prod (List Text) (Prod (List Text) (List Text)))) (pair (ids skipped examples) (pair (ids fired examples) (pair (ids (wrongOnRefusal before first) (byKind "dispatched" examples)) (ids (wrongOnRefusal after second) examples)))) (pair (cons "trial" nil) (pair ["trial", "trial"] (pair (cons "trial" nil) ["trial", "trial"]))) := refl
+def noPartial : Path (Prod Bool Bool) (pair (complete examples) (complete nil)) (pair false false) := refl
+
+def grammar : View := fun (x : Observation) => first (coverage x)
+def eligible : View := fun (x : Observation) => second (coverage x)
+def missedMatch : View := fun (x : Observation) => boolAnd (grammar x) (boolNot (fired x))
+def otherRoles : View := fun (x : Observation) => boolAnd (fired x) (boolNot (roleCorrect before x))
+def wrongStatus : (Side -> Reading) -> View := fun (pick : Side -> Reading) (x : Observation) => boolAnd (admitted (side x)) (boolNot (statusRight pick (side x)))
+def n : Observations -> View -> Json := fun (xs : Observations) (f : View) => jsonInt (natToInt (listLen (ids f xs)))
+def stats : Observations -> Json := fun (xs : Observations) => objectOf [pair "sentences" (jsonInt (natToInt (listLen xs))), pair "skipped" (n xs skipped), pair "grammarWithKeyRoles" (n xs grammar), pair "eligibleWithKeyRoles" (n xs eligible), pair "fired" (n xs fired), pair "incorrectChanges" (n xs wrongChange), pair "firedWithWrongRoles" (n xs otherRoles), pair "jointRoleTriplesCorrect" (n xs (roleCorrect before)), pair "checkedRoleTriplesCorrect" (n xs (roleCorrect after)), pair "jointStatusErrors" (n xs (wrongStatus before)), pair "checkedStatusErrors" (n xs (wrongStatus after)), pair "jointStatusErrorsOnRefusals" (n xs (wrongOnRefusal before first)), pair "checkedStatusErrorsOnRefusals" (n xs (wrongOnRefusal after second))]
+def kinds : List Text := ["dispatched", "departed", "received", "planned", "cancelled", "conditional", "negated"]
+def totalsByKind : Observations -> Json := fun (xs : Observations) => objectOf (project Text (Prod Text Json) (fun (s : Text) => pair s (stats (byKind s xs))) kinds)
+def record : Observation -> Json := fun (x : Observation) => objectOf [pair "id" (jsonText (first x)), pair "event" (jsonText (kind x)), pair "expected" (jsonText (referenceStatus (first (side x)))), pair "requested" (jsonBool (admitted (side x))), pair "grammarWithKeyRoles" (jsonBool (grammar x)), pair "eligibleWithKeyRoles" (jsonBool (eligible x)), pair "fired" (jsonBool (fired x)), pair "jointRolesCorrect" (jsonBool (roleCorrect before x)), pair "checkedRolesCorrect" (jsonBool (roleCorrect after x)), pair "joint" (jsonText (first (before (side x)))), pair "checked" (jsonText (first (after (side x)))), pair "jointRefused" (jsonBool (first (refusals x))), pair "checkedRefused" (jsonBool (second (refusals x)))]
+def identifiers : Observations -> Json := fun (xs : Observations) => objectOf [pair "skipped" (strings (ids skipped xs)), pair "grammarWithKeyRoles" (strings (ids grammar xs)), pair "grammarWithoutChange" (strings (ids missedMatch xs)), pair "fired" (strings (ids fired xs)), pair "jointStatusErrorsOnRefusals" (strings (ids (wrongOnRefusal before first) xs)), pair "checkedStatusErrorsOnRefusals" (strings (ids (wrongOnRefusal after second) xs))]
+def finish : Observations -> Script ExitCode := fun (xs : Observations) => boolIf (complete xs) (publish (objectOf [pair "schema" (jsonText "report-coverage-v1"), pair "all" (stats xs), pair "byEvent" (totalsByKind xs), pair "ids" (identifiers xs), pair "observations" (jsonArray (project Observation Json record xs))])) (stopWith "incomplete-reports")
+def Continue : Type 0 := Observations -> Script ExitCode
+def include : Text -> Continue -> Continue := fun (p : Text) (k : Continue) (xs : Observations) => readJSON "reports/{p}-questions.json" (fun (q : Json) => readArchive "reports/{p}-results.json" (fun (r : Json) => option (stopWith "invalid-results-{p}") (fun (rows : List Two) => k (listAppend xs (unpack rows))) (collectRows q r)))
+def measure : Entry := entryOf 33554432 4 (fold include finish ["ba", "bb", "bc", "bd", "be", "bf"] nil) onBreak
