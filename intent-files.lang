@@ -1,0 +1,3 @@
+def panels : List Text := ["da", "db", "dc", "dd", "ea", "eb", "ec"]
+def paths : Text -> Prod Text Text := fun (p : Text) => pair "intent/{p}-questions.json" "intent/{p}-answers.json"
+def folder : Path (Prod Text Text) (paths "dc") (pair "intent/dc-questions.json" "intent/dc-answers.json") := refl

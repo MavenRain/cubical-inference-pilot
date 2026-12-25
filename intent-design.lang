@@ -1,0 +1,24 @@
+import "contrast-design.lang" (previous)
+import "report-design.lang" (details)
+import "intent-files.lang" (panels, paths)
+import "clause-design.lang" (Panel, Mix, Collect, gather, requireOriginals, append)
+import "clause-input.lang" (Labels, readLabels)
+import "mention-design.lang" (sentences)
+import "neural-io.lang" (onBreak)
+import "synthesis-input.lang" (Questions, identifiers, readQuestions)
+import "frame-model.lang" (FrameSpec)
+import "frame-schema.lang" (readFrame)
+import "frame-route.lang" (unique)
+import "checking.lang" (every)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def history : Mix := listAppend previous ["contrast/ca", "contrast/cb", "contrast/cc", "contrast/cd", "contrast/ce", "contrast/cf"]
+def historical : Path (Prod Nat (List (Option Text))) (pair (listLen history) [listGet history 30, listGet history 36, listGet history 37, listGet history 42, listGet history 43]) (pair 43 [some "clauses/af", some "reports/bf", some "contrast/ca", some "contrast/cf", none]) := refl
+def direct : Path (Prod Text Text) (pair (first (paths "da")) (second (paths "ec"))) (pair "intent/da-questions.json" "intent/ec-answers.json") := refl
+
+def done : Mix -> Panel -> Script ExitCode := fun (past : Mix) (xs : Panel) => boolIf (every [unique (identifiers (first xs)), intEq (natToInt (listLen (first xs))) 84, intEq (natToInt (listLen past)) 1032]) (details past (sentences (first xs)) xs) (stopWith "wrong-input-count")
+def More : Type 0 := Panel -> Script ExitCode
+def readPanel : FrameSpec -> Text -> More -> More := fun (f : FrameSpec) (p : Text) (k : More) (all : Panel) => readJSON (first (paths p)) (fun (q : Json) => option (stopWith "bad-questions-{p}") (fun (qs : Questions) => readJSON (second (paths p)) (fun (j : Json) => option (stopWith "bad-key-{p}") (fun (a : Labels) => k (append all (pair qs a))) (readLabels qs j))) (readQuestions f q))
+def current : Collect := fun (past : Mix) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => fold (readPanel f) (done past) panels (pair nil (pair nil nil))) (readFrame j))
+def audit : Entry := entryOf 33554432 4 (requireOriginals "questions" "pairs" (requireOriginals "answers" "answers" (fold gather current history nil))) onBreak

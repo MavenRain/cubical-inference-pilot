@@ -1,0 +1,30 @@
+import "intent-update.lang" (compact, allPanels, loadFrom, frameOK)
+import "mention-prompts.lang" (schedule, Schedule, requestFor, packetFor)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-record.lang" (replySize)
+import "local-model.lang" (Reply, localCall)
+import "checking.lang" (every)
+import "align-input.lang" (readJSON)
+import "frame-schema.lang" (readFrame)
+import "mention-reader.lang" (Reader, copying)
+import "synthesis-input.lang" (Question, Questions, Sentence, sourceOf, targetOf, readQuestions)
+import "frame-model.lang" (FrameSpec, Bounds)
+import "frame-route.lang" (project, has)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def plain : Sentence -> Bool := fun (s : Sentence) => every [intEq (natToInt (listLen (first (second s)))) 0, option true (fun (_ : Bounds) => false) (first (second (second s))), intEq (natToInt (listLen (second (second (second s))))) 0]
+def parameter : List Bytes -> Nat -> Option Text := fun (args : List Bytes) (n : Nat) => bind (listGet args n) bytesToText
+def choose : List Bytes -> Option Text := fun (xs : List Bytes) => option (bind (parameter xs 0) (fun (p : Text) => boolIf (has p allPanels) (some (loadFrom p "questions")) none)) (fun (_ : Bytes) => none) (listGet xs 1)
+def targets : Path (List (Option Text)) (project (List Bytes) (Option Text) choose [[b"da"], [b"ec"], [b"regression"], [b"ca"], [b"da", b"extra"], nil]) [some "intent/da-questions.json", some "intent/ec-questions.json", some "clauses/regression-questions.json", none, none, none] := refl
+def Continue : Type 0 := Pool -> Script ExitCode
+def appendAnswer : Text -> Continue -> Pool -> Text -> Script ExitCode := fun (p : Text) (k : Continue) (xs : Pool) (s : Text) => boolIf (replySize (natToInt (textByteLen s))) (k (listAppend xs [pair p s])) (stopWith "bad-response-length")
+def collectOne : Reader -> FrameSpec -> Text -> Continue -> Continue := fun (r : Reader) (f : FrameSpec) (p : Text) (k : Continue) (xs : Pool) => scriptBind Reply ExitCode (localCall (textToBytes (jsonPrint (requestFor r f p)))) (resultCase Text Text (Script ExitCode) stopWith (appendAnswer p k xs))
+def collectPlan : Reader -> FrameSpec -> Schedule -> Script ExitCode := fun (r : Reader) (f : FrameSpec) (plan : Schedule) => fold (collectOne r f) (fun (p : Pool) => publish (packetFor r f plan p)) (first plan) []
+
+-- The original reader rejects repeated sentences. Validate the same frame
+-- and unannotated input here, then collect just the distinct requests.
+def bare : Question -> Bool := fun (q : Question) => boolAnd (plain (sourceOf q)) (plain (targetOf q))
+def collect : FrameSpec -> Questions -> Script ExitCode := fun (f : FrameSpec) (qs : Questions) => boolIf (boolAnd (frameOK f) (every (project Question Bool bare qs))) (collectPlan copying f (compact (schedule f qs))) (stopWith "expected-plain-delivery")
+def readOne : Text -> Script ExitCode := fun (path : Text) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => readJSON path (fun (q : Json) => option (stopWith "bad-questions") (collect f) (readQuestions f q))) (readFrame j))
+def capture : Entry := entryOf 8388608 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (stopWith "usage") readOne (choose args))) onBreak

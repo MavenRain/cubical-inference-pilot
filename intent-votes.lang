@@ -1,0 +1,59 @@
+import "intent-rule.lang" (Cue, IntentCue, planning, intending, send, ship, phrases, phrase, check, permits, objection)
+import "contrast-votes.lang" (Row, Rows, Votes, Selection, selected, weigh, record, batch)
+import "contrast-prompt.lang" (labels)
+import "clause-input.lang" (readArchive)
+import "frame-route.lang" (project, has, unique, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "synthesis-prompt.lang" (strings)
+import "inference.lang" (sizedObject)
+import "checking.lang" (every, objectOf, fieldAt, strField)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def SideId : Type 0 := Text
+def Payload : Type 0 := Prod Text IntentCue
+def Use : Type 0 := Prod (Prod SideId SideId) Payload
+def Uses : Type 0 := List Use
+def parseCue : Text -> Option IntentCue := fun (s : Text) => fold (fun (c : Cue) (rest : Option IntentCue) => boolIf (textEq (phrase c) s) (some (some c)) rest) none phrases
+def cue : Json -> Option IntentCue := fun (j : Json) => boolIf (textEq (jsonPrint j) "null") (some none) (bind (jsonAsText j) parseCue)
+def grammar : Path (List (Option IntentCue)) (project Json (Option IntentCue) cue [jsonNull, jsonText "plans to ship", jsonText "intends to send", jsonText "will send", jsonText "", jsonBool false]) [some none, some (some (pair planning ship)), some (some (pair intending send)), none, none, none] := refl
+
+def firstUse : Use := pair (pair "A" "A") (pair "same" (some (pair planning ship)))
+def other : Use := pair (pair "B" "B") (pair "same" none)
+def again : Use := pair (pair "C" "A") (second firstUse)
+def third : Use := pair (pair "D" "D") (pair "different" (some (pair intending send)))
+def sample : Uses := [firstUse, other, again, third]
+def side : Use -> SideId := fun (x : Use) => first (first x)
+def owner : Use -> SideId := fun (x : Use) => second (first x)
+def sameCue : IntentCue -> IntentCue -> Bool := fun (a b : IntentCue) => textEq (option "" phrase a) (option "" phrase b)
+def Owners : Type 0 := List (Prod SideId Payload)
+def Step : Type 0 := Owners -> Option Rows
+def reuse : Payload -> Payload -> Bool := fun (x y : Payload) => boolAnd (textEq (first x) (first y)) (sameCue (second x) (second y))
+def visit : Use -> Step -> Step := fun (x : Use) (k : Step) (seen : Owners) => boolIf (textEq (side x) (owner x)) (fun (_ : Unit) => bind (k (cons (pair (side x) (second x)) seen)) (fun (rs : Rows) => some (cons (pair (side x) (first (second x))) rs))) (fun (_ : Unit) => bind (lookupTag Payload (owner x) seen) (fun (v : Payload) => boolIf (reuse v (second x)) (k seen) none)) unit
+def done : Step := fun (_ : Owners) => some nil
+def requests : Uses -> Option Rows := fun (xs : Uses) => boolIf (unique (project Use SideId side xs)) (fold visit done xs nil) none
+def order : Path (List (Option Rows)) (project Uses (Option Rows) requests [nil, sample, [again, firstUse], [firstUse, firstUse], [firstUse, pair (first again) (second other)], [firstUse, pair (first again) (pair "other" (second (second firstUse)))], [firstUse, again, pair (pair "D" "C") (second again)]]) [some nil, some [pair "A" "same", pair "B" "same", pair "D" "different"], none, none, none, none, none] := refl
+
+def SideIds : Type 0 := List SideId
+def Changes : Type 0 := Prod SideIds (Prod SideIds (Prod SideIds SideIds))
+def Rule : Type 0 := IntentCue -> Bool -> Bool
+def promoted : Rule := fun (_ : IntentCue) (win : Bool) => win
+def guarded : Rule := fun (c : IntentCue) (win : Bool) => permits (check c win)
+def present : IntentCue -> Bool := option false (fun (_ : Cue) => true)
+def blocked : Rule := fun (c : IntentCue) (win : Bool) => present (objection (check c win))
+def idle : Rule := fun (c : IntentCue) (win : Bool) => boolAnd (present c) (boolNot win)
+def affected : Uses -> SideIds -> Rule -> SideIds := fun (xs : Uses) (ids : SideIds) (rule : Rule) => fold (fun (x : Use) (rest : SideIds) => boolIf (rule (second (second x)) (has (owner x) ids)) (cons (side x) rest) rest) nil xs
+def changes : Uses -> SideIds -> Changes := fun (xs : Uses) (ids : SideIds) => pair (affected xs ids promoted) (pair (affected xs ids guarded) (pair (affected xs ids blocked) (affected xs ids idle)))
+def expansion : Path (List Changes) [changes sample ["A", "B"], changes sample ["B", "D"], changes sample nil] [pair ["A", "B", "C"] (pair ["B"] (pair ["A", "C"] ["D"])), pair ["B", "D"] (pair ["B"] (pair ["D"] ["A", "C"])), pair nil (pair nil (pair nil ["A", "C", "D"]))] := refl
+
+def nonempty : Text -> Bool := fun (s : Text) => boolNot (textEq s "")
+def readUse : Json -> Option Use := fun (j : Json) => boolIf (every [sizedObject j 4, nonempty (strField j "id"), nonempty (strField j "request"), nonempty (strField j "text")]) (bind (bind (jsonField j "cue") cue) (fun (c : IntentCue) => some (pair (pair (strField j "id") (strField j "request")) (pair (strField j "text") c)))) none
+def example : Text -> Json := fun (name : Text) => objectOf [pair "id" (jsonText "B"), pair "request" (jsonText "B"), pair "text" (jsonText "same"), pair name jsonNull]
+def requireCue : Path (List (Option Use)) [readUse (example "cue"), readUse (example "other")] [some other, none] := refl
+def parse : Json -> Option Uses := fun (j : Json) => boolIf (boolAnd (sizedObject j 2) (textEq (strField j "schema") "intent-plan-v1")) (bind (jsonAsArray (fieldAt j "rows")) (decodeList Json Use readUse)) none
+def withRows : (Uses -> Rows -> Script ExitCode) -> Script ExitCode := fun (k : Uses -> Rows -> Script ExitCode) => readArchive "intent/plan.json" (fun (j : Json) => option (stopWith "bad-plan") (fun (xs : Uses) => option (stopWith "bad-reuse") (k xs) (requests xs)) (parse j))
+def result : Votes -> Changes -> Json := fun (vs : Votes) (ds : Changes) => objectOf [pair "schema" (jsonText "intent-votes-v1"), pair "columns" (strings labels), pair "rows" (jsonArray (project Selection Json record vs)), pair "embedding" (strings (first ds)), pair "guarded" (strings (first (second ds))), pair "blocked" (strings (first (second (second ds)))), pair "matchedWithoutPromotion" (strings (second (second (second ds))))]
+def score : Uses -> Rows -> Json -> Script ExitCode := fun (xs : Uses) (rs : Rows) (j : Json) => option (stopWith "invalid-votes") (fun (vs : Votes) => publish (result vs (changes xs (selected vs)))) (weigh rs j)
+def run : Uses -> Rows -> Script ExitCode := fun (xs : Uses) (rs : Rows) => readArchive "intent/request.json" (fun (j : Json) => boolIf (textEq (jsonPrint (batch rs)) (jsonPrint j)) (readArchive "intent/cosines.json" (score xs rs)) (stopWith "stale-query-order"))
+def prepare : Entry := entryOf 8388608 4 (withRows (fun (_ : Uses) (rs : Rows) => publish (batch rs))) onBreak
+def decide : Entry := entryOf 16777216 4 (withRows run) onBreak
