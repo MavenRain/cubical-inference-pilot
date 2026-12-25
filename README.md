@@ -25,7 +25,9 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Copying names versus labeling numbered mentions](mentions/README.md) compares two frozen Qwen prompts on the same 48 new delivery pairs. Copying recovered 6 of 24 transfers with no false transfers. Numbering recovered 2 and made one false transfer. [Both checkers accepted that false transfer](mentions/README.md#why-a-checked-action-can-be-wrong) under the mistaken roles. In ten of the copy reader's 18 misses, only the status was wrong. [Replay the study](mentions/REPLAY.md).
 
-[Isolating event status](status/README.md) tested 72 new pairs. One extra request per admitted sentence raised faithful transfers from 6 to 10 of 36. It also approved [a correct movement based on reversed roles](status/README.md#how-j03-passed-both-checkers), so we kept the joint reader. [Replay all 14 outputs](status/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
+[Isolating event status](status/README.md) tested 72 new pairs. One extra request per admitted sentence raised faithful transfers from 6 to 10 of 36. It also approved [a correct movement based on reversed roles](status/README.md#how-j03-passed-both-checkers), so we kept the joint reader. [Replay all 14 outputs](status/REPLAY.md).
+
+[Checking shipment direction](direction/README.md) caught the earlier reversal in regression. On 72 fresh pairs it stopped only a faithful transfer. The joint reader, separate status and guarded method made 7, 13 and 12 faithful transfers out of 36 respectively. The joint reader labeled 57 of 60 dispatches as planned. [Replay all 22 outputs](direction/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
 
 ## Try it offline
 

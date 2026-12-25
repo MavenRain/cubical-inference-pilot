@@ -6,17 +6,17 @@ The [pilot](README.md) checks field transfers for [declarations](frames/README.m
 
 ## Current experiment
 
-**M5 remains active.** Can a check on shipment direction catch mistaken roles that still yield a correct field movement?
+**M5 remains active.** Can the joint copy reader recognize actual dispatch with one request per sentence while preserving the accuracy of the roles and approved transfers?
 
-**Decision from the [event-status experiment](status/README.md).** Keep the joint reader. With the same copied roles, a separate status request raised faithful transfers from 6 to 10 of 36 and doubled calls from 140 to 280. Neither arm made a false transfer. The extra call also let through [J03](status/README.md#how-j03-passed-both-checkers), where both readings reversed the sender and recipient. That failed the precommitted limit on approvals with reading errors. Both checkers accepted all 17 actions under the proposed readings. Only 19 of the 36 positives had all six roles correct.
+**Decision from the [direction experiment](direction/README.md).** Keep the joint reader. On 36 valid pairs it made 7 faithful transfers. Separate status made 13, and adding the direction check made 12. All three refused every negative. The guard caught the [old J03 reversal](direction/regression.json) but blocked only [one faithful approval](direction/README.md#why-the-guard-blocked-p05) on fresh data. There were no new mistaken approvals for it to catch. The joint reader labeled 57 of 60 actual dispatches as planned. In 20 of its 29 misses the roles were already correct.
 
-Keep the [fixed circuit](neural/README.md), the [copy reader](mentions/README.md), symbolic reference, both checkers and the [M4 structured selector](ranking/README.md). No training or model edits.
+Keep the [fixed circuit](neural/README.md), [mention extractor](mention-spans.lang), symbolic reference, both checkers and [M4 structured selector](ranking/README.md). No training or model edits.
 
-**Next test.** Compare the joint baseline, separate status alone and the same separate predictions with a sentence-level direction check.
+**Next test.** Change only the joint copy instruction to say that actual dispatch counts as completed shipment before receipt. Keep the output schema, status vocabulary, role definitions, decoding settings and refusal policy fixed.
 
-1. Freeze a small rule that vetoes a proposed sender or recipient contradicted by explicit shipment cues such as “from” and “for”. Do not rewrite the roles. Freeze how ambiguous and missing cues are treated. Use J03 as a regression case outside the measurements.
-2. Freeze fresh paired examples and independent keys. Include reversals in one or both sentences, valid dispatches and receipts, plans, cancellations and phrases where the same words describe a place or time. Reuse each model reply across conditions. Keep the direction check blind to the partner and key.
-3. Report which mistaken and faithful approvals the check blocks, including cases with no usable cue. Prefer the guarded method only if it blocks a mistaken approval on fresh data, makes more faithful transfers than the joint baseline and increases neither false transfers nor approvals with reading errors over that baseline. Require exact circuit agreement, both proofs for every issued action and no calls beyond the separate arm.
+1. Freeze both instructions and a fresh paired bank with independent keys. Contrast actual dispatch, future plans, cancellations and confirmed receipt with closely matched wording. Include different name orders, courier handoffs and role reversals. Keep J03 and P05 as regression cases outside the fresh counts.
+2. Give each method one call per admitted sentence, with no partner or key. Reuse each reply for all measurements. Report faithful gains and losses by ID, changes to previously correct roles, status predictions by event, false transfers and approvals with reading errors.
+3. Prefer the revised instruction only if it recovers strictly more faithful transfers on fresh pairs, increases neither error count and keeps the one-call budget. Require refusal of a mistaken J03 reading and preservation of the faithful P05 transfer. Require complete circuit agreement and both proofs for every issued action.
 
 ## Milestones in order
 
@@ -26,7 +26,7 @@ Keep the [fixed circuit](neural/README.md), the [copy reader](mentions/README.md
 | M2 | **Automatic path synthesis** | [Measured on 57 synthetic pairs](synthesis/README.md). Frozen Qwen proposed readings and the external circuit built witnesses. Agreement prevented the observed false transfers at a cost in coverage. [Replay all scores](synthesis/REPLAY.md). |
 | M3 | **Cross-domain generalization** | [Measured in ownership and scheduling](domains/README.md). The frozen pipeline made useful transfers and explicit negative decisions in both. Agreement was exact on 23 of 48 pairs and withheld the rest. [Replay both domains](domains/REPLAY.md). |
 | M4 | **Path-native retrieval** | [Measured at one slot per field](ranking/README.md). Structured and path ranking recovered the same values and chose the same cards in all four conditions. The path preference added no gain here. [Replay all 16 runs](ranking/REPLAY.md). |
-| M5 | **Neural integration** | [Fixed circuit verified](neural/README.md). [Copying beat numbered mentions](mentions/README.md). [Separate status](status/README.md) gained four faithful transfers but also approved a mistaken reading. Keep the joint reader and test direction checks. [Replay 14 outputs](status/REPLAY.md). |
+| M5 | **Neural integration** | [Fixed circuit verified](neural/README.md). [Copying beat numbering](mentions/README.md). [Separate status](status/README.md) improved recovery but admitted a reversed reading. The [direction check](direction/README.md) blocked only a faithful transfer on fresh data. Keep the joint reader and test explicit dispatch wording. [Replay 22 outputs](direction/REPLAY.md). |
 
 ## How to choose the next step
 
