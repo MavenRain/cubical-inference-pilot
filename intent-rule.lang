@@ -1,0 +1,29 @@
+import "contrast-text.lang" (query)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "embedding.lang" (PersonName)
+
+def Attitude : Type 0 := Sum Unit Unit
+def planning : Attitude := inl unit
+def intending : Attitude := inr unit
+def Verb : Type 0 := Sum Unit (Sum Unit Unit)
+def send : Verb := inl unit
+def ship : Verb := inr (inl unit)
+def dispatch : Verb := inr (inr unit)
+def Cue : Type 0 := Prod Attitude Verb
+def IntentCue : Type 0 := Option Cue
+def Verdict : Type 0 := Sum Unit (Sum Cue Unit)
+def unchanged : Verdict := inl unit
+def withheld : Cue -> Verdict := fun (c : Cue) => inr (inl c)
+def lifted : Verdict := inr (inr unit)
+
+def auxiliary : Attitude -> Text := either (fun (_ : Unit) => "plans") (fun (_ : Unit) => "intends")
+def verb : Verb -> Text := either (fun (_ : Unit) => "send") (either (fun (_ : Unit) => "ship") (fun (_ : Unit) => "dispatch"))
+def phrase : Cue -> Text := fun (c : Cue) => "{auxiliary (first c)} to {verb (second c)}"
+-- Require the original sentence to start with the proposed sender.
+-- The old query check establishes status, distinct names and grounding.
+def phrases : List Cue := [pair planning send, pair planning ship, pair planning dispatch, pair intending send, pair intending ship, pair intending dispatch]
+def prefix : PersonName -> Text -> IntentCue := fun (name : PersonName) (s : Text) => fold (fun (v : Cue) (rest : IntentCue) => boolIf (textStartsWith "{name} {phrase v} " s) (some v) rest) none phrases
+def detect : Text -> Reading -> IntentCue := fun (s : Text) (r : Reading) => bind (query s r) (fun (_ : Text) => bind (second r) (fun (b : BoundRoles) => prefix (first (first b)) s))
+def check : IntentCue -> Bool -> Verdict := fun (m : IntentCue) (promote : Bool) => boolIf promote (option lifted withheld m) unchanged
+def permits : Verdict -> Bool := either (fun (_ : Unit) => false) (either (fun (_ : Cue) => false) (fun (_ : Unit) => true))
+def objection : Verdict -> IntentCue := either (fun (_ : Unit) => none) (either (fun (c : Cue) => some c) (fun (_ : Unit) => none))

@@ -1,0 +1,50 @@
+import "report-facts.lang" (Brief, Briefs, Incident, sent, departed, received, intended, people, Goods, Fact, actors, origin, destination)
+import "delivery-inference.lang" (Roster)
+import "report-key.lang" (Report, LabeledPair, Labeled, one, two, surface, stated, Mapping, movement, prepare)
+import "synthesis-input.lang" (CaseId)
+import "frame-schema.lang" (decodeList)
+import "frame-route.lang" (project, unique)
+import "checking.lang" (every, objectOf)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+-- Only the predicate in the variable report changes within a quartet.
+def Position : Type 0 := Sum Unit Unit
+def source : Position := inl unit
+def target : Position := inr unit
+def Route : Type 0 := Sum Unit Unit
+def through : Route := inl unit
+def withCourier : Route := inr unit
+def Witness : Type 0 := Sum Unit Unit
+def left : Witness := inl unit
+def arrived : Witness := inr unit
+def Setting : Type 0 := Prod Position (Prod Route Witness)
+def Verb : Type 0 := Sum Unit (Sum Unit Unit)
+def send : Verb := inl unit
+def ship : Verb := inr (inl unit)
+def dispatch : Verb := inr (inr unit)
+def Mode : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def actual : Mode := inl (inl unit)
+def plan : Mode := inl (inr unit)
+def intent : Mode := inr (inl unit)
+def future : Mode := inr (inr unit)
+def Shipment : Type 0 := Prod Goods Roster
+def Sentence : Type 0 := Prod Fact Text
+def Duo : Type 0 := Prod Sentence Sentence
+def infinitive : Verb -> Text := either (fun (_ : Unit) => "send") (either (fun (_ : Unit) => "ship") (fun (_ : Unit) => "dispatch"))
+def past : Verb -> Text := either (fun (_ : Unit) => "sent") (either (fun (_ : Unit) => "shipped") (fun (_ : Unit) => "dispatched"))
+def predicate : Verb -> Mode -> Prod Incident Text := fun (v : Verb) => either (either (fun (_ : Unit) => pair sent (past v)) (fun (_ : Unit) => pair intended "plans to {infinitive v}")) (either (fun (_ : Unit) => pair intended "intends to {infinitive v}") (fun (_ : Unit) => pair intended "will {infinitive v}"))
+def via : Roster -> Route -> Text := fun (r : Roster) => either (fun (_ : Unit) => "to {second (second r)} through {first (second r)}") (fun (_ : Unit) => "with {first (second r)} for {second (second r)}")
+def vary : Shipment -> Route -> Prod Incident Text -> Sentence := fun (s : Shipment) (v : Route) (m : Prod Incident Text) => pair (pair (first m) s) "{first (second s)} {second m} the {first s} {via (second s) v}."
+def partner : Shipment -> Witness -> Sentence := fun (s : Shipment) => either (fun (_ : Unit) => pair (pair departed s) "{first (second (second s))} set out to deliver {first (second s)}'s {first s} to {second (second (second s))}.") (fun (_ : Unit) => pair (pair received s) "{second (second (second s))} received {first (second s)}'s {first s} through {first (second (second s))}.")
+def orient : Sentence -> Sentence -> Position -> Duo := fun (a b : Sentence) => either (fun (_ : Unit) => pair a b) (fun (_ : Unit) => pair b a)
+def draft : Setting -> Shipment -> Verb -> Mode -> Duo := fun (c : Setting) (s : Shipment) (v : Verb) (m : Mode) => orient (vary s (first (second c)) (predicate v m)) (partner s (second (second c))) (first c)
+def ea : Shipment := pair "compass" (people "Dara" "Ivy" "Vince")
+def firstPanel : Setting := pair source (pair through left)
+def lastPanel : Setting := pair target (pair withCourier arrived)
+def versions : List Mode := [actual, plan, intent, future]
+def note : Incident -> Text -> Sentence := fun (e : Incident) (s : Text) => pair (pair e ea) s
+def stable : Sentence := note departed "Ivy set out to deliver Dara's compass to Vince."
+def receivedNote : Sentence := note received "Vince received Dara's compass through Ivy."
+def holdingFixed : Path (List Duo) (project Mode Duo (draft firstPanel ea send) versions) [pair (note sent "Dara sent the compass to Vince through Ivy.") stable, pair (note intended "Dara plans to send the compass to Vince through Ivy.") stable, pair (note intended "Dara intends to send the compass to Vince through Ivy.") stable, pair (note intended "Dara will send the compass to Vince through Ivy.") stable] := refl
+def changeSide : Path (Prod Duo Duo) (pair (draft lastPanel ea ship actual) (draft lastPanel ea dispatch intent)) (pair (pair receivedNote (note sent "Dara shipped the compass with Ivy for Vince.")) (pair receivedNote (note intended "Dara intends to dispatch the compass with Ivy for Vince."))) := refl

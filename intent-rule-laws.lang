@@ -1,0 +1,14 @@
+import "intent-rule.lang"
+import "clause-rule-laws.lang" (proposed)
+import "neural-reading.lang" (Reading)
+import "frame-route.lang" (project)
+
+def a : Cue := pair intending send
+def wording : Path (List Text) (project Cue Text phrase [pair planning send, pair planning ship, pair planning dispatch, a, pair intending ship, pair intending dispatch]) ["plans to send", "plans to ship", "plans to dispatch", "intends to send", "intends to ship", "intends to dispatch"] := refl
+def examine : Text -> IntentCue := fun (s : Text) => detect s proposed
+def future : Text := "Ava intends to send the map via Bo to Cam."
+def scope : Path (List IntentCue) (project Text IntentCue examine [future, "Ava plans to ship her map via Bo to Cam.", "Ava intends to dispatch the box with Bo for Cam.", "Ava sent the map with Bo for Cam.", "Ava plans to resend the map via Bo to Cam.", "Ava will send the map via Bo to Cam.", "Ava intends to sender via Bo to Cam.", "Bo plans to send a map via Ava to Cam.", "Bo set out to deliver Ava's map to Cam.", "Ava intends to send the map via Bo.", "Ava intends to send the map via Bo to Cam and Cam.", "Today Ava intends to send it with Bo for Cam."]) [some a, some (pair planning ship), some (pair intending dispatch), none, none, none, none, none, none, none, none, none] := refl
+def eligible : Path (List IntentCue) (project Reading IntentCue (detect future) [proposed, pair "planned" none, pair "completed" (second proposed), pair "cancelled" (second proposed), pair "?" (second proposed)]) [some a, none, none, none, none] := refl
+def decisions : Path (List Verdict) [check none false, check (some a) false, check none true, check (some a) true] [unchanged, unchanged, lifted, withheld a] := refl
+def outcome : Verdict -> Prod Bool IntentCue := fun (v : Verdict) => pair (permits v) (objection v)
+def reasons : Path (List (Prod Bool IntentCue)) (project Verdict (Prod Bool IntentCue) outcome [unchanged, withheld a, lifted]) [pair false none, pair false (some a), pair true none] := refl
