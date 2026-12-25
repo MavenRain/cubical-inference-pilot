@@ -1,0 +1,73 @@
+import "direction-rule.lang" (Cue, Screen, silent, points, absent, veto, screen)
+import "status-reader.lang" (change, isolated, validate)
+import "mention-prompts.lang" (schedule, readPacket)
+import "mention-reader.lang" (copying)
+import "mention-results.lang" (readSide)
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster)
+import "delivery-proof.lang" (roles3)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "neural-trial.lang" (Trial, agrees, evaluate, gated, endToEnd, claimFor, Claim3)
+import "neural-study.lang" (withStudy, BatchStep, verified, Proofs, AfterProofs, parameter)
+import "neural-report.lang" (Run3, Runs3, reportActions)
+import "neural-io.lang" (publish, onBreak)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-input.lang" (Question, Questions, sourceOf, targetOf, CaseId)
+import "frame-model.lang" (FrameSpec)
+import "frame-schema.lang" (decodeList)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+import "align-input.lang" (withJSON)
+import "output.lang" (stopWith)
+
+def Evidence : Type 0 := Prod Screen Screen
+def Review : Type 0 := Prod CaseId (Prod Trial Evidence)
+def Reviews : Type 0 := List Review
+def Verify : Type 0 := Questions -> AfterProofs -> Runs3 -> Script ExitCode
+def archiveRead : FsPath -> Script (Capped FsErr Bytes) := fun (p : FsPath) => fsRead p 1572864
+def archiveResult : (Json -> Script ExitCode) -> Capped FsErr Bytes -> Script ExitCode := fun (k : Json -> Script ExitCode) (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => withJSON b k) (stopWith "archive-too-large") (fun (_ : FsErr) => stopWith "unreadable-archive") r
+def readArchive : Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (file : Text) (k : Json -> Script ExitCode) => option (stopWith "invalid-archive-path") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (archiveRead p) (archiveResult k)) (fsPath (textToBytes file))
+
+-- This is the entire interface of the direction check. Neither event
+-- status, answer key, case identifier nor partner is an input to screen.
+def inspect : Text -> Reading -> Screen := fun (s : Text) (x : Reading) => screen s (bind (second x) (fun (b : BoundRoles) => some (first b)))
+def blocked : Evidence -> Bool := fun (p : Evidence) => boolOr (veto (first p)) (veto (second p))
+def guard : Trial -> Evidence -> Trial := fun (t : Trial) (p : Evidence) => boolIf (blocked p) (pair (first t) (gated (second t))) t
+def approved : Review -> Run3 := fun (r : Review) => pair (first r) (guard (first (second r)) (second (second r)))
+
+-- Reject disagreement before any veto can hide it. verified checks
+-- agreement again and checks every surviving action in both languages.
+def reviewed : CaseId -> Evidence -> Trial -> Option Review := fun (id : CaseId) (e : Evidence) (t : Trial) => boolIf (agrees t) (some (pair id (pair t e))) none
+def Side : Type 0 := Prod Reading Screen
+def side : FrameSpec -> Pool -> Pool -> Text -> Option Side := fun (f : FrameSpec) (a b : Pool) (s : Text) => bind (readSide copying f a s) (fun (r : Reading) => bind (change b s r) (fun (x : Reading) => some (pair x (inspect s r))))
+def review : FrameSpec -> Pool -> Pool -> Question -> Option Review := fun (f : FrameSpec) (a b : Pool) (q : Question) => bind (side f a b (first (sourceOf q))) (fun (x : Side) => bind (side f a b (first (targetOf q))) (fun (y : Side) => reviewed (first q) (pair (second x) (second y)) (evaluate (pair (first x) (first y)))))
+def readReviews : FrameSpec -> Questions -> Json -> Json -> Option Reviews := fun (f : FrameSpec) (qs : Questions) (j k : Json) => bind (readPacket copying f (schedule f qs) j) (fun (a : Pool) => bind (validate f (isolated (schedule f qs)) k) (fun (b : Pool) => decodeList Question Review (review f a b) qs))
+
+def cueJSON : Option Bool -> Cue -> Json := fun (x : Option Bool) => either (fun (_ : Unit) => jsonNull) (fun (p : Option PersonName) => option (jsonText "ambiguous") (fun (n : PersonName) => objectOf [pair "name" (jsonText n), pair "conflict" (option jsonNull jsonBool x)]) p)
+def evidenceJSON : Reading -> Screen -> Json := fun (r : Reading) (s : Screen) => objectOf [pair "status" (jsonText (first r)), pair "roles" (option jsonNull (fun (b : BoundRoles) => roles3 (first b)) (second r)), pair "from" (cueJSON (first (second s)) (first (first s))), pair "for" (cueJSON (second (second s)) (second (first s))), pair "veto" (jsonBool (veto s))]
+def record : CaseId -> Trial -> Evidence -> Trial -> Json := fun (id : CaseId) (t : Trial) (e : Evidence) (u : Trial) => objectOf [pair "id" (jsonText id), pair "source" (evidenceJSON (first (first t)) (first e)), pair "target" (evidenceJSON (second (first t)) (second e)), pair "operation" (reportActions (second t)), pair "separate" (reportActions (endToEnd t)), pair "guarded" (reportActions (endToEnd u)), pair "proof" (option jsonNull (fun (_ : Claim3) => jsonText id) (claimFor u))]
+def report : Review -> Json := fun (r : Review) => record (first r) (first (second r)) (second (second r)) (second (approved r))
+def finish : Reviews -> AfterProofs := fun (rs : Reviews) (_ : Questions) (_ : Runs3) (ps : Proofs) => publish (objectOf [pair "schema" (jsonText "delivery-direction-screen-v1"), pair "cases" (jsonArray (project Review Json report rs)), pair "proofs" (jsonArray ps)])
+def certify : Verify -> Questions -> Reviews -> Script ExitCode := fun (v : Verify) (qs : Questions) (rs : Reviews) => v qs (finish rs) (project Review Run3 approved rs)
+def runGuard : Text -> Text -> BatchStep := fun (a b : Text) (f : FrameSpec) (qs : Questions) => readArchive a (fun (j : Json) => readArchive b (fun (k : Json) => option (stopWith "invalid-guarded-replay") (certify verified qs) (readReviews f qs j k)))
+def paths : List Bytes -> Script ExitCode := fun (args : List Bytes) => option (stopWith "usage") (fun (q : Text) => option (stopWith "usage") (fun (a : Text) => option (stopWith "usage") (fun (b : Text) => withStudy q (runGuard a b)) (parameter args 2)) (parameter args 1)) (parameter args 0)
+def accepts : List Bytes -> Bool := fun (args : List Bytes) => intEq (natToInt (listLen args)) 3
+def program : List Bytes -> Script ExitCode := fun (args : List Bytes) => boolIf (accepts args) (paths args) (stopWith "usage")
+def decide : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv program) onBreak
+
+-- This entry fills the compiler's 64 source slots.
+def warning : Screen := pair (pair (points "Noa") absent) (pair (some true) none)
+def Outcomes : Type 0 := Prod Trial (Prod Trial Trial)
+def stopTrial : Trial -> Trial := fun (t : Trial) => pair (first t) (gated (second t))
+def oneConflictSuffices : Path (Trial -> Outcomes) (fun (t : Trial) => pair (guard t (pair silent silent)) (pair (guard t (pair warning silent)) (guard t (pair silent warning)))) (fun (t : Trial) => pair t (pair (stopTrial t) (stopTrial t))) := refl
+def twoConflicts : Path (Trial -> Trial) (fun (t : Trial) => guard t (pair warning warning)) stopTrial := refl
+def sameBindings : Path (Text -> Reading -> Screen) inspect (fun (s : Text) (x : Reading) => screen s (bind (second x) (fun (b : BoundRoles) => some (first b)))) := refl
+def proofsBeforeOutput : Path (Verify -> Questions -> Reviews -> Script ExitCode) certify (fun (v : Verify) (qs : Questions) (rs : Reviews) => v qs (finish rs) (project Review Run3 approved rs)) := refl
+def args3 : List Bytes := [b"questions", b"copy", b"status"]
+def keyless : Path (List Bool) [accepts [b"questions", b"copy"], accepts args3, accepts (listAppend args3 [b"answers"])] [false, true, false] := refl
+def blank : Reading := pair "" none
+def failedDecode : Trial := pair (pair blank blank) (pair none (pair none none))
+def consistentRefusal : Trial := pair (pair blank blank) (pair (some none) (pair none none))
+def bothWarnings : Evidence := pair warning warning
+def detectBeforeGate : Path (Prod (Option Review) (Option Review)) (pair (reviewed "S01" bothWarnings failedDecode) (reviewed "S01" bothWarnings consistentRefusal)) (pair none (some (pair "S01" (pair consistentRefusal bothWarnings)))) := refl
+def noKeyArgument : Path (Script ExitCode) (program (listAppend args3 [b"answers"])) (stopWith "usage") := refl

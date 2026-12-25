@@ -1,0 +1,26 @@
+import "ranking-verify.lang" (Run)
+import "neural-verify.lang" (verifyJobs)
+import "neural-io.lang" (onBreak)
+import "output.lang" (stopWith)
+import "status-verify.lang" (Panel, panels, panelLetter)
+import "frame-route.lang" (project)
+
+def panelId : Panel -> Text := either (panelLetter "n" "o" "p") (panelLetter "q" "r" "s")
+def firstPanel : Panel := inl (inl unit)
+def asset : Panel -> Text -> Bytes := fun (p : Panel) (s : Text) => textToBytes "direction/{panelId p}-{s}.json"
+def inputs : Panel -> List Bytes := fun (p : Panel) => ([asset p "questions", asset p "copy-pool", asset p "status-pool"])
+def scoreJob : Panel -> Run := fun (p : Panel) => pair (asset p "results") (listAppend [b"/usr/bin/env", b"langc", b"run", b"status-study.lang", b"score"] (listAppend (inputs p) [asset p "answers"]))
+def proofJob : Panel -> Run := fun (p : Panel) => pair (asset p "proofs") (listAppend [b"/usr/bin/env", b"langc", b"run", b"status-study.lang", b"certificates"] (inputs p))
+def screenJob : Panel -> Run := fun (p : Panel) => pair (asset p "screen") (listAppend [b"/usr/bin/env", b"langc", b"run", b"direction-screen.lang", b"decide"] (inputs p))
+def replayPanel : Panel -> List Run -> List Run := fun (p : Panel) (xs : List Run) => cons (proofJob p) (cons (screenJob p) (cons (scoreJob p) xs))
+def designJob : Run := pair b"direction/design.json" [b"/usr/bin/env", b"langc", b"run", b"direction-design.lang", b"audit"]
+def previous : Run := pair b"direction/j-screen.json" [b"/usr/bin/env", b"langc", b"run", b"direction-screen.lang", b"decide", b"status/j-questions.json", b"status/j-copy-pool.json", b"status/j-status-pool.json"]
+def regression : Run := pair b"direction/regression.json" [b"/usr/bin/env", b"langc", b"run", b"direction-compare.lang", b"regression"]
+def summaryJob : Run := pair b"direction/summary.json" [b"/usr/bin/env", b"langc", b"run", b"direction-compare.lang", b"summarize"]
+def archive : List Run := listAppend [designJob, previous, regression] (fold replayPanel [summaryJob] panels)
+def replayAll : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifyJobs archive) (stopWith "usage"))) onBreak
+
+def files : Path (List Text) (project Panel Text panelId panels) ["n", "o", "p", "q", "r", "s"] := refl
+def panelJob : Path Run (screenJob firstPanel) (pair b"direction/n-screen.json" [b"/usr/bin/env", b"langc", b"run", b"direction-screen.lang", b"decide", b"direction/n-questions.json", b"direction/n-copy-pool.json", b"direction/n-status-pool.json"]) := refl
+def original : Path Run previous (pair b"direction/j-screen.json" [b"/usr/bin/env", b"langc", b"run", b"direction-screen.lang", b"decide", b"status/j-questions.json", b"status/j-copy-pool.json", b"status/j-status-pool.json"]) := refl
+def allJobs : Path (Prod Nat (Prod (Option Run) (Option Run))) (pair (listLen archive) (pair (listGet archive 2) (listGet archive 21))) (pair 22 (pair (some regression) (some summaryJob))) := refl

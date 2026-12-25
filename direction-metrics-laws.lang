@@ -1,0 +1,46 @@
+import "delivery-inference.lang" (Roster)
+import "direction-metrics.lang"
+import "direction-rule.lang" (Screen, silent, absent, points, contested)
+import "status-metrics.lang" (Decision, Target, faithful, mistaken, unsafe, Cases)
+import "mention-contrast.lang" (leftOnly, both)
+
+def wrongWay : Screen := pair (pair (points "Mae") absent) (pair (some true) none)
+def agrees : Screen := pair (pair absent (points "Jo")) (pair none (some false))
+def ambiguous : Screen := pair (pair absent contested) (pair none none)
+def unbound : Screen := pair (pair absent (points "Ed")) (pair none none)
+def oneSide : Evidence := pair silent wrongWay
+def twoSides : Evidence := pair wrongWay wrongWay
+def noTest : Evidence := pair silent ambiguous
+def spare : Evidence := pair agrees silent
+def exact : Decision := pair "021/HNI" true
+def lucky : Decision := pair "021/HNI" false
+def denied : Decision := pair "refuse" false
+def mistakenBlock : Row := pair (pair "N01" (pair "021/HNI" (pair denied lucky))) twoSides
+def faithfulBlock : Row := pair (pair "N02" (pair "021/HNI" (pair exact exact))) oneSide
+def retained : Row := pair (pair "N03" (pair "021/HNI" (pair denied lucky))) noTest
+def gain : Row := pair (pair "N04" (pair "021/HNI" (pair denied exact))) spare
+def bad : Row := pair (pair "N05" (pair "refuse" (pair denied lucky))) oneSide
+def stopped : Row := pair (pair "N06" (pair "refuse" (pair denied denied))) twoSides
+def sample : Rows := [mistakenBlock, faithfulBlock, retained, gain, bad, stopped]
+def noRepair : Path (Decision -> Decision) (applyGate oneSide) (fun (x : Decision) => pair "refuse" (second x)) := refl
+def noInventedGate : Path (Decision -> Decision) (applyGate noTest) (fun (x : Decision) => x) := refl
+def noInventedTransfer : Path (Prod Decision Decision) (pair (applyGate twoSides denied) (applyGate spare denied)) (pair denied denied) := refl
+def beforeAfter : Cases := contrast false sample
+def blockedIDs : Path (Prod (List Text) (Prod (List Text) (List Text))) (pair (lost mistaken beforeAfter) (pair (lost faithful beforeAfter) (lost unsafe beforeAfter))) (pair ["N01", "N05"] (pair ["N02"] ["N05"])) := refl
+def keptIDs : Path (Prod (List Text) (List Text)) (pair (kept mistaken beforeAfter) (kept faithful beforeAfter)) (pair ["N03"] ["N04"]) := refl
+def cueCoverage : Path (List Bool) [untested noTest, unmarked noTest, untested (pair silent unbound), unmarked (pair silent unbound), untested spare, unmarked twoSides, mixed noTest, mixed twoSides] [true, true, true, false, false, false, true, false] := refl
+def quotas : Path Calls (cost 144 2) (pair 142 (pair 284 284)) := refl
+def ok : Calls := pair 2 (pair 4 4)
+def over : Calls := pair 2 (pair 4 5)
+def baseline : Target := pair 2 (pair 1 1)
+def better : Target := pair 3 (pair 1 1)
+def adoption : Path (List Bool) [prefer ok true baseline better, prefer ok false baseline better, prefer over true baseline better, prefer ok true baseline baseline, prefer ok true baseline (pair 3 (pair 2 1)), prefer ok true baseline (pair 3 (pair 1 2))] [true, false, false, false, false, false] := refl
+def actualDecision : Path (List Bool) [choose ok [gain, mistakenBlock], choose ok [gain], choose ok [gain, bad, faithfulBlock], choose ok [gain, mistakenBlock, retained]] [true, false, false, false] := refl
+def cheaperIsAllowed : Path Bool (prefer (pair 2 (pair 4 3)) true baseline better) true := refl
+
+def names : Roster := pair "Noa" (pair "Fern" "Ravi")
+def distinctions : Path (List BindingState) [bindingState names (some names), bindingState names (some (pair "Ravi" (pair "Fern" "Noa"))), bindingState names (some (pair "Fern" (pair "Noa" "Ravi"))), bindingState names (some (pair "Ravi" (pair "June" "Noa"))), bindingState names none] [correctNames, swappedEnds, differentNames, differentNames, none] := refl
+def details : Details := [pair mistakenBlock (pair swappedEnds swappedEnds), pair faithfulBlock (pair correctNames correctNames), pair retained (pair swappedEnds differentNames), pair bad (pair correctNames swappedEnds), pair stopped (pair none correctNames)]
+def subset : Criterion -> List Text := fun (f : Criterion) => identifiers (selectRows f details)
+def reversalCases : Path (Prod (List Text) (Prod (List Text) (List Text))) (pair (subset reversedBoth) (pair (subset reversal) (subset rightRoles))) (pair ["N01"] (pair ["N01", "N03", "N05"] ["N02"])) := refl
+def negativeApprovals : Path (Prod (List Text) (List Text)) (pair (lost onNegative beforeAfter) (kept onNegative beforeAfter)) (pair ["N05"] []) := refl

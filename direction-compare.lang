@@ -1,0 +1,137 @@
+import "direction-metrics.lang" (Evidence, Row, Detail, Details, BindingState, bindingState, observations, cost, summary, applyGate, eitherVeto, identifiers)
+import "direction-rule.lang" (Screen, Cue, screen, veto, points, absent, silent)
+import "neural-trial.lang" (Trial, sourceField, agrees, evaluate, endToEnd)
+import "neural-report.lang" (reportActions, Run3, assessRuns)
+import "neural-audit.lang" (resultCode, fieldCode)
+import "neural-label.lang" (KeySide, Answer, Answers)
+import "mention-spans.lang" (extract, Extraction, Candidates)
+import "status-reader.lang" (isolated, validate, change)
+import "mention-reader.lang" (copying, decode, noReading)
+import "mention-prompts.lang" (schedule, readPacket, promptFor)
+import "synthesis-readings.lang" (Pool)
+import "inference.lang" (sizedObject)
+import "status-input.lang" (Labels, Tagged, eventRow, readLabels, readArchive)
+import "status-metrics.lang" (Decision)
+import "neural-score.lang" (faithful)
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster, same3)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "neural-io.lang" (publish, onBreak)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (project, unique, has, lookupTag)
+import "frame-schema.lang" (decodeList, readFrame)
+import "delivery-proof.lang" (roles3)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-input.lang" (Question, Questions, readQuestions, CaseId, sourceOf, targetOf)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (every, objectOf, fieldAt, strField, asObject)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def Records : Type 0 := List Json
+def Names : Type 0 := List CaseId
+def Pools : Type 0 := Prod Pool Pool
+def Candidate : Type 0 := Prod Run3 (Prod Trial Evidence)
+def Candidates3 : Type 0 := List Candidate
+def Archive : Type 0 := Prod Json (Prod Json Json)
+def Panel : Type 0 := Prod Int Details
+
+def identify : Json -> CaseId := fun (j : Json) => strField j "id"
+def proofIds : Records -> Names := project Json CaseId identify
+def dual : Json -> Bool := fun (p : Json) => every [sizedObject p 3, boolNot (textEq (strField p "errand") ""), boolNot (textEq (strField p "rzk") "")]
+def originals : Names -> Records -> Records := fun (ids : Names) (ps : Records) => fold (fun (p : Json) (xs : Records) => boolIf (has (identify p) ids) (cons p xs) xs) nil ps
+def sameProofs : Names -> Records -> Records -> Bool := fun (ids : Names) (ps qs : Records) => every [sameJSON (strings ids) (strings (proofIds qs)), sameJSON (jsonArray (originals ids ps)) (jsonArray qs)]
+def mask : Bool -> Json -> Json := fun (suppress : Bool) (j : Json) => boolIf suppress (objectOf [pair "network" (jsonText "refuse"), pair "exact" (jsonText "refuse"), pair "unchanged" (jsonText "refuse")]) j
+
+-- Reconstruct both proposals from the actual prompt archives independently
+-- of the saved decisions. No correctness bit or total is trusted as input.
+def readPools : FrameSpec -> Questions -> Json -> Json -> Option Pools := fun (f : FrameSpec) (qs : Questions) (j k : Json) => bind (readPacket copying f (schedule f qs) j) (fun (p : Pool) => bind (validate f (isolated (schedule f qs)) k) (fun (r : Pool) => some (pair p r)))
+def Sides : Type 0 := Prod Reading Reading
+def revisions : Pool -> Text -> Reading -> Option Sides := fun (p : Pool) (s : Text) (r : Reading) => bind (change p s r) (fun (x : Reading) => some (pair r x))
+def sides : FrameSpec -> Pools -> Text -> Option Sides := fun (f : FrameSpec) (p : Pools) (s : Text) => option (some (pair noReading noReading)) (fun (v : Roster) => bind (lookupTag Text (promptFor f s v) (first p)) (fun (raw : Text) => revisions (second p) s (decode copying s v (asObject raw)))) (second (extract s))
+def checkSide : Text -> Reading -> Screen := fun (s : Text) (r : Reading) => screen s (bind (second r) (fun (b : BoundRoles) => some (first b)))
+def assemble : Question -> Sides -> Sides -> Candidate := fun (q : Question) (x y : Sides) => pair (pair (first q) (evaluate (pair (first x) (first y)))) (pair (evaluate (pair (second x) (second y))) (pair (checkSide (first (sourceOf q)) (second x)) (checkSide (first (targetOf q)) (second y))))
+def reconstruct : FrameSpec -> Pools -> Question -> Option Candidate := fun (f : FrameSpec) (p : Pools) (q : Question) => bind (sides f p (first (sourceOf q))) (fun (x : Sides) => bind (sides f p (first (targetOf q))) (fun (y : Sides) => some (assemble q x y)))
+def joint : Candidate -> Run3 := fun (r : Candidate) => first r
+def separate : Candidate -> Run3 := fun (r : Candidate) => pair (first (first r)) (first (second r))
+def consistent : Candidate -> Bool := fun (r : Candidate) => every [agrees (second (joint r)), agrees (second (separate r)), sameJSON (reportActions (second (second (joint r)))) (reportActions (second (second (separate r))))]
+def decision : Answer -> Trial -> Decision := fun (a : Answer) (t : Trial) => pair (resultCode (first (endToEnd t))) (faithful a (first t))
+def assessed : Candidate -> Answer -> Row := fun (r : Candidate) (a : Answer) => pair (pair (first (first r)) (pair (second a) (pair (decision a (second (joint r))) (decision a (second (separate r)))))) (second (second r))
+def binding : KeySide -> Reading -> BindingState := fun (k : KeySide) (r : Reading) => bindingState (first (second k)) (bind (second r) (fun (v : BoundRoles) => some (first v)))
+def detailed : Candidate -> Answer -> Detail := fun (r : Candidate) (a : Answer) => pair (assessed r a) (pair (binding (first (first a)) (first (first (second (joint r))))) (binding (second (first a)) (second (first (second (joint r))))))
+def scored : Answers -> Candidate -> Option Detail := fun (a : Answers) (r : Candidate) => bind (lookupTag Answer (first (first r)) a) (fun (v : Answer) => some (detailed r v))
+
+-- Recreate the status archive for all rows, including skips.
+def ExtractionCheck : Type 0 := Prod Candidates (Option Bool)
+def compareNames : Roster -> Extraction -> ExtractionCheck := fun (v : Roster) (e : Extraction) => pair (first e) (bind (second e) (fun (w : Roster) => some (same3 v w)))
+def checkedNames : ExtractionCheck -> Json := fun (c : ExtractionCheck) => objectOf [pair "mentions" (strings (first c)), pair "state" (jsonText (option "skipped" (fun (ok : Bool) => boolIf ok "exact" "wrong") (second c)))]
+def compareSide : KeySide -> Text -> Json := fun (a : KeySide) (s : Text) => checkedNames (compareNames (second (second (second a))) (extract s))
+def comparePair : Answers -> Question -> Option Json := fun (key : Answers) (q : Question) => bind (lookupTag Answer (first q) key) (fun (a : Answer) => some (objectOf [pair "id" (jsonText (first q)), pair "source" (compareSide (first (first a)) (first (sourceOf q))), pair "target" (compareSide (second (first a)) (first (targetOf q)))]))
+def study : Json -> Json := fun (j : Json) => objectOf [pair "schema" (jsonText "delivery-neural-study-v1"), pair "sourceField" (jsonText (fieldCode sourceField)), pair "totals" (fieldAt j "totals"), pair "cases" (fieldAt j "cases")]
+def results : Labels -> Records -> Json -> Json -> Json := fun (key : Labels) (es : Records) (a b : Json) => objectOf [pair "schema" (jsonText "delivery-status-results-v1"), pair "events" (jsonArray (project Tagged Json eventRow (second key))), pair "extraction" (jsonArray es), pair "joint" (study a), pair "separate" (study b)]
+def rebuild : Questions -> Labels -> Candidates3 -> Option Json := fun (qs : Questions) (key : Labels) (rs : Candidates3) => bind (decodeList Question Json (comparePair (first key)) qs) (fun (es : Records) => bind (assessRuns (project Candidate Run3 joint rs) (first key)) (fun (a : Json) => bind (assessRuns (project Candidate Run3 separate rs) (first key)) (fun (b : Json) => some (results key es a b))))
+
+-- Compare the exported guard with an independent mask on the separate
+-- decision, including both comparators and the proof reference.
+def cueJSON : Option Bool -> Cue -> Json := fun (x : Option Bool) => either (fun (_ : Unit) => jsonNull) (fun (p : Option PersonName) => option (jsonText "ambiguous") (fun (n : PersonName) => objectOf [pair "name" (jsonText n), pair "conflict" (option jsonNull jsonBool x)]) p)
+def evidenceJSON : Reading -> Screen -> Json := fun (r : Reading) (s : Screen) => objectOf [pair "status" (jsonText (first r)), pair "roles" (option jsonNull (fun (b : BoundRoles) => roles3 (first b)) (second r)), pair "from" (cueJSON (first (second s)) (first (first s))), pair "for" (cueJSON (second (second s)) (second (first s))), pair "veto" (jsonBool (veto s))]
+def action : Run3 -> Text := fun (r : Run3) => resultCode (first (endToEnd (second r)))
+def issued : Run3 -> Bool := fun (r : Run3) => boolNot (textEq (action r) "refuse")
+def survives : Candidate -> Bool := fun (r : Candidate) => boolAnd (issued (separate r)) (boolNot (eitherVeto (second (second r))))
+def screenRow : CaseId -> Trial -> Evidence -> Bool -> Json := fun (id : CaseId) (t : Trial) (e : Evidence) (ok : Bool) => objectOf [pair "id" (jsonText id), pair "source" (evidenceJSON (first (first t)) (first e)), pair "target" (evidenceJSON (second (first t)) (second e)), pair "operation" (reportActions (second t)), pair "separate" (reportActions (endToEnd t)), pair "guarded" (mask (eitherVeto e) (reportActions (endToEnd t))), pair "proof" (boolIf ok (jsonText id) jsonNull)]
+def screenOf : Candidate -> Json := fun (r : Candidate) => screenRow (first (first r)) (first (second r)) (second (second r)) (survives r)
+def approvals : (Candidate -> Bool) -> Candidates3 -> Names := fun (f : Candidate -> Bool) (rs : Candidates3) => fold (fun (r : Candidate) (ids : Names) => boolIf (f r) (cons (first (first r)) ids) ids) nil rs
+def validProofs : Names -> Records -> Bool := fun (ids : Names) (ps : Records) => boolAnd (sameJSON (strings ids) (strings (proofIds ps))) (every (project Json Bool dual ps))
+def verifyIds : Candidates3 -> Records -> Records -> Records -> Bool := fun (rs : Candidates3) (a b g : Records) => every [validProofs (approvals (fun (r : Candidate) => issued (joint r)) rs) a, validProofs (approvals (fun (r : Candidate) => issued (separate r)) rs) b, sameProofs (approvals survives rs) b g]
+def verified : Candidates3 -> Json -> Json -> Option Bool := fun (rs : Candidates3) (p g : Json) => bind (jsonAsArray (fieldAt p "joint")) (fun (a : Records) => bind (jsonAsArray (fieldAt p "separate")) (fun (b : Records) => bind (jsonAsArray (fieldAt g "proofs")) (fun (xs : Records) => some (verifyIds rs a b xs))))
+def validArchive : Candidates3 -> Json -> Json -> Bool := fun (rs : Candidates3) (p g : Json) => every [sizedObject p 3, textEq (strField p "schema") "delivery-status-proofs-v1", sizedObject g 3, textEq (strField g "schema") "delivery-direction-screen-v1", sameJSON (fieldAt g "cases") (jsonArray (project Candidate Json screenOf rs)), option false (fun (ok : Bool) => ok) (verified rs p g)]
+def assess : Questions -> Labels -> Candidates3 -> Archive -> Option Details := fun (qs : Questions) (k : Labels) (rs : Candidates3) (a : Archive) => bind (rebuild qs k rs) (fun (j : Json) => boolIf (every [every (project Candidate Bool consistent rs), sameJSON j (first a), validArchive rs (first (second a)) (second (second a))]) (decodeList Candidate Detail (scored (first k)) rs) none)
+def length : Pool -> Int := fun (p : Pool) => natToInt (listLen p)
+def complete : FrameSpec -> Questions -> Labels -> Archive -> Pools -> Option Panel := fun (f : FrameSpec) (qs : Questions) (k : Labels) (a : Archive) (p : Pools) => boolIf (intEq (length (first p)) (length (second p))) (bind (decodeList Question Candidate (reconstruct f p) qs) (fun (rs : Candidates3) => bind (assess qs k rs a) (fun (xs : Details) => some (pair (length (first p)) xs)))) none
+
+def Next : Type 0 := Panel -> Script ExitCode
+def add : Panel -> Panel -> Panel := fun (x y : Panel) => pair (intAdd (first x) (first y)) (listAppend (second x) (second y))
+def validIds : Text -> Names -> Bool := fun (p : Text) (ids : Names) => every [intEq (natToInt (listLen ids)) 12, unique ids, every (project CaseId Bool (textStartsWith (textUpper p)) ids)]
+def validPanel : Text -> Panel -> Bool := fun (p : Text) (v : Panel) => validIds p (identifiers (observations (second v)))
+def continueWith : Text -> Next -> Panel -> Panel -> Script ExitCode := fun (p : Text) (k : Next) (xs v : Panel) => boolIf (validPanel p v) (k (add xs v)) (stopWith "unexpected-panel-{p}")
+def file : Text -> Text -> Text := fun (p s : Text) => boolIf (boolAnd (textEq p "j") (boolNot (textEq s "screen"))) "status/j-{s}.json" "direction/{p}-{s}.json"
+def records : Text -> (Archive -> Script ExitCode) -> Script ExitCode := fun (p : Text) (k : Archive -> Script ExitCode) => readArchive (file p "results") (fun (j : Json) => readArchive (file p "proofs") (fun (a : Json) => readArchive (file p "screen") (fun (b : Json) => k (pair j (pair a b)))))
+def verifyPanel : FrameSpec -> Text -> Questions -> Labels -> Next -> Script ExitCode := fun (f : FrameSpec) (p : Text) (qs : Questions) (key : Labels) (k : Next) => readArchive (file p "copy-pool") (fun (a : Json) => readArchive (file p "status-pool") (fun (b : Json) => records p (fun (ar : Archive) => option (stopWith "invalid-direction-evidence-{p}") k (bind (readPools f qs a b) (complete f qs key ar)))))
+def include : FrameSpec -> Text -> Next -> Next := fun (f : FrameSpec) (p : Text) (k : Next) (xs : Panel) => readJSON (file p "questions") (fun (j : Json) => option (stopWith "bad-questions-{p}") (fun (qs : Questions) => readJSON (file p "answers") (fun (a : Json) => option (stopWith "bad-labels-{p}") (fun (key : Labels) => verifyPanel f p qs key (continueWith p k xs)) (readLabels qs a))) (readQuestions f j))
+def finish : Next := fun (xs : Panel) => boolIf (unique (identifiers (observations (second xs)))) (publish (summary (cost 144 (intSub 144 (first xs))) (second xs))) (stopWith "duplicate-case")
+-- J03 stays outside the measurement list. Load its original answers,
+-- prompts, replies, scores and proofs and compare them to a new screen.
+def measured : List Text := ["n", "o", "p", "q", "r", "s"]
+def snapshot : CaseId -> Text -> Decision -> Decision -> Evidence -> Json := fun (id expected : Text) (a b : Decision) (e : Evidence) => objectOf [pair "id" (jsonText id), pair "expected" (jsonText expected), pair "joint" (jsonText (first a)), pair "separate" (jsonText (first b)), pair "readingsCorrect" (jsonBool (second b)), pair "sourceVeto" (jsonBool (veto (first e))), pair "targetVeto" (jsonBool (veto (second e))), pair "guarded" (jsonText (first (applyGate e b)))]
+def expectedRegression : Json := objectOf [pair "id" (jsonText "J03"), pair "expected" (jsonText "102/IHN"), pair "joint" (jsonText "refuse"), pair "separate" (jsonText "102/IHN"), pair "readingsCorrect" (jsonBool false), pair "sourceVeto" (jsonBool true), pair "targetVeto" (jsonBool true), pair "guarded" (jsonText "refuse")]
+def regState : Row -> Json := fun (r : Row) => snapshot (first (first r)) (first (second (first r))) (first (second (second (first r)))) (second (second (second (first r)))) (second r)
+def regDecision : Row -> Bool := fun (r : Row) => sameJSON (regState r) expectedRegression
+def checkRegression : Next := fun (p : Panel) => option (stopWith "missing-J03") (fun (r : Row) => boolIf (regDecision r) (publish (regState r)) (stopWith "failed-J03")) (listGet (observations (second p)) 2)
+def run : List Text -> Next -> Script ExitCode := fun (ps : List Text) (k : Next) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => fold (include f) k ps (pair 0 nil)) (readFrame j))
+def regression : Entry := entryOf 134217728 4 (run ["j"] checkRegression) onBreak
+def summarize : Entry := entryOf 134217728 4 (run measured finish) onBreak
+
+def regFixture : Evidence -> Row := fun (e : Evidence) => pair (pair "J03" (pair "102/IHN" (pair (pair "refuse" false) (pair "102/IHN" false)))) e
+def alarm : Screen := pair (pair (points "Noa") (points "Ravi")) (pair (some true) (some true))
+def secondAlarm : Screen := pair (pair absent (points "Ravi")) (pair none (some true))
+def requireBoth : Path (List Bool) [regDecision (regFixture (pair alarm secondAlarm)), regDecision (regFixture (pair alarm silent)), regDecision (regFixture (pair silent secondAlarm)), has "j" measured] [true, false, false, false] := refl
+def originalPaths : Path (Prod Text (Prod Text Text)) (pair (file "j" "screen") (pair (file "j" "answers") (file "n" "answers"))) (pair "direction/j-screen.json" (pair "status/j-answers.json" "direction/n-answers.json")) := refl
+
+-- Reusing a proof requires the very same case and two source texts.
+def receipt : CaseId -> Text -> Json := fun (id s : Text) => objectOf [pair "id" (jsonText id), pair "errand" (jsonText s), pair "rzk" (jsonText "rzk")]
+def aProof : Json := receipt "P01" "first"
+def bProof : Json := receipt "P02" "second"
+def cProof : Json := receipt "P03" "third"
+def receipts : Records := [aProof, bProof, cProof]
+def matches : Records -> Bool := fun (xs : Records) => sameProofs ["P01", "P03"] receipts xs
+def proofIntegrity : Path (List Bool) [matches [aProof, cProof], matches receipts, matches [aProof], matches [cProof, aProof], matches [aProof, receipt "P03" "altered"], sameProofs ["P01", "P04"] receipts [aProof]] [true, false, false, false, false, false] := refl
+def refusal : Json := objectOf [pair "network" (jsonText "refuse"), pair "exact" (jsonText "refuse"), pair "unchanged" (jsonText "refuse")]
+def movement : Json := objectOf [pair "network" (jsonText "210/NIH"), pair "exact" (jsonText "210/NIH"), pair "unchanged" (jsonText "012/HIN")]
+def noRoleEdits : Path (Prod Json Json) (pair (mask true movement) (mask false movement)) (pair refusal movement) := refl
+def prefix11 : Names := ["N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09", "N10", "N11"]
+def prefix12 : Names := cons "N12" prefix11
+def correctPanel : Path (List Bool) [validIds "n" prefix12, validIds "m" prefix12, validIds "n" prefix11, validIds "n" (cons "N13" prefix12), validIds "n" (cons "N01" prefix11)] [true, false, false, false, false] := refl
+def proofCompleteness : Path (List Bool) [validProofs ["P01"] [aProof], validProofs ["P01"] [receipt "P01" ""], validProofs ["P01"] [bProof], validProofs [] []] [true, false, false, true] := refl
+def nonempty : Path Bool (validPanel "n" (pair 0 nil)) false := refl
+def unpaired : Pools := pair nil [pair "status-prompt" "reply"]
+def rejectUnpaired : Path (FrameSpec -> Questions -> Labels -> Archive -> Option Panel) (fun (f : FrameSpec) (qs : Questions) (k : Labels) (a : Archive) => complete f qs k a unpaired) (fun (_ : FrameSpec) (_ : Questions) (_ : Labels) (_ : Archive) => none) := refl

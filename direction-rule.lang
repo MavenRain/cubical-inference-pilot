@@ -1,0 +1,34 @@
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster)
+import "mention-spans.lang" (extract)
+import "spans.lang" (Slot, tokenHits)
+import "frame-route.lang" (has)
+
+-- A cue is absent, contested, or names exactly one admitted participant.
+def Cue : Type 0 := Sum Unit (Option PersonName)
+def absent : Cue := inl unit
+def contested : Cue := inr none
+def points : PersonName -> Cue := fun (p : PersonName) => inr (some p)
+def Cues : Type 0 := Prod Cue Cue
+def emptyCues : Cues := pair absent absent
+
+-- Sender first, recipient second. A comparison exists only for a
+-- resolved cue and a bound reading. True means contradiction.
+def Tests : Type 0 := Prod (Option Bool) (Option Bool)
+def Screen : Type 0 := Prod Cues Tests
+def silent : Screen := pair emptyCues (pair none none)
+def remember : PersonName -> Cue -> Cue := fun (p : PersonName) => either (fun (_ : Unit) => points p) (fun (v : Option PersonName) => option contested (fun (q : PersonName) => boolIf (textEq p q) (points p) contested) v)
+def mark : Text -> PersonName -> Cues -> Cues := fun (word : Text) (p : PersonName) (c : Cues) => boolIf (textEq word "from") (pair (remember p (first c)) (second c)) (boolIf (textEq word "for") (pair (first c) (remember p (second c))) c)
+
+-- Keep the actual gap between tokens. Punctuation breaks adjacency.
+def Scan : Type 0 := Prod (Option Slot) Cues
+def observe : Text -> List PersonName -> Slot -> Cues -> Slot -> Cues := fun (s : Text) (names : List PersonName) (h : Slot) (c : Cues) (n : Slot) => boolIf (boolAnd (has (foundValue n) names) (textEq (textTrim (textSlice s (foundEnd h) (foundStart n))) "")) (mark (textLower (foundValue h)) (foundValue n) c) c
+def scanStep : Text -> List PersonName -> Slot -> Scan -> Scan := fun (s : Text) (names : List PersonName) (h : Slot) (r : Scan) => pair (some h) (option (second r) (observe s names h (second r)) (first r))
+def startScan : Scan := pair none emptyCues
+def signals : Text -> Roster -> Cues := fun (s : Text) (r : Roster) => second (fold (scanStep s [first r, first (second r), second (second r)]) startScan (tokenHits s))
+def resolve : Cue -> Option PersonName := either (fun (_ : Unit) => none) (fun (x : Option PersonName) => x)
+def contradict : PersonName -> Cue -> Option Bool := fun (p : PersonName) (c : Cue) => bind (resolve c) (fun (q : PersonName) => some (boolNot (textEq p q)))
+def examine : Option Roster -> Cues -> Screen := fun (r : Option Roster) (c : Cues) => pair c (option (pair none none) (fun (b : Roster) => pair (contradict (first b) (first c)) (contradict (second (second b)) (second c))) r)
+def screen : Text -> Option Roster -> Screen := fun (s : Text) (r : Option Roster) => examine r (option emptyCues (signals s) (second (extract s)))
+def positiveTest : Option Bool -> Bool := option false (fun (x : Bool) => x)
+def veto : Screen -> Bool := fun (v : Screen) => boolOr (positiveTest (first (second v))) (positiveTest (second (second v)))

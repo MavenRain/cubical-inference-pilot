@@ -1,0 +1,83 @@
+import "delivery-inference.lang" (Roster, same3)
+import "direction-rule.lang" (Cue, Screen, veto, resolve)
+import "status-metrics.lang" (Decision, Decisions, Case, Cases, Classify, Pick, Target, faithful, mistaken, unsafe, misses, which, countsFor, improves, howMany)
+import "mention-contrast.lang" (ActionCode, leftOnly, rightOnly, both, won)
+import "synthesis-input.lang" (CaseId)
+import "synthesis-score.lang" (one, Counts, countJSON, number)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (project)
+import "checking.lang" (every, objectOf)
+import "embedding.lang" (PersonName)
+
+-- One shared pair of copied role assignments. The case carries both
+-- original decisions and each screen keeps its own two comparisons.
+def Evidence : Type 0 := Prod Screen Screen
+def Row : Type 0 := Prod Case Evidence
+def Rows : Type 0 := List Row
+def Filter : Type 0 := Evidence -> Bool
+def Calls : Type 0 := Prod Int (Prod Int Int)
+def eitherVeto : Filter := fun (e : Evidence) => boolOr (veto (first e)) (veto (second e))
+def twoVetoes : Filter := fun (e : Evidence) => boolAnd (veto (first e)) (veto (second e))
+def clear : Filter := fun (e : Evidence) => boolNot (eitherVeto e)
+def applies : Screen -> Bool := fun (s : Screen) => boolOr (option false (fun (_ : Bool) => true) (first (second s))) (option false (fun (_ : Bool) => true) (second (second s)))
+def untested : Filter := fun (e : Evidence) => boolNot (boolOr (applies (first e)) (applies (second e)))
+def named : Cue -> Bool := fun (c : Cue) => option false (fun (_ : PersonName) => true) (resolve c)
+def disputed : Cue -> Bool := either (fun (_ : Unit) => false) (fun (p : Option PersonName) => option true (fun (_ : PersonName) => false) p)
+def anyCue : (Cue -> Bool) -> Screen -> Bool := fun (f : Cue -> Bool) (s : Screen) => boolOr (f (first (first s))) (f (second (first s)))
+def unmarked : Filter := fun (e : Evidence) => boolNot (boolOr (anyCue named (first e)) (anyCue named (second e)))
+def mixed : Filter := fun (e : Evidence) => boolOr (anyCue disputed (first e)) (anyCue disputed (second e))
+def retain : Filter -> Rows -> Rows := fun (f : Filter) (xs : Rows) => fold (fun (r : Row) (ys : Rows) => boolIf (f (second r)) (cons r ys) ys) nil xs
+def identifiers : Rows -> List CaseId := project Row CaseId (fun (r : Row) => first (first r))
+
+-- Select the joint or the separate arm as the left member. The right
+-- member always uses the separate reading with only a possible refusal.
+def applyGate : Evidence -> Decision -> Decision := fun (e : Evidence) (x : Decision) => boolIf (eitherVeto e) (pair "refuse" (second x)) x
+def pairWithGuard : Bool -> Evidence -> Decisions -> Decisions := fun (joint : Bool) (e : Evidence) (ds : Decisions) => pair (boolIf joint (first ds) (second ds)) (applyGate e (second ds))
+def comparison : Bool -> Row -> Case := fun (joint : Bool) (r : Row) => pair (first (first r)) (pair (first (second (first r))) (pairWithGuard joint (second r) (second (second (first r)))))
+def contrast : Bool -> Rows -> Cases := fun (joint : Bool) => project Row Case (comparison joint)
+def lost : Classify -> Cases -> List CaseId := fun (test : Classify) => which test leftOnly
+def kept : Classify -> Cases -> List CaseId := fun (test : Classify) => which test both
+def cost : Int -> Int -> Calls := fun (sides skips : Int) => pair (intSub sides skips) (pair (intMul 2 (intSub sides skips)) (intMul 2 (intSub sides skips)))
+def prefer : Calls -> Bool -> Target -> Target -> Bool := fun (c : Calls) (blocked : Bool) (a b : Target) => every [blocked, improves a b, intLe (second (second c)) (first (second c))]
+def compareJoint : Calls -> Bool -> Cases -> Bool := fun (c : Calls) (blocked : Bool) (xs : Cases) => prefer c blocked (countsFor first xs) (countsFor second xs)
+def choose : Calls -> Rows -> Bool := fun (c : Calls) (rs : Rows) => compareJoint c (intLt 0 (natToInt (listLen (lost mistaken (contrast false rs))))) (contrast true rs)
+
+def issued : Classify := fun (_ : ActionCode) (d : Decision) => boolNot (textEq (first d) "refuse")
+def exactMovement : Classify := fun (k : ActionCode) (d : Decision) => won k (first d)
+def mistakenHit : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (exactMovement k d) (mistaken k d)
+def count : Cases -> Pick -> Classify -> Json := fun (xs : Cases) (p : Pick) (f : Classify) => jsonInt (howMany f p xs)
+-- Classify the shared role proposal only during scoring. Distinguish
+-- an exact sender/recipient exchange from all other binding errors.
+def BindingState : Type 0 := Option (Sum Unit (Sum Unit Unit))
+def correctNames : BindingState := some (inl unit)
+def swappedEnds : BindingState := some (inr (inl unit))
+def differentNames : BindingState := some (inr (inr unit))
+def Bindings : Type 0 := Prod BindingState BindingState
+def Detail : Type 0 := Prod Row Bindings
+def Details : Type 0 := List Detail
+def observations : Details -> Rows := project Detail Row first
+def Criterion : Type 0 := Bindings -> Bool
+def exchangeEnds : Roster -> Roster := fun (a : Roster) => pair (second (second a)) (pair (first (second a)) (first a))
+def bindingState : Roster -> Option Roster -> BindingState := fun (a : Roster) => option none (fun (b : Roster) => boolIf (same3 a b) correctNames (boolIf (same3 (exchangeEnds a) b) swappedEnds differentNames))
+def boundCorrect : BindingState -> Bool := option false (either (fun (_ : Unit) => true) (fun (_ : Sum Unit Unit) => false))
+def reversed : BindingState -> Bool := option false (either (fun (_ : Unit) => false) (either (fun (_ : Unit) => true) (fun (_ : Unit) => false)))
+def missing : BindingState -> Bool := option true (fun (_ : Sum Unit (Sum Unit Unit)) => false)
+def other : BindingState -> Bool := fun (s : BindingState) => boolNot (boolOr (missing s) (boolOr (boundCorrect s) (reversed s)))
+def reversedBoth : Criterion := fun (b : Bindings) => boolAnd (reversed (first b)) (reversed (second b))
+def reversal : Criterion := fun (b : Bindings) => boolOr (reversed (first b)) (reversed (second b))
+def rightRoles : Criterion := fun (b : Bindings) => boolAnd (boundCorrect (first b)) (boundCorrect (second b))
+def selectRows : Criterion -> Details -> Rows := fun (f : Criterion) (ds : Details) => fold (fun (d : Detail) (xs : Rows) => boolIf (f (second d)) (cons (first d) xs) xs) nil ds
+def onNegative : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (textEq k "refuse") (issued k d)
+def bindingIds : Details -> Criterion -> Json := fun (ds : Details) (f : Criterion) => strings (identifiers (selectRows f ds))
+def breakdown : Details -> (Bindings -> BindingState) -> Json := fun (ds : Details) (pick : Bindings -> BindingState) => objectOf [pair "reversed" (bindingIds ds (fun (b : Bindings) => reversed (pick b))), pair "otherError" (bindingIds ds (fun (b : Bindings) => other (pick b))), pair "unbound" (bindingIds ds (fun (b : Bindings) => missing (pick b)))]
+def roles : Details -> Json := fun (ds : Details) => objectOf [pair "source" (breakdown ds first), pair "target" (breakdown ds second), pair "reversedBoth" (bindingIds ds reversedBoth), pair "allRolesCorrect" (bindingIds ds rightRoles), pair "blockedWithReversal" (strings (lost issued (contrast false (selectRows reversal ds)))), pair "retainedWithReversal" (strings (kept issued (contrast false (selectRows reversal ds))))]
+
+def arm : Cases -> Pick -> Json := fun (xs : Cases) (p : Pick) => objectOf [pair "issued" (count xs p issued), pair "exactTransfers" (count xs p exactMovement), pair "faithfulTransfers" (count xs p faithful), pair "falseTransfers" (count xs p unsafe), pair "approvalsOnNegatives" (count xs p onNegative), pair "approvedWithReadingError" (count xs p mistaken), pair "exactWithReadingError" (count xs p mistakenHit), pair "missed" (count xs p misses)]
+def Outcomes : Type 0 := Classify -> Cases -> List CaseId
+def selected : Outcomes -> Cases -> Json := fun (f : Outcomes) (xs : Cases) => objectOf [pair "all" (strings (f issued xs)), pair "faithful" (strings (f faithful xs)), pair "mistaken" (strings (f mistaken xs)), pair "falseTransfers" (strings (f unsafe xs)), pair "approvalsOnNegatives" (strings (f onNegative xs)), pair "exactWithReadingError" (strings (f mistakenHit xs))]
+def gains : Outcomes := fun (test : Classify) => which test rightOnly
+def noEvidence : Rows -> Json := fun (rs : Rows) => objectOf [pair "cases" (strings (identifiers rs)), pair "retained" (selected kept (contrast false rs))]
+def flags : Rows -> Json := fun (rs : Rows) => objectOf [pair "sourceVeto" (strings (identifiers (retain (fun (e : Evidence) => veto (first e)) rs))), pair "targetVeto" (strings (identifiers (retain (fun (e : Evidence) => veto (second e)) rs))), pair "bothVeto" (strings (identifiers (retain twoVetoes rs))), pair "ambiguous" (strings (identifiers (retain mixed rs))), pair "noResolvedCue" (noEvidence (retain unmarked rs)), pair "noComparison" (noEvidence (retain untested rs))]
+def costs : Calls -> Json := fun (c : Calls) => objectOf [pair "joint" (jsonInt (first c)), pair "separate" (jsonInt (first (second c))), pair "guarded" (jsonInt (second (second c)))]
+def report : Calls -> Details -> Rows -> Json := fun (c : Calls) (ds : Details) (rs : Rows) => objectOf [pair "schema" (jsonText "delivery-direction-comparison-v1"), pair "cases" (jsonInt (natToInt (listLen rs))), pair "calls" (costs c), pair "joint" (arm (contrast true rs) first), pair "separate" (arm (contrast false rs) first), pair "guarded" (arm (contrast false rs) second), pair "blocked" (selected lost (contrast false rs)), pair "retained" (selected kept (contrast false rs)), pair "gainedOverJoint" (selected gains (contrast true rs)), pair "lostFromJoint" (selected lost (contrast true rs)), pair "roles" (roles ds), pair "cues" (flags rs), pair "preferGuarded" (jsonBool (choose c rs))]
+def summary : Calls -> Details -> Json := fun (c : Calls) (ds : Details) => report c ds (observations ds)

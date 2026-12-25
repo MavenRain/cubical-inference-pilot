@@ -1,0 +1,18 @@
+import "direction-rule.lang"
+import "delivery-inference.lang" (Roster)
+
+def forward : Option Roster := some (pair "Noa" (pair "Fern" "Ravi"))
+def backward : Option Roster := some (pair "Ravi" (pair "Fern" "Noa"))
+def jSource : Text := "For Ravi, Fern left with the parcel from Noa at noon."
+def jTarget : Text := "Fern set out for Ravi with Noa's parcel on board."
+def bothCues : Cues := pair (points "Noa") (points "Ravi")
+def targetCues : Cues := pair absent (points "Ravi")
+def confirms : Tests := pair (some false) (some false)
+def contradicts : Tests := pair (some true) (some true)
+def honest : Path (Prod Screen Screen) (pair (screen jSource forward) (screen jTarget forward)) (pair (pair bothCues confirms) (pair targetCues (pair none (some false)))) := refl
+def j03 : Path (Prod Screen Screen) (pair (screen jSource backward) (screen jTarget backward)) (pair (pair bothCues contradicts) (pair targetCues (pair none (some true)))) := refl
+def abstain : Path Screen (screen jSource none) (pair bothCues (pair none none)) := refl
+def ignored : Path (List Screen) [screen "Noa sent Fern to Ravi from the pier for noon." backward, screen "Fern left from Noa's house for Ravi’s street." backward, screen "From, Noa sent Fern to Ravi." backward, screen "Fern left from noa for Ravi." backward, screen "Noa sent Fern to Ravi from Oslo." backward] [silent, silent, silent, silent, silent] := refl
+def spacing : Path Screen (screen "Fern took a box from\tNoa for  Ravi." forward) (pair bothCues confirms) := refl
+def conflicts : Path (Prod Screen Screen) (pair (screen "From Noa, from Fern, a package for Ravi." backward) (screen "Ravi accepted a bag for Fern for Noa." backward)) (pair (pair (pair contested (points "Ravi")) (pair none (some true))) (pair (pair absent contested) (pair none none))) := refl
+def vetoes : Path (List Bool) [veto (screen jSource forward), veto (screen jTarget backward), veto (screen "Ravi received a package from Noa via Fern." backward), veto (screen jSource none), veto (screen "From Noa, from Fern, a package reached Ravi." backward), veto silent] [false, true, true, false, false, false] := refl
