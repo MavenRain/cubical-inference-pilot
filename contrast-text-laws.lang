@@ -1,0 +1,15 @@
+import "contrast-text.lang"
+import "delivery-inference.lang" (Roster)
+import "frame-model.lang" (Status)
+import "frame-route.lang" (project)
+import "clause-rule.lang" (review)
+import "clause-rule-laws.lang" (direct, proposed)
+
+def names3 : Roster := pair "Ann" (pair "Anna" "Lee")
+def subject : Text := "Anna has taken Ann’s letter to Lee."
+def senderFirst : Text := "Ann sent the letter to Lee with Anna."
+def roleSpans : Path (List Masked) (project Text Masked (fun (s : Text) => substitute s names3) [subject, senderFirst, "Lee got Ann's letter via Anna.", "From Ann, via Anna, to Lee.", "Ann sent it to Lee. Anna met Lee.", "Ann and Anna sent the letter.", "Ann and Anna sent it to lee.", "Ben sent Ann's letter with Anna to Lee."]) [some "The courier has taken the sender’s letter to the recipient.", some "The sender sent the letter to the recipient with the courier.", some "The recipient got the sender's letter via the courier.", some "From the sender, via the courier, to the recipient.", none, none, none, none] := refl
+def alternate : Roster := pair "Lee" (pair "Anna" "Ann")
+def proposalOnly : Path (List Masked) (project Roster Masked (substitute subject) [alternate, pair "Ann" (pair "Ann" "Lee"), pair "Ann" (pair "X" "Lee")]) [some "The courier has taken the recipient’s letter to the sender.", none, none] := refl
+def allowed : Path (List Masked) (project Status Masked (fun (s : Status) => consider subject s (some names3)) ["planned", "completed", "cancelled", "?", "", "Planned"]) [some "The courier has taken the sender’s letter to the recipient.", none, none, none, none, none] := refl
+def afterRule : Path (List Masked) [query direct proposed, query direct (first (review direct proposed)), query direct (pair "planned" none)] [some "The sender sent the map via the courier to the recipient.", none, none] := refl

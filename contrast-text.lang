@@ -1,0 +1,16 @@
+import "neural-reading.lang" (Reading, BoundRoles)
+import "frame-model.lang" (Status)
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster, different3)
+import "clause-rule.lang" (admits)
+import "mention-spans.lang" (extract)
+import "spans.lang" (uniqueHit, tokenHits, Slot)
+
+-- Only the comparison sees a role in place of a person's name.
+def Masked : Type 0 := Option Text
+def label : Roster -> Slot -> Text := fun (r : Roster) (h : Slot) => boolIf (textEq (foundValue h) (first r)) "sender" (boolIf (textEq (foundValue h) (first (second r))) "courier" "recipient")
+def render : Text -> Roster -> Slot -> Slot -> Slot -> Text := fun (s : Text) (r : Roster) (a b c : Slot) => "{textSlice s 0 (foundStart a)}{boolIf (intEq (natToInt (foundStart a)) 0) "The" "the"} {label r a}{textSlice s (foundEnd a) (foundStart b)}the {label r b}{textSlice s (foundEnd b) (foundStart c)}the {label r c}{textSlice s (foundEnd c) (textLen s)}"
+def replaceMentions : Text -> Roster -> List Slot -> PersonName -> PersonName -> PersonName -> Masked := fun (s : Text) (r : Roster) (hits : List Slot) (a b c : PersonName) => boolIf (boolAnd (different3 (first r) (first (second r)) (second (second r))) (admits [a, b, c] r)) (bind (uniqueHit hits a) (fun (x : Slot) => bind (uniqueHit hits b) (fun (y : Slot) => bind (uniqueHit hits c) (fun (z : Slot) => some (render s r x y z))))) none
+def substitute : Text -> Roster -> Masked := fun (s : Text) (r : Roster) => bind (second (extract s)) (fun (order : Roster) => replaceMentions s r (tokenHits s) (first order) (first (second order)) (second (second order)))
+def consider : Text -> Status -> Option Roster -> Masked := fun (s : Text) (status : Status) (names : Option Roster) => boolIf (textEq status "planned") (bind names (substitute s)) none
+def query : Text -> Reading -> Masked := fun (s : Text) (r : Reading) => consider s (first r) (bind (second r) (fun (v : BoundRoles) => some (first v)))

@@ -1,0 +1,28 @@
+import "contrast-bank.lang" (bank)
+import "report-facts.lang" (Briefs, Brief, Fact, actors, description, origin, destination, completed, mayMove, change, swapSC, swapSR, swapCR)
+import "report-sheet.lang" (Assignment, Handout, Schedule, left, right, deal, byTicket, line, intact)
+import "delivery-inference.lang" (same3)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+import "neural-io.lang" (onBreak, publish)
+
+def Names : Type 0 := List Text
+def kinds : Names := ["dispatched", "departed", "received", "planned", "cancelled", "conditional", "negated"]
+def designs : Names := ["dispatched/dispatched", "dispatched/departed", "dispatched/received", "departed/dispatched", "departed/departed", "departed/received", "received/dispatched", "received/departed", "received/received", "sender/courier", "sender/recipient", "courier/recipient", "planned", "cancelled", "conditional", "negated"]
+def kind : Fact -> Text := fun (f : Fact) => description (first f)
+def category : Fact -> Fact -> Text := fun (a b : Fact) => boolIf (mayMove a b) "{kind a}/{kind b}" (boolIf (same3 (actors a) (actors b)) (boolIf (completed a) (kind b) (kind a)) (boolIf (same3 (change (actors a) swapSC) (actors b)) "sender/courier" (boolIf (same3 (change (actors a) swapSR) (actors b)) "sender/recipient" (boolIf (same3 (change (actors a) swapCR) (actors b)) "courier/recipient" "invalid"))))
+def group : Brief -> Text := fun (b : Brief) => category (origin b) (destination b)
+def frequency : Names -> Text -> Int := fun (xs : Names) (name : Text) => fold (fun (s : Text) (n : Int) => boolIf (textEq name s) (intAdd n 1) n) 0 xs
+def counts : Names -> Names -> List Int := fun (ks xs : Names) => project Text Int (frequency xs) ks
+def tally : Briefs -> Prod (List Int) (Prod (List Int) (List Int)) := fun (xs : Briefs) => pair (counts kinds (project Brief Text (fun (v : Brief) => kind (origin v)) xs)) (pair (counts kinds (project Brief Text (fun (v : Brief) => kind (destination v)) xs)) (counts designs (project Brief Text group xs)))
+def balance : List Int := [20, 20, 20, 3, 3, 3, 3]
+def design : Path (Prod (List Int) (Prod (List Int) (List Int))) (tally bank) (pair balance (pair balance [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 6, 6, 6, 6])) := refl
+def ticketNumbers : Assignment -> Prod Int Int := fun (x : Assignment) => pair (first (left x)) (first (right x))
+def alignment : Path (Prod Int Int) (option (pair 0 0) ticketNumbers (listGet (deal bank) 0)) (pair 172 225) := refl
+
+def index : Assignment -> Json := fun (x : Assignment) => objectOf [pair "id" (jsonText (first x)), pair "source" (jsonInt (first (ticketNumbers x))), pair "target" (jsonInt (second (ticketNumbers x)))]
+def histogram : Names -> Names -> Json := fun (ks xs : Names) => objectOf (project Text (Prod Text Json) (fun (s : Text) => pair s (jsonInt (frequency xs s))) ks)
+def packet : Schedule -> Json := fun (xs : Schedule) => objectOf [pair "schema" (jsonText "contrast-assignments-v1"), pair "cards" (strings (project Handout Text line (byTicket xs))), pair "pairs" (jsonArray (project Assignment Json index xs)), pair "source" (histogram kinds (project Brief Text (fun (b : Brief) => kind (origin b)) bank)), pair "target" (histogram kinds (project Brief Text (fun (b : Brief) => kind (destination b)) bank)), pair "design" (histogram designs (project Brief Text group bank))]
+def assignments : Entry := entryOf 16777216 4 (boolIf (intact (deal bank)) (publish (packet (deal bank))) (stopWith "invalid-assignments")) onBreak

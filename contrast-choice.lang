@@ -1,0 +1,24 @@
+import "report-facts.lang" (Incident, sent, departed, received, intended, calledOff, depends, denied, description, eventOf)
+import "clause-input.lang" (referenceStatus)
+import "frame-route.lang" (project)
+import "neural-reading.lang" (Reading, BoundRoles)
+
+-- Cosines use the benchmark's signed billionths. A missing winner is a tie.
+def Cosine : Type 0 := Int
+def Scores : Type 0 := List Cosine
+def Anchor : Type 0 := Prod Incident Text
+def Anchors : Type 0 := List Anchor
+def Winner : Type 0 := Option Incident
+def Best : Type 0 := Prod Cosine Winner
+def anchors : Anchors := [pair sent "The sender has sent the package to the recipient through the courier.", pair departed "The courier has set out with the sender's package for the recipient.", pair received "The recipient received the package from the sender via the courier.", pair intended "The sender plans to send the package to the recipient through the courier.", pair calledOff "The sender cancelled the shipment to the recipient before the courier left.", pair depends "The sender will send the package to the recipient via the courier only if a condition is met.", pair denied "The sender did not send the package to the recipient through the courier."]
+
+def withinCosine : Cosine -> Bool := fun (s : Cosine) => boolAnd (intLe (intSub 0 1000000000) s) (intLe s 1000000000)
+def valid : Scores -> Bool := fun (xs : Scores) => boolAnd (intEq (natToInt (listLen xs)) (natToInt (listLen anchors))) (fold (fun (s : Cosine) (rest : Bool) => boolAnd (withinCosine s) rest) true xs)
+def compete : Incident -> Cosine -> Best -> Best := fun (e : Incident) (s : Cosine) (b : Best) => boolIf (intLt (first b) s) (pair s (some e)) (boolIf (intEq (first b) s) (pair s none) b)
+def atColumn : Scores -> Int -> Cosine := fun (xs : Scores) (i : Int) => option 0 (fun (s : Cosine) => s) (bind (intToNat i) (listGet xs))
+def takeScore : Scores -> Anchor -> (Int -> Option Best) -> Int -> Option Best := fun (xs : Scores) (a : Anchor) (next : Int -> Option Best) (i : Int) => some (option (pair (atColumn xs i) (some (first a))) (compete (first a) (atColumn xs i)) (next (intAdd i 1)))
+def noBest : Int -> Option Best := fun (_ : Int) => none
+def rank : Scores -> Option Best := fun (xs : Scores) => boolIf (valid xs) (fold (takeScore xs) noBest anchors 0) none
+def reportsCompletion : Winner -> Bool := option false (fun (e : Incident) => textEq (referenceStatus (eventOf e)) "completed")
+def canLift : Reading -> Winner -> Bool := fun (r : Reading) (w : Winner) => boolAnd (textEq (first r) "planned") (option false (fun (_ : BoundRoles) => reportsCompletion w) (second r))
+def applyWinner : Reading -> Winner -> Reading := fun (r : Reading) (w : Winner) => pair (boolIf (canLift r w) "completed" (first r)) (second r)

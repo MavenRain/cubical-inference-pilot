@@ -1,0 +1,20 @@
+import "contrast-choice.lang"
+import "report-facts.lang" (Incident, sent, departed, received, intended, calledOff, depends, denied)
+import "frame-route.lang" (project)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "clause-rule-laws.lang" (proposed)
+
+def incidents : List Incident := [sent, departed, received, intended, calledOff, depends, denied]
+def labels : Path (List Incident) (project Anchor Incident (fun (a : Anchor) => first a) anchors) incidents := refl
+
+def cases : List Scores := [[1, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1]]
+def firstPlace : Incident -> Option Best := fun (e : Incident) => some (pair 1 (some e))
+def everyColumn : Path (List (Option Best)) (project Scores (Option Best) rank cases) (project Incident (Option Best) firstPlace incidents) := refl
+def low : Int := intSub 0 1000000000
+def strict : Path (List (Option Best)) (project Scores (Option Best) rank [[9, 9, 8, 7, 1, 0, 0], [10, 7, 2, 10, 0, 0, 0], [2, 5, 3, 4, 4, 1, 2], [3, 3, 3, 3, 3, 3, 3], [low, low, low, low, low, intAdd low 1, low], [1, 1, 1000000000, 3, 4, 5, 5]]) [some (pair 9 none), some (pair 10 none), some (pair 5 (some departed)), some (pair 3 none), some (pair (intAdd low 1) (some depends)), some (pair 1000000000 (some received))] := refl
+def dimensions : Path (List (Option Best)) (project Scores (Option Best) rank [nil, [0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0], [1000000001, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, intSub low 1]]) [none, none, none, none, none] := refl
+def done : Reading := pair "completed" (second proposed)
+def acceptOnlyCompletion : Path (List Reading) (project Winner Reading (applyWinner proposed) [some sent, some departed, some received, some intended, some calledOff, some depends, some denied, none]) [done, done, done, proposed, proposed, proposed, proposed, proposed] := refl
+def refused : List Reading := [pair "planned" none, pair "?" (second proposed), pair "cancelled" (second proposed), done, pair "" none]
+def ineligible : Path (List Reading) (project Reading Reading (fun (r : Reading) => applyWinner r (some sent)) refused) refused := refl
+def bindingsFixed : Path (Reading -> Winner -> Option BoundRoles) (fun (r : Reading) (w : Winner) => second (applyWinner r w)) (fun (r : Reading) (_ : Winner) => second r) := refl

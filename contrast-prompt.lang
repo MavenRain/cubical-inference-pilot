@@ -1,0 +1,21 @@
+import "contrast-choice.lang" (Anchor, anchors)
+import "report-facts.lang" (description)
+import "checking.lang" (objectOf, fieldAt, strField)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (project)
+import "neural-io.lang" (publish, onBreak)
+
+-- Documents are fixed examples. Queries are role-substituted sentences.
+def Model : Type 0 := Text
+def model : Model := "nomic-embed-text:latest"
+def document : Anchor -> Text := fun (a : Anchor) => "search_document: {second a}"
+def encode : Text -> Text := fun (s : Text) => "search_query: {s}"
+def documents : List Text := project Anchor Text document anchors
+def prompts : List Text -> List Text := fun (xs : List Text) => listAppend documents (project Text Text encode xs)
+def request : List Text -> Json := fun (xs : List Text) => objectOf [pair "model" (jsonText model), pair "input" (strings (prompts xs)), pair "truncate" (jsonBool false), pair "keep_alive" (jsonText "60s")]
+def labels : List Text := project Anchor Text (fun (a : Anchor) => description (first a)) anchors
+def reference : Entry := entryOf 1048576 4 (publish (objectOf [pair "schema" (jsonText "contrast-anchors-v1"), pair "events" (strings labels), pair "documents" (strings documents)])) onBreak
+
+def probe : List Text := prompts ["The courier left.", "The sender plans to ship."]
+def layout : Path (List (Option Text)) (project Nat (Option Text) (listGet probe) [0, 6, 7, 8, 9]) [some "search_document: The sender has sent the package to the recipient through the courier.", some "search_document: The sender did not send the package to the recipient through the courier.", some "search_query: The courier left.", some "search_query: The sender plans to ship.", none] := refl
+def settings : Path (Prod Model (Prod Text Text)) (pair (strField (request nil) "model") (pair (strField (request nil) "keep_alive") (jsonPrint (fieldAt (request nil) "truncate")))) (pair "nomic-embed-text:latest" (pair "60s" "false")) := refl

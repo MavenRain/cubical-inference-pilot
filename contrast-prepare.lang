@@ -1,0 +1,26 @@
+import "contrast-bank.lang" (bank)
+import "report-key.lang" (Labeled, LabeledPair)
+import "report-sheet.lang" (deal)
+import "report-prepare.lang" (Job, queries, keys, arg, select, assemble, emitPanel, questions, answers)
+import "report-validate.lang" (matches)
+import "clause-input.lang" (readArchive)
+import "frame-route.lang" (project, has)
+import "checking.lang" (objectOf)
+import "synthesis-prompt.lang" (strings)
+import "neural-io.lang" (publish, onBreak)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def panels : List Text := ["ca", "cb", "cc", "cd", "ce", "cf"]
+def parse : Text -> Text -> Option Job := fun (mode p : Text) => boolIf (has p panels) (boolIf (textEq mode "questions") (some (pair queries p)) (boolIf (textEq mode "answers") (some (pair keys p)) none)) none
+def request : List Bytes -> Option Job := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 2) (bind (arg xs 0) (fun (s : Text) => bind (arg xs 1) (parse s))) none
+def options : Path (List (Option Job)) (project (List Bytes) (Option Job) request [[b"questions", b"ca"], [b"answers", b"cf"], [b"other", b"cb"], [b"answers", b"bf"], [b"answers", b"regression"], [b"answers", b"cc", b"extra"], [b"questions"], nil]) [some (pair queries "ca"), some (pair keys "cf"), none, none, none, none, none, none] := refl
+def paths : Text -> Prod Text Text := fun (p : Text) => pair "contrast/{p}-questions.json" "contrast/{p}-answers.json"
+def folder : Path (Prod Text Text) (paths "cb") (pair "contrast/cb-questions.json" "contrast/cb-answers.json") := refl
+
+def withFacts : (Labeled -> Script ExitCode) -> Script ExitCode := fun (k : Labeled -> Script ExitCode) => readArchive "contrast/wording.json" (fun (j : Json) => option (stopWith "invalid-ticket-or-name") k (assemble (deal bank) j))
+def writePanel : Job -> Script ExitCode := fun (v : Job) => withFacts (fun (xs : Labeled) => emitPanel (first v) (select (second v) xs))
+def panel : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (stopWith "usage") writePanel (request args))) onBreak
+def compareFiles : Labeled -> Text -> Script ExitCode -> Script ExitCode := fun (xs : Labeled) (p : Text) (next : Script ExitCode) => readJSON (first (paths p)) (fun (q : Json) => readJSON (second (paths p)) (fun (a : Json) => boolIf (matches (questions (select p xs)) (answers (select p xs)) q a) next (stopWith "fact-mismatch-{p}")))
+def checked : Labeled -> Script ExitCode := fun (xs : Labeled) => fold (compareFiles xs) (publish (objectOf [pair "schema" (jsonText "contrast-validated-v1"), pair "matchedToFacts" (strings (project LabeledPair Text first xs))])) panels
+def validate : Entry := entryOf 33554432 4 (withFacts checked) onBreak
