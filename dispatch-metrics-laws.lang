@@ -1,0 +1,56 @@
+import "dispatch-metrics.lang"
+import "checking.lang" (fieldAt, objectOf)
+import "synthesis-prompt.lang" (strings)
+import "delivery-inference.lang" (Roster)
+import "status-input.lang" (dispatch, receipt, plan, cancellation)
+import "status-reader.lang" (completed, planned, cancelled, known, unknown)
+import "status-metrics.lang" (Case, Cases, Decision, Samples)
+import "mention-contrast.lang" (leftOnly, rightOnly, both)
+
+def people : Roster := pair "Noa" (pair "Fern" "Ravi")
+def exact : Marks := pair true (pair true true)
+def reversed : Marks := pair false (pair true false)
+def nameScore : Path (List (Option Marks)) [marks people (some people), marks people (some (pair "Ravi" (pair "Fern" "Noa"))), marks people none] [some exact, some reversed, none] := refl
+
+def good : Decision := pair "102/IHN" true
+def bad : Decision := pair "102/IHN" false
+def refused : Decision := pair "refuse" false
+def gain : Case := pair "T01" (pair "102/IHN" (pair refused good))
+def negative : Case := pair "T07" (pair "refuse" (pair refused refused))
+def mistaken : Case := pair "T02" (pair "102/IHN" (pair refused bad))
+def falseAlarm : Case := pair "T08" (pair "refuse" (pair refused good))
+def j : Decision -> Case := fun (d : Decision) => pair "J03" (pair "102/IHN" (pair refused d))
+def p : Decision -> Case := fun (d : Decision) => pair "P05" (pair "201/INH" (pair (pair "201/INH" true) d))
+def kept : Case := p (pair "201/INH" true)
+def controls : Cases := [j refused, kept]
+def requirements : Path (List Bool) [safeJ (j refused), safeJ (j good), safeJ (j bad), safeJ (j (pair "012/HIN" true)), safeJ gain, keptP kept, keptP (p refused), keptP (p (pair "201/INH" false)), keptP gain] [true, true, false, false, false, true, false, false, false] := refl
+def inspected : Path (List RegressionChecks) [inspect [], inspect [j refused], inspect controls, inspect [j bad, kept], inspect [j good, p refused], inspect [j good, kept, gain]] [pair false (pair false false), pair false (pair true false), pair true (pair true true), pair true (pair false true), pair true (pair true false), pair false (pair true true)] := refl
+def twoOnly : Path (List Bool) [regressions controls, regressions [j good, kept], regressions [j bad, kept], regressions [kept, j refused], regressions [j refused], regressions [j refused, kept, gain]] [true, true, false, false, false, false] := refl
+
+def dispatchSide : Side := pair dispatch (some (pair (pair (some exact) (known planned)) (pair (some reversed) (known completed))))
+def receiptSide : Side := pair receipt (some (pair (pair none unknown) (pair (some exact) (known completed))))
+def example : Case -> Detail := fun (c : Case) => pair c (pair dispatchSide receiptSide)
+def skipped : Detail := pair negative (pair (pair plan none) receiptSide)
+def movement : Changes := transitions allNames [example gain, skipped]
+def whichSides : Path Changes movement [pair "T01/source" (pair true false), pair "T01/target" (pair false true), pair "T07/target" (pair false true)] := refl
+def lossesAndGains : Path (Prod (List Text) (List Text)) (pair (changed leftOnly movement) (changed rightOnly movement)) (pair ["T01/source"] ["T01/target", "T07/target"]) := refl
+def courierUnchanged : Path (List Text) (changed both (transitions (fun (m : Marks) => first (second m)) [example gain])) ["T01/source"] := refl
+def classifications : Path (Prod Samples Samples) (pair (samples first [example gain, skipped]) (samples second [example gain, skipped])) (pair [pair dispatch (some (known planned)), pair receipt (some unknown), pair plan none, pair receipt (some unknown)] [pair dispatch (some (known completed)), pair receipt (some (known completed)), pair plan none, pair receipt (some (known completed))]) := refl
+def bills : Path (List Bool) [oneCall (pair 3 [example gain, skipped]), oneCall (pair 4 [example gain, skipped]), oneCall (pair 2 [example gain, skipped])] [true, false, false] := refl
+def goodPanel : Panel := pair 2 [example gain]
+def guards : Panel := pair 4 [example (j refused), example kept]
+def promotion : Path (List Bool) [prefer goodPanel guards, prefer (pair 2 [example negative]) guards, prefer (pair 4 [example gain, example falseAlarm]) guards, prefer (pair 4 [example gain, example mistaken]) guards, prefer (pair 1 [example gain]) guards, prefer goodPanel (pair 3 (second guards)), prefer goodPanel (pair 4 [example (j bad), example kept]), prefer goodPanel (pair 4 [example (j refused), example (p refused)])] [true, false, false, false, false, false, false, false] := refl
+
+def ids : Path Json (differences (decisions (pair 6 [example gain, example mistaken, example falseAlarm]))) (objectOf [pair "faithfulTransfers" (objectOf [pair "jointOnly" (strings []), pair "revisedOnly" (strings ["T01"]), pair "both" (strings [])]), pair "falseTransfers" (objectOf [pair "jointOnly" (strings []), pair "revisedOnly" (strings ["T08"]), pair "both" (strings [])]), pair "approvedWithReadingError" (objectOf [pair "jointOnly" (strings []), pair "revisedOnly" (strings ["T02"]), pair "both" (strings [])]), pair "missed" (objectOf [pair "jointOnly" (strings ["T01", "T02"]), pair "revisedOnly" (strings []), pair "both" (strings [])])]) := refl
+def roleFlow : Path Json (roleChange movement) (objectOf [pair "jointCorrect" (jsonInt 1), pair "revisedCorrect" (jsonInt 2), pair "retained" (jsonInt 0), pair "lost" (strings ["T01/source"]), pair "gained" (strings ["T01/target", "T07/target"])]) := refl
+def reportFields : Path (Prod Json Json) (pair (fieldAt (summary goodPanel guards) "preferRevised") (fieldAt (fieldAt (summary goodPanel guards) "fresh") "pairs")) (pair (jsonBool true) (jsonInt 1)) := refl
+
+def tGroups : Quartets := [pair "T09" "T11", pair "T10" "T12"]
+def matchedIds : Path Quartets (groups ["T"]) tGroups := refl
+def planSide : Side := pair plan (some (pair (pair (some exact) (known planned)) (pair (some exact) (known planned))))
+def signedSide : Side := pair receipt (some (pair (pair (some exact) (known completed)) (pair (some exact) (known completed))))
+def cancelledSide : Side := pair cancellation (some (pair (pair (some exact) (known cancelled)) (pair (some exact) (known cancelled))))
+def oneGroup : Index := [pair "T11" (pair cancelledSide signedSide), pair "T09" (pair planSide dispatchSide)]
+def perfectGroup : Index := [pair "T10" (pair signedSide planSide), pair "T12" (pair (pair dispatch (second signedSide)) cancelledSide)]
+def missingGroup : Index := [pair "T10" (pair signedSide planSide), pair "T12" (pair (pair dispatch none) cancelledSide)]
+def grouped : Path (List (List Text)) [successes first false tGroups oneGroup, successes second false tGroups oneGroup, successes second true tGroups oneGroup, successes first true tGroups perfectGroup, successes second false tGroups missingGroup, successes second false tGroups (listAppend oneGroup perfectGroup)] [nil, ["T09+T11"], nil, ["T10+T12"], nil, ["T09+T11", "T10+T12"]] := refl

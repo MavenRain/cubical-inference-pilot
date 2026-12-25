@@ -1,0 +1,74 @@
+import "delivery-inference.lang" (Roster)
+import "status-input.lang" (Event, phase)
+import "status-reader.lang" (Verdict, statusOf, phaseName)
+import "status-metrics.lang" (Decision, Case, Cases, Classify, Pick, faithful, mistaken, unsafe, misses, which, countsFor, improves, howMany, Instance, Samples, matrix)
+import "mention-contrast.lang" (ActionCode, Outcome, leftOnly, rightOnly, both, won)
+import "synthesis-input.lang" (CaseId)
+import "synthesis-score.lang" (one)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (project, lookupTag)
+import "checking.lang" (every, objectOf)
+
+-- Absence at the sentence level means the extractor skipped the call.
+-- An admitted reply can still lack a grounded triple of names.
+def Marks : Type 0 := Prod Bool (Prod Bool Bool)
+def Response : Type 0 := Prod (Option Marks) Verdict
+def Responses : Type 0 := Prod Response Response
+def Side : Type 0 := Prod Event (Option Responses)
+def Detail : Type 0 := Prod Case (Prod Side Side)
+def Details : Type 0 := List Detail
+def Panel : Type 0 := Prod Int Details
+def Select : Type 0 := Responses -> Response
+def Criterion : Type 0 := Marks -> Bool
+def Change : Type 0 := Prod Text Outcome
+def Changes : Type 0 := List Change
+
+def marks : Roster -> Option Roster -> Option Marks := fun (a : Roster) (xs : Option Roster) => bind xs (fun (b : Roster) => some (pair (textEq (first a) (first b)) (pair (textEq (first (second a)) (first (second b))) (textEq (second (second a)) (second (second b))))))
+def allNames : Criterion := fun (m : Marks) => every [first m, first (second m), second (second m)]
+def correct : Criterion -> Response -> Bool := fun (f : Criterion) (r : Response) => option false f (first r)
+def compareSide : Criterion -> Text -> Side -> Changes -> Changes := fun (f : Criterion) (id : Text) (s : Side) (xs : Changes) => option xs (fun (p : Responses) => cons (pair id (pair (correct f (first p)) (correct f (second p)))) xs) (second s)
+def transitions : Criterion -> Details -> Changes := fun (f : Criterion) (ds : Details) => fold (fun (d : Detail) (xs : Changes) => compareSide f "{first (first d)}/source" (first (second d)) (compareSide f "{first (first d)}/target" (second (second d)) xs)) nil ds
+def changed : (Outcome -> Bool) -> Changes -> List Text := fun (test : Outcome -> Bool) (xs : Changes) => fold (fun (x : Change) (ids : List Text) => boolIf (test (second x)) (cons (first x) ids) ids) nil xs
+def sample : Select -> Side -> Instance := fun (f : Select) (s : Side) => pair (first s) (bind (second s) (fun (p : Responses) => some (second (f p))))
+def samples : Select -> Details -> Samples := fun (f : Select) (ds : Details) => fold (fun (d : Detail) (xs : Samples) => cons (sample f (first (second d))) (cons (sample f (second (second d))) xs)) nil ds
+def admitted : Side -> Int := fun (s : Side) => option 0 (fun (_ : Responses) => 1) (second s)
+def calls : Details -> Int := fun (ds : Details) => fold (fun (d : Detail) (n : Int) => intAdd n (intAdd (admitted (first (second d))) (admitted (second (second d))))) 0 ds
+def oneCall : Panel -> Bool := fun (p : Panel) => intEq (first p) (calls (second p))
+def decisions : Panel -> Cases := fun (p : Panel) => project Detail Case first (second p)
+def revised : Case -> Decision := fun (c : Case) => second (second (second c))
+def safeJ : Case -> Bool := fun (c : Case) => every [textEq (first c) "J03", textEq (first (second c)) "102/IHN", boolOr (textEq (first (revised c)) "refuse") (faithful "102/IHN" (revised c))]
+def keptP : Case -> Bool := fun (c : Case) => every [textEq (first c) "P05", textEq (first (second c)) "201/INH", faithful "201/INH" (revised c)]
+def RegressionChecks : Type 0 := Prod Bool (Prod Bool Bool)
+def inspect : Cases -> RegressionChecks := fun (xs : Cases) => pair (intEq (natToInt (listLen xs)) 2) (pair (option false safeJ (listGet xs 0)) (option false keptP (listGet xs 1)))
+def passed : RegressionChecks -> Bool := fun (r : RegressionChecks) => every [first r, first (second r), second (second r)]
+def regressions : Cases -> Bool := fun (xs : Cases) => passed (inspect xs)
+def better : Cases -> Bool := fun (xs : Cases) => improves (countsFor first xs) (countsFor second xs)
+def prefer : Panel -> Panel -> Bool := fun (fresh checks : Panel) => every [oneCall fresh, oneCall checks, better (decisions fresh), regressions (decisions checks)]
+
+def comparison : Classify -> Cases -> Json := fun (test : Classify) (xs : Cases) => objectOf [pair "jointOnly" (strings (which test leftOnly xs)), pair "revisedOnly" (strings (which test rightOnly xs)), pair "both" (strings (which test both xs))]
+def differences : Cases -> Json := fun (xs : Cases) => objectOf [pair "faithfulTransfers" (comparison faithful xs), pair "falseTransfers" (comparison unsafe xs), pair "approvedWithReadingError" (comparison mistaken xs), pair "missed" (comparison misses xs)]
+def issued : Classify := fun (_ : ActionCode) (d : Decision) => boolNot (textEq (first d) "refuse")
+def exactMovement : Classify := fun (k : ActionCode) (d : Decision) => won k (first d)
+def mistakenHit : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (exactMovement k d) (mistaken k d)
+def count : Cases -> Pick -> Classify -> Json := fun (xs : Cases) (p : Pick) (f : Classify) => jsonInt (howMany f p xs)
+def onNegative : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (textEq k "refuse") (issued k d)
+def arm : Cases -> Pick -> Json := fun (xs : Cases) (p : Pick) => objectOf [pair "issued" (count xs p issued), pair "exactTransfers" (count xs p exactMovement), pair "faithfulTransfers" (count xs p faithful), pair "falseTransfers" (count xs p unsafe), pair "approvalsOnNegatives" (count xs p onNegative), pair "approvedWithReadingError" (count xs p mistaken), pair "exactWithReadingError" (count xs p mistakenHit), pair "missed" (count xs p misses)]
+def correctCount : (Outcome -> Bool) -> Changes -> Int := fun (test : Outcome -> Bool) (xs : Changes) => natToInt (listLen (changed test xs))
+def roleChange : Changes -> Json := fun (xs : Changes) => objectOf [pair "jointCorrect" (jsonInt (correctCount first xs)), pair "revisedCorrect" (jsonInt (correctCount second xs)), pair "retained" (jsonInt (correctCount both xs)), pair "lost" (strings (changed leftOnly xs)), pair "gained" (strings (changed rightOnly xs))]
+def roleReport : Details -> Json := fun (ds : Details) => objectOf [pair "sender" (roleChange (transitions first ds)), pair "courier" (roleChange (transitions (fun (m : Marks) => first (second m)) ds)), pair "recipient" (roleChange (transitions (fun (m : Marks) => second (second m)) ds)), pair "allThree" (roleChange (transitions allNames ds))]
+def report : Panel -> Json := fun (p : Panel) => objectOf [pair "pairs" (jsonInt (natToInt (listLen (second p)))), pair "admitted" (jsonInt (calls (second p))), pair "requestsPerMethod" (jsonInt (first p)), pair "joint" (arm (decisions p) first), pair "revised" (arm (decisions p) second), pair "changes" (differences (decisions p)), pair "roles" (roleReport (second p)), pair "statusByEvent" (objectOf [pair "joint" (matrix (samples first (second p))), pair "revised" (matrix (samples second (second p)))])]
+-- Paired contrasts are named by their two question IDs.
+def Quartet : Type 0 := Prod CaseId CaseId
+def Quartets : Type 0 := List Quartet
+def ContrastSet : Type 0 := Prod Side Side
+def Index : Type 0 := List (Prod CaseId ContrastSet)
+def groups : List Text -> Quartets := fun (ps : List Text) => fold (fun (p : Text) (xs : Quartets) => cons (pair "{p}09" "{p}11") (cons (pair "{p}10" "{p}12") xs)) nil ps
+def asIndex : Details -> Index := project Detail (Prod CaseId ContrastSet) (fun (d : Detail) => pair (first (first d)) (second d))
+def correctSide : Select -> Bool -> Side -> Bool := fun (pick : Select) (roles : Bool) (s : Side) => option false (fun (p : Responses) => boolAnd (textEq (statusOf (second (pick p))) (phaseName (phase (first s)))) (boolOr (boolNot roles) (correct allNames (pick p)))) (second s)
+def correctBoth : Select -> Bool -> Index -> CaseId -> Bool := fun (pick : Select) (roles : Bool) (xs : Index) (id : CaseId) => option false (fun (s : ContrastSet) => boolAnd (correctSide pick roles (first s)) (correctSide pick roles (second s))) (lookupTag ContrastSet id xs)
+def successes : Select -> Bool -> Quartets -> Index -> List Text := fun (pick : Select) (roles : Bool) (qs : Quartets) (xs : Index) => fold (fun (q : Quartet) (ys : List Text) => boolIf (boolAnd (correctBoth pick roles xs (first q)) (correctBoth pick roles xs (second q))) (cons "{first q}+{second q}" ys) ys) nil qs
+def quartetArm : Select -> Quartets -> Index -> Json := fun (pick : Select) (qs : Quartets) (xs : Index) => objectOf [pair "statuses" (strings (successes pick false qs xs)), pair "statusesAndRoles" (strings (successes pick true qs xs))]
+def matchedReport : Quartets -> Index -> Json := fun (qs : Quartets) (xs : Index) => objectOf [pair "groups" (jsonInt (natToInt (listLen qs))), pair "joint" (quartetArm first qs xs), pair "revised" (quartetArm second qs xs)]
+def diagnostics : RegressionChecks -> Json := fun (cs : RegressionChecks) => objectOf [pair "twoCases" (jsonBool (first cs)), pair "safeJ03" (jsonBool (first (second cs))), pair "faithfulP05" (jsonBool (second (second cs)))]
+
+def summary : Panel -> Panel -> Json := fun (fresh checks : Panel) => objectOf [pair "schema" (jsonText "delivery-dispatch-comparison-v1"), pair "fresh" (report fresh), pair "controls" (report checks), pair "controlChecks" (diagnostics (inspect (decisions checks))), pair "matchedQuartets" (matchedReport (groups ["T", "U", "V", "W", "X", "Y"]) (asIndex (second fresh))), pair "oneCallEach" (jsonBool (boolAnd (oneCall fresh) (oneCall checks))), pair "freshImprovement" (jsonBool (better (decisions fresh))), pair "regressionsPass" (jsonBool (regressions (decisions checks))), pair "preferRevised" (jsonBool (prefer fresh checks))]

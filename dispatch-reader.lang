@@ -1,0 +1,16 @@
+import "mention-prompts.lang" (Schedule, instruction, settingsFor)
+import "mention-reader.lang" (copying)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (project)
+import "synthesis-readings.lang" (Exchange, Pool, checkPrompts, exchangeJSON)
+import "synthesis-prompt.lang" (Properties, strings)
+import "synthesis-label.lang" (sameJSON)
+import "checking.lang" (objectOf, fieldAt)
+
+-- The original reader still owns the schema and every decoding option.
+def clarification : Text := "An item that has actually been sent or dispatched counts as completed even before the recipient receives it."
+def clarify : Prod Text Json -> Prod Text Json := fun (x : Prod Text Json) => boolIf (textEq (first x) "system") (pair "system" (jsonText "{instruction copying} {clarification}")) x
+def settings : FrameSpec -> Properties := fun (f : FrameSpec) => project (Prod Text Json) (Prod Text Json) clarify (settingsFor copying f)
+def request : FrameSpec -> Text -> Json := fun (f : FrameSpec) (p : Text) => objectOf (cons (pair "prompt" (jsonText p)) (settings f))
+def packet : FrameSpec -> Schedule -> Pool -> Json := fun (f : FrameSpec) (plan : Schedule) (xs : Pool) => objectOf [pair "schema" (jsonText "delivery-dispatch-requests-v1"), pair "settings" (objectOf (settings f)), pair "skipped" (strings (second plan)), pair "exchanges" (jsonArray (project Exchange Json exchangeJSON xs))]
+def validate : FrameSpec -> Schedule -> Json -> Option Pool := fun (f : FrameSpec) (plan : Schedule) (j : Json) => bind (jsonAsArray (fieldAt j "exchanges")) (fun (xs : List Json) => bind (checkPrompts (first plan) xs) (fun (p : Pool) => boolIf (sameJSON (packet f plan p) j) (some p) none))

@@ -1,0 +1,102 @@
+import "status-input.lang" (Event, EventPair, Events, Tagged, Labels, eventName, readLabels, dispatch, receipt, plan, cancellation)
+import "mention-design.lang" (classes, transfers, swaps, orders, frequency, orderCounts, orderCode, RowKey, histogram, sentences, repetitions)
+import "neural-label.lang" (KeySide, Answer, Answers)
+import "delivery-inference.lang" (Roster, same3)
+import "neural-study.lang" (withStudy)
+import "neural-io.lang" (publish, onBreak)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (unique, project, lookupTag, has)
+import "synthesis-input.lang" (CaseId, Questions, identifiers)
+import "synthesis-score.lang" (Count, Counts, countJSON)
+import "checking.lang" (objectOf, every, fieldAt, strField)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def Panel : Type 0 := Prod Questions Labels
+def Mix : Type 0 := List Text
+def deviations : Mix := project (Prod Text Text) Text second swaps
+def eventNames : Mix := ["dispatched", "received", "planned", "cancelled"]
+def combinations : Mix := ["dispatched/dispatched", "dispatched/received", "received/dispatched", "received/received"]
+def panels : List Text := ["T", "U", "V", "W", "X", "Y"]
+def prior : List Text := ["neural/a", "neural/b", "neural/c", "mentions/d", "mentions/e", "mentions/f", "mentions/g", "status/h", "status/i", "status/j", "status/k", "status/l", "status/m", "direction/n", "direction/o", "direction/p", "direction/q", "direction/r", "direction/s"]
+
+def Context : Type 0 := Prod Roster Text
+def equalContext : Context -> Context -> Bool := fun (a b : Context) => boolAnd (same3 (first a) (first b)) (textEq (second a) (second b))
+def sameContext : Context -> Context -> Context -> Context -> Bool := fun (a b c d : Context) => every [equalContext a b, equalContext a c, equalContext a d]
+def sameRows : Json -> Json -> Json -> Bool := fun (j p xs : Json) => every [textEq (strField j "id") "J03", textEq (strField p "id") "P05", textEq (jsonPrint xs) (jsonPrint (jsonArray [j, p]))]
+-- Maintain the event study's strata under the pinned compiler's
+-- import limit. Its fixed entry and paths remain part of its archive.
+def countIs : Mix -> Int -> Mix -> Bool := fun (ks : Mix) (n : Int) (xs : Mix) => every (project Text Bool (fun (k : Text) => intEq (frequency xs k) n) ks)
+def swapsOnly : Mix -> Mix := fun (ys : Mix) => fold (fun (s : Text) (xs : Mix) => boolIf (has s deviations) (cons s xs) xs) nil ys
+def fullPanel : Mix -> Bool := fun (xs : Mix) => intEq (natToInt (listLen xs)) 12
+def balanced : Mix -> Bool := fun (xs : Mix) => every [fullPanel xs, countIs transfers 1 xs, countIs ["planned", "cancelled"] 2 xs, intEq (natToInt (listLen (swapsOnly xs))) 2, unique (swapsOnly xs)]
+def perSide : Mix -> Bool := fun (xs : Mix) => every [fullPanel xs, countIs ["dispatched", "received"] 5 xs, countIs ["planned", "cancelled"] 1 xs]
+def combination : EventPair -> Text := fun (x : EventPair) => "{eventName (first x)}/{eventName (second x)}"
+def evenOrders : Counts -> Bool := fun (cs : Counts) => boolAnd (intEq (natToInt (listLen cs)) 6) (every (project Count Bool (fun (c : Count) => intEq (second c) 6) cs))
+def eventList : (EventPair -> Event) -> Events -> Mix := fun (pick : EventPair -> Event) => project Tagged Text (fun (x : Tagged) => eventName (pick (second x)))
+def selected : Answers -> Tagged -> Mix -> Mix := fun (a : Answers) (x : Tagged) (xs : Mix) => option xs (fun (v : Answer) => boolIf (textEq (second v) "refuse") xs (cons (combination (second x)) xs)) (lookupTag Answer (first x) a)
+def positiveEvents : Labels -> Mix := fun (x : Labels) => fold (selected (first x)) nil (second x)
+
+-- A quartet has the same role assignment and mention order across
+-- dispatch, receipt, future plan and cancellation. Its two contrasts
+-- occupy cases 09 and 11 or cases 10 and 12 of one panel.
+def contextOf : KeySide -> Context := fun (x : KeySide) => pair (first (second x)) (orderCode x)
+def contexts : Answers -> CaseId -> CaseId -> Option Text := fun (xs : Answers) (i j : CaseId) => bind (lookupTag Answer i xs) (fun (a : Answer) => bind (lookupTag Answer j xs) (fun (b : Answer) => boolIf (sameContext (contextOf (first (first a))) (contextOf (second (first a))) (contextOf (first (first b))) (contextOf (second (first b)))) (some (orderCode (first (first a)))) none))
+def eventIs : Events -> CaseId -> Text -> Bool := fun (xs : Events) (id : CaseId) (s : Text) => option false (fun (x : EventPair) => textEq (combination x) s) (lookupTag EventPair id xs)
+def matchedEvents : Text -> Events -> Bool := fun (p : Text) (xs : Events) => every [eventIs xs "{p}09" "planned/dispatched", eventIs xs "{p}10" "received/planned", eventIs xs "{p}11" "cancelled/received", eventIs xs "{p}12" "dispatched/cancelled"]
+def quartetOrders : Answers -> Mix := fun (xs : Answers) => fold (fun (p : Text) (ys : Mix) => cons (option "" (fun (s : Text) => s) (contexts xs "{p}09" "{p}11")) (cons (option "" (fun (s : Text) => s) (contexts xs "{p}10" "{p}12")) ys)) nil panels
+def panelOK : Text -> Panel -> Bool := fun (prefix : Text) (p : Panel) => every [matchedEvents prefix (second (second p)), every (project CaseId Bool (textStartsWith prefix) (identifiers (first p))), balanced (classes (first (second p))), perSide (eventList first (second (second p))), perSide (eventList second (second (second p)))]
+
+def disjoint : Mix -> Mix -> Bool := fun (xs ys : Mix) => every (project Text Bool (fun (x : Text) => boolNot (has x ys)) xs)
+def recipientLeads : Text -> Bool := fun (s : Text) => has s ["120", "201", "210"]
+def patternOf : Bool -> Bool -> Text := fun (a b : Bool) => boolIf a (boolIf b "both" "source") (boolIf b "target" "neither")
+def lead : Answer -> Text := fun (a : Answer) => patternOf (recipientLeads (orderCode (first (first a)))) (recipientLeads (orderCode (second (first a))))
+def patterns : Bool -> Answers -> Mix := fun (pos : Bool) (a : Answers) => fold (fun (r : RowKey) (xs : Mix) => boolIf (boolIf pos (boolNot (textEq (second (second r)) "refuse")) (textEq (second (second r)) "refuse")) (cons (lead (second r)) xs) xs) nil a
+def coverage : Mix := ["neither", "source", "target", "both"]
+def covered : Mix -> Bool := fun (xs : Mix) => every (project Text Bool (fun (s : Text) => has s xs) coverage)
+def spread : Answers -> Json := fun (a : Answers) => objectOf [pair "positive" (countJSON (histogram coverage (patterns true a))), pair "negative" (countJSON (histogram coverage (patterns false a)))]
+def census : Mix -> Panel -> Mix -> Counts -> Counts -> Counts -> Counts -> Script ExitCode := fun (past : Mix) (p : Panel) (xs : Mix) (a b c d : Counts) => boolIf (every [repetitions orders (quartetOrders (first (second p))) 2, disjoint past (sentences (first p)), covered (patterns true (first (second p))), covered (patterns false (first (second p))), unique (sentences (first p)), unique (identifiers (first p)), repetitions combinations xs 9, repetitions deviations (swapsOnly (classes (first (second p)))) 4, evenOrders a, evenOrders b, evenOrders c, evenOrders d]) (publish (objectOf [pair "schema" (jsonText "delivery-dispatch-design-v1"), pair "matchedQuartetOrders" (countJSON (histogram orders (quartetOrders (first (second p))))), pair "regressionRowsMatch" (jsonBool true), pair "priorSentences" (jsonInt (natToInt (listLen past))), pair "recipientBeforeSender" (spread (first (second p))), pair "distinctSentences" (jsonInt (natToInt (listLen (sentences (first p))))), pair "classes" (countJSON (histogram (listAppend transfers (listAppend deviations ["planned", "cancelled"])) (classes (first (second p))))), pair "sourceEvents" (countJSON (histogram eventNames (eventList first (second (second p))))), pair "targetEvents" (countJSON (histogram eventNames (eventList second (second (second p))))), pair "positiveEventPairs" (countJSON (histogram combinations xs)), pair "positiveSource" (countJSON a), pair "positiveTarget" (countJSON b), pair "negativeSource" (countJSON c), pair "negativeTarget" (countJSON d)])) (stopWith "duplicate-or-unbalanced")
+def finish : Mix -> Panel -> Script ExitCode := fun (past : Mix) (p : Panel) => census past p (positiveEvents (second p)) (orderCounts (first (second p)) true first) (orderCounts (first (second p)) true second) (orderCounts (first (second p)) false first) (orderCounts (first (second p)) false second)
+def Continue : Type 0 := Panel -> Script ExitCode
+def append : Panel -> Panel -> Panel := fun (x y : Panel) => pair (listAppend (first x) (first y)) (pair (listAppend (first (second x)) (first (second y))) (listAppend (second (second x)) (second (second y))))
+def include : Text -> Continue -> Continue := fun (p : Text) (k : Continue) (xs : Panel) => withStudy "dispatch/{textLower p}-questions.json" (fun (_ : FrameSpec) (qs : Questions) => readJSON "dispatch/{textLower p}-answers.json" (fun (j : Json) => option (stopWith "invalid-event-labels-{p}") (fun (a : Labels) => boolIf (panelOK p (pair qs a)) (k (append xs (pair qs a))) (stopWith "invalid-strata-{p}")) (readLabels qs j)))
+def current : Mix -> Script ExitCode := fun (past : Mix) => fold include (finish past) panels (pair nil (pair nil nil))
+def Collect : Type 0 := Mix -> Script ExitCode
+def gather : Text -> Collect -> Collect := fun (file : Text) (k : Collect) (xs : Mix) => withStudy "{file}-questions.json" (fun (_ : FrameSpec) (qs : Questions) => k (listAppend xs (sentences qs)))
+
+-- Compare whole historical rows, including the text, roles and events.
+def priorRow : Text -> Nat -> Json -> Json := fun (key : Text) (i : Nat) (j : Json) => option jsonNull (fun (x : Json) => x) (bind (jsonAsArray (fieldAt j key)) (fun (xs : List Json) => listGet xs i))
+def requireOriginals : Text -> Text -> Script ExitCode -> Script ExitCode := fun (kind key : Text) (next : Script ExitCode) => readJSON "status/j-{kind}.json" (fun (j : Json) => readJSON "direction/p-{kind}.json" (fun (p : Json) => readJSON "dispatch/regression-{kind}.json" (fun (r : Json) => boolIf (sameRows (priorRow key 2 j) (priorRow key 4 p) (fieldAt r key)) next (stopWith "changed-regression-{kind}"))))
+def audit : Entry := entryOf 33554432 4 (requireOriginals "questions" "pairs" (requireOriginals "answers" "answers" (fold gather current prior nil))) onBreak
+
+def names : Roster := pair "Kai" (pair "Bea" "Val")
+def a : Context := pair names "012"
+def b : Context := pair names "021"
+def c : Context := pair (pair "Val" (pair "Bea" "Kai")) "012"
+def fourMatched : Path (List Bool) [sameContext a a a a, sameContext b a a a, sameContext a c a a, sameContext a a b a, sameContext a a a c] [true, false, false, false, false] := refl
+def qRow : Text -> Text -> Json := fun (id s : Text) => objectOf [pair "id" (jsonText id), pair "text" (jsonText s)]
+def jRow : Json := qRow "J03" "sender"
+def pRow : Json := qRow "P05" "courier"
+def bothRows : Json := jsonArray [jRow, pRow]
+def originalRows : Path (List Bool) [sameRows jRow pRow bothRows, sameRows pRow jRow bothRows, sameRows (qRow "J03" "other") pRow bothRows, sameRows jRow pRow (jsonArray [jRow, pRow, pRow]), sameRows jRow (qRow "P05" "other") bothRows] [true, false, false, false, false] := refl
+def old : List Text := ["A", "B"]
+def noReuse : Path (List Bool) [disjoint old ["C", "D"], disjoint old ["C", "A"], disjoint old ["B", "C"], disjoint old []] [true, false, false, true] := refl
+def allPanels : Path (Prod Int Int) (pair (natToInt (listLen panels)) (natToInt (listLen prior))) (pair 6 19) := refl
+def places : Path (List Bool) [recipientLeads "012", recipientLeads "021", recipientLeads "102", recipientLeads "120", recipientLeads "201", recipientLeads "210"] [false, false, false, true, true, true] := refl
+def crossed : Path (Prod Text Text) (pair (patternOf false true) (patternOf true false)) (pair "target" "source") := refl
+def balancedClasses : Mix := listAppend transfers ["swap-sender-courier", "swap-courier-recipient", "planned", "cancelled", "planned", "cancelled"]
+def twoDifferentSwaps : Path Bool (balanced balancedClasses) true := refl
+def wrongDistribution : Path (Prod Bool Bool) (pair (balanced (listAppend transfers ["swap-sender-courier", "swap-sender-courier", "planned", "cancelled", "planned", "cancelled"])) (balanced (listAppend transfers ["swap-sender-courier", "changed-person", "planned", "cancelled", "planned", "cancelled"]))) (pair false false) := refl
+def extraClass : Path Bool (balanced (cons "refuse" balancedClasses)) false := refl
+def fixedSides : Mix := ["dispatched", "received", "dispatched", "received", "dispatched", "received", "dispatched", "received", "dispatched", "received", "planned", "cancelled"]
+def eventSplits : Path (Prod Bool Bool) (pair (perSide fixedSides) (perSide (cons "cancelled" fixedSides))) (pair true false) := refl
+def wrongTiming : Path Bool (perSide ["dispatched", "received", "dispatched", "received", "dispatched", "received", "dispatched", "received", "dispatched", "received", "planned", "planned"]) false := refl
+def samePhaseDistinctEvents : Path (Prod Text Text) (pair (combination (pair dispatch receipt)) (combination (pair receipt dispatch))) (pair "dispatched/received" "received/dispatched") := refl
+def allOrders : Path (Prod Bool Bool) (pair (evenOrders [pair "012" 6, pair "021" 6, pair "102" 6, pair "120" 6, pair "201" 6, pair "210" 6]) (evenOrders [pair "012" 6])) (pair true false) := refl
+def wrongFrequency : Path Bool (evenOrders [pair "012" 6, pair "021" 6, pair "102" 6, pair "120" 5, pair "201" 7, pair "210" 6]) false := refl
+def missingEvent : Path Bool (countIs ["planned", "cancelled"] 1 ["planned"]) false := refl
+def shortOrder : Path Bool (evenOrders [pair "012" 6, pair "021" 6, pair "102" 6, pair "120" 5, pair "201" 6, pair "210" 6]) false := refl
+def short : Mix := ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"]
+def capacity : Path (List Bool) [fullPanel short, fullPanel (cons "l" short), fullPanel (cons "m" (cons "l" short))] [false, true, false] := refl
+def allDirections : Path (List Bool) [covered coverage, covered ["target", "source", "neither"], covered ["both", "target", "both", "neither"]] [true, false, false] := refl
+def rejectAbsentPanel : Path Bool (panelOK "T" (pair nil (pair nil nil))) false := refl

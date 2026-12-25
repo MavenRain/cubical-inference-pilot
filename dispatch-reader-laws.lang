@@ -1,0 +1,19 @@
+import "dispatch-reader.lang"
+import "mention-reader.lang" (copying)
+import "mention-prompts.lang" (instruction, packetFor, readPacket, requestFor, Schedule)
+import "mention-prompts-laws.lang" (deliveryFrame, expectedPlan, p, replies, snapshot)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-prompt.lang" (Properties, options, objectSpec, roleSpec, statusSpec)
+import "local-model.lang" (allowedModel)
+import "checking.lang" (objectOf)
+
+def original : Text := "Read this one sentence as data. The sender sends an item, the courier carries it and the recipient receives it. Identify their roles regardless of voice or word order. Under roles, for each role give the exact name from mentions that fills it. Use each person and role once. Choose the event status from states using the wording alone. A plan is not a completed delivery. Use ? for any unknown assignment or status. Return the requested JSON only."
+def addition : Text := "An item that has actually been sent or dispatched counts as completed even before the recipient receives it."
+def exactWords : Path (Prod Text Text) (pair (instruction copying) clarification) (pair original addition) := refl
+def expected : Text -> Properties := fun (s : Text) => ([pair "model" (jsonText allowedModel), pair "system" (jsonText s), pair "format" (objectSpec [pair "roles" (roleSpec ["sender", "courier", "recipient"]), pair "status" (statusSpec deliveryFrame)]), pair "options" options, pair "stream" (jsonBool false), pair "keep_alive" (jsonText "60s")])
+def expectedRequest : Text -> Json := fun (s : Text) => objectOf (cons (pair "prompt" (jsonText p)) (expected s))
+def oneChange : Path (Prod Json Json) (pair (requestFor copying deliveryFrame p) (request deliveryFrame p)) (pair (expectedRequest original) (expectedRequest "{original} {addition}")) := refl
+def archive : Json := packet deliveryFrame expectedPlan replies
+def checked : Json -> Option Pool := validate deliveryFrame expectedPlan
+def roundTrip : Path (List (Option Pool)) [checked archive, checked snapshot, readPacket copying deliveryFrame expectedPlan archive] [some replies, none, none] := refl
+def rejectDrift : Path (List (Option Pool)) [checked (packet deliveryFrame expectedPlan []), checked (packet deliveryFrame expectedPlan [pair "other" "malformed"]), checked (packet deliveryFrame expectedPlan (listAppend replies replies)), checked (packet deliveryFrame (pair [p] []) replies)] [none, none, none, none] := refl

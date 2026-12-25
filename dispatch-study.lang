@@ -1,0 +1,80 @@
+import "dispatch-reader.lang" (validate)
+import "status-input.lang" (Labels, Tagged, readLabels, eventRow, readArchive)
+import "mention-prompts.lang" (schedule, promptFor, readPacket)
+import "mention-reader.lang" (copying, noReading, decode)
+import "mention-spans.lang" (Candidates, Extraction, extract)
+import "delivery-inference.lang" (Roster, same3)
+import "neural-trial.lang" (evaluate, sourceField)
+import "neural-audit.lang" (fieldCode)
+import "neural-label.lang" (Answer, Answers, KeySide)
+import "synthesis-prompt.lang" (strings)
+import "neural-reading.lang" (Reading)
+import "neural-study.lang" (withStudy, BatchStep, verified, Proofs, AfterProofs, parameter)
+import "neural-report.lang" (Run3, Runs3, assessRuns)
+import "neural-io.lang" (publish, onBreak)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-input.lang" (Question, Questions, sourceOf, targetOf)
+import "frame-model.lang" (FrameSpec)
+import "frame-schema.lang" (decodeList)
+import "frame-route.lang" (project, lookupTag)
+import "align-input.lang" (readJSON)
+import "checking.lang" (asObject, objectOf, fieldAt)
+import "output.lang" (stopWith)
+
+def Paired : Type 0 := Prod Runs3 Runs3
+def Receipt : Type 0 := Prod Runs3 Proofs
+def AfterBoth : Type 0 := Questions -> Receipt -> Receipt -> Script ExitCode
+def Verifier : Type 0 := Questions -> AfterProofs -> Runs3 -> Script ExitCode
+def Loader : Type 0 := Text -> BatchStep -> Script ExitCode
+def Replay : Type 0 := AfterBoth -> Text -> Text -> BatchStep
+def Program : Type 0 := Loader -> Replay -> (Text -> AfterBoth) -> Script ExitCode
+-- These adapters use the copy decoder from mention-reader. Inlining
+-- the small mention-results adapters fits the compiler's 64 source slots.
+def ExtractionCheck : Type 0 := Prod Candidates (Option Bool)
+-- Missing exchanges are an invalid replay. A skipped sentence instead
+-- contributes an empty reading to the original end-to-end score.
+def readSide : FrameSpec -> Pool -> Text -> Option Reading := fun (f : FrameSpec) (p : Pool) (s : Text) => option (some noReading) (fun (v : Roster) => bind (lookupTag Text (promptFor f s v) p) (fun (x : Text) => some (decode copying s v (asObject x)))) (second (extract s))
+def trialFor : FrameSpec -> Pool -> Question -> Option Run3 := fun (f : FrameSpec) (p : Pool) (q : Question) => bind (readSide f p (first (sourceOf q))) (fun (x : Reading) => bind (readSide f p (first (targetOf q))) (fun (y : Reading) => some (pair (first q) (evaluate (pair x y)))))
+def trials : FrameSpec -> Questions -> Pool -> Option Runs3 := fun (f : FrameSpec) (qs : Questions) (p : Pool) => decodeList Question Run3 (trialFor f p) qs
+
+-- Only scoring sees the reference roster. A triple can have the right
+-- size yet substitute a capitalized distractor for an actual person.
+def compareNames : Roster -> Extraction -> ExtractionCheck := fun (v : Roster) (e : Extraction) => pair (first e) (bind (second e) (fun (w : Roster) => some (same3 v w)))
+def checkedNames : ExtractionCheck -> Json := fun (c : ExtractionCheck) => objectOf [pair "mentions" (strings (first c)), pair "state" (jsonText (option "skipped" (fun (ok : Bool) => boolIf ok "exact" "wrong") (second c)))]
+def compareSide : KeySide -> Text -> Json := fun (a : KeySide) (s : Text) => checkedNames (compareNames (second (second (second a))) (extract s))
+def comparePair : Answers -> Question -> Option Json := fun (key : Answers) (q : Question) => bind (lookupTag Answer (first q) key) (fun (a : Answer) => some (objectOf [pair "id" (jsonText (first q)), pair "source" (compareSide (first (first a)) (first (sourceOf q))), pair "target" (compareSide (second (first a)) (first (targetOf q)))]))
+def study : Json -> Json := fun (j : Json) => objectOf [pair "schema" (jsonText "delivery-neural-study-v1"), pair "sourceField" (jsonText (fieldCode sourceField)), pair "totals" (fieldAt j "totals"), pair "cases" (fieldAt j "cases")]
+
+def TrialReader : Type 0 := FrameSpec -> Questions -> Pool -> Option Runs3
+def runPair : TrialReader -> FrameSpec -> Questions -> Pool -> Pool -> Option Paired := fun (read : TrialReader) (f : FrameSpec) (qs : Questions) (a b : Pool) => bind (read f qs a) (fun (x : Runs3) => bind (read f qs b) (fun (y : Runs3) => some (pair x y)))
+def decodeBoth : FrameSpec -> Questions -> Json -> Json -> Option Paired := fun (f : FrameSpec) (qs : Questions) (j k : Json) => bind (readPacket copying f (schedule f qs) j) (fun (a : Pool) => bind (validate f (schedule f qs) k) (runPair trials f qs a))
+def both : Verifier -> Questions -> AfterBoth -> Paired -> Script ExitCode := fun (v : Verifier) (qs : Questions) (k : AfterBoth) (p : Paired) => v qs (fun (_ : Questions) (a : Runs3) (ps : Proofs) => v qs (fun (_ : Questions) (b : Runs3) (rs : Proofs) => k qs (pair a ps) (pair b rs)) (second p)) (first p)
+def replay : Replay := fun (k : AfterBoth) (copyFile revisedFile : Text) (f : FrameSpec) (qs : Questions) => readArchive copyFile (fun (j : Json) => readArchive revisedFile (fun (s : Json) => option (stopWith "invalid-paired-pools") (both verified qs k) (decodeBoth f qs j s)))
+def proofs : AfterBoth := fun (_ : Questions) (a b : Receipt) => publish (objectOf [pair "schema" (jsonText "delivery-dispatch-proofs-v1"), pair "joint" (jsonArray (second a)), pair "revised" (jsonArray (second b))])
+def observations : Labels -> List Json -> Json -> Json -> Json := fun (key : Labels) (xs : List Json) (a b : Json) => objectOf [pair "schema" (jsonText "delivery-dispatch-results-v1"), pair "events" (jsonArray (project Tagged Json eventRow (second key))), pair "extraction" (jsonArray xs), pair "joint" (study a), pair "revised" (study b)]
+def compareBoth : Questions -> Runs3 -> Runs3 -> Labels -> Option Json := fun (qs : Questions) (a b : Runs3) (key : Labels) => bind (decodeList Question Json (comparePair (first key)) qs) (fun (es : List Json) => bind (assessRuns a (first key)) (fun (j : Json) => bind (assessRuns b (first key)) (fun (k : Json) => some (observations key es j k))))
+-- The key is opened by the continuation of the second verified run.
+def grade : Text -> AfterBoth := fun (path : Text) (qs : Questions) (a b : Receipt) => readJSON path (fun (j : Json) => option (stopWith "invalid-event-scores") publish (bind (readLabels qs j) (compareBoth qs (first a) (first b))))
+def openThree : List Bytes -> Loader -> Replay -> AfterBoth -> Script ExitCode := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (k : AfterBoth) => option (stopWith "usage") (fun (q : Text) => option (stopWith "usage") (fun (a : Text) => option (stopWith "usage") (fun (b : Text) => loadBatch q (run k a b)) (parameter args 2)) (parameter args 1)) (parameter args 0)
+def canGrade : List Bytes -> Bool := fun (args : List Bytes) => intEq (natToInt (listLen args)) 4
+def canProve : List Bytes -> Bool := fun (args : List Bytes) => intEq (natToInt (listLen args)) 3
+def program : List Bytes -> Program := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (after : Text -> AfterBoth) => boolIf (canGrade args) (option (stopWith "usage") (fun (key : Text) => openThree args loadBatch run (after key)) (parameter args 3)) (stopWith "usage")
+def CertificateProgram : Type 0 := Loader -> Replay -> AfterBoth -> Script ExitCode
+def certificateProgram : List Bytes -> CertificateProgram := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (k : AfterBoth) => boolIf (canProve args) (openThree args loadBatch run k) (stopWith "usage")
+def certifyArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => certificateProgram args withStudy replay proofs
+def scoreArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => program args withStudy replay grade
+def certificates : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv certifyArgs) onBreak
+def score : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv scoreArgs) onBreak
+
+-- The same panel runs through the same circuit twice. A reader can
+-- change both the roles and the status on either side.
+def twoPools : Path (TrialReader -> FrameSpec -> Questions -> Pool -> Pool -> Option Paired) runPair (fun (read : TrialReader) (f : FrameSpec) (qs : Questions) (a b : Pool) => bind (read f qs a) (fun (left : Runs3) => bind (read f qs b) (fun (right : Runs3) => some (pair left right)))) := refl
+def verifyBeforeScoring : Path (Verifier -> Questions -> AfterBoth -> Paired -> Script ExitCode) both (fun (v : Verifier) (qs : Questions) (k : AfterBoth) (p : Paired) => v qs (fun (_ : Questions) (a : Runs3) (ps : Proofs) => v qs (fun (_ : Questions) (b : Runs3) (rs : Proofs) => k qs (pair a ps) (pair b rs)) (second p)) (first p)) := refl
+def modes : List Bytes -> Prod Bool Bool := fun (args : List Bytes) => pair (canProve args) (canGrade args)
+def inputs : Path (List (Prod Bool Bool)) [modes [b"q", b"a"], modes [b"q", b"a", b"b"], modes [b"q", b"a", b"b", b"key"], modes [b"q", b"a", b"b", b"key", b"more"]] [pair false false, pair true false, pair false true, pair false false] := refl
+def keyOnlyForGrading : Path Program (program [b"questions", b"joint", b"revised", b"key"]) (fun (loadBatch : Loader) (replay : Replay) (grade : Text -> AfterBoth) => loadBatch "questions" (replay (grade "key") "joint" "revised")) := refl
+def noImplicitKey : Path Program (program [b"questions", b"joint", b"revised"]) (fun (_ : Loader) (_ : Replay) (_ : Text -> AfterBoth) => stopWith "usage") := refl
+def noExtraInput : Path Program (program [b"q", b"a", b"b", b"k", b"x"]) (fun (_ : Loader) (_ : Replay) (_ : Text -> AfterBoth) => stopWith "usage") := refl
+def refuseExtraKey : Path (Script ExitCode) (certifyArgs [b"questions", b"copy", b"revised", b"key"]) (stopWith "usage") := refl
+def refuseMissingPool : Path (Script ExitCode) (certifyArgs [b"questions", b"copy"]) (stopWith "usage") := refl
+def certificatesWithoutLabels : Path CertificateProgram (certificateProgram [b"questions", b"copy", b"revised"]) (fun (loadBatch : Loader) (run : Replay) (k : AfterBoth) => loadBatch "questions" (run k "copy" "revised")) := refl
