@@ -27,7 +27,9 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Isolating event status](status/README.md) tested 72 new pairs. One extra request per admitted sentence raised faithful transfers from 6 to 10 of 36. It also approved [a correct movement based on reversed roles](status/README.md#how-j03-passed-both-checkers), so we kept the joint reader. [Replay all 14 outputs](status/REPLAY.md).
 
-[Checking shipment direction](direction/README.md) caught the earlier reversal in regression. On 72 fresh pairs it stopped only a faithful transfer. The joint reader, separate status and guarded method made 7, 13 and 12 faithful transfers out of 36 respectively. The joint reader labeled 57 of 60 dispatches as planned. [Replay all 22 outputs](direction/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
+[Checking shipment direction](direction/README.md) caught the earlier reversal in regression. On 72 fresh pairs it stopped only a faithful transfer. The joint reader, separate status and guarded method made 7, 13 and 12 faithful transfers out of 36 respectively. The joint reader labeled 57 of 60 dispatches as planned. [Replay all 22 outputs](direction/REPLAY.md).
+
+[Recognizing dispatch in one request](dispatch/README.md) raised faithful transfers from 4 to 20 of 36 on 72 fresh pairs. The revised instruction also made two false transfers and approved three mistaken readings. Both proof checkers accepted all three actions. We kept the original reader. [Replay all 16 outputs](dispatch/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
 
 ## Try it offline
 

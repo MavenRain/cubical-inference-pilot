@@ -6,17 +6,17 @@ The [pilot](README.md) checks field transfers for [declarations](frames/README.m
 
 ## Current experiment
 
-**M5 remains active.** Can the joint copy reader recognize actual dispatch with one request per sentence while preserving the accuracy of the roles and approved transfers?
+**M5 remains active.** Can a fixed, sentence-local check recover actual dispatches from the original joint reader's planned readings while leaving every role binding unchanged?
 
-**Decision from the [direction experiment](direction/README.md).** Keep the joint reader. On 36 valid pairs it made 7 faithful transfers. Separate status made 13, and adding the direction check made 12. All three refused every negative. The guard caught the [old J03 reversal](direction/regression.json) but blocked only [one faithful approval](direction/README.md#why-the-guard-blocked-p05) on fresh data. There were no new mistaken approvals for it to catch. The joint reader labeled 57 of 60 actual dispatches as planned. In 20 of its 29 misses the roles were already correct.
+**Decision from the [single-request dispatch experiment](dispatch/README.md).** Keep the original joint reader. Explicit dispatch wording raised faithful transfers from 4 to 20 of 36, but introduced two false transfers and three approvals with reading errors. It also approved [J03](dispatch/README.md#regression-cases) with reversed roles. All 16 gains came from 18 original misses where only status was wrong. The revision lost nine previously correct role triples and gained one. We do not know how many of those 18 misses have enough explicit evidence to recognize dispatch safely.
 
-Keep the [fixed circuit](neural/README.md), [mention extractor](mention-spans.lang), symbolic reference, both checkers and [M4 structured selector](ranking/README.md). No training or model edits.
+Keep the [fixed circuit](neural/README.md), [original copy prompt](mention-prompts.lang), [mention extractor](mention-spans.lang), symbolic reference, both checkers and [M4 structured selector](ranking/README.md). No training or model edits.
 
-**Next test.** Change only the joint copy instruction to say that actual dispatch counts as completed shipment before receipt. Keep the output schema, status vocabulary, role definitions, decoding settings and refusal policy fixed.
+**Next test.** Use the same original reply in both conditions. Add one deterministic check that can change only `planned` to `completed`. Require an affirmative past-tense dispatch clause with explicit evidence for the copied sender, courier and recipient. Record the supporting spans. Abstain on ambiguous, negated, future, conditional or cancelled shipments. The check sees one sentence and its reading, without the partner or key.
 
-1. Freeze both instructions and a fresh paired bank with independent keys. Contrast actual dispatch, future plans, cancellations and confirmed receipt with closely matched wording. Include different name orders, courier handoffs and role reversals. Keep J03 and P05 as regression cases outside the fresh counts.
-2. Give each method one call per admitted sentence, with no partner or key. Reuse each reply for all measurements. Report faithful gains and losses by ID, changes to previously correct roles, status predictions by event, false transfers and approvals with reading errors.
-3. Prefer the revised instruction only if it recovers strictly more faithful transfers on fresh pairs, increases neither error count and keeps the one-call budget. Require refusal of a mistaken J03 reading and preservation of the faithful P05 transfer. Require complete circuit agreement and both proofs for every issued action.
+1. Freeze the permitted constructions, exclusions, proof obligations and a fresh paired bank before collection. Include direct dispatches, courier handoffs, matched future and cancellation wording, negation, receipts and role reversals. Keep V03, W07, X09, J03 and P05 as separate regressions.
+2. Use one original request per admitted sentence. Compare the unchanged reader with the same replies plus the check. Report every status change and supporting span, faithful gains and losses by ID, both error counts and any role change.
+3. Prefer the check only if it preserves every role and previous faithful transfer, adds faithful transfers on fresh positives, and increases neither false transfers nor approvals with reading errors. Require refusal of W07 and X09, refusal of mistaken V03 and J03 readings, and a faithful P05. Require full circuit agreement and both proofs for every issued action.
 
 ## Milestones in order
 
@@ -26,7 +26,7 @@ Keep the [fixed circuit](neural/README.md), [mention extractor](mention-spans.la
 | M2 | **Automatic path synthesis** | [Measured on 57 synthetic pairs](synthesis/README.md). Frozen Qwen proposed readings and the external circuit built witnesses. Agreement prevented the observed false transfers at a cost in coverage. [Replay all scores](synthesis/REPLAY.md). |
 | M3 | **Cross-domain generalization** | [Measured in ownership and scheduling](domains/README.md). The frozen pipeline made useful transfers and explicit negative decisions in both. Agreement was exact on 23 of 48 pairs and withheld the rest. [Replay both domains](domains/REPLAY.md). |
 | M4 | **Path-native retrieval** | [Measured at one slot per field](ranking/README.md). Structured and path ranking recovered the same values and chose the same cards in all four conditions. The path preference added no gain here. [Replay all 16 runs](ranking/REPLAY.md). |
-| M5 | **Neural integration** | [Fixed circuit verified](neural/README.md). [Copying beat numbering](mentions/README.md). [Separate status](status/README.md) improved recovery but admitted a reversed reading. The [direction check](direction/README.md) blocked only a faithful transfer on fresh data. Keep the joint reader and test explicit dispatch wording. [Replay 22 outputs](direction/REPLAY.md). |
+| M5 | **Neural integration** | [Fixed circuit verified](neural/README.md). [Copying beat numbering](mentions/README.md). [Separate status](status/README.md) admitted a reversal. The [direction check](direction/README.md) blocked a faithful transfer. [Explicit dispatch wording](dispatch/README.md) improved recovery but made two false transfers. Keep the original reader and test dispatch evidence with roles fixed. [Replay 16 outputs](dispatch/REPLAY.md). |
 
 ## How to choose the next step
 
