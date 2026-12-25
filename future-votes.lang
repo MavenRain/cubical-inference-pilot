@@ -1,0 +1,67 @@
+import "report-facts.lang" (Incident, sent, intended, description)
+import "future-rule.lang" (Contest, ballot, proposals)
+import "future-prompt.lang" (request, columns)
+import "intent-votes.lang" (Use, Uses, SideId, SideIds, owner, side, parse, requests, firstUse, other, again)
+import "contrast-votes.lang" (Row, Rows, winner)
+import "contrast-choice.lang" (Best, Scores, reportsCompletion)
+import "clause-input.lang" (readArchive)
+import "frame-route.lang" (project, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (asObject, objectOf)
+import "neural-io.lang" (onBreak, publish)
+import "output.lang" (stopWith)
+
+def Selection : Type 0 := Prod Row (Prod Scores Contest)
+def Votes : Type 0 := List Selection
+def selection : Row -> Json -> Option Selection := fun (x : Row) (j : Json) => bind (jsonAsArray j) (fun (cs : List Json) => bind (decodeList Json Int jsonAsInt cs) (fun (ss : Scores) => bind (ballot ss) (fun (m : Contest) => some (pair x (pair ss m)))))
+def Next : Type 0 := Int -> Option Votes
+def choose : List Json -> Row -> Next -> Next := fun (js : List Json) (x : Row) (k : Next) (i : Int) => bind (intToNat i) (fun (n : Nat) => bind (listGet js n) (fun (j : Json) => bind (selection x j) (fun (v : Selection) => bind (k (intAdd i 1)) (fun (vs : Votes) => some (cons v vs)))))
+def end : List Json -> Next := fun (js : List Json) (i : Int) => boolIf (intEq i (natToInt (listLen js))) (some nil) none
+def weigh : Rows -> Json -> Option Votes := fun (xs : Rows) (j : Json) => bind (jsonAsArray j) (fun (js : List Json) => fold (choose js) (end js) xs 0)
+def batch : Rows -> Json := fun (xs : Rows) => request (project Row Text second xs)
+def row : Row := pair "B" "same"
+def sample : Json := asObject "[[7,1,0,1,2,0,3,7]]"
+def one : Votes := [pair row (pair [7, 1, 0, 1, 2, 0, 3, 7] (pair (pair 7 (some sent)) (pair 7 none)))]
+def matrix : Path (List (Option Votes)) [weigh [row] sample, weigh [row, row] sample, weigh nil sample, weigh [row] (asObject "[[7,1,0,1,2,0,3]]"), weigh nil (asObject "[]")] [some one, none, none, none, some nil] := refl
+
+-- Expand each score row back to every eligible side of its original.
+def Index : Type 0 := List (Prod SideId Contest)
+def indexOf : Votes -> Index := fun (vs : Votes) => project Selection (Prod SideId Contest) (fun (v : Selection) => pair (first (first v)) (second (second v))) vs
+def Decision : Type 0 := Prod SideId (Prod (Prod Bool Bool) (Prod Bool Bool))
+def Decisions : Type 0 := List Decision
+def resolve : Index -> Use -> Option Decision := fun (idx : Index) (x : Use) => bind (lookupTag Contest (owner x) idx) (fun (b : Contest) => some (pair (side x) (pair (proposals (second (second x)) b) (pair (reportsCompletion (second (first b))) (reportsCompletion (second (second b)))))))
+def changes : Uses -> Votes -> Option Decisions := fun (xs : Uses) (vs : Votes) => decodeList Use Decision (resolve (indexOf vs)) xs
+def picked : (Decision -> Bool) -> Decisions -> SideIds := fun (keep : Decision -> Bool) (ds : Decisions) => fold (fun (d : Decision) (rest : SideIds) => boolIf (keep d) (cons (first d) rest) rest) nil ds
+def seven : Decision -> Bool := fun (d : Decision) => first (first (second d))
+def eight : Decision -> Bool := fun (d : Decision) => second (first (second d))
+def prevented : Decision -> Bool := fun (d : Decision) => boolAnd (seven d) (boolNot (eight d))
+def vetoSeven : Decision -> Bool := fun (d : Decision) => boolAnd (first (second (second d))) (boolNot (seven d))
+def vetoEight : Decision -> Bool := fun (d : Decision) => boolAnd (second (second (second d))) (boolNot (eight d))
+def sameText : Rows := [pair "A" "same", row]
+def inputs : Uses := [firstUse, other, again]
+def seen : Option Decisions := bind (weigh sameText (asObject "[[7,1,0,1,2,0,3,6],[7,1,0,1,2,0,3,8]]")) (changes inputs)
+def lists : Decisions -> List SideIds := fun (ds : Decisions) => project (Decision -> Bool) SideIds (fun (p : Decision -> Bool) => picked p ds) [seven, eight, prevented, vetoSeven, vetoEight]
+def sharing : Path (Prod (Option (List SideIds)) (Option Decisions)) (pair (bind seen (fun (ds : Decisions) => some (lists ds))) (changes inputs one)) (pair (some [["B"], [], ["B"], ["A", "C"], ["A", "C"]]) none) := refl
+
+-- A second planned document needs a distinct identity in the audit trail.
+def Document : Type 0 := Sum Incident Unit
+def existing : Incident -> Document := fun (i : Incident) => inl i
+def additional : Document := inr unit
+def reference : Contest -> Option Document := fun (c : Contest) => bind (second (second c)) (fun (i : Incident) => some (boolIf (intLt (first (first c)) (first (second c))) additional (existing i)))
+def oldPlan : Best := pair 6 (some intended)
+def delivery : Best := pair 6 (some sent)
+def commitment : Best := pair 7 (some intended)
+def equalTop : Best := pair 6 none
+def identities : Path (List (Option Document)) (project Contest (Option Document) reference [pair oldPlan oldPlan, pair oldPlan equalTop, pair oldPlan commitment, pair delivery delivery, pair delivery equalTop, pair delivery commitment, pair equalTop equalTop, pair equalTop commitment]) [some (existing intended), none, some additional, some (existing sent), none, some additional, none, some additional] := refl
+
+def label : Document -> Json := either (fun (i : Incident) => jsonText (description i)) (fun (_ : Unit) => jsonText "future")
+def detail : Best -> Best -> Json := fun (old b : Best) => objectOf [pair "top" (jsonInt (first b)), pair "winner" (winner (second b)), pair "reference" (option jsonNull label (reference (pair old b)))]
+def encode : Row -> Scores -> Contest -> Json := fun (r : Row) (xs : Scores) (c : Contest) => objectOf [pair "id" (jsonText (first r)), pair "text" (jsonText (second r)), pair "scores" (jsonArray (project Int Json jsonInt xs)), pair "seven" (detail (first c) (first c)), pair "eight" (detail (first c) (second c))]
+def record : Selection -> Json := fun (v : Selection) => encode (first v) (first (second v)) (second (second v))
+def result : Votes -> Decisions -> Json := fun (vs : Votes) (ds : Decisions) => objectOf [pair "schema" (jsonText "future-votes-v1"), pair "columns" (strings columns), pair "rows" (jsonArray (project Selection Json record vs)), pair "seven" (strings (picked seven ds)), pair "eight" (strings (picked eight ds)), pair "removed" (strings (picked prevented ds)), pair "vetoSeven" (strings (picked vetoSeven ds)), pair "vetoEight" (strings (picked vetoEight ds))]
+def score : Uses -> Rows -> Json -> Script ExitCode := fun (xs : Uses) (rs : Rows) (j : Json) => option (stopWith "invalid-votes") (fun (v : Votes) => option (stopWith "missing-vote") (fun (ds : Decisions) => publish (result v ds)) (changes xs v)) (weigh rs j)
+def withRows : (Uses -> Rows -> Script ExitCode) -> Script ExitCode := fun (k : Uses -> Rows -> Script ExitCode) => readArchive "future/plan.json" (fun (j : Json) => option (stopWith "bad-plan") (fun (xs : Uses) => option (stopWith "bad-reuse") (k xs) (requests xs)) (parse j))
+def run : Uses -> Rows -> Script ExitCode := fun (xs : Uses) (rs : Rows) => readArchive "future/request.json" (fun (j : Json) => boolIf (textEq (jsonPrint (batch rs)) (jsonPrint j)) (readArchive "future/cosines.json" (score xs rs)) (stopWith "stale-query-order"))
+def prepare : Entry := entryOf 8388608 4 (withRows (fun (_ : Uses) (rs : Rows) => publish (batch rs))) onBreak
+def decide : Entry := entryOf 16777216 4 (withRows run) onBreak

@@ -1,0 +1,8 @@
+def controlled : List Text := ["fa", "fb", "fc", "fd"]
+def independent : List Text := ["ga", "gb", "gc", "gd"]
+def panels : List Text := listAppend controlled independent
+def allPanels : List Text := listAppend panels ["regression"]
+def file : Text -> Text -> Text := fun (p s : Text) => "future/{p}-{s}.json"
+def loadFrom : Text -> Text -> Text := fun (p s : Text) => boolIf (textEq p "regression") "clauses/regression-{s}.json" (file p s)
+def paths : Text -> Prod Text Text := fun (p : Text) => pair (loadFrom p "questions") (loadFrom p "answers")
+def sources : Path (Prod (Prod Text Text) (Prod (Prod Text Text) Text)) (pair (paths "fa") (pair (paths "regression") (file "regression" "copy-pool"))) (pair (pair "future/fa-questions.json" "future/fa-answers.json") (pair (pair "clauses/regression-questions.json" "clauses/regression-answers.json") "future/regression-copy-pool.json")) := refl

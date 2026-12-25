@@ -1,0 +1,68 @@
+import "intent-update.lang" (compact)
+import "mention-reader.lang" (copying)
+import "mention-prompts.lang" (readPacket, schedule)
+import "intent-rule.lang" (IntentCue, Cue, intending, send, detect, phrase)
+import "clause-run.lang" (Candidate, Candidates3, decodePanel, checked)
+import "contrast-text.lang" (query)
+import "clause-input.lang" (readArchive)
+import "neural-reading.lang" (Reading, Observations)
+import "synthesis-input.lang" (Questions, Question, readQuestions, sourceOf, targetOf)
+import "frame-route.lang" (project, unique, lookupTag)
+import "frame-schema.lang" (readFrame)
+import "frame-model.lang" (FrameSpec)
+import "align-input.lang" (readJSON)
+import "checking.lang" (objectOf)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def SideId : Type 0 := Text
+def Original : Type 0 := Text
+def Payload : Type 0 := Prod Text IntentCue
+def Occurrence : Type 0 := Prod SideId (Prod Original Payload)
+def Occurrences : Type 0 := List Occurrence
+def Link : Type 0 := Prod SideId SideId
+def Row : Type 0 := Prod Link Payload
+def Rows : Type 0 := List Row
+def Index : Type 0 := List (Prod Original SideId)
+def Step : Type 0 := Index -> Rows
+def locate : Occurrence -> Index -> SideId := fun (x : Occurrence) (seen : Index) => option (first x) (fun (id : SideId) => id) (lookupTag SideId (first (second x)) seen)
+def route : Occurrence -> Step -> Step := fun (x : Occurrence) (k : Step) (seen : Index) => cons (pair (pair (first x) (locate x seen)) (second (second x))) (k (cons (pair (first (second x)) (locate x seen)) seen))
+def end : Step := fun (_ : Index) => nil
+def group : Occurrences -> Rows := fun (xs : Occurrences) => fold route end xs nil
+
+-- Different originals can have identical masked text. Only a repeated
+-- original shares a vector. Each panel starts with an empty index.
+def plainMask : Payload := pair "sender left" none
+def planMask : Payload := pair "sender intends to send" (some (pair intending send))
+def reuse : Path Rows (group [pair "a/source" (pair "Ann left" plainMask), pair "b/source" (pair "Beth left" plainMask), pair "b/target" (pair "Cam intends to send" planMask), pair "c/target" (pair "Ann left" plainMask), pair "d/source" (pair "Cam intends to send" planMask)]) [pair (pair "a/source" "a/source") plainMask, pair (pair "b/source" "b/source") plainMask, pair (pair "b/target" "b/target") planMask, pair (pair "c/target" "a/source") plainMask, pair (pair "d/source" "b/target") planMask] := refl
+
+def Eligible : Type 0 := Option (Prod Original Payload)
+def keep : SideId -> Eligible -> Occurrences -> Occurrences := fun (id : SideId) (v : Eligible) (xs : Occurrences) => option xs (fun (p : Prod Original Payload) => cons (pair id p) xs) v
+def sides : SideId -> Eligible -> Eligible -> Occurrences -> Occurrences := fun (id : SideId) (a b : Eligible) (xs : Occurrences) => keep "{id}/source" a (keep "{id}/target" b xs)
+def one : Eligible := some (pair "Ann left" plainMask)
+def two : Eligible := some (pair "Cam intends to send" planMask)
+def sideOrder : Path Occurrences (sides "A" none two (sides "B" one two (sides "C" one none nil))) [pair "A/target" (pair "Cam intends to send" planMask), pair "B/source" (pair "Ann left" plainMask), pair "B/target" (pair "Cam intends to send" planMask), pair "C/source" (pair "Ann left" plainMask)] := refl
+
+def eligible : Original -> Reading -> Eligible := fun (s : Original) (r : Reading) => bind (query s r) (fun (q : Text) => some (pair s (pair q (detect s r))))
+def addReadings : Question -> Observations -> Occurrences -> Occurrences := fun (q : Question) (r : Observations) => sides (first q) (eligible (first (sourceOf q)) (first r)) (eligible (first (targetOf q)) (second r))
+def add : Candidate -> Occurrences -> Occurrences := fun (c : Candidate) => addReadings (first c) (first (second (checked c)))
+def plan : Candidates3 -> Rows := fun (xs : Candidates3) => group (fold add nil xs)
+def record : Row -> Json := fun (v : Row) => objectOf [pair "id" (jsonText (first (first v))), pair "request" (jsonText (second (first v))), pair "text" (jsonText (first (second v))), pair "cue" (option jsonNull (fun (c : Cue) => jsonText (phrase c)) (second (second v)))]
+def occurrenceId : Row -> SideId := fun (x : Row) => first (first x)
+def Next : Type 0 := Rows -> Script ExitCode
+def appendPanel : FrameSpec -> Text -> Questions -> Rows -> Next -> Json -> Script ExitCode := fun (f : FrameSpec) (p : Text) (qs : Questions) (rs : Rows) (next : Next) (j : Json) => option (stopWith "invalid-copy-pool-{p}") (fun (xs : Candidates3) => next (listAppend rs (plan xs))) (bind (readPacket copying f (compact (schedule f qs)) j) (decodePanel f qs))
+
+-- Keep the existing occurrence schema. The per-panel paths are local here
+-- because the pinned checker caps the source graph at 64 files.
+def controlled : List Text := ["fa", "fb", "fc", "fd"]
+def independent : List Text := ["ga", "gb", "gc", "gd"]
+def panels : List Text := listAppend controlled independent
+def allPanels : List Text := listAppend panels ["regression"]
+def file : Text -> Text -> Text := fun (p s : Text) => "future/{p}-{s}.json"
+def loadFrom : Text -> Text -> Text := fun (p s : Text) => boolIf (textEq p "regression") "clauses/regression-{s}.json" (file p s)
+
+def inputs : Text -> Prod Text Text := fun (p : Text) => pair (loadFrom p "questions") (file p "copy-pool")
+def evidence : Path (List (Prod Text Text)) (project Text (Prod Text Text) inputs ["fb", "gd", "regression"]) [pair "future/fb-questions.json" "future/fb-copy-pool.json", pair "future/gd-questions.json" "future/gd-copy-pool.json", pair "clauses/regression-questions.json" "future/regression-copy-pool.json"] := refl
+def readPanel : FrameSpec -> Text -> Next -> Next := fun (f : FrameSpec) (p : Text) (next : Next) (rs : Rows) => readJSON (first (inputs p)) (fun (j : Json) => option (stopWith "invalid-questions-{p}") (fun (qs : Questions) => readArchive (second (inputs p)) (appendPanel f p qs rs next)) (readQuestions f j))
+def finish : Next := fun (rs : Rows) => boolIf (unique (project Row Text occurrenceId rs)) (publish (objectOf [pair "schema" (jsonText "intent-plan-v1"), pair "rows" (jsonArray (project Row Json record rs))])) (stopWith "duplicate-intent-side")
+def prepare : Entry := entryOf 67108864 4 (readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => fold (readPanel f) finish allPanels nil) (readFrame j))) onBreak

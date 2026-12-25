@@ -1,0 +1,28 @@
+import "intent-capture.lang" (parameter, readOne)
+import "frame-route.lang" (has, project)
+import "neural-io.lang" (onBreak)
+import "output.lang" (stopWith)
+
+import "future-files.lang" (allPanels, loadFrom)
+
+def panel : List Bytes -> Option Text := fun (xs : List Bytes) => option (bind (parameter xs 0) (fun (p : Text) => boolIf (has p allPanels) (some p) none)) (fun (_ : Bytes) => none) (listGet xs 1)
+def choose : List Bytes -> Option Text := fun (xs : List Bytes) => bind (panel xs) (fun (p : Text) => some (loadFrom p "questions"))
+def targets : Path (List (Option Text)) (project (List Bytes) (Option Text) choose [[b"fa"], [b"gd"], [b"regression"], [b"ca"], [b"fa", b"extra"], nil]) [some "future/fa-questions.json", some "future/gd-questions.json", some "clauses/regression-questions.json", none, none, none] := refl
+
+-- A panel claims a fresh directory before its first request. Only a
+-- successful reader can create the parent directory of the next claim.
+def Attempt : Type 0 := Prod Text Text
+def prefix : Text -> Text -> Option Text -> Option Text := fun (chosen p : Text) (rest : Option Text) => boolIf (textEq chosen p) (some p) (bind rest (fun (path : Text) => some "{p}/ok/{path}"))
+def reservation : List Bytes -> Option Attempt := fun (args : List Bytes) => bind (panel args) (fun (p : Text) => bind (fold (prefix p) none allPanels) (fun (s : Text) => bind (choose args) (fun (path : Text) => some (pair "future/.attempt-{s}" path))))
+def onePass : Path (List (Option Attempt)) (project (List Bytes) (Option Attempt) reservation [[b"fa"], [b"fb"], [b"ga"], [b"regression"], [b"fa/ok/fb"], [b"fa", b"again"], nil]) [some (pair "future/.attempt-fa" "future/fa-questions.json"), some (pair "future/.attempt-fa/ok/fb" "future/fb-questions.json"), some (pair "future/.attempt-fa/ok/fb/ok/fc/ok/fd/ok/ga" "future/ga-questions.json"), some (pair "future/.attempt-fa/ok/fb/ok/fc/ok/fd/ok/ga/ok/gb/ok/gc/ok/gd/ok/regression" "clauses/regression-questions.json"), none, none, none] := refl
+def successful : ExitCode -> Bool := fun (rc : ExitCode) => intEq (natToInt (exitCodeNat rc)) 0
+def complete : Path (List Bool) (project ExitCode Bool successful [exitCodeOf 0, exitCodeOf 1, exitCodeOf 3, exitCodeOf 130]) [true, false, false, false] := refl
+def created : Nat -> Bytes -> Bytes -> Bool := fun (n : Nat) (out err : Bytes) => boolAnd (intEq (natToInt n) 0) (boolAnd (bytesEq out b"") (bytesEq err b""))
+def exclusive : Path (List Bool) [created 0 b"" b"", created 1 b"" b"", created 0 b"message" b"", created 0 b"" b"warning"] [true, false, false, false] := refl
+
+def acquired : ProcResult -> Bool := fun (r : ProcResult) => fold created (fun (_ : Nat) (_ _ : Bytes) => false) (fun (_ : FsErr) => false) (fun (_ _ : Bytes) => false) false r
+def reserve : Text -> (Unit -> Script ExitCode) -> Script ExitCode := fun (path : Text) (k : Unit -> Script ExitCode) => option (stopWith "invalid-reservation") (fun (spec : CmdSpec) => scriptBind ProcResult ExitCode (procRun spec b"") (fun (r : ProcResult) => boolIf (acquired r) k (fun (_ : Unit) => stopWith "capture-unavailable-or-out-of-order") unit)) (cmdSpec [b"/bin/mkdir", textToBytes path] (durationOf 10000000000) 128 1024)
+def finish : Text -> ExitCode -> Script ExitCode := fun (dir : Text) (rc : ExitCode) => boolIf (successful rc) (fun (_ : Unit) => reserve "{dir}/ok" (fun (_ : Unit) => scriptPure ExitCode rc)) (fun (_ : Unit) => scriptPure ExitCode rc) unit
+def start : (Text -> Script ExitCode) -> Attempt -> Script ExitCode := fun (read : Text -> Script ExitCode) (a : Attempt) => reserve (first a) (fun (_ : Unit) => scriptBind ExitCode ExitCode (read (second a)) (finish (first a)))
+def once : (Text -> Script ExitCode) -> List Bytes -> Script ExitCode := fun (read : Text -> Script ExitCode) (args : List Bytes) => option (stopWith "usage") (start read) (reservation args)
+def capture : Entry := entryOf 8388608 4 (scriptBind (List Bytes) ExitCode argv (once readOne)) onBreak

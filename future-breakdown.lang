@@ -1,0 +1,38 @@
+import "future-groups.lang" (SideId, Queries, reportIds, marked, others, futures, onWay, positiveDepartures)
+import "frame-route.lang" (project, has, unique)
+import "frame-schema.lang" (decodeList)
+import "checking.lang" (fieldAt, strField, every, objectOf)
+import "synthesis-prompt.lang" (strings)
+import "clause-input.lang" (readArchive)
+import "neural-io.lang" (onBreak, publish)
+import "output.lang" (stopWith)
+
+-- Count completed readings even on refused pairs. An approval on a side
+-- reports the decision on the whole pair containing that occurrence.
+def Reading : Type 0 := Prod Bool Bool
+def Verdicts : Type 0 := Prod Reading (Prod Reading Reading)
+def Row : Type 0 := Prod SideId (Prod Text Verdicts)
+def Rows : Type 0 := List Row
+def Method : Type 0 := Verdicts -> Reading
+def baseline : Method := first
+def seven : Method := fun (v : Verdicts) => first (second v)
+def eight : Method := fun (v : Verdicts) => second (second v)
+def ids : Queries -> (Reading -> Bool) -> Method -> Rows -> Queries := fun (qs : Queries) (p : Reading -> Bool) (f : Method) (xs : Rows) => fold (fun (x : Row) (rest : Queries) => boolIf (boolAnd (has (first x) qs) (p (f (second (second x))))) (cons (first x) rest) rest) nil xs
+def closed : Reading := pair true false
+def active : Reading := pair true true
+def waiting : Reading := pair false false
+def examples : Rows := [pair "a" (pair "planned" (pair waiting (pair closed waiting))), pair "b" (pair "planned" (pair waiting (pair active active))), pair "c" (pair "departed" (pair waiting (pair active waiting)))]
+def bySide : Path (List Queries) [ids ["a", "b"] first seven examples, ids ["a", "b"] second seven examples, ids ["a", "b"] first eight examples, ids ["c"] first seven examples, ids ["c"] second eight examples, ids ["b"] first baseline examples] [["a", "b"], ["b"], ["b"], ["c"], [], []] := refl
+
+def readArm : Json -> Text -> Option Reading := fun (j : Json) (m : Text) => bind (jsonAsBool (fieldAt j "{m}Refused")) (fun (refused : Bool) => bind (jsonAsText (fieldAt j m)) (fun (s : Text) => some (pair (textEq s "completed") (boolNot refused))))
+def parse : Json -> Option Row := fun (j : Json) => bind (readArm j "baseline") (fun (a : Reading) => bind (readArm j "seven") (fun (b : Reading) => bind (readArm j "eight") (fun (c : Reading) => some (pair (strField j "id") (pair (strField j "event") (pair a (pair b c)))))))
+def total : Queries -> Int := fun (qs : Queries) => natToInt (listLen qs)
+def matches : Queries -> Text -> Rows -> Bool := fun (qs : Queries) (e : Text) (xs : Rows) => intEq (total qs) (fold (fun (x : Row) (n : Int) => boolIf (boolAnd (has (first x) qs) (textEq (first (second x)) e)) (intAdd n 1) n) 0 xs)
+def checkKeys : Path (List Bool) [matches ["a", "b"] "planned" examples, matches ["a", "z"] "planned" examples, matches ["c"] "planned" examples, matches ["a", "a"] "planned" examples] [true, false, false, false] := refl
+def complete : Rows -> Bool := fun (xs : Rows) => every [intEq (natToInt (listLen xs)) 202, unique (cons "" (project Row SideId first xs)), matches futures "planned" xs, matches onWay "departed" xs, matches (reportIds "actual") "dispatched" xs, matches (reportIds "plan") "planned" xs, matches (reportIds "intention") "planned" xs]
+def arm : Rows -> Queries -> Method -> Json := fun (xs : Rows) (qs : Queries) (f : Method) => objectOf [pair "completed" (strings (ids qs first f xs)), pair "approved" (strings (ids qs second f xs))]
+def group : Rows -> Queries -> Json := fun (xs : Rows) (qs : Queries) => objectOf [pair "sides" (strings qs), pair "baseline" (arm xs qs baseline), pair "seven" (arm xs qs seven), pair "eight" (arm xs qs eight)]
+def controlled : Rows -> Json := fun (xs : Rows) => objectOf (project Text (Prod Text Json) (fun (t : Text) => pair t (group xs (reportIds t))) ["actual", "plan", "intention", "will"])
+def decision : Rows -> Json := fun (xs : Rows) => objectOf [pair "schema" (jsonText "future-breakdown-v1"), pair "futureDispatch" (group xs futures), pair "matched" (controlled xs), pair "independentWill" (group xs marked), pair "independentOther" (group xs others), pair "departedWithArrivalAhead" (group xs onWay), pair "departuresOnPositives" (group xs positiveDepartures)]
+def collect : Json -> Option Json := fun (c : Json) => boolIf (textEq (strField c "schema") "future-coverage-v1") (bind (bind (jsonAsArray (fieldAt c "observations")) (decodeList Json Row parse)) (fun (xs : Rows) => boolIf (complete xs) (some (decision xs)) none)) none
+def report : Entry := entryOf 67108864 4 (readArchive "future/coverage.json" (fun (b : Json) => option (stopWith "missing-side-evidence") publish (collect b))) onBreak

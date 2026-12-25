@@ -1,0 +1,26 @@
+import "future-bank.lang" (bank, voice, Voice)
+import "future-matched.lang" (all)
+import "intent-cases.lang" (Scenario, whereVaries, mode)
+import "report-facts.lang" (Brief, Fact, origin, destination, description, mayMove)
+import "synthesis-input.lang" (CaseId)
+import "frame-route.lang" (project, unique)
+
+def SideId : Type 0 := Text
+def Queries : Type 0 := List SideId
+def variable : Scenario -> Text := fun (x : Scenario) => "{first x}/{whereVaries (first (first (second (first (second x)))))}"
+def label : Scenario -> Text := fun (x : Scenario) => mode (first (second (second x)))
+def reportIds : Text -> Queries := fun (s : Text) => fold (fun (x : Scenario) (rest : Queries) => boolIf (textEq (label x) s) (cons (variable x) rest) rest) nil all
+def Which : Type 0 := Brief -> Fact -> Bool
+def pairIds : Which -> Brief -> Queries -> Queries := fun (p : Which) (b : Brief) (xs : Queries) => (fun (rest : Queries) => boolIf (p b (origin b)) (cons "{first b}/source" rest) rest) (boolIf (p b (destination b)) (cons "{first b}/target" xs) xs)
+def sides : Which -> Queries := fun (p : Which) => fold (pairIds p) nil bank
+def style : Bool -> Which := fun (aux : Bool) (b : Brief) (v : Fact) => option false (either (fun (_ : Unit) => aux) (fun (_ : Unit) => boolNot aux)) (voice (first b) v)
+def inTransit : Which := fun (_ : Brief) (v : Fact) => textEq (description (first v)) "departed"
+def positive : Which := fun (b : Brief) (v : Fact) => boolAnd (mayMove (origin b) (destination b)) (inTransit b v)
+def marked : Queries := sides (style true)
+def others : Queries := sides (style false)
+def futures : Queries := listAppend (reportIds "will") (listAppend marked others)
+def onWay : Queries := sides inTransit
+def positiveDepartures : Queries := sides positive
+
+def kinds : Path (Prod Queries Queries) (pair marked others) (pair ["GA07/source", "GA09/target", "GB08/source", "GC07/target", "GD08/source", "GD09/target"] ["GA08/target", "GB07/source", "GB09/target", "GC08/target", "GC09/source", "GD07/source"]) := refl
+def groups : Path (Prod (List Nat) Bool) (pair (project Queries Nat (fun (qs : Queries) => listLen qs) [reportIds "actual", reportIds "plan", reportIds "intention", reportIds "will", futures, onWay, positiveDepartures]) (unique (listAppend futures onWay))) (pair [12, 12, 12, 12, 24, 23, 12] true) := refl
