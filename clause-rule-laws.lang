@@ -1,0 +1,26 @@
+import "clause-rule.lang"
+import "neural-reading.lang" (Reading, BoundRoles)
+import "delivery-inference.lang" (Roster)
+import "neural-input.lang" (Mention, senderRole, courierRole, recipientRole)
+import "permutation.lang" (row3)
+import "spans.lang" (Slot)
+import "frame-route.lang" (project)
+
+def names : Roster := pair "Ava" (pair "Bo" "Cam")
+def direct : Text := "Ava sent the map via Bo to Cam."
+def proposed : Reading := pair "planned" (some (pair names (pair (row3 Mention (some senderRole) (some courierRole) (some recipientRole)) names)))
+def trace : DispatchEvidence := pair outbound (pair (found 4 8 "sent") (row3 Slot (found 0 3 "Ava") (found 21 23 "Bo") (found 27 30 "Cam")))
+def changedWithSupport : Path Review (review direct proposed) (pair (pair "completed" (second proposed)) (some trace)) := refl
+def fixedRoles : Path (Text -> Reading -> Option BoundRoles) (fun (s : Text) (r : Reading) => second (first (review s r))) (fun (_ : Text) (r : Reading) => second r) := refl
+def assess : Text -> Support := fun (s : Text) => authorize s "planned" (some names)
+def orderAndOffsets : Path (List Support) [assess "Ava shipped the map to Cam through Bo.", assess "Ava handed the map to Bo for delivery to Cam.", assess "Bo took the map from Ava for delivery to Cam."] [some (pair addressed (pair (found 4 11 "shipped") (row3 Slot (found 0 3 "Ava") (found 35 37 "Bo") (found 23 26 "Cam")))), some (pair handoff (pair (found 4 10 "handed") (row3 Slot (found 0 3 "Ava") (found 22 24 "Bo") (found 41 44 "Cam")))), some (pair pickup (pair (found 3 7 "took") (row3 Slot (found 21 24 "Ava") (found 0 2 "Bo") (found 41 44 "Cam"))))] := refl
+def protection : Path (List Review) [review direct (pair "completed" (second proposed)), review direct (pair "cancelled" (second proposed)), review direct (pair "?" (second proposed)), review direct (pair "" (second proposed)), review direct (pair "planned" none)] [pair (pair "completed" (second proposed)) none, pair (pair "cancelled" (second proposed)) none, pair (pair "?" (second proposed)) none, pair (pair "" (second proposed)) none, pair (pair "planned" none) none] := refl
+def permutations : List Roster := [names, pair "Ava" (pair "Cam" "Bo"), pair "Bo" (pair "Ava" "Cam"), pair "Bo" (pair "Cam" "Ava"), pair "Cam" (pair "Ava" "Bo"), pair "Cam" (pair "Bo" "Ava")]
+def agreement : Path (List Support) (project Roster Support (fun (v : Roster) => authorize direct "planned" (some v)) permutations) [some trace, none, none, none, none, none] := refl
+def exclusions : List Text := ["Ava will send the map via Bo to Cam.", "Ava did not send the map via Bo to Cam.", "If Ava sent the map via Bo to Cam.", "Ava sent the map via Bo to Cam if asked.", "Ava sent the map via Bo to Cam but cancelled it.", "Ava sent the map via Bo to Cam?", "\"Ava sent the map via Bo to Cam.\"", "Ava sent the map via Bo to Cam. Or did she?", "Ava sent the map via Bo or Jo to Cam.", "Cam received the map via Bo from Ava.", "Ava sent the map for Bo to Cam.", "Ava sent the message via Bo to Cam.", "Ava, sent the map via Bo to Cam.", "Ava sent no map via Bo to Cam."]
+def abstain : Path (List Support) (project Text Support assess exclusions) [none, none, none, none, none, none, none, none, none, none, none, none, none, none] := refl
+def ungrounded : Path (List Support) [authorize "Ava sent the map via Bo to Ava." "planned" (some (pair "Ava" (pair "Bo" "Ava"))), authorize "Ava sent the map via bo to Cam." "planned" (some (pair "Ava" (pair "bo" "Cam"))), authorize "Ava sent the map via Bo to AVA." "planned" (some (pair "Ava" (pair "Bo" "AVA")))] [none, none, none] := refl
+def badLinks : Path (List Support) (project Text Support assess ["Ava sent the map to Cam near Bo.", "Ava shipped the map to Cam through Jo.", "Ava lent the map to Bo for delivery to Cam.", "Bo hid the map from Ava for delivery to Cam.", "Ava gave the map to Bo instead of Cam.", "Bo collected the map from Ava without telling Cam."]) [none, none, none, none, none, none] := refl
+def requireAll : Path (List Bool) [admits ["Ava", "Bo", "Cam"] names, admits ["Jo", "Bo", "Cam"] names, admits ["Ava", "Jo", "Cam"] names, admits ["Ava", "Bo", "Jo"] names] [true, false, false, false] := refl
+def allForms : Path (List (Option Construction)) (project Text (Option Construction) (fun (s : Text) => bind (assess s) (fun (e : DispatchEvidence) => some (first e))) ["Ava dispatched the case with Bo to Cam.", "Ava sent the poster to Cam by way of Bo.", "Ava passed the ticket to Bo for delivery to Cam.", "Bo collected the box from Ava for delivery to Cam."]) [some outbound, some addressed, some handoff, some pickup] := refl
+def noIdentifiedPerson : Path (List Support) [authorize "Nobody sent the map via Bo to Cam." "planned" (some (pair "Nobody" (pair "Bo" "Cam"))), authorize "Ava handed the map to Somebody for delivery to Cam." "planned" (some (pair "Ava" (pair "Somebody" "Cam"))), authorize "Bo took the map from Ava for delivery to Her." "planned" (some (pair "Ava" (pair "Bo" "Her"))), authorize "No-one shipped the map to Cam through Bo." "planned" (some (pair "No-one" (pair "Bo" "Cam"))), authorize "SHE handed the map to Bo for delivery to Cam." "planned" (some (pair "SHE" (pair "Bo" "Cam")))] [none, none, none, none, none] := refl

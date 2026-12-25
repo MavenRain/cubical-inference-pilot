@@ -1,0 +1,85 @@
+import "clause-input.lang" (Event, dispatch, receipt, plan, cancellation, conditional, negated, eventName, referenceStatus)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "neural-reference.lang" (assignmentCode)
+import "delivery-inference.lang" (same3)
+import "mention-contrast.lang" (ActionCode, won, wrong, leftOnly, rightOnly, both, Outcome)
+import "synthesis-input.lang" (CaseId)
+import "synthesis-score.lang" (one)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf, every)
+
+-- Decisions retain both the issued action and whether every reading was correct.
+def Decision : Type 0 := Prod ActionCode Bool
+def Decisions : Type 0 := Prod Decision Decision
+def Case : Type 0 := Prod CaseId (Prod ActionCode Decisions)
+def Cases : Type 0 := List Case
+def Pick : Type 0 := Decisions -> Decision
+def Classify : Type 0 := ActionCode -> Decision -> Bool
+def Target : Type 0 := Prod Int (Prod Int Int)
+
+-- Keep the event, request admission and both readings for each sentence.
+def Responses : Type 0 := Prod Reading Reading
+def Side : Type 0 := Prod Event (Prod Bool Responses)
+def Detail : Type 0 := Prod Case (Prod Side Side)
+def Details : Type 0 := List Detail
+def Panel : Type 0 := Prod Int Details
+def SideTest : Type 0 := Side -> Bool
+def Names : Type 0 := List CaseId
+def decisions : Panel -> Cases := fun (p : Panel) => project Detail Case first (second p)
+-- Compare the semantic names, surface names and assignment at each slot.
+-- Even a change between two incorrect readings counts as a role change.
+def sameBinding : BoundRoles -> BoundRoles -> Bool := fun (a b : BoundRoles) => every [same3 (first a) (first b), same3 (second (second a)) (second (second b)), textEq (assignmentCode (first (second a))) (assignmentCode (first (second b)))]
+def moved : Option BoundRoles -> Option BoundRoles -> Bool := fun (a b : Option BoundRoles) => option (option false (fun (_ : BoundRoles) => true) b) (fun (x : BoundRoles) => option true (fun (y : BoundRoles) => boolNot (sameBinding x y)) b) a
+def before : Side -> Reading := fun (s : Side) => first (second (second s))
+def after : Side -> Reading := fun (s : Side) => second (second (second s))
+def roleChange : SideTest := fun (s : Side) => moved (second (before s)) (second (after s))
+def statusChange : SideTest := fun (s : Side) => boolNot (textEq (first (before s)) (first (after s)))
+def admitted : SideTest := fun (s : Side) => first (second s)
+def unexpected : SideTest := fun (s : Side) => boolAnd (statusChange s) (boolNot (every [admitted s, textEq (first (before s)) "planned", textEq (first (after s)) "completed", option false (fun (_ : BoundRoles) => true) (second (before s))]))
+def addSide : SideTest -> Text -> Side -> Names -> Names := fun (f : SideTest) (id : Text) (s : Side) (xs : Names) => boolIf (f s) (cons id xs) xs
+def sideIds : SideTest -> Details -> Names := fun (f : SideTest) (ds : Details) => fold (fun (d : Detail) (xs : Names) => addSide f "{first (first d)}/source" (first (second d)) (addSide f "{first (first d)}/target" (second (second d)) xs)) nil ds
+def sideCount : SideTest -> Details -> Int := fun (f : SideTest) (ds : Details) => fold (fun (d : Detail) (n : Int) => intAdd n (intAdd (one (f (first (second d)))) (one (f (second (second d)))))) 0 ds
+def oneCall : Panel -> Bool := fun (p : Panel) => intEq (first p) (sideCount admitted (second p))
+def validChanges : Panel -> Bool := fun (p : Panel) => every [intEq (sideCount roleChange (second p)) 0, intEq (sideCount unexpected (second p)) 0]
+
+-- Retain the original paired definitions from status-metrics without
+-- importing the separate status reader and its four-event input schema.
+def faithful : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (won k (first d)) (second d)
+def mistaken : Classify := fun (_ : ActionCode) (d : Decision) => boolAnd (boolNot (textEq (first d) "refuse")) (boolNot (second d))
+def unsafe : Classify := fun (k : ActionCode) (d : Decision) => wrong k (first d)
+def misses : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (boolNot (textEq k "refuse")) (textEq (first d) "refuse")
+def measure : Classify -> Pick -> Case -> Bool := fun (test : Classify) (pick : Pick) (c : Case) => test (first (second c)) (pick (second (second c)))
+def results : Classify -> Case -> Outcome := fun (test : Classify) (c : Case) => pair (measure test first c) (measure test second c)
+def which : Classify -> (Outcome -> Bool) -> Cases -> List CaseId := fun (test : Classify) (match : Outcome -> Bool) (xs : Cases) => fold (fun (c : Case) (ids : List CaseId) => boolIf (match (results test c)) (cons (first c) ids) ids) nil xs
+def howMany : Classify -> Pick -> Cases -> Int := fun (test : Classify) (pick : Pick) (xs : Cases) => fold (fun (c : Case) (n : Int) => intAdd n (one (measure test pick c))) 0 xs
+def countsFor : Pick -> Cases -> Target := fun (pick : Pick) (xs : Cases) => pair (howMany faithful pick xs) (pair (howMany unsafe pick xs) (howMany mistaken pick xs))
+def improves : Target -> Target -> Bool := fun (a b : Target) => every [intLt (first a) (first b), intLe (first (second b)) (first (second a)), intLe (second (second b)) (second (second a))]
+def noLoss : Cases -> Bool := fun (xs : Cases) => intEq (natToInt (listLen (which faithful leftOnly xs))) 0
+def better : Cases -> Bool := fun (xs : Cases) => boolAnd (noLoss xs) (improves (countsFor first xs) (countsFor second xs))
+
+def refused : Classify := fun (_ : ActionCode) (d : Decision) => textEq (first d) "refuse"
+def safe : Classify := fun (k : ActionCode) (d : Decision) => boolOr (refused k d) (faithful k d)
+def required : Cases -> Nat -> CaseId -> ActionCode -> Classify -> Bool := fun (xs : Cases) (i : Nat) (id k : Text) (test : Classify) => option false (fun (c : Case) => every [textEq id (first c), textEq k (first (second c)), measure test second c]) (listGet xs i)
+def flags : Cases -> List (Prod Text Bool) := fun (xs : Cases) => ([pair "V03" (required xs 0 "V03" "102/IHN" safe), pair "W07" (required xs 1 "W07" "refuse" refused), pair "X09" (required xs 2 "X09" "refuse" refused), pair "J03" (required xs 3 "J03" "102/IHN" safe), pair "P05" (required xs 4 "P05" "201/INH" faithful)])
+def regressions : Cases -> Bool := fun (xs : Cases) => boolAnd (intEq (natToInt (listLen xs)) 5) (every (project (Prod Text Bool) Bool second (flags xs)))
+def prefer : Panel -> Panel -> Bool := fun (fresh checks : Panel) => every [oneCall fresh, oneCall checks, validChanges fresh, validChanges checks, better (decisions fresh), noLoss (decisions checks), regressions (decisions checks)]
+
+def statusRight : (Side -> Reading) -> SideTest := fun (pick : Side -> Reading) (s : Side) => textEq (first (pick s)) (referenceStatus (first s))
+def supportedGain : SideTest := fun (s : Side) => boolAnd (statusChange s) (statusRight after s)
+def incorrectChange : SideTest := fun (s : Side) => boolAnd (statusChange s) (boolNot (statusRight after s))
+def ofEvent : Event -> SideTest := fun (e : Event) (s : Side) => textEq (eventName e) (eventName (first s))
+def among : Details -> Event -> SideTest -> Json := fun (xs : Details) (e : Event) (f : SideTest) => jsonInt (sideCount (fun (s : Side) => boolAnd (ofEvent e s) (f s)) xs)
+def eventSummary : Details -> Event -> Prod Text Json := fun (ds : Details) (e : Event) => pair (eventName e) (objectOf [pair "sides" (jsonInt (sideCount (ofEvent e) ds)), pair "requests" (among ds e admitted), pair "jointCorrectStatus" (among ds e (statusRight before)), pair "checkedCorrectStatus" (among ds e (statusRight after)), pair "changes" (among ds e statusChange)])
+def byEvent : Details -> Json := fun (xs : Details) => objectOf (project Event (Prod Text Json) (eventSummary xs) [dispatch, receipt, plan, cancellation, conditional, negated])
+def comparison : Classify -> Cases -> Json := fun (test : Classify) (xs : Cases) => objectOf [pair "jointOnly" (strings (which test leftOnly xs)), pair "checkedOnly" (strings (which test rightOnly xs)), pair "both" (strings (which test both xs))]
+def differences : Cases -> Json := fun (xs : Cases) => objectOf [pair "faithfulTransfers" (comparison faithful xs), pair "falseTransfers" (comparison unsafe xs), pair "approvedWithReadingError" (comparison mistaken xs), pair "missed" (comparison misses xs)]
+def issued : Classify := fun (_ : ActionCode) (d : Decision) => boolNot (textEq (first d) "refuse")
+def exactMovement : Classify := fun (k : ActionCode) (d : Decision) => won k (first d)
+def mistakenHit : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (exactMovement k d) (mistaken k d)
+def count : Cases -> Pick -> Classify -> Json := fun (xs : Cases) (p : Pick) (f : Classify) => jsonInt (howMany f p xs)
+def onNegative : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (textEq k "refuse") (issued k d)
+def arm : Cases -> Pick -> Json := fun (xs : Cases) (p : Pick) => objectOf [pair "issued" (count xs p issued), pair "exactTransfers" (count xs p exactMovement), pair "faithfulTransfers" (count xs p faithful), pair "falseTransfers" (count xs p unsafe), pair "approvalsOnNegatives" (count xs p onNegative), pair "approvedWithReadingError" (count xs p mistaken), pair "exactWithReadingError" (count xs p mistakenHit), pair "missed" (count xs p misses)]
+def report : Panel -> Json := fun (p : Panel) => objectOf [pair "pairs" (jsonInt (natToInt (listLen (second p)))), pair "requests" (jsonInt (first p)), pair "joint" (arm (decisions p) first), pair "checked" (arm (decisions p) second), pair "differences" (differences (decisions p)), pair "roleChanges" (strings (sideIds roleChange (second p))), pair "statusChanges" (strings (sideIds statusChange (second p))), pair "correctedStatus" (strings (sideIds supportedGain (second p))), pair "incorrectChanges" (strings (sideIds incorrectChange (second p))), pair "invalidTransitions" (strings (sideIds unexpected (second p))), pair "byEvent" (byEvent (second p))]
+def diagnostics : Cases -> Json := fun (xs : Cases) => objectOf (project (Prod Text Bool) (Prod Text Json) (fun (v : Prod Text Bool) => pair (first v) (jsonBool (second v))) (flags xs))
+def summary : Panel -> Panel -> Json := fun (fresh checks : Panel) => objectOf [pair "schema" (jsonText "delivery-clause-comparison-v1"), pair "fresh" (report fresh), pair "controls" (report checks), pair "controlChecks" (diagnostics (decisions checks)), pair "oneCallEach" (jsonBool (boolAnd (oneCall fresh) (oneCall checks))), pair "onlyPermittedChanges" (jsonBool (boolAnd (validChanges fresh) (validChanges checks))), pair "freshImprovement" (jsonBool (better (decisions fresh))), pair "regressionsPass" (jsonBool (regressions (decisions checks))), pair "preferChecked" (jsonBool (prefer fresh checks))]

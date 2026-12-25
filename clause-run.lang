@@ -1,0 +1,52 @@
+import "clause-rule.lang" (Construction, DispatchEvidence, Review, review)
+import "clause-input.lang" (Labels, Tagged, eventRow)
+import "mention-prompts.lang" (schedule, promptFor, readPacket)
+import "mention-reader.lang" (copying, noReading, decode)
+import "mention-spans.lang" (Candidates, Extraction, extract)
+import "delivery-inference.lang" (Roster, same3)
+import "neural-trial.lang" (evaluate, sourceField, Trial, Actions)
+import "neural-audit.lang" (fieldCode)
+import "neural-label.lang" (Answer, Answers, KeySide)
+import "synthesis-prompt.lang" (strings)
+import "neural-reading.lang" (Reading, Observations)
+import "neural-report.lang" (Run3, Runs3, assessRuns)
+import "frame-model.lang" (FrameSpec)
+import "frame-schema.lang" (decodeList)
+import "frame-route.lang" (project, lookupTag)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-input.lang" (Question, Questions, sourceOf, targetOf)
+import "checking.lang" (objectOf, asObject, fieldAt)
+
+-- Local copy-reader adapters from dispatch-study fit the 64-source limit.
+def ExtractionCheck : Type 0 := Prod Candidates (Option Bool)
+-- Missing exchanges are an invalid replay. A skipped sentence instead
+-- contributes an empty reading to the original end-to-end score.
+def readSide : FrameSpec -> Pool -> Text -> Option Reading := fun (f : FrameSpec) (p : Pool) (s : Text) => option (some noReading) (fun (v : Roster) => bind (lookupTag Text (promptFor f s v) p) (fun (x : Text) => some (decode copying s v (asObject x)))) (second (extract s))
+def trialFor : FrameSpec -> Pool -> Question -> Option Run3 := fun (f : FrameSpec) (p : Pool) (q : Question) => bind (readSide f p (first (sourceOf q))) (fun (x : Reading) => bind (readSide f p (first (targetOf q))) (fun (y : Reading) => some (pair (first q) (evaluate (pair x y)))))
+def compareNames : Roster -> Extraction -> ExtractionCheck := fun (v : Roster) (e : Extraction) => pair (first e) (bind (second e) (fun (w : Roster) => some (same3 v w)))
+def checkedNames : ExtractionCheck -> Json := fun (c : ExtractionCheck) => objectOf [pair "mentions" (strings (first c)), pair "state" (jsonText (option "skipped" (fun (ok : Bool) => boolIf ok "exact" "wrong") (second c)))]
+def compareSide : KeySide -> Text -> Json := fun (a : KeySide) (s : Text) => checkedNames (compareNames (second (second (second a))) (extract s))
+def comparePair : Answers -> Question -> Option Json := fun (key : Answers) (q : Question) => bind (lookupTag Answer (first q) key) (fun (a : Answer) => some (objectOf [pair "id" (jsonText (first q)), pair "source" (compareSide (first (first a)) (first (sourceOf q))), pair "target" (compareSide (second (first a)) (first (targetOf q)))]))
+def study : Json -> Json := fun (j : Json) => objectOf [pair "schema" (jsonText "delivery-neural-study-v1"), pair "sourceField" (jsonText (fieldCode sourceField)), pair "totals" (fieldAt j "totals"), pair "cases" (fieldAt j "cases")]
+
+def Candidate : Type 0 := Prod Question (Prod Trial Trial)
+def Candidates3 : Type 0 := List Candidate
+def joint : Candidate -> Run3 := fun (r : Candidate) => pair (first (first r)) (first (second r))
+def checked : Candidate -> Run3 := fun (r : Candidate) => pair (first (first r)) (second (second r))
+-- Evaluate the original reply once. The circuit consumes only the
+-- assignments, so the checked trial reuses its complete raw Actions.
+def reviewedTrial : Question -> Trial -> Trial := fun (q : Question) (t : Trial) => pair (pair (first (review (first (sourceOf q)) (first (first t)))) (first (review (first (targetOf q)) (second (first t))))) (second t)
+def assemble : Question -> Trial -> Candidate := fun (q : Question) (t : Trial) => pair q (pair t (reviewedTrial q t))
+def reconstruct : FrameSpec -> Pool -> Question -> Option Candidate := fun (f : FrameSpec) (p : Pool) (q : Question) => bind (trialFor f p q) (fun (r : Run3) => some (assemble q (second r)))
+def decodePanel : FrameSpec -> Questions -> Pool -> Option Candidates3 := fun (f : FrameSpec) (qs : Questions) (p : Pool) => decodeList Question Candidate (reconstruct f p) qs
+def readPool : FrameSpec -> Questions -> Json -> Option Pool := fun (f : FrameSpec) (qs : Questions) => readPacket copying f (schedule f qs)
+def formName : Construction -> Text := either (fun (v : Sum Unit Unit) => either (fun (_ : Unit) => "outbound") (fun (_ : Unit) => "addressed") v) (fun (v : Sum Unit Unit) => either (fun (_ : Unit) => "handoff") (fun (_ : Unit) => "pickup") v)
+def mark : Found Text -> Json := fun (v : Found Text) => objectOf [pair "start" (jsonInt (natToInt (foundStart v))), pair "end" (jsonInt (natToInt (foundEnd v))), pair "text" (jsonText (foundValue v))]
+def recordChange : Text -> Reading -> Reading -> DispatchEvidence -> Json := fun (s : Text) (x y : Reading) (v : DispatchEvidence) => objectOf [pair "before" (jsonText (first x)), pair "after" (jsonText (first y)), pair "sentence" (jsonText s), pair "construction" (jsonText (formName (first v))), pair "verb" (mark (first (second v))), pair "sender" (mark (first (second (second v)))), pair "courier" (mark (first (second (second (second v))))), pair "recipient" (mark (second (second (second (second v)))))]
+def render : Text -> Reading -> Review -> Json := fun (s : Text) (r : Reading) (v : Review) => option jsonNull (recordChange s r (first v)) (second v)
+def change : Text -> Reading -> Json := fun (s : Text) (r : Reading) => render s r (review s r)
+def evidence : Question -> Observations -> Json := fun (q : Question) (v : Observations) => objectOf [pair "id" (jsonText (first q)), pair "source" (change (first (sourceOf q)) (first v)), pair "target" (change (first (targetOf q)) (second v))]
+def ledger : Candidates3 -> Json := fun (xs : Candidates3) => jsonArray (project Candidate Json (fun (c : Candidate) => evidence (first c) (first (first (second c)))) xs)
+def runs : (Candidate -> Run3) -> Candidates3 -> Runs3 := project Candidate Run3
+def observations : Labels -> List Json -> Json -> Json -> Json := fun (key : Labels) (xs : List Json) (a b : Json) => objectOf [pair "schema" (jsonText "delivery-clause-results-v1"), pair "events" (jsonArray (project Tagged Json eventRow (second key))), pair "extraction" (jsonArray xs), pair "joint" (study a), pair "checked" (study b)]
+def compareBoth : Questions -> Runs3 -> Runs3 -> Labels -> Option Json := fun (qs : Questions) (a b : Runs3) (key : Labels) => bind (decodeList Question Json (comparePair (first key)) qs) (fun (es : List Json) => bind (assessRuns a (first key)) (fun (j : Json) => bind (assessRuns b (first key)) (fun (k : Json) => some (observations key es j k))))

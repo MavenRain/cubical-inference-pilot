@@ -1,0 +1,26 @@
+import "ranking-verify.lang" (Run)
+import "neural-verify.lang" (verifyJobs)
+import "neural-io.lang" (onBreak)
+import "output.lang" (stopWith)
+import "status-verify.lang" (Panel, panels, panelLetter)
+import "frame-route.lang" (project)
+def Batch : Type 0 := Option Panel
+def groups : List Batch := listAppend (project Panel Batch (fun (p : Panel) => some p) panels) [none]
+def designJob : Run := pair b"clauses/design.json" [b"/usr/bin/env", b"langc", b"run", b"clause-design.lang", b"audit"]
+def retrospectiveJob : Run := pair b"clauses/retrospective.json" [b"/usr/bin/env", b"langc", b"run", b"clause-prior.lang", b"retrospective"]
+def summaryJob : Run := pair b"clauses/summary.json" [b"/usr/bin/env", b"langc", b"run", b"clause-compare.lang", b"summarize"]
+
+def panelId : Batch -> Text := option "regression" (either (panelLetter "aa" "ab" "ac") (panelLetter "ad" "ae" "af"))
+def asset : Batch -> Text -> Bytes := fun (p : Batch) (s : Text) => textToBytes "clauses/{panelId p}-{s}.json"
+def inputs : Batch -> List Bytes := fun (p : Batch) => ([asset p "questions", asset p "copy-pool"])
+def scoreJob : Batch -> Run := fun (p : Batch) => pair (asset p "results") (listAppend [b"/usr/bin/env", b"langc", b"run", b"clause-study.lang", b"score"] (listAppend (inputs p) [asset p "answers"]))
+def proofJob : Batch -> Run := fun (p : Batch) => pair (asset p "proofs") (listAppend [b"/usr/bin/env", b"langc", b"run", b"clause-study.lang", b"certificates"] (inputs p))
+def replayPanel : Batch -> List Run -> List Run := fun (p : Batch) (xs : List Run) => cons (proofJob p) (cons (scoreJob p) xs)
+def archive : List Run := cons designJob (fold replayPanel [retrospectiveJob, summaryJob] groups)
+def replayAll : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifyJobs archive) (stopWith "usage"))) onBreak
+
+def files : Path (List Text) (project Batch Text panelId groups) ["aa", "ab", "ac", "ad", "ae", "af", "regression"] := refl
+def firstGroup : Batch := some (inl (inl unit))
+def noKey : Path Run (proofJob firstGroup) (pair b"clauses/aa-proofs.json" [b"/usr/bin/env", b"langc", b"run", b"clause-study.lang", b"certificates", b"clauses/aa-questions.json", b"clauses/aa-copy-pool.json"]) := refl
+def keyLast : Path Run (scoreJob none) (pair b"clauses/regression-results.json" [b"/usr/bin/env", b"langc", b"run", b"clause-study.lang", b"score", b"clauses/regression-questions.json", b"clauses/regression-copy-pool.json", b"clauses/regression-answers.json"]) := refl
+def allJobs : Path (Prod Nat (List (Option Run))) (pair (listLen archive) [listGet archive 0, listGet archive 1, listGet archive 2, listGet archive 13, listGet archive 14, listGet archive 15, listGet archive 16]) (pair 17 [some designJob, some (proofJob firstGroup), some (scoreJob firstGroup), some (proofJob none), some (scoreJob none), some retrospectiveJob, some summaryJob]) := refl

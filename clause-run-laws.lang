@@ -1,0 +1,24 @@
+import "clause-run.lang"
+import "clause-rule.lang" (outbound, addressed, handoff, pickup)
+import "synthesis-input.lang" (Question, Sentence)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "neural-trial.lang" (Trial, Actions)
+import "neural-input.lang" (Mention, senderRole, courierRole, recipientRole)
+import "delivery-inference.lang" (Roster)
+import "permutation.lang" (row3)
+import "checking.lang" (objectOf)
+
+def sentence : Text -> Sentence := fun (s : Text) => pair s (pair nil (pair none nil))
+def sent : Text := "Ava sent the map via Bo to Cam."
+def later : Text := "Ava will send the map via Bo to Cam."
+def q : Question := pair "Q" (pair (sentence sent) (sentence later))
+def names : Roster := pair "Ava" (pair "Bo" "Cam")
+def roles : Option BoundRoles := some (pair names (pair (row3 Mention (some senderRole) (some courierRole) (some recipientRole)) names))
+def proposed : Reading := pair "planned" roles
+def done : Reading := pair "completed" roles
+def independentSides : Path (Actions -> Candidate) (fun (a : Actions) => assemble q (pair (pair proposed proposed) a)) (fun (a : Actions) => pair q (pair (pair (pair proposed proposed) a) (pair (pair done proposed) a))) := refl
+def preserveComputation : Path (Question -> Trial -> Prod Actions (Prod (Option BoundRoles) (Option BoundRoles))) (fun (x : Question) (t : Trial) => pair (second (reviewedTrial x t)) (pair (second (first (first (reviewedTrial x t)))) (second (second (first (reviewedTrial x t)))))) (fun (_ : Question) (t : Trial) => pair (second t) (pair (second (first (first t))) (second (second (first t))))) := refl
+def formCodes : Path (List Text) [formName outbound, formName addressed, formName handoff, formName pickup] ["outbound", "addressed", "handoff", "pickup"] := refl
+def expectedSpan : Int -> Int -> Text -> Json := fun (i j : Int) (s : Text) => objectOf [pair "start" (jsonInt i), pair "end" (jsonInt j), pair "text" (jsonText s)]
+def cited : Json := objectOf [pair "before" (jsonText "planned"), pair "after" (jsonText "completed"), pair "sentence" (jsonText sent), pair "construction" (jsonText "outbound"), pair "verb" (expectedSpan 4 8 "sent"), pair "sender" (expectedSpan 0 3 "Ava"), pair "courier" (expectedSpan 21 23 "Bo"), pair "recipient" (expectedSpan 27 30 "Cam")]
+def serialized : Path (List Json) [change sent proposed, change sent done, change later proposed] [cited, jsonNull, jsonNull] := refl

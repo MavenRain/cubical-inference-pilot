@@ -1,0 +1,19 @@
+import "clause-input.lang"
+import "frame-model.lang" (Status)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+import "synthesis-input.lang" (Question, Sentence, CaseId)
+
+def vocabulary : List Text := ["dispatched", "received", "planned", "cancelled", "conditional", "negated", "completed", "?"]
+def eventKinds : Path (List (Option Event)) (project Text (Option Event) readEvent vocabulary) [some dispatch, some receipt, some plan, some cancellation, some conditional, some negated, none, none] := refl
+def meanings : Path (List Status) (project Event Status referenceStatus [dispatch, receipt, plan, cancellation, conditional, negated]) ["completed", "completed", "planned", "cancelled", "?", "?"] := refl
+def left : Sentence := pair "If Ina sent the map via Jo to Lou, the log will show it." (pair nil (pair none nil))
+def right : Sentence := pair "Ina sent the map via Jo to Lou." (pair nil (pair none nil))
+def query : Question := pair "AA01" (pair left right)
+def label : Text -> Json := fun (event : Text) => objectOf [pair "sender" (jsonText "Ina"), pair "courier" (jsonText "Jo"), pair "recipient" (jsonText "Lou"), pair "event" (jsonText event)]
+def row : CaseId -> Text -> Text -> Json := fun (id e m : Text) => objectOf [pair "id" (jsonText id), pair "source" (label e), pair "target" (label "dispatched"), pair "expected" (jsonText m)]
+def decode : List Json -> Option Events := fun (xs : List Json) => bind (readLabels [query] (objectOf [pair "schema" (jsonText "delivery-events-v1"), pair "answers" (jsonArray xs)])) (fun (v : Labels) => some (second v))
+def conditionalRow : Json := row "AA01" "conditional" "refuse"
+def independentKey : Path (List (Option Events)) [decode [conditionalRow], decode [row "AA01" "negated" "refuse"], decode [row "AA01" "conditional" "012/HIN"], decode [row "AA01" "dispatched" "refuse"], decode [row "XX01" "conditional" "refuse"], decode [conditionalRow, conditionalRow], decode [row "AA01" "other" "refuse"], decode nil] [some [pair "AA01" (pair conditional dispatch)], some [pair "AA01" (pair negated dispatch)], none, none, none, none, none, none] := refl
+def labelArray : Json := jsonArray [conditionalRow]
+def closedSchema : Path (Prod (Option Labels) (Option Labels)) (pair (readLabels [query] (objectOf [pair "schema" (jsonText "bad"), pair "answers" labelArray])) (readLabels [query] (objectOf [pair "schema" (jsonText "delivery-events-v1"), pair "answers" labelArray, pair "extra" jsonNull]))) (pair none none) := refl

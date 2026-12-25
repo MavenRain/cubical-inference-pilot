@@ -1,0 +1,39 @@
+import "permutation.lang" (Triple, row3)
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster, different3)
+import "frame-model.lang" (Status)
+import "frame-route.lang" (has)
+import "spans.lang" (Slot, tokenHits, uniqueHit)
+import "mention-spans.lang" (extract)
+import "neural-reading.lang" (Reading, BoundRoles)
+
+-- The three name spans always follow semantic order, even when the sentence does not.
+def Construction : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def outbound : Construction := inl (inl unit)
+def addressed : Construction := inl (inr unit)
+def handoff : Construction := inr (inl unit)
+def pickup : Construction := inr (inr unit)
+def DispatchEvidence : Type 0 := Prod Construction (Prod (Found Text) (Triple Slot))
+def Support : Type 0 := Option DispatchEvidence
+def Review : Type 0 := Prod Reading Support
+
+-- No unbounded text slots. A match must reconstruct the entire original
+-- assertion, including its final period, verbatim. Tokenization alone would
+-- lose questions, quotes and other punctuation.
+def cargo : List Text := ["bag", "banner", "book", "booklet", "box", "bundle", "cable", "canvas", "case", "chart", "clock", "coat", "crate", "drum", "envelope", "file", "folder", "key", "kit", "lamp", "letter", "map", "mask", "notebook", "package", "packet", "parcel", "poster", "prints", "sample", "scarf", "shirt", "ticket", "tube", "vase", "watch"]
+def token : List Slot -> Nat -> Text := fun (xs : List Slot) (i : Nat) => option "" (fun (x : Slot) => foundValue x) (listGet xs i)
+def explicitRoute : Text -> Text -> Text -> PersonName -> PersonName -> PersonName -> Text -> Text -> Option Construction := fun (s v item : Text) (a b c : PersonName) (via by : Text) => boolIf (boolAnd (has via ["via", "through", "with"]) (textEq s "{a} {v} the {item} {via} {b} to {c}.")) (some outbound) (boolIf (boolOr (boolAnd (has by ["via", "through"]) (textEq s "{a} {v} the {item} to {c} {by} {b}.")) (textEq s "{a} {v} the {item} to {c} by way of {b}.")) (some addressed) none)
+def transfer : Text -> Text -> Text -> PersonName -> PersonName -> PersonName -> Option Construction := fun (s v item : Text) (a b c : PersonName) => boolIf (boolAnd (has v ["handed", "gave", "passed", "released"]) (textEq s "{a} {v} the {item} to {b} for delivery to {c}.")) (some handoff) (boolIf (boolAnd (has v ["took", "collected"]) (textEq s "{b} {v} the {item} from {a} for delivery to {c}.")) (some pickup) none)
+def recognize : Text -> List Slot -> Text -> Text -> PersonName -> PersonName -> PersonName -> Option Construction := fun (s : Text) (xs : List Slot) (v item : Text) (a b c : PersonName) => boolIf (has item cargo) (boolIf (has v ["sent", "shipped", "dispatched"]) (explicitRoute s v item a b c (token xs 4) (token xs 6)) (transfer s v item a b c)) none
+def locatedEvidence : List Slot -> Slot -> PersonName -> PersonName -> PersonName -> Construction -> Support := fun (xs : List Slot) (verb : Slot) (a b c : PersonName) (form : Construction) => bind (uniqueHit xs a) (fun (sender : Slot) => bind (uniqueHit xs b) (fun (courier : Slot) => bind (uniqueHit xs c) (fun (recipient : Slot) => some (pair form (pair verb (row3 Slot sender courier recipient))))))
+def examine : Text -> List Slot -> PersonName -> PersonName -> PersonName -> Support := fun (s : Text) (xs : List Slot) (a b c : PersonName) => boolIf (different3 a b c) (bind (listGet xs 1) (fun (verb : Slot) => bind (recognize s xs (foundValue verb) (token xs 3) a b c) (locatedEvidence xs verb a b c))) none
+-- The frozen extractor can also propose a capitalized pronoun such as
+-- "Nobody". Such a token cannot establish a named participant here.
+def unresolved : List Text := ["no", "not", "never", "none", "nobody", "no-one", "noone", "nothing", "neither", "nor", "either", "one", "someone", "somebody", "something", "anyone", "anybody", "anything", "everyone", "everybody", "everything", "who", "whom", "whoever", "whomever", "what", "which", "unknown", "i", "me", "we", "us", "he", "him", "she", "her", "you", "it", "they", "them", "this", "that", "these", "those"]
+def named : List PersonName -> PersonName -> Bool := fun (xs : List PersonName) (n : PersonName) => boolAnd (has n xs) (boolNot (has (textLower n) unresolved))
+def admits : List PersonName -> Roster -> Bool := fun (xs : List PersonName) (w : Roster) => boolAnd (named xs (first w)) (boolAnd (named xs (first (second w))) (named xs (second (second w))))
+def grounded : Text -> Roster -> Support := fun (s : Text) (v : Roster) => bind (second (extract s)) (fun (surface : Roster) => boolIf (admits [first surface, first (second surface), second (second surface)] v) (examine s (tokenHits s) (first v) (first (second v)) (second (second v))) none)
+def authorize : Text -> Status -> Option Roster -> Support := fun (s : Text) (status : Status) (v : Option Roster) => boolIf (textEq status "planned") (bind v (grounded s)) none
+def inspect : Text -> Reading -> Support := fun (s : Text) (r : Reading) => authorize s (first r) (bind (second r) (fun (v : BoundRoles) => some (first v)))
+def reviewed : Reading -> Support -> Review := fun (r : Reading) (e : Support) => pair (pair (option (first r) (fun (_ : DispatchEvidence) => "completed") e) (second r)) e
+def review : Text -> Reading -> Review := fun (s : Text) (r : Reading) => reviewed r (inspect s r)

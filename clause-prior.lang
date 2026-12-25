@@ -1,0 +1,51 @@
+import "clause-run.lang" (readSide, readPool, evidence)
+import "clause-rule.lang" (review)
+import "clause-input.lang" (readArchive, readLabels, Labels)
+import "neural-reading.lang" (Reading, Observations)
+import "neural-label.lang" (Answer, Answers, KeySide)
+import "neural-score.lang" (matchNames)
+import "neural-study.lang" (withStudy)
+import "neural-io.lang" (publish, onBreak)
+import "frame-model.lang" (FrameSpec, Status)
+import "frame-schema.lang" (decodeList)
+import "frame-route.lang" (lookupTag, project)
+import "synthesis-input.lang" (Question, Questions, CaseId, sourceOf, targetOf)
+import "synthesis-prompt.lang" (strings)
+import "synthesis-readings.lang" (Pool)
+import "checking.lang" (objectOf, every)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+-- A retrospective of status coverage only. It never issues a transfer.
+def Coverage : Type 0 := Sum Unit (Sum Unit Unit)
+def complete : Coverage := inl unit
+def partial : Coverage := inr (inl unit)
+def unchanged : Coverage := inr (inr unit)
+def Statuses : Type 0 := Prod Status Status
+def Finding : Type 0 := Prod CaseId (Prod Coverage Json)
+def Findings : Type 0 := List Finding
+def priorIds : List CaseId := ["T01", "T02", "T03", "T05", "U01", "U02", "U03", "U06", "V02", "V04", "V05", "V06", "W01", "W06", "X03", "Y03", "Y04", "Y05"]
+def statuses : Observations -> Statuses := fun (v : Observations) => pair (first (first v)) (first (second v))
+def done : Statuses -> Bool := fun (v : Statuses) => boolAnd (textEq (first v) "completed") (textEq (second v) "completed")
+def eligible : Text -> Bool -> Bool -> Statuses -> Bool := fun (k : Text) (x y : Bool) (v : Statuses) => every [boolNot (textEq k "refuse"), x, y, boolNot (done v)]
+def coverage : Statuses -> Statuses -> Coverage := fun (a b : Statuses) => boolIf (done b) complete (boolIf (boolAnd (textEq (first a) (first b)) (textEq (second a) (second b))) unchanged partial)
+def category : Coverage -> Text := either (fun (_ : Unit) => "complete") (either (fun (_ : Unit) => "partial") (fun (_ : Unit) => "unchanged"))
+def proposed : Question -> Observations -> Statuses := fun (q : Question) (v : Observations) => pair (first (first (review (first (sourceOf q)) (first v)))) (first (first (review (first (targetOf q)) (second v))))
+def asArray : Statuses -> Json := fun (v : Statuses) => strings [first v, second v]
+def record : Question -> Observations -> Statuses -> Finding := fun (q : Question) (v : Observations) (new : Statuses) => pair (first q) (pair (coverage (statuses v) new) (objectOf [pair "before" (asArray (statuses v)), pair "after" (asArray new), pair "changes" (evidence q v)]))
+def select : Question -> Answer -> Observations -> Option Finding := fun (q : Question) (a : Answer) (v : Observations) => boolIf (eligible (second a) (matchNames (first (first a)) (first v)) (matchNames (second (first a)) (second v)) (statuses v)) (some (record q v (proposed q v))) none
+def assess : FrameSpec -> Pool -> Answers -> Question -> Option (Option Finding) := fun (f : FrameSpec) (p : Pool) (k : Answers) (q : Question) => bind (readSide f p (first (sourceOf q))) (fun (x : Reading) => bind (readSide f p (first (targetOf q))) (fun (y : Reading) => bind (lookupTag Answer (first q) k) (fun (a : Answer) => some (select q a (pair x y)))))
+def classified : Findings -> Coverage -> Prod Text Json := fun (xs : Findings) (c : Coverage) => pair (category c) (strings (fold (fun (x : Finding) (ids : List CaseId) => boolIf (textEq (category c) (category (first (second x)))) (cons (first x) ids) ids) nil xs))
+def report : Findings -> Script ExitCode := fun (xs : Findings) => boolIf (textEq (jsonPrint (strings priorIds)) (jsonPrint (strings (project Finding CaseId first xs)))) (publish (objectOf [pair "schema" (jsonText "delivery-clause-retrospective-v1"), pair "coverage" (objectOf (project Coverage (Prod Text Json) (classified xs) [complete, partial, unchanged])), pair "cases" (jsonArray (project Finding Json (fun (x : Finding) => second (second x)) xs))])) (stopWith "unexpected-historical-selection")
+def Next : Type 0 := Findings -> Script ExitCode
+def collect : Next -> Findings -> List (Option Finding) -> Script ExitCode := fun (k : Next) (xs : Findings) (ys : List (Option Finding)) => k (listAppend xs (fold (fun (v : Option Finding) (zs : Findings) => option zs (fun (y : Finding) => cons y zs) v) nil ys))
+def process : FrameSpec -> Questions -> Json -> Json -> Option (List (Option Finding)) := fun (f : FrameSpec) (qs : Questions) (pool key : Json) => bind (readPool f qs pool) (fun (p : Pool) => bind (readLabels qs key) (fun (a : Labels) => decodeList Question (Option Finding) (assess f p (first a)) qs))
+def include : Text -> Next -> Next := fun (p : Text) (k : Next) (xs : Findings) => withStudy "dispatch/{p}-questions.json" (fun (f : FrameSpec) (qs : Questions) => readArchive "dispatch/{p}-copy-pool.json" (fun (pool : Json) => readJSON "dispatch/{p}-answers.json" (fun (key : Json) => option (stopWith "invalid-archive-{p}") (collect k xs) (process f qs pool key))))
+def retrospective : Entry := entryOf 33554432 4 (fold include report ["t", "u", "v", "w", "x", "y"] nil) onBreak
+
+def fixed : Statuses := pair "completed" "completed"
+def one : Statuses := pair "planned" "completed"
+def two : Statuses := pair "planned" "planned"
+def unrepaired : Statuses := pair "?" "completed"
+def selected : Path (List Bool) [eligible "refuse" true true one, eligible "012/HIN" false true two, eligible "102/IHN" true false one, eligible "012/HIN" true true fixed, eligible "012/HIN" true true one, eligible "021/HNI" true true two, eligible "120/NHI" true true unrepaired] [false, false, false, false, true, true, true] := refl
+def remaining : Path (List Coverage) [coverage one fixed, coverage two fixed, coverage two one, coverage one one, coverage two two, coverage unrepaired unrepaired] [complete, complete, partial, unchanged, unchanged, unchanged] := refl

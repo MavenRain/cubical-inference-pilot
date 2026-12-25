@@ -1,0 +1,42 @@
+import "clause-run.lang" (Candidates3, decodePanel, readPool, runs, joint, checked, ledger, compareBoth)
+import "clause-input.lang" (readArchive, readLabels)
+import "neural-study.lang" (withStudy, BatchStep, verified, Proofs, AfterProofs, parameter)
+import "neural-report.lang" (Runs3)
+import "neural-io.lang" (publish, onBreak)
+import "synthesis-input.lang" (Questions)
+import "frame-model.lang" (FrameSpec)
+import "align-input.lang" (readJSON)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+
+def Receipt : Type 0 := Prod Runs3 Proofs
+def AfterBoth : Type 0 := Questions -> Json -> Receipt -> Receipt -> Script ExitCode
+def Verifier : Type 0 := Questions -> AfterProofs -> Runs3 -> Script ExitCode
+def Loader : Type 0 := Text -> BatchStep -> Script ExitCode
+def Replay : Type 0 := AfterBoth -> Text -> BatchStep
+def Program : Type 0 := Loader -> Replay -> (Text -> AfterBoth) -> Script ExitCode
+def CertificateProgram : Type 0 := Loader -> Replay -> AfterBoth -> Script ExitCode
+def both : Verifier -> Questions -> AfterBoth -> Candidates3 -> Script ExitCode := fun (v : Verifier) (qs : Questions) (k : AfterBoth) (xs : Candidates3) => v qs (fun (_ : Questions) (a : Runs3) (ps : Proofs) => v qs (fun (_ : Questions) (b : Runs3) (rs : Proofs) => k qs (ledger xs) (pair a ps) (pair b rs)) (runs checked xs)) (runs joint xs)
+def replay : Replay := fun (k : AfterBoth) (file : Text) (f : FrameSpec) (qs : Questions) => readArchive file (fun (j : Json) => option (stopWith "invalid-copy-pool") (both verified qs k) (bind (readPool f qs j) (decodePanel f qs)))
+def proofs : AfterBoth := fun (_ : Questions) (changes : Json) (a b : Receipt) => publish (objectOf [pair "schema" (jsonText "delivery-clause-proofs-v1"), pair "changes" changes, pair "joint" (jsonArray (second a)), pair "checked" (jsonArray (second b))])
+-- The key is opened by the continuation of the second verified run.
+def grade : Text -> AfterBoth := fun (path : Text) (qs : Questions) (_ : Json) (a b : Receipt) => readJSON path (fun (j : Json) => option (stopWith "invalid-event-scores") publish (bind (readLabels qs j) (compareBoth qs (first a) (first b))))
+def openTwo : List Bytes -> Loader -> Replay -> AfterBoth -> Script ExitCode := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (k : AfterBoth) => option (stopWith "usage") (fun (q : Text) => option (stopWith "usage") (fun (a : Text) => loadBatch q (run k a)) (parameter args 1)) (parameter args 0)
+def canGrade : List Bytes -> Bool := fun (args : List Bytes) => intEq (natToInt (listLen args)) 3
+def canProve : List Bytes -> Bool := fun (args : List Bytes) => intEq (natToInt (listLen args)) 2
+def program : List Bytes -> Program := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (after : Text -> AfterBoth) => boolIf (canGrade args) (option (stopWith "usage") (fun (key : Text) => openTwo args loadBatch run (after key)) (parameter args 2)) (stopWith "usage")
+def certificateProgram : List Bytes -> CertificateProgram := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (k : AfterBoth) => boolIf (canProve args) (openTwo args loadBatch run k) (stopWith "usage")
+def certifyArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => certificateProgram args withStudy replay proofs
+def scoreArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => program args withStudy replay grade
+def certificates : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv certifyArgs) onBreak
+def score : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv scoreArgs) onBreak
+
+def verifyBeforeScoring : Path (Verifier -> Questions -> AfterBoth -> Candidates3 -> Script ExitCode) both (fun (v : Verifier) (qs : Questions) (k : AfterBoth) (xs : Candidates3) => v qs (fun (_ : Questions) (a : Runs3) (ps : Proofs) => v qs (fun (_ : Questions) (b : Runs3) (rs : Proofs) => k qs (ledger xs) (pair a ps) (pair b rs)) (runs checked xs)) (runs joint xs)) := refl
+def modes : List Bytes -> Prod Bool Bool := fun (args : List Bytes) => pair (canProve args) (canGrade args)
+def inputs : Path (List (Prod Bool Bool)) [modes [b"q"], modes [b"q", b"copy"], modes [b"q", b"copy", b"key"], modes [b"q", b"copy", b"other", b"key"]] [pair false false, pair true false, pair false true, pair false false] := refl
+def keyOnlyForGrading : Path Program (program [b"questions", b"joint", b"key"]) (fun (loadBatch : Loader) (run : Replay) (grade : Text -> AfterBoth) => loadBatch "questions" (run (grade "key") "joint")) := refl
+def noImplicitKey : Path Program (program [b"questions", b"joint"]) (fun (_ : Loader) (_ : Replay) (_ : Text -> AfterBoth) => stopWith "usage") := refl
+def noExtraInput : Path Program (program [b"q", b"a", b"b", b"k"]) (fun (_ : Loader) (_ : Replay) (_ : Text -> AfterBoth) => stopWith "usage") := refl
+def refuseExtraKey : Path (Script ExitCode) (certifyArgs [b"questions", b"copy", b"key"]) (stopWith "usage") := refl
+def refuseMissingPool : Path (Script ExitCode) (certifyArgs [b"questions"]) (stopWith "usage") := refl
+def certificatesWithoutLabels : Path CertificateProgram (certificateProgram [b"questions", b"copy"]) (fun (loadBatch : Loader) (run : Replay) (k : AfterBoth) => loadBatch "questions" (run k "copy")) := refl

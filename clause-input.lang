@@ -1,0 +1,49 @@
+import "align-input.lang" (withJSON)
+import "output.lang" (stopWith)
+import "neural-label.lang" (KeySide, Answer, Answers, keyNames, validAnswer, indexedKey)
+import "delivery-inference.lang" (Delivery, locate3)
+import "frame-model.lang" (Status)
+import "frame-route.lang" (project, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "synthesis-input.lang" (Question, Questions, CaseId, sourceOf, targetOf, identifiers)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (fieldAt, strField, objectOf)
+import "inference.lang" (sizedObject)
+
+-- A conditional and a denial both leave the positive shipment status open.
+-- Keep their events distinct through the comparison.
+def Events2 : Type 0 := Sum Unit Unit
+def Event : Type 0 := Sum Events2 (Sum Events2 Events2)
+def dispatch : Event := inl (inl unit)
+def receipt : Event := inl (inr unit)
+def plan : Event := inr (inl (inl unit))
+def cancellation : Event := inr (inl (inr unit))
+def conditional : Event := inr (inr (inl unit))
+def negated : Event := inr (inr (inr unit))
+def EventPair : Type 0 := Prod Event Event
+def Tagged : Type 0 := Prod CaseId EventPair
+def Events : Type 0 := List Tagged
+def Labels : Type 0 := Prod Answers Events
+def Reference : Type 0 := Prod Event KeySide
+def ReferenceRow : Type 0 := Prod (Prod CaseId Answer) Tagged
+
+def readEvent : Text -> Option Event := fun (s : Text) => lookupTag Event s [pair "dispatched" dispatch, pair "received" receipt, pair "planned" plan, pair "cancelled" cancellation, pair "conditional" conditional, pair "negated" negated]
+def oneOfTwo : Text -> Text -> Events2 -> Text := fun (a b : Text) => either (fun (_ : Unit) => a) (fun (_ : Unit) => b)
+def eventName : Event -> Text := either (oneOfTwo "dispatched" "received") (either (oneOfTwo "planned" "cancelled") (oneOfTwo "conditional" "negated"))
+def referenceStatus : Event -> Status := either (fun (_ : Events2) => "completed") (either (oneOfTwo "planned" "cancelled") (fun (_ : Events2) => "?"))
+def eventRow : Tagged -> Json := fun (v : Tagged) => objectOf [pair "id" (jsonText (first v)), pair "source" (jsonText (eventName (first (second v)))), pair "target" (jsonText (eventName (second (second v))))]
+
+-- Derive surface positions from the key by span sorting. The dispatch
+-- check and the model replies are deliberately absent from this decoder.
+def reference : Text -> Json -> Option Reference := fun (s : Text) (j : Json) => boolIf (sizedObject j 4) (bind (readEvent (strField j "event")) (fun (e : Event) => bind (locate3 s (keyNames j)) (fun (v : Delivery) => some (pair e (pair (referenceStatus e) (pair (keyNames j) v)))))) none
+def validated : CaseId -> Text -> Reference -> Reference -> Option ReferenceRow := fun (id expected : Text) (a b : Reference) => boolIf (validAnswer (second a) (second b) expected) (some (pair (pair id (pair (pair (second a) (second b)) expected)) (pair id (pair (first a) (first b))))) none
+def answerRow : Question -> Json -> Option ReferenceRow := fun (q : Question) (j : Json) => boolIf (sizedObject j 4) (bind (reference (first (sourceOf q)) (fieldAt j "source")) (fun (a : Reference) => bind (reference (first (targetOf q)) (fieldAt j "target")) (validated (first q) (strField j "expected") a))) none
+def labelsOf : List ReferenceRow -> Labels := fun (xs : List ReferenceRow) => pair (project ReferenceRow (Prod CaseId Answer) first xs) (project ReferenceRow Tagged second xs)
+def ordered : Questions -> List (Prod CaseId Json) -> Option Labels := fun (qs : Questions) (js : List (Prod CaseId Json)) => boolIf (textEq (jsonPrint (strings (identifiers qs))) (jsonPrint (strings (project (Prod CaseId Json) CaseId first js)))) (bind (decodeList Question ReferenceRow (fun (q : Question) => bind (lookupTag Json (first q) js) (answerRow q)) qs) (fun (xs : List ReferenceRow) => some (labelsOf xs))) none
+def readLabels : Questions -> Json -> Option Labels := fun (qs : Questions) (j : Json) => boolIf (boolAnd (sizedObject j 2) (textEq (strField j "schema") "delivery-events-v1")) (bind (jsonAsArray (fieldAt j "answers")) (fun (xs : List Json) => ordered qs (project Json (Prod CaseId Json) indexedKey xs))) none
+
+-- A fully approved panel has up to 24 proof records. A reply pool
+-- can also exceed the ordinary 64 KiB input limit after JSON escaping.
+def archiveRead : FsPath -> Script (Capped FsErr Bytes) := fun (p : FsPath) => fsRead p 1572864
+def archiveResult : (Json -> Script ExitCode) -> Capped FsErr Bytes -> Script ExitCode := fun (k : Json -> Script ExitCode) (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => withJSON b k) (stopWith "archive-too-large") (fun (_ : FsErr) => stopWith "unreadable-archive") r
+def readArchive : Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (file : Text) (k : Json -> Script ExitCode) => option (stopWith "invalid-archive-path") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (archiveRead p) (archiveResult k)) (fsPath (textToBytes file))

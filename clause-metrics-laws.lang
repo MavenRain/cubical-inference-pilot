@@ -1,0 +1,57 @@
+import "clause-metrics.lang"
+import "clause-input.lang" (dispatch, receipt, negated)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "neural-input.lang" (Mention, senderRole, courierRole, recipientRole)
+import "checking.lang" (fieldAt)
+import "synthesis-prompt.lang" (strings)
+import "mention-contrast.lang" (rightOnly)
+import "permutation.lang" (row3)
+import "delivery-inference.lang" (Roster)
+import "synthesis-input.lang" (CaseId)
+import "frame-route.lang" (project)
+
+def names : Roster := pair "Ada" (pair "Tim" "Rex")
+def order : Roster := pair "Tim" (pair "Ada" "Rex")
+def grounded : BoundRoles := pair names (pair (row3 Mention (some senderRole) (some courierRole) (some recipientRole)) names)
+def proposed : Reading := pair "planned" (some grounded)
+def done : Reading := pair "completed" (some grounded)
+def newRoles : BoundRoles -> Side := fun (b : BoundRoles) => pair dispatch (pair true (pair proposed (pair "completed" (some b))))
+def changed : Side := newRoles grounded
+def stable : Side := pair receipt (pair true (pair done done))
+def skipped : Side := pair receipt (pair false (pair (pair "" none) (pair "" none)))
+def absent : Side := pair dispatch (pair true (pair proposed (pair "completed" none)))
+def conflicts : List Side := [changed, stable, skipped, absent, newRoles (pair order (second grounded)), newRoles (pair names (pair (first (second grounded)) order)), newRoles (pair names (pair (row3 Mention (some courierRole) (some senderRole) (some recipientRole)) names))]
+def exactRoleIdentity : Path (List Bool) (project Side Bool roleChange conflicts) [false, false, false, true, true, true, true] := refl
+def good : Decision := pair "102/IHN" true
+def bad : Decision := pair "102/IHN" false
+def noAction : Decision := pair "refuse" false
+def gain : CaseId -> Case := fun (id : CaseId) => pair id (pair "102/IHN" (pair noAction good))
+def loss : Case := pair "L" (pair "102/IHN" (pair good noAction))
+def error : Case := pair "E" (pair "102/IHN" (pair noAction bad))
+def wrong : Case := pair "F" (pair "refuse" (pair noAction good))
+def prior : Case := pair "R" (pair "102/IHN" (pair good good))
+def gains : Cases := [gain "A", gain "B"]
+def decisionRule : Path (List Bool) [better gains, better (cons prior gains), better (cons loss gains), better (cons error gains), better (cons wrong gains), better [prior], better nil] [true, true, false, false, false, false, false] := refl
+def reversal : CaseId -> Decision -> Case := fun (id : CaseId) (d : Decision) => pair id (pair "102/IHN" (pair noAction d))
+def negativeCase : CaseId -> Decision -> Case := fun (id : CaseId) (d : Decision) => pair id (pair "refuse" (pair noAction d))
+def kept : Decision := pair "201/INH" true
+def checks : Decision -> Decision -> Decision -> Decision -> Decision -> Cases := fun (v w x j p : Decision) => ([reversal "V03" v, negativeCase "W07" w, negativeCase "X09" x, reversal "J03" j, pair "P05" (pair "201/INH" (pair kept p))])
+def guarded : Cases := checks noAction noAction noAction noAction kept
+def requiredRegressions : Path (List Bool) [regressions guarded, regressions (checks good noAction noAction good kept), regressions (checks bad noAction noAction noAction kept), regressions (checks noAction good noAction noAction kept), regressions (checks noAction noAction good noAction kept), regressions (checks noAction noAction noAction bad kept), regressions (checks noAction noAction noAction noAction noAction), regressions (checks noAction noAction noAction noAction (pair "201/INH" false)), regressions (cons prior guarded), regressions nil] [true, true, false, false, false, false, false, false, false, false] := refl
+def fresh : Details := [pair (gain "A") (pair changed stable), pair (gain "B") (pair stable changed)]
+def controls : Panel := pair 10 (project Case Detail (fun (c : Case) => pair c (pair stable stable)) guarded)
+def counted : Path (Prod Names Names) (pair (sideIds statusChange fresh) (sideIds roleChange fresh)) (pair ["A/source", "B/target"] nil) := refl
+def billing : Path (List Bool) [oneCall (pair 4 fresh), oneCall (pair 8 fresh), oneCall (pair 3 fresh), oneCall (pair 1 [pair prior (pair skipped stable)])] [true, false, false, true] := refl
+def invalid : Side := pair negated (pair true (pair done proposed))
+def badPanel : Side -> Panel := fun (s : Side) => pair 2 [pair (gain "A") (pair s stable)]
+def promote : Path (List Bool) [prefer (pair 4 fresh) controls, prefer (badPanel absent) controls, prefer (badPanel invalid) controls, prefer (pair 4 fresh) (pair 9 (second controls)), prefer (pair 4 fresh) (pair 0 nil), prefer (pair 8 fresh) controls] [true, false, false, false, false, false] := refl
+
+def noMotion : Side := pair receipt (pair true (pair proposed proposed))
+def negative : Side := pair negated (pair true (pair proposed done))
+def sample : Details := [pair (gain "A") (pair changed stable), pair prior (pair noMotion skipped), pair error (pair negative absent)]
+def eventCounts : Path (List Int) [sideCount statusChange sample, sideCount supportedGain sample, sideCount incorrectChange sample, sideCount (ofEvent dispatch) sample, sideCount (ofEvent receipt) sample] [3, 2, 1, 2, 3] := refl
+def errorIds : Path (Prod Names Names) (pair (which mistaken rightOnly [error, wrong, prior]) (which unsafe rightOnly [error, wrong, prior])) (pair ["E"] ["F"]) := refl
+def resultFields : Path (List Json) [fieldAt (report (pair 5 sample)) "statusChanges", fieldAt (report (pair 5 sample)) "roleChanges", fieldAt (report (pair 5 sample)) "incorrectChanges"] [strings ["A/source", "E/source", "E/target"], strings ["E/target"], strings ["E/source"]] := refl
+def reducedRisk : Path (List Bool) [improves (pair 2 (pair 3 4)) (pair 3 (pair 2 4)), improves (pair 2 (pair 3 4)) (pair 3 (pair 3 2)), improves (pair 2 (pair 3 4)) (pair 3 (pair 3 4)), improves (pair 2 (pair 3 4)) (pair 2 (pair 1 1))] [true, true, true, false] := refl
+def unbound : Reading := pair "planned" none
+def rejectUnsupported : Path (List Bool) [unexpected (pair dispatch (pair true (pair unbound (pair "completed" none)))), unexpected (pair dispatch (pair false (pair proposed done))), unexpected stable, unexpected changed, unexpected invalid] [true, true, false, false, true] := refl
