@@ -6,17 +6,17 @@ The [pilot](README.md) checks field transfers for [declarations](frames/README.m
 
 ## Current experiment
 
-**M5 remains active.** Can frozen Qwen assign roles directly to mentions and recover more valid transfers without increasing false transfers?
+**M5 remains active.** Can a separate event-status request recover more transfers from the same copied roles without approving incorrect readings?
 
-**Decision from the first M5 test.** The [fixed neural circuit](neural/README.md) matched the symbolic change of coordinates and disclosure action on all 110,592 bounded inputs and all 36 held-out pairs. It can serve as a checked alternative for this operation. Keep the symbolic reference, both proof checkers and the structured selector from [M4](ranking/README.md). No Qwen weights changed.
+**Decision from the [paired reader study](mentions/README.md).** Keep name copying. It recovered 6 of 24 valid transfers with no false transfers. Numbered mentions recovered 2 and made one false transfer. All three numbered approvals relied on mistaken readings, including the two matching actions. Both circuits agreed on all 96 decisions and both checkers accepted all nine issued actions. A proof remains conditional on the reading.
 
-The [held-out study](neural/summary.json) recovered 13 of 18 transfers and refused all 18 negatives. Qwen made errors on 14 of 72 sentences, including ten readings that failed name grounding. All five misses involved reading errors. In a separate [fixed-reply control](neural/control-results.json), two false transfers passed both checkers. Agreement on the computation still leaves the quality of the proposed reading open.
+The [first M5 test](neural/README.md) established circuit agreement on 110,592 bounded inputs. Keep that fixed circuit, the symbolic reference, both checkers and the [M4 structured selector](ranking/README.md). No training or model edits.
 
-**Next test.** Compare name copying with assigning roles to numbered mentions on a new, balanced delivery set.
+**Next test.** Isolate event status. In ten of its 18 misses, the copy reader got every role right and at least one status wrong. It labeled 34 of 85 attempted completed events as planned.
 
-1. Freeze a text-only mention extractor, both prompts, the scoring rule and independent keys before collection. Show both readers the same candidate mentions in order. Let one return names by role and the other return a role for each mention. Allow unknowns and score extraction failures.
-2. Keep Qwen, the network, refusal policy and proof checks fixed. Include all six changes of order, participant swaps, changed names and incomplete events. Do not repair a bad assignment into a permutation.
-3. Compare grounding failures, role and status errors, misses and false transfers. Prefer the new reader only if it increases correct transfers without increasing false transfers, with exact circuit agreement and both proofs on every issued transfer.
+1. Freeze a fresh balanced set, independent keys, both prompts and the decision rule. Distinguish a completed dispatch from confirmed receipt in the labels. Include explicit dispatch, receipt, future plans, cancellations and role swaps. State exactly which event the transfer requires.
+2. Run the copy reader once. Keep its role bindings, unknown role assignments and extraction failures fixed. Compare its joint status with a separate, status-only call on the same sentence. Withhold the proposed roles, partner sentence and key from the status reader. Keep Qwen, the network, policy and proofs fixed.
+3. Report status confusions, false approvals, misses, transfers with wrong readings and the cost in extra calls. Prefer the added request only for more exact transfers with faithful readings, no increase in false transfers or approvals with a reading error, exact circuit agreement and both proofs on every issued action.
 
 ## Milestones in order
 
@@ -26,7 +26,7 @@ The [held-out study](neural/summary.json) recovered 13 of 18 transfers and refus
 | M2 | **Automatic path synthesis** | [Measured on 57 synthetic pairs](synthesis/README.md). Frozen Qwen proposed readings and the external circuit built witnesses. Agreement prevented the observed false transfers at a cost in coverage. [Replay all scores](synthesis/REPLAY.md). |
 | M3 | **Cross-domain generalization** | [Measured in ownership and scheduling](domains/README.md). The frozen pipeline made useful transfers and explicit negative decisions in both. Agreement was exact on 23 of 48 pairs and withheld the rest. [Replay both domains](domains/REPLAY.md). |
 | M4 | **Path-native retrieval** | [Measured at one slot per field](ranking/README.md). Structured and path ranking recovered the same values and chose the same cards in all four conditions. The path preference added no gain here. [Replay all 16 runs](ranking/REPLAY.md). |
-| M5 | **Neural integration** | [Fixed circuit verified](neural/README.md). It matched the symbolic arm on all 110,592 bounded inputs and all 36 new pairs. The next test targets the frozen reader. [Replay the comparison](neural/REPLAY.md). |
+| M5 | **Neural integration** | [Fixed circuit verified](neural/README.md). [Copying beat numbered mentions](mentions/README.md) on a new paired study. Keep copying and isolate event status next. [Replay all 18 outputs](mentions/REPLAY.md). |
 
 ## How to choose the next step
 

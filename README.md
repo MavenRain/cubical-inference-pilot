@@ -23,6 +23,8 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [A fixed neural circuit](neural/README.md) now computes the three-person change of coordinates and moves disclosure settings alongside frozen Qwen. It matched the symbolic reference on all 110,592 bounded inputs. On 36 fresh pairs both methods made 13 of 18 required transfers, refused all 18 negatives and missed five transfers after reading errors. [Replay all 12 outputs](neural/REPLAY.md) or inspect [two false transfers that passed both checkers with deliberately wrong readings](neural/control-results.json).
 
+[Copying names versus labeling numbered mentions](mentions/README.md) compares two frozen Qwen prompts on the same 48 new delivery pairs. Copying recovered 6 of 24 transfers with no false transfers. Numbering recovered 2 and made one false transfer. [Both checkers accepted that false transfer](mentions/README.md#why-a-checked-action-can-be-wrong) under the mistaken roles. In ten of the copy reader's 18 misses, only the status was wrong. [Replay the study](mentions/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
+
 ## Try it offline
 
 Use the [Errand compiler build instructions](https://github.com/MavenRain/errand-lang/blob/2d780b6979a82f694330d180a5b9863e51c69ec1/README.md#building-the-compiler) and put `build/langc` on `PATH`. Run these commands from the root of this repository. They need no model server.
