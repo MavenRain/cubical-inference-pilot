@@ -1,0 +1,20 @@
+import "output.lang" (stopWith)
+import "status-input.lang"
+import "status-reader.lang" (Phase, completed, planned, cancelled)
+import "mention-prompts-laws.lang" (bareLine)
+import "synthesis-input.lang" (Questions)
+import "checking.lang" (asObject, objectOf, fieldAt)
+
+def projection : Path (List Phase) [phase dispatch, phase receipt, phase plan, phase cancellation] [completed, completed, planned, cancelled] := refl
+def categories : Path (List (Option Event)) [readEvent "dispatched", readEvent "received", readEvent "planned", readEvent "cancelled", readEvent "completed", readEvent "?"] [some dispatch, some receipt, some plan, some cancellation, none, none] := refl
+def tiny : Questions := [pair "X" (pair (bareLine "Vic sent a map via Amy to Mel.") (bareLine "Mel received a map from Vic via Amy."))]
+def side : Text -> Json := fun (e : Text) => objectOf [pair "sender" (jsonText "Vic"), pair "courier" (jsonText "Amy"), pair "recipient" (jsonText "Mel"), pair "event" (jsonText e)]
+def key : Text -> Text -> Text -> Json := fun (id e action : Text) => objectOf [pair "schema" (jsonText "delivery-events-v1"), pair "answers" (jsonArray [objectOf [pair "id" (jsonText id), pair "source" (side "dispatched"), pair "target" (side e), pair "expected" (jsonText action)]])]
+def inspected : Text -> Text -> Text -> Option Events := fun (id e a : Text) => bind (readLabels tiny (key id e a)) (fun (v : Labels) => some (second v))
+def orderedEvents : Path (Option Events) (inspected "X" "received" "120/NHI") (some [pair "X" (pair dispatch receipt)]) := refl
+def badKey : Path (List (Option Events)) [inspected "X" "completed" "120/NHI", inspected "X" "received" "012/HIN", inspected "X" "planned" "120/NHI", inspected "Y" "received" "120/NHI"] [none, none, none, none] := refl
+def veto : Path (Option Events) (inspected "X" "cancelled" "refuse") (some [pair "X" (pair dispatch cancellation)]) := refl
+def rightAnswers : Json := fieldAt (key "X" "received" "120/NHI") "answers"
+def schemaGuard : Path (Prod (Option Labels) (Option Labels)) (pair (readLabels tiny (objectOf [pair "schema" (jsonText "delivery-answers-v1"), pair "answers" rightAnswers])) (readLabels tiny (objectOf [pair "schema" (jsonText "delivery-events-v1"), pair "answers" rightAnswers, pair "other" jsonNull]))) (pair none none) := refl
+def archiveLimit : Path (FsPath -> Script (Capped FsErr Bytes)) archiveRead (fun (p : FsPath) => fsRead p 1572864) := refl
+def savedPacket : Path ((Json -> Script ExitCode) -> Script ExitCode) (readArchive "proofs.json") (fun (k : Json -> Script ExitCode) => option (stopWith "invalid-archive-path") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (archiveRead p) (archiveResult k)) (fsPath b"proofs.json")) := refl

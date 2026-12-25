@@ -1,0 +1,105 @@
+import "status-input.lang" (Labels, Events, Event, Tagged, EventPair, readLabels, eventRow, readArchive)
+import "status-reader.lang" (recognize)
+import "status-metrics.lang" (Case, Cases, Decision, Attempt, Instance, Samples, Pick, changes, preferSeparate, matrix, faithful, howMany)
+import "mention-contrast.lang" (byReply, covered)
+import "frame-model.lang" (FrameSpec)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+import "neural-io.lang" (publish, onBreak)
+import "mention-results.lang" (comparePair, study)
+import "neural-reading.lang" (Reading, roleBindings)
+import "neural-trial.lang" (evaluate)
+import "neural-report.lang" (Run3, Runs3, assessRuns)
+import "neural-summary.lang" (readPanel)
+import "synthesis-score.lang" (Counts, number, totals, one, addCounts, countJSON)
+import "synthesis-input.lang" (Question, Questions, readQuestions, CaseId, sourceOf, targetOf)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (lookupTag, project)
+import "frame-schema.lang" (decodeList, readFrame)
+import "inference.lang" (sizedObject)
+import "checking.lang" (fieldAt, strField, every, objectOf)
+
+def Rows : Type 0 := List Json
+def Index : Type 0 := List (Prod CaseId Json)
+def Study : Type 0 := Prod Counts Rows
+def Checked : Type 0 := Prod Study Study
+def Observed : Type 0 := Prod Instance Instance
+def RowScore : Type 0 := Prod Case (Prod Observed Observed)
+def Scores : Type 0 := List RowScore
+def Panel : Type 0 := Prod (Prod Counts Counts) (Prod Counts Scores)
+def Panels : Type 0 := List Panel
+
+def identify : Json -> CaseId := fun (j : Json) => strField j "id"
+def indexed : Rows -> Index := project Json (Prod CaseId Json) (fun (j : Json) => pair (identify j) j)
+def actual : Json -> Text := fun (j : Json) => strField (fieldAt j "decision") "network"
+def requested : Rows -> List CaseId := fun (xs : Rows) => fold (fun (j : Json) (ids : List CaseId) => boolIf (textEq (actual j) "refuse") ids (cons (identify j) ids)) nil xs
+def dual : Json -> Bool := fun (p : Json) => every [sizedObject p 3, boolNot (textEq (strField p "errand") ""), boolNot (textEq (strField p "rzk") "")]
+def proofsFor : Rows -> Rows -> Bool := fun (xs ps : Rows) => boolAnd (every (project Json Bool dual ps)) (sameJSON (strings (requested xs)) (strings (project Json CaseId identify ps)))
+def sameRoles : Json -> Json -> Bool := fun (a b : Json) => boolAnd (sameJSON (fieldAt a "roles") (fieldAt b "roles")) (sameJSON (fieldAt a "order") (fieldAt b "order"))
+def unchangedSkip : Text -> Json -> Bool := fun (e : Text) (r : Json) => boolIf (textEq e "skipped") (every [sameJSON (fieldAt r "roles") jsonNull, textEq (strField r "status") "", textEq (strField r "order") "___"]) (boolOr (textEq e "exact") (textEq e "wrong"))
+
+-- Reconstruct grounded roles and evaluate each arm from the saved readings.
+-- Exact replay from both prompt pools is checked separately by replayAll.
+def reading : Text -> Json -> Reading := fun (s : Text) (j : Json) => pair (strField j "status") (roleBindings s (fieldAt j "roles"))
+def rerun : Question -> Json -> Run3 := fun (q : Question) (j : Json) => pair (first q) (evaluate (pair (reading (first (sourceOf q)) (fieldAt j "source")) (reading (first (targetOf q)) (fieldAt j "target"))))
+def reconstruct : Index -> Question -> Option Run3 := fun (ix : Index) (q : Question) => bind (lookupTag Json (first q) ix) (fun (j : Json) => some (rerun q j))
+def regrade : Questions -> Labels -> Rows -> Option Json := fun (qs : Questions) (key : Labels) (xs : Rows) => bind (decodeList Question Run3 (reconstruct (indexed xs)) qs) (fun (rs : Runs3) => bind (assessRuns rs (first key)) (fun (j : Json) => some (study j)))
+def checkedStudy : Text -> Questions -> Labels -> Json -> Json -> Option Study := fun (p : Text) (qs : Questions) (key : Labels) (j docs : Json) => bind (readPanel p j) (fun (ns : Counts) => bind (jsonAsArray (fieldAt j "cases")) (fun (xs : Rows) => bind (jsonAsArray docs) (fun (ps : Rows) => bind (regrade qs key xs) (fun (rebuilt : Json) => boolIf (every [sameJSON j rebuilt, proofsFor xs ps, covered ns]) (some (pair ns xs)) none))))
+def validFiles : Labels -> Rows -> Json -> Json -> Bool := fun (key : Labels) (es : Rows) (j docs : Json) => every [textEq (strField j "schema") "delivery-status-results-v1", textEq (strField docs "schema") "delivery-status-proofs-v1", sizedObject j 5, sizedObject docs 3, sameJSON (fieldAt j "events") (jsonArray (project Tagged Json eventRow (second key))), sameJSON (fieldAt j "extraction") (jsonArray es)]
+def checkFiles : Text -> Questions -> Labels -> Rows -> Json -> Json -> Option Checked := fun (p : Text) (qs : Questions) (key : Labels) (es : Rows) (j docs : Json) => boolIf (validFiles key es j docs) (bind (checkedStudy p qs key (fieldAt j "joint") (fieldAt docs "joint")) (fun (a : Study) => bind (checkedStudy p qs key (fieldAt j "separate") (fieldAt docs "separate")) (fun (b : Study) => some (pair a b)))) none
+
+def attempt : Text -> Json -> Attempt := fun (e : Text) (r : Json) => boolIf (textEq e "skipped") none (some (recognize (strField r "status")))
+def cost : Int -> Int -> Counts := fun (sides skips : Int) => ([pair "joint" (intSub sides skips), pair "additional" (intSub sides skips), pair "separateTotal" (intMul 2 (intSub sides skips))])
+def extraction : Json -> Text -> Text := fun (e : Json) (s : Text) => strField (fieldAt e s) "state"
+def countState : Json -> Text -> Int := fun (e : Json) (s : Text) => intAdd (one (textEq (extraction e "source") s)) (one (textEq (extraction e "target") s))
+def exposures : Json -> Counts := fun (e : Json) => ([pair "exact" (countState e "exact"), pair "wrong" (countState e "wrong"), pair "skipped" (countState e "skipped"), pair "skippedPairs" (one (intLt 0 (countState e "skipped")))])
+def shared : Text -> Json -> Json -> Bool := fun (e : Text) (x y : Json) => every [sameRoles x y, unchangedSkip e x, unchangedSkip e y]
+def compatible : Json -> Json -> Json -> Bool := fun (e x y : Json) => every [shared (extraction e "source") (fieldAt x "source") (fieldAt y "source"), shared (extraction e "target") (fieldAt x "target") (fieldAt y "target"), sameJSON (fieldAt x "operation") (fieldAt y "operation"), textEq (strField x "expected") (strField y "expected")]
+def observed : Event -> Text -> Json -> Json -> Json -> Observed := fun (event : Event) (s : Text) (e x y : Json) => pair (pair event (attempt (extraction e s) (fieldAt x s))) (pair event (attempt (extraction e s) (fieldAt y s)))
+def correct : Json -> Text -> Bool := fun (j : Json) (s : Text) => sameJSON (fieldAt (fieldAt j s) "correct") (jsonBool true)
+def decision : Json -> Decision := fun (j : Json) => pair (actual j) (boolAnd (correct j "source") (correct j "target"))
+def pairCases : Tagged -> Json -> Json -> Json -> Option RowScore := fun (t : Tagged) (e x y : Json) => boolIf (compatible e x y) (some (pair (pair (first t) (pair (strField x "expected") (pair (decision x) (decision y)))) (pair (observed (first (second t)) "source" e x y) (observed (second (second t)) "target" e x y)))) none
+def combine : Index -> Index -> Index -> Tagged -> Option RowScore := fun (es a b : Index) (t : Tagged) => bind (lookupTag Json (first t) es) (fun (e : Json) => bind (lookupTag Json (first t) a) (fun (x : Json) => bind (lookupTag Json (first t) b) (pairCases t e x)))
+def panel : Events -> Rows -> Checked -> Option Panel := fun (ts : Events) (es : Rows) (c : Checked) => bind (decodeList Tagged RowScore (combine (indexed es) (indexed (second (first c))) (indexed (second (second c)))) ts) (fun (rs : Scores) => some (pair (pair (first (first c)) (first (second c))) (pair (totals (project Json Counts exposures es)) rs)))
+def assess : Text -> Questions -> Labels -> Json -> Json -> Option Panel := fun (p : Text) (qs : Questions) (key : Labels) (j docs : Json) => bind (decodeList Question Json (comparePair (first key)) qs) (fun (es : Rows) => bind (checkFiles p qs key es j docs) (panel (second key) es))
+
+def cases : Scores -> Cases := project RowScore Case first
+def samples : (Observed -> Instance) -> Scores -> Samples := fun (pick : Observed -> Instance) (rs : Scores) => fold (fun (r : RowScore) (xs : Samples) => cons (pick (first (second r))) (cons (pick (second (second r))) xs)) nil rs
+def arm : Counts -> Int -> Cases -> Pick -> Samples -> Json := fun (cs : Counts) (skips : Int) (xs : Cases) (pick : Pick) (ys : Samples) => objectOf [pair "totals" (countJSON cs), pair "faithfulTransfers" (jsonInt (howMany faithful pick xs)), pair "attempted" (countJSON (byReply cs skips)), pair "confusion" (matrix ys)]
+def report : Counts -> Counts -> Counts -> Scores -> Json := fun (a b es : Counts) (rs : Scores) => objectOf [pair "schema" (jsonText "delivery-status-comparison-v1"), pair "extraction" (countJSON es), pair "calls" (countJSON (cost (number a "sides") (number es "skipped"))), pair "joint" (arm a (number es "skipped") (cases rs) first (samples first rs)), pair "separate" (arm b (number es "skipped") (cases rs) second (samples second rs)), pair "paired" (changes (cases rs)), pair "preferSeparate" (jsonBool (preferSeparate a b (cases rs)))]
+def join : Panels -> Scores := fun (xs : Panels) => fold (fun (p : Panel) (rs : Scores) => listAppend (second (second p)) rs) nil xs
+def finish : Panels -> Script ExitCode := fun (xs : Panels) => publish (report (totals (project Panel Counts (fun (p : Panel) => first (first p)) xs)) (totals (project Panel Counts (fun (p : Panel) => second (first p)) xs)) (totals (project Panel Counts (fun (p : Panel) => first (second p)) xs)) (join xs))
+
+def Next : Type 0 := Panels -> Script ExitCode
+def consume : Text -> Next -> Panels -> Questions -> Labels -> Script ExitCode := fun (p : Text) (k : Next) (xs : Panels) (qs : Questions) (key : Labels) => readJSON "status/{textLower p}-results.json" (fun (j : Json) => readArchive "status/{textLower p}-proofs.json" (fun (docs : Json) => option (stopWith "unverified-results-{p}") (fun (v : Panel) => k (listAppend xs [v])) (assess p qs key j docs)))
+def include : FrameSpec -> Text -> Next -> Next := fun (f : FrameSpec) (p : Text) (k : Next) (xs : Panels) => readJSON "status/{textLower p}-questions.json" (fun (j : Json) => option (stopWith "bad-questions-{p}") (fun (qs : Questions) => readJSON "status/{textLower p}-answers.json" (fun (key : Json) => option (stopWith "bad-labels-{p}") (consume p k xs qs) (readLabels qs key))) (readQuestions f j))
+def summarize : Entry := entryOf 67108864 4 (readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => fold (include f) finish ["H", "I", "J", "K", "L", "M"] nil) (readFrame j))) onBreak
+
+-- Archive integrity and accounting laws.
+
+def caseRow : Text -> Text -> Json := fun (id result : Text) => objectOf [pair "id" (jsonText id), pair "decision" (objectOf [pair "network" (jsonText result)])]
+def accepted : Rows := [caseRow "H01" "012/HIN", caseRow "H02" "refuse", caseRow "H03" "021/HNI"]
+def doc : Text -> Text -> Text -> Json := fun (id a b : Text) => objectOf [pair "id" (jsonText id), pair "errand" (jsonText a), pair "rzk" (jsonText b)]
+def h : Json := doc "H01" "a" "b"
+def i : Json := doc "H03" "a" "b"
+def coverage : Path (List Bool) [proofsFor accepted [h, i], proofsFor accepted [h], proofsFor accepted [i, h], proofsFor accepted [h, h], proofsFor accepted [h, doc "H02" "a" "b", i], proofsFor accepted [doc "H01" "" "b", i], proofsFor accepted [h, doc "H03" "a" ""]] [true, false, false, false, false, false, false] := refl
+
+def stub : Text -> Text -> Text -> Json := fun (roles order phase : Text) => objectOf [pair "roles" (jsonText roles), pair "order" (jsonText order), pair "status" (jsonText phase)]
+def exampleRow : Json := stub "one" "abc" "planned"
+def copyOnly : Path (List Bool) [sameRoles exampleRow (stub "one" "abc" "completed"), sameRoles exampleRow (stub "two" "abc" "planned"), sameRoles exampleRow (stub "one" "acb" "planned")] [true, false, false] := refl
+def absent : Json := objectOf [pair "roles" jsonNull, pair "status" (jsonText ""), pair "order" (jsonText "___")]
+def skipped : Path (List Bool) [unchangedSkip "skipped" absent, unchangedSkip "skipped" exampleRow, unchangedSkip "skipped" (stub "one" "abc" ""), unchangedSkip "exact" exampleRow, unchangedSkip "wrong" exampleRow] [true, false, false, true, true] := refl
+def readout : Path (Prod Attempt Attempt) (pair (attempt "skipped" absent) (attempt "exact" absent)) (pair none (some (recognize ""))) := refl
+def twoStatuses : Path (Prod Attempt Attempt) (pair (attempt "exact" exampleRow) (attempt "wrong" (stub "one" "abc" "?"))) (pair (some (recognize "planned")) (some (recognize "?"))) := refl
+def charges : Path Counts (cost 144 4) [pair "joint" 140, pair "additional" 140, pair "separateTotal" 280] := refl
+def noCallsOnSkips : Path Counts (cost 2 2) [pair "joint" 0, pair "additional" 0, pair "separateTotal" 0] := refl
+def extractionRow : Json := objectOf [pair "source" (objectOf [pair "state" (jsonText "exact")]), pair "target" (objectOf [pair "state" (jsonText "exact")])]
+def twoSides : Json -> Json -> Text -> Text -> Json := fun (x y : Json) (op expected : Text) => objectOf [pair "source" x, pair "target" y, pair "operation" (jsonText op), pair "expected" (jsonText expected)]
+def baselineRow : Json := twoSides exampleRow exampleRow "021/HNI" "refuse"
+def restated : Json := stub "one" "abc" "completed"
+def different : Json := stub "one" "acb" "completed"
+def compatibleWith : Json -> Bool := compatible extractionRow baselineRow
+def fixedEvidence : Path (List Bool) [compatibleWith (twoSides restated restated "021/HNI" "refuse"), compatibleWith (twoSides restated restated "012/HIN" "refuse"), compatibleWith (twoSides restated restated "021/HNI" "021/HNI"), compatibleWith (twoSides different restated "021/HNI" "refuse"), compatibleWith (twoSides restated different "021/HNI" "refuse")] [true, false, false, false, false] := refl
+def marked : Bool -> Bool -> Json := fun (x y : Bool) => objectOf [pair "decision" (objectOf [pair "network" (jsonText "021/HNI")]), pair "source" (objectOf [pair "correct" (jsonBool x)]), pair "target" (objectOf [pair "correct" (jsonBool y)])]
+def bothSidesRequired : Path (List Decision) [decision (marked true true), decision (marked true false), decision (marked false true), decision (marked false false)] [pair "021/HNI" true, pair "021/HNI" false, pair "021/HNI" false, pair "021/HNI" false] := refl

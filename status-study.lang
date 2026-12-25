@@ -1,0 +1,63 @@
+import "status-reader.lang" (isolated, validate, change, sentenceOnly)
+import "status-input.lang" (Labels, Tagged, readLabels, eventRow, readArchive)
+import "mention-prompts.lang" (schedule, readPacket)
+import "mention-reader.lang" (copying)
+import "mention-results.lang" (trials, comparePair, study)
+import "neural-reading.lang" (Reading)
+import "neural-trial.lang" (Trial)
+import "neural-study.lang" (withStudy, BatchStep, verified, Proofs, AfterProofs, parameter)
+import "neural-report.lang" (Run3, Runs3, assessRuns)
+import "neural-io.lang" (publish, onBreak)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-input.lang" (Question, Questions, sourceOf, targetOf)
+import "frame-model.lang" (FrameSpec, Status)
+import "frame-schema.lang" (decodeList)
+import "frame-route.lang" (project, lookupTag)
+import "align-input.lang" (readJSON)
+import "checking.lang" (objectOf)
+import "output.lang" (stopWith)
+
+def Paired : Type 0 := Prod Runs3 Runs3
+def Receipt : Type 0 := Prod Runs3 Proofs
+def AfterBoth : Type 0 := Questions -> Receipt -> Receipt -> Script ExitCode
+def Verifier : Type 0 := Questions -> AfterProofs -> Runs3 -> Script ExitCode
+def Loader : Type 0 := Text -> BatchStep -> Script ExitCode
+def Replay : Type 0 := AfterBoth -> Text -> Text -> BatchStep
+def Program : Type 0 := Loader -> Replay -> (Text -> AfterBoth) -> Script ExitCode
+
+-- The frozen networks consume role assignments only. Reuse the entire
+-- action record. Each policy sees its own statuses and the same bindings.
+def restate : Trial -> Status -> Status -> Trial := fun (t : Trial) (x y : Status) => pair (pair (pair x (second (first (first t)))) (pair y (second (second (first t))))) (second t)
+def updateTrial : Pool -> Question -> Trial -> Option Run3 := fun (p : Pool) (q : Question) (t : Trial) => bind (change p (first (sourceOf q)) (first (first t))) (fun (x : Reading) => bind (change p (first (targetOf q)) (second (first t))) (fun (y : Reading) => some (pair (first q) (restate t (first x) (first y)))))
+def updateRow : Pool -> Runs3 -> Question -> Option Run3 := fun (p : Pool) (a : Runs3) (q : Question) => bind (lookupTag Trial (first q) a) (updateTrial p q)
+def pairRuns : Questions -> Runs3 -> Pool -> Option Paired := fun (qs : Questions) (a : Runs3) (p : Pool) => bind (decodeList Question Run3 (updateRow p a) qs) (fun (b : Runs3) => some (pair a b))
+def decodeBoth : FrameSpec -> Questions -> Json -> Json -> Option Paired := fun (f : FrameSpec) (qs : Questions) (j k : Json) => bind (bind (readPacket copying f (schedule f qs) j) (trials copying f qs)) (fun (a : Runs3) => bind (validate f (isolated (schedule f qs)) k) (pairRuns qs a))
+
+def both : Verifier -> Questions -> AfterBoth -> Paired -> Script ExitCode := fun (v : Verifier) (qs : Questions) (k : AfterBoth) (p : Paired) => v qs (fun (_ : Questions) (a : Runs3) (ps : Proofs) => v qs (fun (_ : Questions) (b : Runs3) (rs : Proofs) => k qs (pair a ps) (pair b rs)) (second p)) (first p)
+def replay : Replay := fun (k : AfterBoth) (copyFile statusFile : Text) (f : FrameSpec) (qs : Questions) => readArchive copyFile (fun (j : Json) => readArchive statusFile (fun (s : Json) => option (stopWith "invalid-paired-pools") (both verified qs k) (decodeBoth f qs j s)))
+def proofs : AfterBoth := fun (_ : Questions) (a b : Receipt) => publish (objectOf [pair "schema" (jsonText "delivery-status-proofs-v1"), pair "joint" (jsonArray (second a)), pair "separate" (jsonArray (second b))])
+def observations : Labels -> List Json -> Json -> Json -> Json := fun (key : Labels) (xs : List Json) (a b : Json) => objectOf [pair "schema" (jsonText "delivery-status-results-v1"), pair "events" (jsonArray (project Tagged Json eventRow (second key))), pair "extraction" (jsonArray xs), pair "joint" (study a), pair "separate" (study b)]
+def compareBoth : Questions -> Runs3 -> Runs3 -> Labels -> Option Json := fun (qs : Questions) (a b : Runs3) (key : Labels) => bind (decodeList Question Json (comparePair (first key)) qs) (fun (es : List Json) => bind (assessRuns a (first key)) (fun (j : Json) => bind (assessRuns b (first key)) (fun (k : Json) => some (observations key es j k))))
+-- The key is opened by the continuation of the second verified run.
+def grade : Text -> AfterBoth := fun (path : Text) (qs : Questions) (a b : Receipt) => readJSON path (fun (j : Json) => option (stopWith "invalid-event-scores") publish (bind (readLabels qs j) (compareBoth qs (first a) (first b))))
+def openThree : List Bytes -> Loader -> Replay -> AfterBoth -> Script ExitCode := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (k : AfterBoth) => option (stopWith "usage") (fun (q : Text) => option (stopWith "usage") (fun (a : Text) => option (stopWith "usage") (fun (b : Text) => loadBatch q (run k a b)) (parameter args 2)) (parameter args 1)) (parameter args 0)
+def program : List Bytes -> Program := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (after : Text -> AfterBoth) => boolIf (intEq (natToInt (listLen args)) 4) (option (stopWith "usage") (fun (key : Text) => openThree args loadBatch run (after key)) (parameter args 3)) (stopWith "usage")
+def CertificateProgram : Type 0 := Loader -> Replay -> AfterBoth -> Script ExitCode
+def certificateProgram : List Bytes -> CertificateProgram := fun (args : List Bytes) (loadBatch : Loader) (run : Replay) (k : AfterBoth) => boolIf (intEq (natToInt (listLen args)) 3) (openThree args loadBatch run k) (stopWith "usage")
+def certifyArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => certificateProgram args withStudy replay proofs
+def scoreArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => program args withStudy replay grade
+def certificates : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv certifyArgs) onBreak
+def score : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv scoreArgs) onBreak
+
+-- Keep the laws here. This entry uses all 64 source slots in the pinned compiler.
+def statusIsTheOnlyChange : Path (Trial -> Status -> Status -> Trial) restate (fun (t : Trial) (x y : Status) => pair (pair (pair x (second (first (first t)))) (pair y (second (second (first t))))) (second t)) := refl
+def verifyBeforeScoring : Path (Verifier -> Questions -> AfterBoth -> Paired -> Script ExitCode) both (fun (v : Verifier) (qs : Questions) (k : AfterBoth) (p : Paired) => v qs (fun (_ : Questions) (a : Runs3) (ps : Proofs) => v qs (fun (_ : Questions) (b : Runs3) (rs : Proofs) => k qs (pair a ps) (pair b rs)) (second p)) (first p)) := refl
+def keyOnlyForGrading : Path Program (program [b"questions", b"joint", b"status", b"key"]) (fun (loadBatch : Loader) (replay : Replay) (grade : Text -> AfterBoth) => loadBatch "questions" (replay (grade "key") "joint" "status")) := refl
+def noImplicitKey : Path Program (program [b"questions", b"joint", b"status"]) (fun (_ : Loader) (_ : Replay) (_ : Text -> AfterBoth) => stopWith "usage") := refl
+def noExtraInput : Path Program (program [b"q", b"a", b"b", b"k", b"x"]) (fun (_ : Loader) (_ : Replay) (_ : Text -> AfterBoth) => stopWith "usage") := refl
+def sampleQuestions : Questions := [pair "X" (pair (pair "Vic sent a map via Amy to Mel." (pair nil (pair none nil))) (pair "Mel received a map from Vic via Amy." (pair nil (pair none nil))))]
+def samplePool : Pool := [pair (sentenceOnly "Vic sent a map via Amy to Mel.") (jsonPrint (objectOf [pair "status" (jsonText "planned")])), pair (sentenceOnly "Mel received a map from Vic via Amy.") (jsonPrint (objectOf [pair "status" (jsonText "completed")]))]
+def matchedById : Path (Trial -> Prod (Option Paired) (Option Paired)) (fun (t : Trial) => pair (pairRuns sampleQuestions [pair "X" t] samplePool) (pairRuns sampleQuestions [pair "Y" t] samplePool)) (fun (t : Trial) => pair (some (pair [pair "X" t] [pair "X" (restate t "planned" "completed")])) none) := refl
+def refuseExtraKey : Path (Script ExitCode) (certifyArgs [b"questions", b"copy", b"status", b"key"]) (stopWith "usage") := refl
+def refuseMissingPool : Path (Script ExitCode) (certifyArgs [b"questions", b"copy"]) (stopWith "usage") := refl
+def certificatesWithoutLabels : Path CertificateProgram (certificateProgram [b"questions", b"copy", b"status"]) (fun (loadBatch : Loader) (run : Replay) (k : AfterBoth) => loadBatch "questions" (run k "copy" "status")) := refl

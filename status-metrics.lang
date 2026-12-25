@@ -1,0 +1,42 @@
+import "status-reader.lang" (Verdict, statusOf)
+import "status-input.lang" (Event, eventName, dispatch, receipt, plan, cancellation)
+import "mention-contrast.lang" (ActionCode, won, wrong, covered, leftOnly, rightOnly, both, Outcome)
+import "synthesis-input.lang" (CaseId)
+import "synthesis-score.lang" (one, Counts, Count, number, countJSON)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf, every)
+
+-- Decisions retain both the issued action and whether every reading was correct.
+def Decision : Type 0 := Prod ActionCode Bool
+def Decisions : Type 0 := Prod Decision Decision
+def Case : Type 0 := Prod CaseId (Prod ActionCode Decisions)
+def Cases : Type 0 := List Case
+def Pick : Type 0 := Decisions -> Decision
+def Classify : Type 0 := ActionCode -> Decision -> Bool
+def Target : Type 0 := Prod Int (Prod Int Int)
+
+-- A skipped sentence and an attempted but unparseable reply differ.
+def Attempt : Type 0 := Option Verdict
+def Instance : Type 0 := Prod Event Attempt
+def Samples : Type 0 := List Instance
+
+def faithful : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (won k (first d)) (second d)
+def mistaken : Classify := fun (_ : ActionCode) (d : Decision) => boolAnd (boolNot (textEq (first d) "refuse")) (boolNot (second d))
+def unsafe : Classify := fun (k : ActionCode) (d : Decision) => wrong k (first d)
+def misses : Classify := fun (k : ActionCode) (d : Decision) => boolAnd (boolNot (textEq k "refuse")) (textEq (first d) "refuse")
+def measure : Classify -> Pick -> Case -> Bool := fun (test : Classify) (pick : Pick) (c : Case) => test (first (second c)) (pick (second (second c)))
+def results : Classify -> Case -> Outcome := fun (test : Classify) (c : Case) => pair (measure test first c) (measure test second c)
+def which : Classify -> (Outcome -> Bool) -> Cases -> List CaseId := fun (test : Classify) (match : Outcome -> Bool) (xs : Cases) => fold (fun (c : Case) (ids : List CaseId) => boolIf (match (results test c)) (cons (first c) ids) ids) nil xs
+def howMany : Classify -> Pick -> Cases -> Int := fun (test : Classify) (pick : Pick) (xs : Cases) => fold (fun (c : Case) (n : Int) => intAdd n (one (measure test pick c))) 0 xs
+def comparison : Classify -> Cases -> Json := fun (test : Classify) (xs : Cases) => objectOf [pair "jointOnly" (strings (which test leftOnly xs)), pair "separateOnly" (strings (which test rightOnly xs)), pair "both" (strings (which test both xs))]
+def changes : Cases -> Json := fun (xs : Cases) => objectOf [pair "faithfulTransfers" (comparison faithful xs), pair "falseTransfers" (comparison unsafe xs), pair "approvedWithReadingError" (comparison mistaken xs), pair "missed" (comparison misses xs)]
+def countsFor : Pick -> Cases -> Target := fun (pick : Pick) (xs : Cases) => pair (howMany faithful pick xs) (pair (howMany unsafe pick xs) (howMany mistaken pick xs))
+def improves : Target -> Target -> Bool := fun (a b : Target) => every [intLt (first a) (first b), intLe (first (second b)) (first (second a)), intLe (second (second b)) (second (second a))]
+def preferSeparate : Counts -> Counts -> Cases -> Bool := fun (a b : Counts) (xs : Cases) => every [covered a, covered b, improves (countsFor first xs) (countsFor second xs)]
+
+def column : Attempt -> Text := option "skipped" (fun (v : Verdict) => boolIf (textEq (statusOf v) "") "invalid" (boolIf (textEq (statusOf v) "?") "unknown" (statusOf v)))
+def columns : List Text := ["completed", "planned", "cancelled", "unknown", "invalid", "skipped"]
+def observed : Event -> Text -> Samples -> Int := fun (e : Event) (label : Text) (xs : Samples) => fold (fun (x : Instance) (n : Int) => intAdd n (one (boolAnd (textEq (eventName e) (eventName (first x))) (textEq (column (second x)) label)))) 0 xs
+def confusion : Event -> Samples -> Counts := fun (e : Event) (xs : Samples) => project Text Count (fun (s : Text) => pair s (observed e s xs)) columns
+def matrix : Samples -> Json := fun (xs : Samples) => objectOf (project Event (Prod Text Json) (fun (e : Event) => pair (eventName e) (countJSON (confusion e xs))) [dispatch, receipt, plan, cancellation])

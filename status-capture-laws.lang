@@ -1,0 +1,9 @@
+import "status-capture.lang"
+import "status-reader.lang" (packet)
+import "mention-prompts.lang" (Schedule)
+import "mention-prompts-laws.lang" (deliveryFrame)
+import "neural-io.lang" (publish)
+
+def questionsOnly : Path (List (Option Text)) [fileFor [], fileFor [b"q"], fileFor [b"q", b"key"], fileFor [b"q", b"pool"]] [none, some "q", none, none] := refl
+def noCalls : Schedule := pair nil ["Low confidence."]
+def emptyBatch : Path (Script ExitCode) (sendPlan deliveryFrame noCalls) (publish (packet deliveryFrame noCalls [])) := refl

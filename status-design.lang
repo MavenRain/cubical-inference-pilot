@@ -1,0 +1,48 @@
+import "status-input.lang" (Event, EventPair, Events, Tagged, Labels, eventName, readLabels, dispatch, receipt, plan, cancellation)
+import "mention-design.lang" (classes, transfers, swaps, frequency, orderCounts, histogram, sentences, repetitions)
+import "neural-label.lang" (Answer, Answers)
+import "neural-study.lang" (withStudy)
+import "neural-io.lang" (publish, onBreak)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (unique, project, lookupTag, has)
+import "synthesis-input.lang" (CaseId, Questions, identifiers)
+import "synthesis-score.lang" (Count, Counts, countJSON)
+import "checking.lang" (objectOf, every)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def Panel : Type 0 := Prod Questions Labels
+def Mix : Type 0 := List Text
+def deviations : Mix := project (Prod Text Text) Text second swaps
+def eventNames : Mix := ["dispatched", "received", "planned", "cancelled"]
+def combinations : Mix := ["dispatched/dispatched", "dispatched/received", "received/dispatched", "received/received"]
+
+def countIs : Mix -> Int -> Mix -> Bool := fun (ks : Mix) (n : Int) (xs : Mix) => every (project Text Bool (fun (k : Text) => intEq (frequency xs k) n) ks)
+def swapsOnly : Mix -> Mix := fun (ys : Mix) => fold (fun (s : Text) (xs : Mix) => boolIf (has s deviations) (cons s xs) xs) nil ys
+def balanced : Mix -> Bool := fun (xs : Mix) => every [intEq (natToInt (listLen xs)) 12, countIs transfers 1 xs, countIs ["planned", "cancelled"] 2 xs, intEq (natToInt (listLen (swapsOnly xs))) 2, unique (swapsOnly xs)]
+def perSide : Mix -> Bool := fun (xs : Mix) => every [intEq (natToInt (listLen xs)) 12, countIs ["dispatched", "received"] 5 xs, countIs ["planned", "cancelled"] 1 xs]
+def combination : EventPair -> Text := fun (x : EventPair) => "{eventName (first x)}/{eventName (second x)}"
+def evenOrders : Counts -> Bool := fun (cs : Counts) => boolAnd (intEq (natToInt (listLen cs)) 6) (every (project Count Bool (fun (c : Count) => intEq (second c) 6) cs))
+def eventList : (EventPair -> Event) -> Events -> Mix := fun (pick : EventPair -> Event) => project Tagged Text (fun (x : Tagged) => eventName (pick (second x)))
+def selected : Answers -> Tagged -> Mix -> Mix := fun (a : Answers) (x : Tagged) (xs : Mix) => option xs (fun (v : Answer) => boolIf (textEq (second v) "refuse") xs (cons (combination (second x)) xs)) (lookupTag Answer (first x) a)
+def positiveEvents : Labels -> Mix := fun (x : Labels) => fold (selected (first x)) nil (second x)
+def panelOK : Text -> Panel -> Bool := fun (prefix : Text) (p : Panel) => every [every (project CaseId Bool (textStartsWith prefix) (identifiers (first p))), balanced (classes (first (second p))), perSide (eventList first (second (second p))), perSide (eventList second (second (second p)))]
+def census : Panel -> Mix -> Counts -> Counts -> Counts -> Counts -> Script ExitCode := fun (p : Panel) (xs : Mix) (a b c d : Counts) => boolIf (every [unique (sentences (first p)), unique (identifiers (first p)), repetitions combinations xs 9, repetitions deviations (swapsOnly (classes (first (second p)))) 4, evenOrders a, evenOrders b, evenOrders c, evenOrders d]) (publish (objectOf [pair "schema" (jsonText "delivery-status-design-v1"), pair "distinctSentences" (jsonInt (natToInt (listLen (sentences (first p))))), pair "classes" (countJSON (histogram (listAppend transfers (listAppend deviations ["planned", "cancelled"])) (classes (first (second p))))), pair "sourceEvents" (countJSON (histogram eventNames (eventList first (second (second p))))), pair "targetEvents" (countJSON (histogram eventNames (eventList second (second (second p))))), pair "positiveEventPairs" (countJSON (histogram combinations xs)), pair "positiveSource" (countJSON a), pair "positiveTarget" (countJSON b), pair "negativeSource" (countJSON c), pair "negativeTarget" (countJSON d)])) (stopWith "duplicate-or-unbalanced")
+def finish : Panel -> Script ExitCode := fun (p : Panel) => census p (positiveEvents (second p)) (orderCounts (first (second p)) true first) (orderCounts (first (second p)) true second) (orderCounts (first (second p)) false first) (orderCounts (first (second p)) false second)
+def Continue : Type 0 := Panel -> Script ExitCode
+def append : Panel -> Panel -> Panel := fun (x y : Panel) => pair (listAppend (first x) (first y)) (pair (listAppend (first (second x)) (first (second y))) (listAppend (second (second x)) (second (second y))))
+def include : Text -> Continue -> Continue := fun (p : Text) (k : Continue) (xs : Panel) => withStudy "status/{textLower p}-questions.json" (fun (_ : FrameSpec) (qs : Questions) => readJSON "status/{textLower p}-answers.json" (fun (j : Json) => option (stopWith "invalid-event-labels-{p}") (fun (a : Labels) => boolIf (panelOK p (pair qs a)) (k (append xs (pair qs a))) (stopWith "invalid-strata-{p}")) (readLabels qs j)))
+def audit : Entry := entryOf 33554432 4 (fold include finish ["H", "I", "J", "K", "L", "M"] (pair nil (pair nil nil))) onBreak
+
+def balancedClasses : Mix := listAppend transfers ["swap-sender-courier", "swap-courier-recipient", "planned", "cancelled", "planned", "cancelled"]
+def twoDifferentSwaps : Path Bool (balanced balancedClasses) true := refl
+def wrongDistribution : Path (Prod Bool Bool) (pair (balanced (listAppend transfers ["swap-sender-courier", "swap-sender-courier", "planned", "cancelled", "planned", "cancelled"])) (balanced (listAppend transfers ["swap-sender-courier", "changed-person", "planned", "cancelled", "planned", "cancelled"]))) (pair false false) := refl
+def extraClass : Path Bool (balanced (cons "refuse" balancedClasses)) false := refl
+def fixedSides : Mix := ["dispatched", "received", "dispatched", "received", "dispatched", "received", "dispatched", "received", "dispatched", "received", "planned", "cancelled"]
+def eventSplits : Path (Prod Bool Bool) (pair (perSide fixedSides) (perSide (cons "cancelled" fixedSides))) (pair true false) := refl
+def wrongTiming : Path Bool (perSide ["dispatched", "received", "dispatched", "received", "dispatched", "received", "dispatched", "received", "dispatched", "received", "planned", "planned"]) false := refl
+def samePhaseDistinctEvents : Path (Prod Text Text) (pair (combination (pair dispatch receipt)) (combination (pair receipt dispatch))) (pair "dispatched/received" "received/dispatched") := refl
+def allOrders : Path (Prod Bool Bool) (pair (evenOrders [pair "012" 6, pair "021" 6, pair "102" 6, pair "120" 6, pair "201" 6, pair "210" 6]) (evenOrders [pair "012" 6])) (pair true false) := refl
+def wrongFrequency : Path Bool (evenOrders [pair "012" 6, pair "021" 6, pair "102" 6, pair "120" 5, pair "201" 7, pair "210" 6]) false := refl
+def missingEvent : Path Bool (countIs ["planned", "cancelled"] 1 ["planned"]) false := refl
+def shortOrder : Path Bool (evenOrders [pair "012" 6, pair "021" 6, pair "102" 6, pair "120" 5, pair "201" 6, pair "210" 6]) false := refl

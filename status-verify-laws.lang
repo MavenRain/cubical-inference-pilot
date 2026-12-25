@@ -1,0 +1,6 @@
+import "status-verify.lang"
+import "ranking-verify.lang" (Run)
+import "frame-route.lang" (project)
+
+def allOutputs : Path (List Bytes) (project Run Bytes first archive) [b"status/design.json", b"status/h-results.json", b"status/h-proofs.json", b"status/i-results.json", b"status/i-proofs.json", b"status/j-results.json", b"status/j-proofs.json", b"status/k-results.json", b"status/k-proofs.json", b"status/l-results.json", b"status/l-proofs.json", b"status/m-results.json", b"status/m-proofs.json", b"status/summary.json"] := refl
+def keysOnlyForScoring : Path (Prod (Option Run) (Option Run)) (pair (listGet archive 1) (listGet archive 2)) (pair (some (pair b"status/h-results.json" [b"/usr/bin/env", b"langc", b"run", b"status-study.lang", b"score", b"status/h-questions.json", b"status/h-copy-pool.json", b"status/h-status-pool.json", b"status/h-answers.json"])) (some (pair b"status/h-proofs.json" [b"/usr/bin/env", b"langc", b"run", b"status-study.lang", b"certificates", b"status/h-questions.json", b"status/h-copy-pool.json", b"status/h-status-pool.json"]))) := refl

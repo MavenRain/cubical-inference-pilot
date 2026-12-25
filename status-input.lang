@@ -1,0 +1,37 @@
+import "align-input.lang" (withJSON)
+import "output.lang" (stopWith)
+import "status-reader.lang" (Phase, completed, planned, cancelled, phaseName)
+import "neural-label.lang" (Answers, readAnswers)
+import "frame-route.lang" (project)
+import "frame-schema.lang" (decodeList)
+import "synthesis-input.lang" (Questions, CaseId)
+import "checking.lang" (fieldAt, strField, objectOf)
+import "inference.lang" (sizedObject)
+
+-- Preserve dispatch and receipt separately even when both authorize a transfer.
+def Event : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def dispatch : Event := inl (inl unit)
+def receipt : Event := inl (inr unit)
+def plan : Event := inr (inl unit)
+def cancellation : Event := inr (inr unit)
+def EventPair : Type 0 := Prod Event Event
+def Tagged : Type 0 := Prod CaseId EventPair
+def Events : Type 0 := List Tagged
+def Labels : Type 0 := Prod Answers Events
+def phase : Event -> Phase := either (fun (_ : Sum Unit Unit) => completed) (fun (x : Sum Unit Unit) => either (fun (_ : Unit) => planned) (fun (_ : Unit) => cancelled) x)
+def eventName : Event -> Text := either (fun (x : Sum Unit Unit) => either (fun (_ : Unit) => "dispatched") (fun (_ : Unit) => "received") x) (fun (x : Sum Unit Unit) => either (fun (_ : Unit) => "planned") (fun (_ : Unit) => "cancelled") x)
+def readEvent : Text -> Option Event := fun (s : Text) => boolIf (textEq s "dispatched") (some dispatch) (boolIf (textEq s "received") (some receipt) (boolIf (textEq s "planned") (some plan) (boolIf (textEq s "cancelled") (some cancellation) none)))
+def eventSide : Json -> Option Event := fun (j : Json) => boolIf (sizedObject j 4) (readEvent (strField j "event")) none
+def eventRow : Tagged -> Json := fun (v : Tagged) => objectOf [pair "id" (jsonText (first v)), pair "source" (jsonText (eventName (first (second v)))), pair "target" (jsonText (eventName (second (second v))))]
+def labelSide : Json -> Event -> Json := fun (j : Json) (e : Event) => objectOf [pair "sender" (fieldAt j "sender"), pair "courier" (fieldAt j "courier"), pair "recipient" (fieldAt j "recipient"), pair "status" (jsonText (phaseName (phase e)))]
+def Labeled : Type 0 := Prod Tagged Json
+def attach : Json -> Event -> Event -> Labeled := fun (j : Json) (a b : Event) => pair (pair (strField j "id") (pair a b)) (objectOf [pair "id" (fieldAt j "id"), pair "expected" (fieldAt j "expected"), pair "source" (labelSide (fieldAt j "source") a), pair "target" (labelSide (fieldAt j "target") b)])
+def decoded : Json -> Option Labeled := fun (j : Json) => boolIf (sizedObject j 4) (bind (eventSide (fieldAt j "source")) (fun (a : Event) => bind (eventSide (fieldAt j "target")) (fun (b : Event) => some (attach j a b)))) none
+def validateLabels : Questions -> List Labeled -> Option Labels := fun (qs : Questions) (xs : List Labeled) => bind (readAnswers qs (objectOf [pair "schema" (jsonText "delivery-answers-v1"), pair "answers" (jsonArray (project Labeled Json second xs))])) (fun (a : Answers) => some (pair a (project Labeled Tagged first xs)))
+def readLabels : Questions -> Json -> Option Labels := fun (qs : Questions) (j : Json) => boolIf (boolAnd (sizedObject j 2) (textEq (strField j "schema") "delivery-events-v1")) (bind (jsonAsArray (fieldAt j "answers")) (fun (ys : List Json) => bind (decodeList Json Labeled decoded ys) (validateLabels qs))) none
+
+-- A fully approved panel has up to 24 proof records. A reply pool
+-- can also exceed the ordinary 64 KiB input limit after JSON escaping.
+def archiveRead : FsPath -> Script (Capped FsErr Bytes) := fun (p : FsPath) => fsRead p 1572864
+def archiveResult : (Json -> Script ExitCode) -> Capped FsErr Bytes -> Script ExitCode := fun (k : Json -> Script ExitCode) (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => withJSON b k) (stopWith "archive-too-large") (fun (_ : FsErr) => stopWith "unreadable-archive") r
+def readArchive : Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (file : Text) (k : Json -> Script ExitCode) => option (stopWith "invalid-archive-path") (fun (p : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (archiveRead p) (archiveResult k)) (fsPath (textToBytes file))

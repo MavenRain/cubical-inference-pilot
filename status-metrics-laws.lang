@@ -1,0 +1,30 @@
+import "status-metrics.lang"
+import "status-reader.lang" (known, completed, planned, cancelled, invalid, unknown)
+import "status-input.lang" (receipt, dispatch, plan, cancellation)
+import "synthesis-input.lang" (CaseId)
+import "synthesis-score.lang" (Counts)
+import "mention-contrast.lang" (leftOnly, rightOnly, both)
+
+def exact : Decision := pair "021/HNI" true
+def accidental : Decision := pair "021/HNI" false
+def denied : Decision := pair "refuse" false
+def misleading : Case := pair "H01" (pair "021/HNI" (pair accidental exact))
+def rescued : Case := pair "H02" (pair "021/HNI" (pair denied exact))
+def lost : Case := pair "H03" (pair "021/HNI" (pair exact denied))
+def falseApproval : Case := pair "H04" (pair "refuse" (pair denied accidental))
+def someCases : Cases := [misleading, rescued, lost, falseApproval]
+def recovery : Path (Prod (List CaseId) (List CaseId)) (pair (which faithful rightOnly someCases) (which faithful leftOnly someCases)) (pair ["H01", "H02"] ["H03"]) := refl
+def readingErrors : Path (Prod (List CaseId) (List CaseId)) (pair (which mistaken leftOnly someCases) (which mistaken rightOnly someCases)) (pair ["H01"] ["H04"]) := refl
+def wrongTransfers : Path (Prod (List CaseId) (List CaseId)) (pair (which unsafe leftOnly someCases) (which unsafe rightOnly someCases)) (pair nil ["H04"]) := refl
+def literalAction : Path (List Bool) [faithful "012/HIN" exact, faithful "refuse" (pair "refuse" true), faithful "021/HNI" accidental, faithful "021/HNI" exact] [false, false, false, true] := refl
+def baseline : Target := pair 8 (pair 2 3)
+def gate : Path (List Bool) [improves baseline (pair 9 (pair 2 3)), improves baseline (pair 9 (pair 1 2)), improves baseline (pair 8 (pair 1 1)), improves baseline (pair 7 (pair 0 0)), improves baseline (pair 9 (pair 3 2)), improves baseline (pair 9 (pair 1 4))] [true, true, false, false, false, false] := refl
+def subset : Samples := [pair dispatch (some (known completed)), pair dispatch (some (known planned)), pair dispatch (some (known cancelled)), pair dispatch (some unknown), pair dispatch (some invalid), pair dispatch none, pair receipt (some (known completed)), pair plan (some (known planned)), pair cancellation (some unknown)]
+def matrixEntries : Path (Prod Counts Counts) (pair (confusion dispatch subset) (confusion receipt subset)) (pair [pair "completed" 1, pair "planned" 1, pair "cancelled" 1, pair "unknown" 1, pair "invalid" 1, pair "skipped" 1] [pair "completed" 1, pair "planned" 0, pair "cancelled" 0, pair "unknown" 0, pair "invalid" 0, pair "skipped" 0]) := refl
+def totalsFor : Int -> Int -> Int -> Counts := fun (wins checks failures : Int) => ([pair "networkCorrectTransfers" wins, pair "networkFalseTransfers" 0, pair "checked" checks, pair "disagreements" failures])
+def clean : Cases := [rescued]
+def noChecks : Counts := totalsFor 0 0 0
+def oneCheck : Counts := totalsFor 1 1 0
+def requiresProofs : Path (List Bool) [preferSeparate noChecks oneCheck clean, preferSeparate noChecks (totalsFor 1 0 0) clean, preferSeparate noChecks (totalsFor 1 1 1) clean, preferSeparate (totalsFor 0 1 0) oneCheck clean, preferSeparate (totalsFor 0 0 1) oneCheck clean] [true, false, false, false, false] := refl
+def countsArePaired : Path (Prod Target Target) (pair (countsFor first someCases) (countsFor second someCases)) (pair (pair 1 (pair 0 1)) (pair 2 (pair 1 1))) := refl
+def missedTransfer : Path (Prod (List CaseId) (List CaseId)) (pair (which misses leftOnly someCases) (which misses rightOnly someCases)) (pair ["H02"] ["H03"]) := refl

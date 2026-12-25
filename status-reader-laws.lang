@@ -1,0 +1,23 @@
+import "status-reader.lang"
+import "mention-prompts.lang" (Schedule)
+import "mention-prompts-laws.lang" (deliveryFrame, expectedPlan)
+import "mention-reader.lang" (noReading)
+import "neural-reading.lang" (Reading, BoundRoles)
+import "synthesis-readings.lang" (Pool)
+import "checking.lang" (asObject)
+
+def fromText : Text -> Verdict := fun (s : Text) => classify (asObject s)
+def labels : Path (List Verdict) [fromText "\{\"status\":\"completed\"}", fromText "\{\"status\":\"planned\"}", fromText "\{\"status\":\"cancelled\"}", fromText "\{\"status\":\"?\"}"] [known completed, known planned, known cancelled, unknown] := refl
+def malformed : Path (List Verdict) [fromText "bad", fromText "\{\"status\":\"sent\"}", fromText "\{\"status\":\"completed\",\"roles\":\{}}", fromText "\{\"status\":true}"] [invalid, invalid, invalid, invalid] := refl
+def immutableRoles : Path (Verdict -> Reading -> Option BoundRoles) (fun (v : Verdict) (r : Reading) => second (revise v r)) (fun (_ : Verdict) (r : Reading) => second r) := refl
+def noRoleRepair : Path (List Reading) [revise (known completed) (pair "planned" none), revise invalid (pair "completed" none), revise unknown (pair "completed" none)] [pair "completed" none, pair "" none, pair "?" none] := refl
+def prompt : Text := jsonPrint (asObject "\{\"text\":\"Jo sent a letter to May via Uma.\"}")
+def onlyText : Schedule := pair [prompt] ["Uma took Jo's letter to may."]
+def unchangedSelection : Path Schedule (isolated expectedPlan) onlyText := refl
+def saved : Pool := [pair prompt "\{\"status\":\"completed\"}"]
+def fixture : Json := packet deliveryFrame onlyText saved
+def fullReplay : Path (Option Pool) (validate deliveryFrame onlyText fixture) (some saved) := refl
+def omittedOrShifted : Path (Prod (Option Pool) (Option Pool)) (pair (validate deliveryFrame (pair [prompt] nil) fixture) (validate deliveryFrame expectedPlan fixture)) (pair none none) := refl
+def update : Path (Option Reading) (change saved "Jo sent a letter to May via Uma." (pair "planned" none)) (some (pair "completed" none)) := refl
+def missingReply : Path (Option Reading) (change nil "Jo sent a letter to May via Uma." noReading) none := refl
+def skipBoth : Path (Option Reading) (change nil "Uma took Jo's letter to may." noReading) (some noReading) := refl
