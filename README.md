@@ -29,7 +29,9 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Checking shipment direction](direction/README.md) caught the earlier reversal in regression. On 72 fresh pairs it stopped only a faithful transfer. The joint reader, separate status and guarded method made 7, 13 and 12 faithful transfers out of 36 respectively. The joint reader labeled 57 of 60 dispatches as planned. [Replay all 22 outputs](direction/REPLAY.md).
 
-[Recognizing dispatch in one request](dispatch/README.md) raised faithful transfers from 4 to 20 of 36 on 72 fresh pairs. The revised instruction also made two false transfers and approved three mistaken readings. Both proof checkers accepted all three actions. We kept the original reader. [Replay all 16 outputs](dispatch/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
+[Recognizing dispatch in one request](dispatch/README.md) raised faithful transfers from 4 to 20 of 36 on 72 fresh pairs. The revised instruction also made two false transfers and approved three mistaken readings. Both proof checkers accepted all three actions. We kept the original reader. [Replay all 16 outputs](dispatch/REPLAY.md).
+
+[Recognizing dispatch without changing roles](clauses/README.md) reuses one original Qwen reply per sentence. On 72 fresh pairs the check raised faithful transfers from 6 to 20 of 36, kept all six previous successes and refused all 36 negatives. It fully repaired only one of 18 earlier misses. [Inspect the 41 corrections](clauses/EVIDENCE.md), [replay all 17 outputs](clauses/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment) on independently worded reports.
 
 ## Try it offline
 
