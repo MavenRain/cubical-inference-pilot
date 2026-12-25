@@ -1,0 +1,39 @@
+import "clause-run.lang" (Candidate, Candidates3, checked, joint, compareBoth, runs, ledger, readPool, decodePanel)
+import "clause-input.lang" (Labels, readArchive)
+import "neural-trial.lang" (Trial, Actions)
+import "neural-reading.lang" (Reading, Observations, BoundRoles)
+import "synthesis-input.lang" (CaseId, Questions, readQuestions)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-prompt.lang" (strings)
+import "inference.lang" (sizedObject)
+import "frame-route.lang" (unique, has, project, roleOrder, vocabulary)
+import "frame-schema.lang" (readFrame, decodeList)
+import "frame-model.lang" (FrameSpec)
+import "checking.lang" (every, objectOf, strField, fieldAt)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def Changes : Type 0 := List Text
+def transition : Bool -> Reading -> Reading := fun (promote : Bool) (r : Reading) => pair (boolIf (boolAnd (textEq (first r) "planned") (option false (fun (_ : BoundRoles) => promote) (second r))) "completed" (first r)) (second r)
+def trials : Changes -> CaseId -> Trial -> Trial := fun (ds : Changes) (id : CaseId) (t : Trial) => pair (pair (transition (has "{id}/source" ds) (first (first t))) (transition (has "{id}/target" ds) (second (first t)))) (second t)
+def both : Changes -> Candidate -> Candidate := fun (ds : Changes) (c : Candidate) => pair (first c) (pair (second (checked c)) (trials ds (first (first c)) (second (checked c))))
+def readChanges : Json -> Option Changes := fun (j : Json) => boolIf (boolAnd (sizedObject j 4) (textEq (strField j "schema") "contrast-votes-v1")) (bind (jsonAsArray (fieldAt j "changes")) (fun (xs : List Json) => bind (decodeList Json Text jsonAsText xs) (fun (ids : Changes) => boolIf (unique ids) (some ids) none))) none
+
+-- Replay all five keyless steps, including corpus order, raw vector binding
+-- and scores. The second entry never calls the model or reads a key.
+def accepts : Nat -> Bytes -> Bytes -> Bool := fun (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, bytesEq err b"", bytesEq out (textToBytes "{jsonPrint (objectOf [pair "verified" (jsonInt 5)])}\n")]
+def checkResult : ProcResult -> Bool := fun (p : ProcResult) => fold accepts (fun (_ : Nat) (_ _ : Bytes) => false) (fun (_ : FsErr) => false) (fun (_ _ : Bytes) => false) false p
+def file : Text -> Text -> Text := fun (p s : Text) => "contrast/{p}-{s}.json"
+def loadFrom : Text -> Text -> Text := fun (p s : Text) => boolIf (textEq p "regression") "clauses/regression-{s}.json" (file p s)
+def fresh : List Text := ["ca", "cb", "cc", "cd", "ce", "cf"]
+def guarded : (Changes -> Script ExitCode) -> Script ExitCode := fun (k : Changes -> Script ExitCode) => option (stopWith "contrast-check-setup") (fun (spec : CmdSpec) => scriptBind ProcResult ExitCode (procRun spec b"") (fun (p : ProcResult) => boolIf (checkResult p) (readArchive "contrast/votes.json" (fun (j : Json) => option (stopWith "invalid-vote-ids") k (readChanges j))) (stopWith "unverified-contrast-evidence"))) (cmdSpec [b"/usr/bin/env", b"langc", b"run", b"contrast-verify.lang", b"evidenceOnly"] (durationOf 1800000000000) 1024 8192)
+
+def Batch : Type 0 := Questions -> Int -> Json -> Candidates3 -> Script ExitCode
+def answered : Changes -> FrameSpec -> Questions -> Batch -> Pool -> Script ExitCode := fun (ds : Changes) (f : FrameSpec) (qs : Questions) (k : Batch) (pool : Pool) => option (stopWith "cannot-decode-contrast") (fun (cs : Candidates3) => k qs (natToInt (listLen pool)) (ledger cs) (project Candidate Candidate (both ds) cs)) (decodePanel f qs pool)
+def readCurrent : Changes -> FrameSpec -> Text -> Batch -> Script ExitCode := fun (ds : Changes) (f : FrameSpec) (p : Text) (k : Batch) => readJSON (loadFrom p "questions") (fun (j : Json) => option (stopWith "bad-questions-{p}") (fun (qs : Questions) => readArchive (file p "copy-pool") (fun (r : Json) => option (stopWith "bad-copy-pool-{p}") (answered ds f qs k) (readPool f qs r))) (readQuestions f j))
+def frameOK : FrameSpec -> Bool := fun (f : FrameSpec) => every [textEq (first f) "delivery", textEq (jsonPrint (strings (roleOrder f))) (jsonPrint (strings ["sender", "courier", "recipient"])), textEq (jsonPrint (strings (vocabulary f))) (jsonPrint (strings ["completed", "planned", "cancelled"]))]
+def withFrame : (Changes -> FrameSpec -> Script ExitCode) -> Script ExitCode := fun (k : Changes -> FrameSpec -> Script ExitCode) => guarded (fun (ds : Changes) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "invalid-frame") (fun (f : FrameSpec) => boolIf (frameOK f) (k ds f) (stopWith "expected-delivery")) (readFrame j)))
+
+def grade : Questions -> Candidates3 -> Labels -> Option Json := fun (qs : Questions) (cs : Candidates3) (k : Labels) => compareBoth qs (runs joint cs) (runs checked cs) k
+def outcome : Json -> Json := fun (r : Json) => objectOf [pair "schema" (jsonText "contrast-results-v1"), pair "events" (fieldAt r "events"), pair "extraction" (fieldAt r "extraction"), pair "baseline" (fieldAt r "joint"), pair "embedding" (fieldAt r "checked")]
+def summaryFields : Path (Prod Text Text) (pair (strField (outcome (objectOf [pair "joint" (jsonText "after-rule")])) "baseline") (strField (outcome (objectOf [pair "checked" (jsonText "with-vectors")])) "embedding")) (pair "after-rule" "with-vectors") := refl

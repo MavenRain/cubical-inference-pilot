@@ -1,0 +1,24 @@
+import "ranking-verify.lang" (Run)
+import "neural-verify.lang" (verifyJobs)
+import "neural-io.lang" (onBreak)
+import "output.lang" (stopWith)
+import "frame-route.lang" (project)
+
+def fresh : List Text := ["ca", "cb", "cc", "cd", "ce", "cf"]
+def groups : List Text := listAppend fresh ["regression"]
+def file : Text -> Bytes := fun (name : Text) => textToBytes "contrast/{name}.json"
+def job : Text -> Text -> Text -> List Bytes -> Run := fun (name moduleName method : Text) (args : List Bytes) => pair (file name) (listAppend [b"/usr/bin/env", b"langc", b"run", textToBytes "contrast-{moduleName}.lang", textToBytes method] args)
+def generate : Text -> List Run -> List Run := fun (p : Text) (rest : List Run) => cons (job "{p}-questions" "prepare" "panel" [b"questions", textToBytes p]) (cons (job "{p}-answers" "prepare" "panel" [b"answers", textToBytes p]) rest)
+def before : List Run := cons (job "assignments" "author" "assignments" nil) (cons (job "anchors" "prompt" "reference" nil) (fold generate [job "validation" "prepare" "validate" nil, job "design" "design" "audit" nil] fresh))
+def evidence : List Run := [job "plan" "plan" "prepare" nil, job "request" "votes" "prepare" nil, job "binding" "cosine" "seal" nil, job "cosines" "cosine" "cosines" nil, job "votes" "votes" "decide" nil]
+def prove : Text -> Run := fun (p : Text) => job "{p}-proofs" "study" "certificates" [textToBytes p]
+def score : Text -> Run := fun (p : Text) => job "{p}-results" "study" "score" [textToBytes p]
+def after : List Run := listAppend (project Text Run prove groups) (listAppend (project Text Run score groups) [job "summary" "compare" "summarize" nil, job "coverage" "coverage" "measure" nil])
+def archive : List Run := listAppend before (listAppend evidence after)
+def selected : Path (List Bytes) (project Run Bytes first evidence) [b"contrast/plan.json", b"contrast/request.json", b"contrast/binding.json", b"contrast/cosines.json", b"contrast/votes.json"] := refl
+def atRun : Nat -> Option Run := fun (i : Nat) => listGet archive i
+def order : Path (Prod Nat (List (Option Run))) (pair (listLen archive) [atRun 0, atRun 13, atRun 16, atRun 21, atRun 34, atRun 36]) (pair 37 [some (job "assignments" "author" "assignments" nil), some (job "cf-answers" "prepare" "panel" [b"answers", b"cf"]), some (job "plan" "plan" "prepare" nil), some (job "ca-proofs" "study" "certificates" [b"ca"]), some (job "regression-results" "study" "score" [b"regression"]), some (job "coverage" "coverage" "measure" nil)]) := refl
+
+def verify : List Run -> Script ExitCode := fun (rs : List Run) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifyJobs rs) (stopWith "usage"))
+def evidenceOnly : Entry := entryOf 134217728 4 (verify evidence) onBreak
+def replayAll : Entry := entryOf 134217728 4 (verify archive) onBreak

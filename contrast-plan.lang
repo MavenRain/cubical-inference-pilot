@@ -1,0 +1,37 @@
+import "clause-run.lang" (Candidate, Candidates3, readPool, decodePanel, checked)
+import "contrast-text.lang" (query, Masked)
+import "clause-input.lang" (readArchive)
+import "neural-reading.lang" (Reading, Observations)
+import "synthesis-input.lang" (Questions, Question, CaseId, readQuestions, sourceOf, targetOf)
+import "frame-route.lang" (project, unique)
+import "frame-schema.lang" (readFrame)
+import "frame-model.lang" (FrameSpec)
+import "align-input.lang" (readJSON)
+import "checking.lang" (objectOf)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def PanelName : Type 0 := Text
+def PanelNames : Type 0 := List PanelName
+def fresh : PanelNames := ["ca", "cb", "cc", "cd", "ce", "cf"]
+def panels : PanelNames := listAppend fresh ["regression"]
+def path : PanelName -> Text -> Text := fun (p field : Text) => boolIf (boolAnd (textEq p "regression") (textEq field "questions")) "clauses/regression-questions.json" "contrast/{p}-{field}.json"
+def Row : Type 0 := Prod Text Text
+def Rows : Type 0 := List Row
+def keep : Text -> Masked -> Rows -> Rows := fun (id : Text) (q : Masked) (xs : Rows) => option xs (fun (s : Text) => cons (pair id s) xs) q
+def appendQueries : CaseId -> Masked -> Masked -> Rows -> Rows := fun (id : CaseId) (a b : Masked) (xs : Rows) => keep "{id}/source" a (keep "{id}/target" b xs)
+def sequence : Path Rows (appendQueries "CA07" (some "First") none (appendQueries "CA08" (some "Twice") (some "Twice") (appendQueries "CA09" none (some "Last") nil))) [pair "CA07/source" "First", pair "CA08/source" "Twice", pair "CA08/target" "Twice", pair "CA09/target" "Last"] := refl
+def location : Path (List Text) [path "ca" "questions", path "regression" "questions", path "regression" "copy-pool"] ["contrast/ca-questions.json", "clauses/regression-questions.json", "contrast/regression-copy-pool.json"] := refl
+
+-- Decode the original exchange once per candidate and use the trial that
+-- already includes the fixed dispatch check, with the original actions.
+def addReadings : Question -> Observations -> Rows -> Rows := fun (q : Question) (r : Observations) => appendQueries (first q) (query (first (sourceOf q)) (first r)) (query (first (targetOf q)) (second r))
+def add : Candidate -> Rows -> Rows := fun (c : Candidate) => addReadings (first c) (first (second (checked c)))
+def emptyRows : Rows := nil
+def plan : Candidates3 -> Rows := fun (xs : Candidates3) => fold add emptyRows xs
+def record : Row -> Json := fun (v : Row) => objectOf [pair "id" (jsonText (first v)), pair "text" (jsonText (second v))]
+def Next : Type 0 := Rows -> Script ExitCode
+def appendPanel : FrameSpec -> PanelName -> Questions -> Rows -> Next -> Json -> Script ExitCode := fun (f : FrameSpec) (p : PanelName) (qs : Questions) (rs : Rows) (next : Next) (j : Json) => option (stopWith "invalid-copy-pool-{p}") (fun (xs : Candidates3) => next (listAppend rs (plan xs))) (bind (readPool f qs j) (decodePanel f qs))
+def readPanel : FrameSpec -> PanelName -> Next -> Next := fun (f : FrameSpec) (p : PanelName) (next : Next) (rs : Rows) => readJSON (path p "questions") (fun (j : Json) => option (stopWith "invalid-questions-{p}") (fun (qs : Questions) => readArchive (path p "copy-pool") (appendPanel f p qs rs next)) (readQuestions f j))
+def finish : Next := fun (rs : Rows) => boolIf (unique (project Row Text first rs)) (publish (objectOf [pair "schema" (jsonText "contrast-plan-v1"), pair "rows" (jsonArray (project Row Json record rs))])) (stopWith "duplicate-contrast-side")
+def prepare : Entry := entryOf 67108864 4 (readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => fold (readPanel f) finish panels nil) (readFrame j))) onBreak

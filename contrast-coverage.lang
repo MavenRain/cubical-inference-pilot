@@ -1,0 +1,45 @@
+import "contrast-bank.lang" (bank)
+import "report-facts.lang" (Brief, Briefs, Fact, people, sent, denied)
+import "report-observe.lang" (Observation, View, side, refusals, roleCorrect, wrongOnRefusal, examples)
+import "report-coverage.lang" (Observations, Rows, Two, readRows, pairReports, unpack, accounted, ids, kind, byKind, kinds, fired, wrongChange, skipped, otherRoles, wrongStatus, n)
+import "clause-input.lang" (Event, readEvent, readArchive, referenceStatus)
+import "clause-metrics.lang" (before, after, admitted)
+import "align-input.lang" (readJSON)
+import "neural-label.lang" (keyNames)
+import "neural-io.lang" (publish, onBreak)
+import "frame-route.lang" (has, project, lookupTag)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-prompt.lang" (strings)
+import "frame-schema.lang" (decodeList)
+import "checking.lang" (objectOf, every, fieldAt, strField)
+import "output.lang" (stopWith)
+
+-- Controls use the original event names. Departures in the new panels
+-- retain their own category through the independent writing bank.
+def control : Json -> Option Fact := fun (j : Json) => bind (readEvent (strField j "event")) (fun (e : Event) => some (pair (inr e) (pair "" (keyNames j))))
+def sample : Text -> Json := fun (s : Text) => objectOf [pair "event" (jsonText s), pair "sender" (jsonText "Tess"), pair "courier" (jsonText "Kit"), pair "recipient" (jsonText "Rose")]
+def controlReading : Path (List (Option Fact)) (project Text (Option Fact) (fun (s : Text) => control (sample s)) ["dispatched", "negated", "?"]) [some (pair sent (pair "" (people "Tess" "Kit" "Rose"))), some (pair denied (pair "" (people "Tess" "Kit" "Rose"))), none] := refl
+
+def Queries : Type 0 := List Text
+def queried : Queries -> View := fun (qs : Queries) (x : Observation) => has (first x) qs
+def inOrder : Queries -> Observations -> Bool := fun (qs : Queries) (xs : Observations) => boolAnd (sameJSON (strings qs) (strings (ids (queried qs) xs))) (every (project Observation Bool (fun (x : Observation) => boolIf (queried qs x) (admitted (side x)) (boolNot (fired x))) xs))
+def tagged : Text -> Observation -> Observation := fun (s : Text) (x : Observation) => pair s (second x)
+def tagRows : Observations := fold (fun (x : Observation) (rest : Observations) => cons (tagged (jsonPrint (jsonInt (natToInt (listLen rest)))) x) rest) nil examples
+def selection : Path (Prod Queries (List Bool)) (pair (ids (queried ["4", "3", "0"]) tagRows) (project Queries Bool (fun (qs : Queries) => inOrder qs tagRows) [["4", "3", "0"], ["4", "0"], ["0", "4"], ["4", "0", "0"], ["4", "missing", "0"], ["4"], ["4", "2", "0"]])) (pair ["4", "3", "0"] [true, true, false, false, false, false, false]) := refl
+
+def controlPair : Prod Text Json -> Option Brief := fun (x : Prod Text Json) => bind (control (fieldAt (second x) "source")) (fun (a : Fact) => bind (control (fieldAt (second x) "target")) (fun (b : Fact) => some (pair (first x) (pair a b))))
+def joinRow : Briefs -> Rows -> Rows -> Prod Text Json -> Option Two := fun (keys : Briefs) (a b : Rows) (q : Prod Text Json) => bind (lookupTag (Prod Fact Fact) (first q) keys) (fun (f : Prod Fact Fact) => bind (lookupTag Json (first q) a) (fun (x : Json) => bind (lookupTag Json (first q) b) (pairReports (second q) f x)))
+def collectRows : Briefs -> Json -> Json -> Option (List Two) := fun (keys : Briefs) (q r : Json) => bind (readRows (fieldAt q "pairs")) (fun (qs : Rows) => bind (readRows (fieldAt (fieldAt r "baseline") "cases")) (fun (as0 : Rows) => bind (readRows (fieldAt (fieldAt r "embedding") "cases")) (fun (bs : Rows) => decodeList (Prod Text Json) Two (joinRow keys as0 bs) qs)))
+def stats : Queries -> Observations -> Json := fun (qs : Queries) (xs : Observations) => objectOf [pair "sentences" (jsonInt (natToInt (listLen xs))), pair "skipped" (n xs skipped), pair "queried" (n xs (queried qs)), pair "fired" (n xs fired), pair "incorrectChanges" (n xs wrongChange), pair "firedWithWrongRoles" (n xs otherRoles), pair "baselineRoleTriplesCorrect" (n xs (roleCorrect before)), pair "embeddingRoleTriplesCorrect" (n xs (roleCorrect after)), pair "baselineStatusErrors" (n xs (wrongStatus before)), pair "embeddingStatusErrors" (n xs (wrongStatus after)), pair "baselineStatusErrorsOnRefusals" (n xs (wrongOnRefusal before first)), pair "embeddingStatusErrorsOnRefusals" (n xs (wrongOnRefusal after second))]
+def totalsByKind : Queries -> Observations -> Json := fun (qs : Queries) (xs : Observations) => objectOf (project Text (Prod Text Json) (fun (s : Text) => pair s (stats qs (byKind s xs))) kinds)
+def record : Queries -> Observation -> Json := fun (qs : Queries) (x : Observation) => objectOf [pair "id" (jsonText (first x)), pair "event" (jsonText (kind x)), pair "expected" (jsonText (referenceStatus (first (side x)))), pair "requested" (jsonBool (admitted (side x))), pair "queried" (jsonBool (queried qs x)), pair "fired" (jsonBool (fired x)), pair "baselineRolesCorrect" (jsonBool (roleCorrect before x)), pair "embeddingRolesCorrect" (jsonBool (roleCorrect after x)), pair "baseline" (jsonText (first (before (side x)))), pair "embedding" (jsonText (first (after (side x)))), pair "baselineRefused" (jsonBool (first (refusals x))), pair "embeddingRefused" (jsonBool (second (refusals x)))]
+def identifiers : Queries -> Observations -> Json := fun (qs : Queries) (xs : Observations) => objectOf [pair "skipped" (strings (ids skipped xs)), pair "queried" (strings (ids (queried qs) xs)), pair "incorrectChanges" (strings (ids wrongChange xs)), pair "firedWithWrongRoles" (strings (ids otherRoles xs)), pair "baselineStatusErrors" (strings (ids (wrongStatus before) xs)), pair "embeddingStatusErrors" (strings (ids (wrongStatus after) xs)), pair "fired" (strings (ids fired xs)), pair "baselineStatusErrorsOnRefusals" (strings (ids (wrongOnRefusal before first) xs)), pair "embeddingStatusErrorsOnRefusals" (strings (ids (wrongOnRefusal after second) xs))]
+def summary : Queries -> Observations -> Json := fun (qs : Queries) (xs : Observations) => objectOf [pair "all" (stats qs xs), pair "byEvent" (totalsByKind qs xs), pair "ids" (identifiers qs xs), pair "observations" (jsonArray (project Observation Json (record qs) xs))]
+def complete : Observations -> Observations -> Queries -> Bool := fun (xs ys : Observations) (qs : Queries) => every [accounted 144 (project Observation Text first xs), accounted 10 (project Observation Text first ys), inOrder qs (listAppend xs ys)]
+def finish : Observations -> Observations -> Queries -> Script ExitCode := fun (xs ys : Observations) (qs : Queries) => boolIf (complete xs ys qs) (publish (objectOf [pair "schema" (jsonText "contrast-coverage-v1"), pair "fresh" (summary qs xs), pair "controls" (summary qs ys)])) (stopWith "incomplete-reports")
+def votes : Observations -> Observations -> Script ExitCode := fun (xs ys : Observations) => readArchive "contrast/votes.json" (fun (j : Json) => option (stopWith "invalid-query-ids") (fun (rs : Rows) => finish xs ys (project (Prod Text Json) Text first rs)) (readRows (fieldAt j "rows")))
+def Continue : Type 0 := Observations -> Script ExitCode
+def panels : Briefs -> Text -> Text -> Continue -> Continue := fun (keys : Briefs) (p path : Text) (k : Continue) (xs : Observations) => readJSON path (fun (q : Json) => readArchive "contrast/{p}-results.json" (fun (r : Json) => option (stopWith "invalid-results-{p}") (fun (rows : List Two) => k (listAppend xs (unpack rows))) (collectRows keys q r)))
+def controls : Continue := fun (xs : Observations) => readJSON "clauses/regression-answers.json" (fun (j : Json) => option (stopWith "invalid-control-keys") (fun (ks : Briefs) => panels ks "regression" "clauses/regression-questions.json" (votes xs) nil) (bind (readRows (fieldAt j "answers")) (decodeList (Prod Text Json) Brief controlPair)))
+def include : Text -> Continue -> Continue := fun (p : Text) => panels bank p "contrast/{p}-questions.json"
+def measure : Entry := entryOf 33554432 4 (fold include controls ["ca", "cb", "cc", "cd", "ce", "cf"] nil) onBreak

@@ -1,0 +1,27 @@
+import "bench-sim.lang" (readAsset, withSql, scoreQuery, computeScores, Matrix, Shape)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (oneMatrix, parseInputJSON, readJson, emitJSON, digest)
+import "checking.lang" (objectOf, asObject, strField, fieldAt)
+import "output.lang" (stopWith)
+
+def columnCount : Nat := 7
+def layout : Int -> Option Shape := fun (n : Int) => boolIf (intLe n 161) (bind (intToNat (intSub n (natToInt columnCount))) (fun (k : Nat) => some (pair columnCount k))) none
+def sample : Path (List (Option Shape)) [layout 0, layout 6, layout 7, layout 8, layout 161, layout 162] [none, none, some (pair 7 0), some (pair 7 1), some (pair 7 154), none] := refl
+def accept : Shape -> Json -> Option Matrix := oneMatrix
+def sheet : Shape := pair 7 1
+def shapeLaw : Path (List (Option Matrix)) [accept sheet (asObject "[[[1,2,3,4,5,6,7]]]"), accept sheet (asObject "[[[1,2,3,4,5,6]]]"), accept sheet (asObject "[[[0,0,0,0,0,0,1000000001]]]"), accept sheet jsonNull, accept (pair 7 0) (asObject "[[]]")] [some [[1, 2, 3, 4, 5, 6, 7]], none, none, none, some nil] := refl
+def sealFor : Bytes -> Bytes -> Json := fun (q v : Bytes) => objectOf [pair "schema" (jsonText "contrast-vectors-v1"), pair "requestSha256" (jsonText (digest q)), pair "responseSha256" (jsonText (digest v))]
+def matches : Bytes -> Bytes -> Json -> Bool := fun (q r : Bytes) (j : Json) => textEq (jsonPrint (sealFor q r)) (jsonPrint j)
+def original : Json := sealFor b"input" b"reply"
+def binding : Path (List Bool) [matches b"input" b"reply" original, matches b"new" b"reply" original, matches b"input" b"new" original, matches b"input" b"reply" jsonNull] [true, false, false, false] := refl
+
+-- Keep the raw response intact. The guest JSON reader accepts only
+-- integers, so SQLite decodes the float coordinates and checks dimensions.
+def inputLayout : Json -> Option Shape := fun (j : Json) => boolIf (textEq (strField j "model") "nomic-embed-text:latest") (bind (jsonAsArray (fieldAt j "input")) (fun (xs : List Json) => layout (natToInt (listLen xs)))) none
+def reply : (Bytes -> Script ExitCode) -> Script ExitCode := fun (k : Bytes -> Script ExitCode) => option (stopWith "bad-reply-path") (fun (path : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead path 4194304) (fun (r : Capped FsErr Bytes) => fold k (stopWith "vector-file-too-large") (fun (_ : FsErr) => stopWith "missing-vectors") r)) (fsPath b"contrast/nomic.json")
+def run : (Bytes -> Bytes -> Script ExitCode) -> Script ExitCode := fun (k : Bytes -> Bytes -> Script ExitCode) => readAsset b"contrast/request.json" (fun (q : Bytes) => reply (k q))
+def seal : Entry := entryOf 16777216 4 (run (fun (q v : Bytes) => emitJSON (sealFor q v))) cancelledRun
+def checked : Shape -> Json -> Script ExitCode := fun (s : Shape) (j : Json) => option (stopWith "invalid-cosines") (fun (_ : Matrix) => option (stopWith "missing-cosines") emitJSON (bind (jsonAsArray j) (fun (xs : List Json) => listGet xs 0))) (accept s j)
+def evaluate : Shape -> Text -> Script ExitCode := fun (s : Shape) (v : Text) => boolIf (intEq (natToInt (second s)) 0) (boolIf (textEq (textTrim v) "null") (emitJSON (jsonArray [])) (stopWith "unexpected-vectors")) (withSql (fun (sql : Text) => scriptBind (Option Json) ExitCode (computeScores (scoreQuery 768 [s] v sql)) (fun (j : Option Json) => option (stopWith "cosine-failed") (checked s) j)))
+def calculate : Bytes -> Bytes -> Script ExitCode := fun (q v : Bytes) => readJson b"contrast/binding.json" (fun (binding : Json) => boolIf (matches q v binding) (parseInputJSON q (fun (j : Json) => option (stopWith "invalid-layout") (fun (s : Shape) => option (stopWith "invalid-encoding") (evaluate s) (bytesToText v)) (inputLayout j))) (stopWith "unmatched-vectors"))
+def cosines : Entry := entryOf 33554432 4 (run calculate) cancelledRun

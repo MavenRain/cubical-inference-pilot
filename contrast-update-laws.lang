@@ -1,0 +1,17 @@
+import "contrast-update.lang"
+import "contrast-choice.lang" (Winner, reportsCompletion, applyWinner)
+import "clause-run.lang" (Candidate, checked)
+import "neural-trial.lang" (Actions, Trial)
+import "neural-reading.lang" (Reading, Observations)
+import "checking.lang" (objectOf)
+
+-- The compiled comparison consumes only a verified promotion bit.
+def refinement : Path (Reading -> Winner -> Reading) (fun (r : Reading) (w : Winner) => transition (reportsCompletion w) r) applyWinner := refl
+def routed : Path (Reading -> Reading -> Actions -> Trial) (fun (a b : Reading) (actions : Actions) => trials ["CA04/target", "CA03/source"] "CA04" (pair (pair a b) actions)) (fun (a b : Reading) (actions : Actions) => pair (pair (transition false a) (transition true b)) actions) := refl
+def baseline : Path (Changes -> Candidate -> Prod Trial Trial) (fun (ds : Changes) (c : Candidate) => second (both ds c)) (fun (ds : Changes) (c : Candidate) => pair (second (checked c)) (trials ds (first (first c)) (second (checked c)))) := refl
+def dto : List Json -> Json := fun (xs : List Json) => objectOf [pair "schema" (jsonText "contrast-votes-v1"), pair "changes" (jsonArray xs), pair "columns" (jsonArray nil), pair "rows" (jsonArray nil)]
+def x : Json := jsonText "CA04/target"
+def uniqueKeys : Path (List (Option Changes)) [readChanges (dto nil), readChanges (dto [x]), readChanges (dto [x, x]), readChanges (dto [jsonNull]), readChanges jsonNull] [some nil, some ["CA04/target"], none, none, none] := refl
+def success : Bytes := textToBytes "{jsonPrint (objectOf [pair "verified" (jsonInt 5)])}\n"
+def verifiedEvidence : Path (List Bool) [accepts 0 success b"", accepts 1 success b"", accepts 0 success b"warning", accepts 0 b"" b"", accepts 0 b"ok" b""] [true, false, false, false, false] := refl
+def routes : Path (List Text) [loadFrom "ca" "answers", loadFrom "regression" "answers", loadFrom "regression" "questions", file "regression" "copy-pool"] ["contrast/ca-answers.json", "clauses/regression-answers.json", "clauses/regression-questions.json", "contrast/regression-copy-pool.json"] := refl

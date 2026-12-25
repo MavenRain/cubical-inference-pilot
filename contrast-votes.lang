@@ -1,0 +1,42 @@
+import "contrast-choice.lang" (Scores, Best, Winner, rank, reportsCompletion)
+import "contrast-prompt.lang" (request, labels)
+import "report-facts.lang" (Incident, description)
+import "clause-input.lang" (readArchive)
+import "frame-route.lang" (project, unique)
+import "frame-schema.lang" (decodeList)
+import "synthesis-prompt.lang" (strings)
+import "inference.lang" (sizedObject)
+import "checking.lang" (objectOf, strField, fieldAt, asObject, every)
+import "neural-io.lang" (onBreak, publish)
+import "output.lang" (stopWith)
+
+def Row : Type 0 := Prod Text Text
+def Rows : Type 0 := List Row
+def Selection : Type 0 := Prod Row (Prod Scores Best)
+def Votes : Type 0 := List Selection
+def readRow : Json -> Option Row := fun (j : Json) => boolIf (every [sizedObject j 2, boolNot (textEq (strField j "id") ""), boolNot (textEq (strField j "text") "")]) (some (pair (strField j "id") (strField j "text"))) none
+def readRows : List Json -> Option Rows := fun (xs : List Json) => bind (decodeList Json Row readRow xs) (fun (rs : Rows) => boolIf (unique (project Row Text first rs)) (some rs) none)
+def note : Json := objectOf [pair "id" (jsonText "CA08/source"), pair "text" (jsonText "The courier left.")]
+def duplicate : Path (List (Option Rows)) (project (List Json) (Option Rows) readRows [nil, [note], [note, note], [note, jsonNull]]) [some nil, some [pair "CA08/source" "The courier left."], none, none] := refl
+def selection : Row -> Json -> Option Selection := fun (x : Row) (j : Json) => bind (jsonAsArray j) (fun (cs : List Json) => bind (decodeList Json Int jsonAsInt cs) (fun (ss : Scores) => bind (rank ss) (fun (m : Best) => some (pair x (pair ss m)))))
+def Next : Type 0 := Int -> Option Votes
+def choose : List Json -> Row -> Next -> Next := fun (js : List Json) (x : Row) (k : Next) (i : Int) => bind (intToNat i) (fun (n : Nat) => bind (listGet js n) (fun (j : Json) => bind (selection x j) (fun (v : Selection) => bind (k (intAdd i 1)) (fun (vs : Votes) => some (cons v vs)))))
+def end : List Json -> Next := fun (js : List Json) (i : Int) => boolIf (intEq i (natToInt (listLen js))) (some nil) none
+def weigh : Rows -> Json -> Option Votes := fun (xs : Rows) (j : Json) => bind (jsonAsArray j) (fun (js : List Json) => fold (choose js) (end js) xs 0)
+def two : Rows := [pair "CA08/source" "Same", pair "CA08/target" "Same"]
+def tiedRows : Json := asObject "[[0,7,0,1,1,0,2],[7,7,0,1,1,0,2]]"
+def proposed : Selection -> Prod Text Bool := fun (x : Selection) => pair (first (first x)) (reportsCompletion (second (second (second x))))
+def decisions : Rows -> Json -> Option (List (Prod Text Bool)) := fun (xs : Rows) (j : Json) => bind (weigh xs j) (fun (vs : Votes) => some (project Selection (Prod Text Bool) proposed vs))
+def coverage : Path (List (Option (List (Prod Text Bool)))) [decisions two tiedRows, decisions nil tiedRows, decisions nil (asObject "[]"), decisions two (asObject "[[0,7,0,1,1,0,2]]"), decisions two (asObject "[[0,7,0,1,1,0,2],[1]]"), decisions two (asObject "[[0,7,0,1,1,0,2],[1,0,0,0,0,0,null]]")] [some [pair "CA08/source" true, pair "CA08/target" false], none, some nil, none, none, none] := refl
+
+def parse : Json -> Option Rows := fun (j : Json) => boolIf (boolAnd (sizedObject j 2) (textEq (strField j "schema") "contrast-plan-v1")) (bind (jsonAsArray (fieldAt j "rows")) readRows) none
+def withRows : (Rows -> Script ExitCode) -> Script ExitCode := fun (k : Rows -> Script ExitCode) => readArchive "contrast/plan.json" (fun (j : Json) => option (stopWith "invalid-contrast-plan") k (parse j))
+def batch : Rows -> Json := fun (xs : Rows) => request (project Row Text second xs)
+def prepare : Entry := entryOf 8388608 4 (withRows (fun (xs : Rows) => publish (batch xs))) onBreak
+def selected : Votes -> List Text := fun (vs : Votes) => fold (fun (x : Selection) (rest : List Text) => boolIf (second (proposed x)) (cons (first (proposed x)) rest) rest) nil vs
+def winner : Winner -> Json := option jsonNull (fun (e : Incident) => jsonText (description e))
+def record : Selection -> Json := fun (x : Selection) => objectOf [pair "id" (jsonText (first (first x))), pair "text" (jsonText (second (first x))), pair "scores" (jsonArray (project Int Json jsonInt (first (second x)))), pair "top" (jsonInt (first (second (second x)))), pair "winner" (winner (second (second (second x)))), pair "promote" (jsonBool (second (proposed x)))]
+def result : Votes -> Json := fun (vs : Votes) => objectOf [pair "schema" (jsonText "contrast-votes-v1"), pair "columns" (strings labels), pair "rows" (jsonArray (project Selection Json record vs)), pair "changes" (strings (selected vs))]
+def score : Rows -> Json -> Script ExitCode := fun (xs : Rows) (j : Json) => option (stopWith "invalid-votes") (fun (vs : Votes) => publish (result vs)) (weigh xs j)
+def run : Rows -> Script ExitCode := fun (xs : Rows) => readArchive "contrast/request.json" (fun (j : Json) => boolIf (textEq (jsonPrint (batch xs)) (jsonPrint j)) (readArchive "contrast/cosines.json" (score xs)) (stopWith "stale-query-order"))
+def decide : Entry := entryOf 16777216 4 (withRows run) onBreak

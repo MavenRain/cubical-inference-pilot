@@ -1,0 +1,70 @@
+import "contrast-update.lang" (Changes, Batch, loadFrom, file, fresh, readCurrent, withFrame, grade, outcome)
+import "clause-run.lang" (Candidate, Candidates3, joint, checked)
+import "clause-metrics.lang" (Decision, Case, Detail, Details, Side, Panel, Names, oneCall, decisions, diagnostics, better, prefer, report, validChanges, regressions, statusChange, sideIds, incorrectChange)
+import "clause-input.lang" (Event, EventPair, Labels, readLabels, readArchive)
+import "neural-trial.lang" (Trial, agrees, endToEnd)
+import "neural-report.lang" (Run3)
+import "neural-audit.lang" (resultCode)
+import "neural-label.lang" (Answer)
+import "neural-score.lang" (faithful)
+import "neural-reading.lang" (Reading)
+import "neural-io.lang" (publish, onBreak)
+import "mention-spans.lang" (extract)
+import "delivery-inference.lang" (Roster)
+import "inference.lang" (sizedObject)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (project, unique, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-input.lang" (Questions, CaseId, sourceOf, targetOf)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (every, objectOf, fieldAt, strField)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+def Records : Type 0 := List Json
+def Archive : Type 0 := Prod Json Json
+def choose : Bool -> Names -> Names -> Bool := fun (base : Bool) (a b : Names) => every [base, intEq (natToInt (listLen a)) 0, intEq (natToInt (listLen b)) 0]
+def avoidFalseCompletion : Path (List Bool) [choose true nil nil, choose false nil nil, choose true ["C/source"] nil, choose true nil ["X/target"], choose true ["D/target"] ["J/source"]] [true, false, false, false, false] := refl
+def changed : Changes -> Names -> Names -> Bool := fun (ds : Changes) (a b : Names) => boolAnd (unique ds) (sameJSON (strings ds) (strings (listAppend a b)))
+def notInterchangeable : Path (List Bool) [changed ["a", "b"] ["a"] ["b"], changed ["b", "a"] ["a"] ["b"], changed ["a"] ["a"] ["b"], changed ["a", "a"] ["a"] ["a"], changed nil nil nil] [true, false, false, false, true] := refl
+-- Keep the established paired definitions, and require the exact list of
+-- changed sides from the verified vector comparison in panel order.
+def identify : Json -> CaseId := fun (j : Json) => strField j "id"
+def proofIds : Records -> Names := project Json CaseId identify
+def dual : Json -> Bool := fun (p : Json) => every [sizedObject p 3, boolNot (textEq (strField p "errand") ""), boolNot (textEq (strField p "rzk") "")]
+def consistent : Candidate -> Bool := fun (r : Candidate) => boolAnd (agrees (second (joint r))) (agrees (second (checked r)))
+def decision : Answer -> Trial -> Decision := fun (a : Answer) (t : Trial) => pair (resultCode (first (endToEnd t))) (faithful a (first t))
+def assessed : Candidate -> Answer -> Case := fun (r : Candidate) (a : Answer) => pair (first (first r)) (pair (second a) (pair (decision a (second (joint r))) (decision a (second (checked r)))))
+def side : Text -> Event -> Reading -> Reading -> Side := fun (s : Text) (e : Event) (x y : Reading) => pair e (pair (option false (fun (_ : Roster) => true) (second (extract s))) (pair x y))
+def detail : Candidate -> Answer -> EventPair -> Detail := fun (r : Candidate) (a : Answer) (e : EventPair) => pair (assessed r a) (pair (side (first (sourceOf (first r))) (first e) (first (first (first (second r)))) (first (first (second (second r))))) (side (first (targetOf (first r))) (second e) (second (first (first (second r)))) (second (first (second (second r))))))
+def scored : Labels -> Candidate -> Option Detail := fun (k : Labels) (r : Candidate) => bind (lookupTag Answer (first (first r)) (first k)) (fun (a : Answer) => bind (lookupTag EventPair (first (first r)) (second k)) (fun (e : EventPair) => some (detail r a e)))
+
+def action : Run3 -> Text := fun (r : Run3) => resultCode (first (endToEnd (second r)))
+def issued : Run3 -> Bool := fun (r : Run3) => boolNot (textEq (action r) "refuse")
+def approvals : (Candidate -> Bool) -> Candidates3 -> Names := fun (f : Candidate -> Bool) (rs : Candidates3) => fold (fun (r : Candidate) (ids : Names) => boolIf (f r) (cons (first (first r)) ids) ids) nil rs
+def allowedProofs : Names -> Records -> Bool := fun (ids : Names) (ps : Records) => boolAnd (sameJSON (strings ids) (strings (proofIds ps))) (every (project Json Bool dual ps))
+def proofArm : (Candidate -> Run3) -> Candidates3 -> Json -> Bool := fun (arm : Candidate -> Run3) (rs : Candidates3) (j : Json) => option false (allowedProofs (approvals (fun (r : Candidate) => issued (arm r)) rs)) (jsonAsArray j)
+def cert : Text -> Text -> Json := fun (id proof : Text) => objectOf [pair "id" (jsonText id), pair "errand" (jsonText "source"), pair "rzk" (jsonText proof)]
+def coverage : Path (List Bool) [allowedProofs nil nil, allowedProofs ["T"] [cert "T" "proof"], allowedProofs ["T"] [cert "T" ""], allowedProofs ["T"] [cert "S" "proof"], allowedProofs nil [cert "T" "proof"]] [true, true, false, false, false] := refl
+
+def validArchive : Candidates3 -> Json -> Json -> Bool := fun (rs : Candidates3) (grammar p : Json) => every [sizedObject p 4, textEq (strField p "schema") "contrast-proofs-v1", proofArm joint rs (fieldAt p "baseline"), proofArm checked rs (fieldAt p "embedding"), sameJSON grammar (fieldAt p "grammar")]
+def assess : Questions -> Labels -> Candidates3 -> Json -> Archive -> Option Details := fun (qs : Questions) (k : Labels) (cs : Candidates3) (grammar : Json) (a : Archive) => bind (grade qs cs k) (fun (r : Json) => boolIf (every [every (project Candidate Bool consistent cs), sameJSON (outcome r) (first a), validArchive cs grammar (second a)]) (decodeList Candidate Detail (scored k) cs) none)
+
+def Next : Type 0 := Panel -> Script ExitCode
+def add : Panel -> Panel -> Panel := fun (x y : Panel) => pair (intAdd (first x) (first y)) (listAppend (second x) (second y))
+def identifiers : Panel -> Names := fun (p : Panel) => project Case CaseId first (decisions p)
+def expectedIds : Text -> Names := fun (p : Text) => boolIf (textEq p "regression") ["V03", "W07", "X09", "J03", "P05"] (project Text CaseId (fun (n : Text) => "{textUpper p}{n}") ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"])
+def validIds : Text -> Names -> Bool := fun (p : Text) (ids : Names) => sameJSON (strings ids) (strings (expectedIds p))
+def validPanel : Text -> Panel -> Bool := fun (p : Text) (v : Panel) => boolAnd (validIds p (identifiers v)) (oneCall v)
+def continueWith : Text -> Next -> Panel -> Panel -> Script ExitCode := fun (p : Text) (k : Next) (xs v : Panel) => boolIf (validPanel p v) (k (add xs v)) (stopWith "unexpected-panel-{p}")
+def check : Text -> Next -> Panel -> Batch := fun (p : Text) (next : Next) (xs : Panel) (qs : Questions) (n : Int) (grammar : Json) (cs : Candidates3) => readJSON (loadFrom p "answers") (fun (a : Json) => readArchive (file p "results") (fun (r : Json) => readArchive (file p "proofs") (fun (v : Json) => option (stopWith "invalid-panel-evidence-{p}") (fun (rows : Details) => continueWith p next xs (pair n rows)) (bind (readLabels qs a) (fun (k : Labels) => assess qs k cs grammar (pair r v))))))
+def step : Changes -> FrameSpec -> Text -> Next -> Next := fun (ds : Changes) (f : FrameSpec) (p : Text) (next : Next) (xs : Panel) => readCurrent ds f p (check p next xs)
+def paired : Json -> Json := fun (j : Json) => objectOf [pair "baselineOnly" (fieldAt j "jointOnly"), pair "embeddingOnly" (fieldAt j "checkedOnly"), pair "both" (fieldAt j "both")]
+def differences : Json -> Json := fun (j : Json) => objectOf (project Text (Prod Text Json) (fun (k : Text) => pair k (paired (fieldAt j k))) ["faithfulTransfers", "falseTransfers", "approvedWithReadingError", "missed"])
+def rename : Json -> Json := fun (j : Json) => objectOf (listAppend [pair "baseline" (fieldAt j "joint"), pair "embedding" (fieldAt j "checked"), pair "differences" (differences (fieldAt j "differences"))] (project Text (Prod Text Json) (fun (k : Text) => pair k (fieldAt j k)) ["pairs", "requests", "roleChanges", "statusChanges", "correctedStatus", "incorrectChanges", "invalidTransitions"]))
+def falseCompletions : Panel -> Names := fun (p : Panel) => sideIds incorrectChange (second p)
+def summary : Panel -> Panel -> Json := fun (a b : Panel) => objectOf [pair "schema" (jsonText "contrast-comparison-v1"), pair "fresh" (rename (report a)), pair "controls" (rename (report b)), pair "controlChecks" (diagnostics (decisions b)), pair "oneCallEach" (jsonBool (boolAnd (oneCall a) (oneCall b))), pair "onlyPermittedChanges" (jsonBool (boolAnd (validChanges a) (validChanges b))), pair "freshImprovement" (jsonBool (better (decisions a))), pair "regressionsPass" (jsonBool (regressions (decisions b))), pair "noFalseCompletions" (jsonBool (choose true (falseCompletions a) (falseCompletions b))), pair "preferEmbedding" (jsonBool (choose (prefer a b) (falseCompletions a) (falseCompletions b)))]
+def finish : Changes -> Panel -> Next := fun (ds : Changes) (a b : Panel) => boolIf (every [unique (listAppend (identifiers a) (identifiers b)), validChanges a, validChanges b, changed ds (sideIds statusChange (second a)) (sideIds statusChange (second b))]) (publish (summary a b)) (stopWith "inconsistent-contrast-changes")
+def emptyPanel : Panel := pair 0 nil
+def run : Changes -> FrameSpec -> Script ExitCode := fun (ds : Changes) (f : FrameSpec) => fold (step ds f) (fun (a : Panel) => step ds f "regression" (finish ds a) emptyPanel) fresh emptyPanel
+def summarize : Entry := entryOf 134217728 4 (withFrame run) onBreak
