@@ -31,7 +31,9 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Recognizing dispatch in one request](dispatch/README.md) raised faithful transfers from 4 to 20 of 36 on 72 fresh pairs. The revised instruction also made two false transfers and approved three mistaken readings. Both proof checkers accepted all three actions. We kept the original reader. [Replay all 16 outputs](dispatch/REPLAY.md).
 
-[Recognizing dispatch without changing roles](clauses/README.md) reuses one original Qwen reply per sentence. On 72 fresh pairs the check raised faithful transfers from 6 to 20 of 36, kept all six previous successes and refused all 36 negatives. It fully repaired only one of 18 earlier misses. [Inspect the 41 corrections](clauses/EVIDENCE.md), [replay all 17 outputs](clauses/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment) on independently worded reports.
+[Recognizing dispatch without changing roles](clauses/README.md) reuses one original Qwen reply per sentence. On 72 fresh pairs the check raised faithful transfers from 6 to 20 of 36, kept all six previous successes and refused all 36 negatives. It fully repaired only one of 18 earlier misses. [Inspect the 41 corrections](clauses/EVIDENCE.md) or [replay all 17 outputs](clauses/REPLAY.md).
+
+[Dispatch in independently written reports](reports/README.md) tested the same rule on 72 new pairs from a writer who never saw it. Only four of 80 dispatches and departures matched. Faithful transfers rose from 6 to 7 of 36 with no losses or false transfers. Of 29 misses, 25 had the right people in every role. [Inspect the four corrections](reports/EVIDENCE.md), [replay all 31 outputs](reports/REPLAY.md) or see the [next status test](ROADMAP.md#current-experiment).
 
 ## Try it offline
 
