@@ -1,0 +1,33 @@
+import "report-facts.lang" (Brief, Briefs, change, swapSC, swapSR, swapCR, Fact, actors, origin, destination, description, mayMove)
+import "report-bank.lang" (bank)
+import "report-sheet.lang" (Assignment, Schedule, Handout, deal, intact, byTicket, line, left, right)
+import "delivery-inference.lang" (Roster, same3)
+import "mention-design.lang" (histogram, frequency)
+import "synthesis-score.lang" (countJSON)
+import "frame-route.lang" (project, has)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (every, objectOf)
+import "neural-io.lang" (onBreak, publish)
+import "output.lang" (stopWith)
+
+def Kinds : Type 0 := List Text
+def moving : Kinds := ["dispatched", "departed", "received"]
+def blocked : Kinds := ["planned", "cancelled", "conditional", "negated"]
+def crossings : Kinds := ["dispatched/dispatched", "dispatched/departed", "dispatched/received", "departed/dispatched", "departed/departed", "departed/received", "received/dispatched", "received/departed", "received/received"]
+def reversals : Kinds := ["sender/courier", "sender/recipient", "courier/recipient"]
+
+def allowedKinds : Kinds := listAppend moving blocked
+def countsMatch : Kinds -> Kinds -> Int -> Bool := fun (ks xs : Kinds) (n : Int) => every (project Text Bool (fun (k : Text) => intEq (frequency xs k) n) ks)
+def balanced : Int -> Int -> Kinds -> Bool := fun (a b : Int) (xs : Kinds) => every [countsMatch moving xs a, countsMatch blocked xs b, every (project Text Bool (fun (s : Text) => has s allowedKinds) xs)]
+def label : Roster -> Roster -> Text := fun (x y : Roster) => boolIf (same3 (change x swapSC) y) "sender/courier" (boolIf (same3 (change x swapSR) y) "sender/recipient" (boolIf (same3 (change x swapCR) y) "courier/recipient" "invalid"))
+def kind : Fact -> Text := fun (f : Fact) => description (first f)
+def mix : Brief -> Kinds -> Kinds := fun (b : Brief) (xs : Kinds) => boolIf (mayMove (origin b) (destination b)) (cons "{kind (origin b)}/{kind (destination b)}" xs) (boolIf (same3 (actors (origin b)) (actors (destination b))) xs (cons (label (actors (origin b)) (actors (destination b))) xs))
+def key : Assignment -> Json := fun (x : Assignment) => objectOf [pair "id" (jsonText (first x)), pair "source" (jsonInt (first (left x))), pair "target" (jsonInt (first (right x)))]
+def valid : Schedule -> Kinds -> Kinds -> Kinds -> Bool := fun (xs : Schedule) (a b cs : Kinds) => every [intEq (natToInt (listLen xs)) 72, intact xs, balanced 20 3 a, balanced 20 3 b, intEq (natToInt (listLen cs)) 48, countsMatch crossings cs 4, countsMatch reversals cs 4]
+def inventory : Schedule -> Kinds -> Kinds -> Kinds -> Script ExitCode := fun (xs : Schedule) (a b cs : Kinds) => boolIf (valid xs a b cs) (publish (objectOf [pair "schema" (jsonText "report-assignments-v1"), pair "cards" (strings (project Handout Text line (byTicket xs))), pair "pairs" (jsonArray (project Assignment Json key xs)), pair "source" (countJSON (histogram allowedKinds a)), pair "target" (countJSON (histogram allowedKinds b)), pair "positive" (countJSON (histogram crossings cs)), pair "swaps" (countJSON (histogram reversals cs))])) (stopWith "invalid-report-plan")
+def make : Briefs -> Script ExitCode := fun (bs : Briefs) => inventory (deal bs) (project Brief Text (fun (b : Brief) => kind (origin b)) bs) (project Brief Text (fun (b : Brief) => kind (destination b)) bs) (fold mix nil bs)
+def assignments : Entry := entryOf 16777216 4 (make bank) onBreak
+
+def eventInventory : Kinds := ["dispatched", "received", "departed", "planned", "conditional", "cancelled", "negated"]
+def oneEach : Path (List Bool) [balanced 1 1 eventInventory, balanced 1 1 (cons "received" eventInventory), balanced 1 1 (cons "missing" eventInventory), balanced 1 1 moving] [true, false, false, false] := refl
+def mirror : Path (List Text) [label (pair "R" (pair "S" "T")) (pair "S" (pair "R" "T")), label (pair "R" (pair "S" "T")) (pair "T" (pair "S" "R")), label (pair "R" (pair "S" "T")) (pair "R" (pair "T" "S")), label (pair "R" (pair "S" "T")) (pair "T" (pair "R" "S"))] ["sender/courier", "sender/recipient", "courier/recipient", "invalid"] := refl

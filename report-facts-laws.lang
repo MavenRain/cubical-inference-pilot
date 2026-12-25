@@ -1,0 +1,20 @@
+import "report-facts.lang"
+import "clause-input.lang" (Event, dispatch, receipt, plan, cancellation, conditional, negated)
+import "delivery-inference.lang" (Roster)
+import "frame-route.lang" (project)
+
+def incidents : List Incident := [sent, departed, received, intended, calledOff, depends, denied]
+def signature : Incident -> Prod Text Event := fun (e : Incident) => pair (description e) (eventOf e)
+def distinguish : Path (List (Prod Text Event)) (project Incident (Prod Text Event) signature incidents) [pair "dispatched" dispatch, pair "departed" dispatch, pair "received" receipt, pair "planned" plan, pair "cancelled" cancellation, pair "conditional" conditional, pair "negated" negated] := refl
+
+def cast : Roster := people "Miri" "Tomas" "Fran"
+def reversals : Path (List Roster) (project Variation Roster (change cast) [stable, swapSC, swapSR, swapCR]) [cast, people "Tomas" "Miri" "Fran", people "Fran" "Tomas" "Miri", people "Miri" "Fran" "Tomas"] := refl
+def reversed : Brief := scenario "hidden" cast "scarf" sent departed swapSC
+def pairOfCards : Path (Prod Text Text) (pair (card (origin reversed)) (card (destination reversed))) (pair "dispatched scarf Miri Tomas Fran" "departed scarf Tomas Miri Fran") := refl
+
+def make : Incident -> Fact := fun (e : Incident) => pair e (pair "scarf" cast)
+def permissions : Incident -> Prod Bool Bool := fun (e : Incident) => pair (mayMove (make e) (make received)) (mayMove (make sent) (make e))
+def agrees : Prod Bool Bool := pair true true
+def refuses : Prod Bool Bool := pair false false
+def completedBothWays : Path (List (Prod Bool Bool)) (project Incident (Prod Bool Bool) permissions incidents) [agrees, agrees, agrees, refuses, refuses, refuses, refuses] := refl
+def switches : Path (List Bool) (project Variation Bool (fun (v : Variation) => mayMove (make sent) (destination (scenario "swap" cast "scarf" sent received v))) [stable, swapSC, swapSR, swapCR]) [true, false, false, false] := refl

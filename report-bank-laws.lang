@@ -1,0 +1,9 @@
+import "report-bank.lang" (panels, bank)
+import "report-facts.lang" (Brief, Briefs, description, origin, destination, actors, mayMove)
+import "delivery-inference.lang" (Roster)
+import "frame-route.lang" (project)
+
+def size : Briefs -> Nat := fun (xs : Briefs) => listLen xs
+def dimensions : Path (List Nat) (project Briefs Nat size panels) [12, 12, 12, 12, 12, 12] := refl
+def codes : Brief -> Prod Text (Prod Bool Text) := fun (x : Brief) => pair (first x) (pair (mayMove (origin x) (destination x)) "{description (first (origin x))}/{description (first (destination x))}")
+def endpoints : Path (Prod (Option (Prod Text (Prod Bool Text))) (Option (Prod Text (Prod Bool Text)))) (pair (bind (listGet bank 0) (fun (x : Brief) => some (codes x))) (bind (listGet bank 71) (fun (x : Brief) => some (codes x)))) (pair (some (pair "BA01" (pair true "dispatched/departed"))) (some (pair "BF12" (pair false "negated/departed")))) := refl

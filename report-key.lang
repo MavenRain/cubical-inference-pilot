@@ -1,0 +1,37 @@
+import "permutation.lang" (Permutation, abc, acb, bac, bca, cab, cba, choose3)
+import "report-facts.lang" (Fact, people, actors, mayMove, eventOf)
+import "report-sheet.lang" (Handout, Assignment, Schedule, left, right)
+import "clause-input.lang" (eventName)
+import "delivery-inference.lang" (Roster, Delivery, locate3, same3)
+import "synthesis-input.lang" (CaseId, fitsText)
+import "frame-route.lang" (project, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "inference.lang" (sizedObject)
+import "checking.lang" (objectOf, strField, fieldAt, every)
+
+-- Recover position from the literal names in the author's sentence.
+-- The extractor and both model readings are absent from this computation.
+def Report : Type 0 := Prod Text (Prod Fact Delivery)
+def Wording : Type 0 := Prod Report Report
+def Mapping : Type 0 := Text
+def LabeledPair : Type 0 := Prod CaseId (Prod Wording Mapping)
+def Labeled : Type 0 := List LabeledPair
+def surface : Report -> Roster := fun (r : Report) => second (second (second r))
+def stated : Report -> Fact := fun (r : Report) => first (second r)
+def one : LabeledPair -> Report := fun (v : LabeledPair) => first (first (second v))
+def two : LabeledPair -> Report := fun (v : LabeledPair) => second (first (second v))
+
+-- Case analysis on the destination name order, independent of nameMatch.
+def routes : Text -> Text -> Text -> Roster -> Option Permutation := fun (a b c : Text) (s : Roster) => boolIf (same3 (people a b c) s) (some abc) (boolIf (same3 (people a c b) s) (some acb) (boolIf (same3 (people b a c) s) (some bac) (boolIf (same3 (people c a b) s) (some bca) (boolIf (same3 (people b c a) s) (some cab) (boolIf (same3 (people c b a) s) (some cba) none)))))
+def positions : Roster -> Roster -> Option Permutation := fun (s : Roster) => routes (first s) (first (second s)) (second (second s))
+def wire : Permutation -> Mapping := either (choose3 Text "012/HIN" "120/NHI" "201/INH") (choose3 Text "021/HNI" "102/IHN" "210/NIH")
+def mapping : Roster -> Roster -> Option Mapping := fun (s t : Roster) => bind (positions s t) (fun (p : Permutation) => some (wire p))
+def prepare : Fact -> Text -> Option Report := fun (f : Fact) (s : Text) => boolIf (fitsText (natToInt (textByteLen s))) (bind (locate3 s (actors f)) (fun (v : Delivery) => some (pair s (pair f v)))) none
+def movement : Report -> Report -> Option Mapping := fun (x y : Report) => boolIf (mayMove (stated x) (stated y)) (mapping (surface x) (surface y)) (some "refuse")
+def unmarked : Report -> Json := fun (r : Report) => objectOf [pair "text" (jsonText (first r)), pair "keys" (objectOf nil), pair "interval" jsonNull, pair "fields" (objectOf nil)]
+def roleKey : Roster -> Text -> Json := fun (r : Roster) (s : Text) => objectOf [pair "event" (jsonText s), pair "sender" (jsonText (first r)), pair "courier" (jsonText (first (second r))), pair "recipient" (jsonText (second (second r)))]
+def label : Report -> Json := fun (r : Report) => roleKey (actors (stated r)) (eventName (eventOf (first (stated r))))
+def question : LabeledPair -> Json := fun (x : LabeledPair) => objectOf [pair "id" (jsonText (first x)), pair "source" (unmarked (one x)), pair "target" (unmarked (two x))]
+def answer : LabeledPair -> Json := fun (x : LabeledPair) => objectOf [pair "id" (jsonText (first x)), pair "source" (label (one x)), pair "target" (label (two x)), pair "expected" (jsonText (second (second x)))]
+def recover : Json -> Handout -> Option Report := fun (j : Json) (h : Handout) => prepare (second h) (strField j (intToText (first h)))
+def loadOne : Json -> Assignment -> Option LabeledPair := fun (j : Json) (a : Assignment) => bind (recover j (left a)) (fun (x : Report) => bind (recover j (right a)) (fun (y : Report) => bind (movement x y) (fun (m : Mapping) => some (pair (first a) (pair (pair x y) m)))))

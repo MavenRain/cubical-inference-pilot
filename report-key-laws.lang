@@ -1,0 +1,28 @@
+import "permutation.lang" (Permutation, abc, acb, bac, bca, cab, cba)
+import "report-key.lang"
+import "report-facts.lang" (people, received, departed, intended, denied)
+import "report-sheet.lang" (Assignment)
+import "delivery-inference.lang" (Roster)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+
+def names : Roster := people "Ana" "Beau" "Cy"
+def orders : List Roster := [names, people "Ana" "Cy" "Beau", people "Beau" "Ana" "Cy", people "Cy" "Ana" "Beau", people "Beau" "Cy" "Ana", people "Cy" "Beau" "Ana", people "Ana" "Deb" "Cy"]
+def paths : Path (List (Option Permutation)) (project Roster (Option Permutation) (positions names) orders) [some abc, some acb, some bac, some bca, some cab, some cba, none] := refl
+def six : Path (List (Option Mapping)) (project Roster (Option Mapping) (mapping names) orders) [some "012/HIN", some "021/HNI", some "102/IHN", some "120/NHI", some "201/INH", some "210/NIH", none] := refl
+
+def firstLine : Text := "Beau left with Ana's box for Cy."
+def secondLine : Text := "Cy accepted the box that Beau brought from Ana."
+def sample : Json := objectOf [pair "172" (jsonText firstLine), pair "225" (jsonText secondLine)]
+def selected : Assignment := pair "B" (pair (pair 172 (pair departed (pair "box" names))) (pair 225 (pair received (pair "box" names))))
+def decoded : Json -> Option LabeledPair := fun (j : Json) => loadOne j selected
+def code : Json -> Option Mapping := fun (j : Json) => bind (decoded j) (fun (v : LabeledPair) => some (second (second v)))
+def exercise : Text -> Option Mapping := fun (s : Text) => code (objectOf [pair "172" (jsonText firstLine), pair "225" (jsonText s)])
+def exactRoster : Path (List (Option Mapping)) [code sample, exercise "Beau arrived.", exercise "Cy told Cy that Beau came from Ana.", exercise "Ana gave Beau a box for Dee.", code (objectOf [pair "225" (jsonText secondLine)])] [some "120/NHI", none, none, none, none] := refl
+
+def evaluate : Assignment -> Option Mapping := fun (x : Assignment) => bind (loadOne sample x) (fun (p : LabeledPair) => some (second (second p)))
+def adverse : Path (List (Option Mapping)) (project Assignment (Option Mapping) evaluate [pair "A" (pair (first (second selected)) (pair 225 (pair intended (pair "box" names)))), pair "B" (pair (pair 172 (pair denied (pair "box" names))) (second (second selected))), pair "C" (pair (pair 172 (pair departed (pair "box" (people "Beau" "Ana" "Cy")))) (second (second selected)))]) [some "refuse", some "refuse", some "refuse"] := refl
+def plain : Text -> Json := fun (s : Text) => objectOf [pair "text" (jsonText s), pair "keys" (objectOf nil), pair "interval" jsonNull, pair "fields" (objectOf nil)]
+def published : LabeledPair -> Prod Json Json := fun (x : LabeledPair) => pair (question x) (answer x)
+def expectedSide : Text -> Json := fun (e : Text) => objectOf [pair "event" (jsonText e), pair "sender" (jsonText "Ana"), pair "courier" (jsonText "Beau"), pair "recipient" (jsonText "Cy")]
+def questionsHideAnswers : Path (Option (Prod Json Json)) (bind (decoded sample) (fun (x : LabeledPair) => some (published x))) (some (pair (objectOf [pair "id" (jsonText "B"), pair "source" (plain firstLine), pair "target" (plain secondLine)]) (objectOf [pair "id" (jsonText "B"), pair "source" (expectedSide "dispatched"), pair "target" (expectedSide "received"), pair "expected" (jsonText "120/NHI")]))) := refl

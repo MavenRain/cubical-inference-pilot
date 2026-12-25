@@ -1,0 +1,29 @@
+import "report-facts.lang" (Brief, Briefs, Fact, card, origin, destination)
+import "synthesis-input.lang" (CaseId)
+import "frame-route.lang" (project, unique)
+import "checking.lang" (every)
+
+def Ticket : Type 0 := Int
+def Handout : Type 0 := Prod Ticket Fact
+def Deck : Type 0 := List Handout
+def Assignment : Type 0 := Prod CaseId (Prod Handout Handout)
+def Schedule : Type 0 := List Assignment
+def left : Assignment -> Handout := fun (a : Assignment) => first (second a)
+def right : Assignment -> Handout := fun (a : Assignment) => second (second a)
+
+-- The 144 ticket numbers form a permutation because 53 is coprime to 144.
+-- Partners are separated by 53 or 91 rows. The numbers carry no event label.
+def ticket : Int -> Ticket := fun (n : Int) => intAdd 101 (second (intDivMod (intAdd 71 (intMul 53 n)) 144))
+def hand : Int -> Fact -> Handout := fun (i : Int) (x : Fact) => pair (ticket i) x
+def assign : Brief -> (Int -> Schedule) -> Int -> Schedule := fun (b : Brief) (next : Int -> Schedule) (i : Int) => cons (pair (first b) (pair (hand i (origin b)) (hand (intAdd i 1) (destination b)))) (next (intAdd i 2))
+def finish : Int -> Schedule := fun (_ : Int) => nil
+def noneDealt : Deck := nil
+def deal : Briefs -> Schedule := fun (bs : Briefs) => fold assign finish bs 0
+def sides : Schedule -> Deck := fun (xs : Schedule) => fold (fun (a : Assignment) (xs : Deck) => cons (left a) (cons (right a) xs)) noneDealt xs
+def singleton : Handout -> Deck := fun (z : Handout) => cons z nil
+def sortedPair : Handout -> Handout -> Prod Handout Handout := fun (z y : Handout) => boolIf (intLt (first z) (first y)) (pair z y) (pair y z)
+def place : (Handout -> Deck) -> Prod Handout Handout -> Deck := fun (rest : Handout -> Deck) (p : Prod Handout Handout) => cons (first p) (rest (second p))
+def insertOne : Handout -> Deck -> Deck := fun (x : Handout) (ys : Deck) => fold (fun (y : Handout) (rest : Handout -> Deck) (z : Handout) => place rest (sortedPair z y)) singleton ys x
+def byTicket : Schedule -> Deck := fun (xs : Schedule) => fold insertOne noneDealt (sides xs)
+def intact : Schedule -> Bool := fun (xs : Schedule) => boolAnd (unique (project Assignment CaseId first xs)) (unique (project Handout Text (fun (h : Handout) => intToText (first h)) (sides xs)))
+def line : Handout -> Text := fun (x : Handout) => "{intToText (first x)} {card (second x)}"

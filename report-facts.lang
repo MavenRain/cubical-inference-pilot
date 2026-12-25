@@ -1,0 +1,41 @@
+import "clause-input.lang" (Event, dispatch, receipt, plan, cancellation, conditional, negated, eventName, referenceStatus)
+import "delivery-inference.lang" (Roster, same3)
+import "permutation.lang" (row3)
+import "embedding.lang" (PersonName)
+import "synthesis-input.lang" (CaseId)
+import "frame-model.lang" (Status)
+import "frame-route.lang" (project)
+
+-- A departure is a separate kind of report with the shipment status of dispatch.
+def Incident : Type 0 := Sum Unit Event
+def sent : Incident := inr dispatch
+def departed : Incident := inl unit
+def received : Incident := inr receipt
+def intended : Incident := inr plan
+def calledOff : Incident := inr cancellation
+def depends : Incident := inr conditional
+def denied : Incident := inr negated
+def Switch : Type 0 := Sum Unit (Sum Unit Unit)
+def Variation : Type 0 := Option Switch
+def stable : Variation := none
+def swapSC : Variation := some (inl unit)
+def swapSR : Variation := some (inr (inl unit))
+def swapCR : Variation := some (inr (inr unit))
+def Goods : Type 0 := Text
+def Fact : Type 0 := Prod Incident (Prod Goods Roster)
+def Brief : Type 0 := Prod CaseId (Prod Fact Fact)
+def Briefs : Type 0 := List Brief
+def people : PersonName -> PersonName -> PersonName -> Roster := row3 PersonName
+def actors : Fact -> Roster := fun (f : Fact) => second (second f)
+def item : Fact -> Goods := fun (f : Fact) => first (second f)
+def origin : Brief -> Fact := fun (b : Brief) => first (second b)
+def destination : Brief -> Fact := fun (b : Brief) => second (second b)
+
+def eventOf : Incident -> Event := either (fun (_ : Unit) => dispatch) (fun (e : Event) => e)
+def description : Incident -> Text := either (fun (_ : Unit) => "departed") eventName
+def exchange : PersonName -> PersonName -> PersonName -> Switch -> Roster := fun (s c r : PersonName) => either (fun (_ : Unit) => people c s r) (either (fun (_ : Unit) => people r c s) (fun (_ : Unit) => people s r c))
+def change : Roster -> Variation -> Roster := fun (v : Roster) => option v (exchange (first v) (first (second v)) (second (second v)))
+def scenario : CaseId -> Roster -> Goods -> Incident -> Incident -> Variation -> Brief := fun (id : CaseId) (r : Roster) (x : Goods) (a b : Incident) (v : Variation) => pair id (pair (pair a (pair x r)) (pair b (pair x (change r v))))
+def card : Fact -> Text := fun (f : Fact) => "{description (first f)} {item f} {first (actors f)} {first (second (actors f))} {second (second (actors f))}"
+def completed : Fact -> Bool := fun (f : Fact) => textEq (referenceStatus (eventOf (first f))) "completed"
+def mayMove : Fact -> Fact -> Bool := fun (s t : Fact) => boolAnd (boolAnd (completed s) (completed t)) (same3 (actors s) (actors t))

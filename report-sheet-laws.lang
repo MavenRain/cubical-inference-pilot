@@ -1,0 +1,16 @@
+import "report-sheet.lang"
+import "report-facts.lang" (Brief, people, scenario, sent, received, intended, departed, stable, swapCR, origin, destination)
+import "frame-route.lang" (project)
+
+def sample : Brief := scenario "pair" (people "Emir" "Cali" "Lena") "book" sent received swapCR
+def extra : Brief := scenario "private" (people "Rex" "Ria" "Ross") "rug" intended departed stable
+def sheet : Schedule := deal [sample, extra]
+def slots : Assignment -> Prod Ticket Ticket := fun (v : Assignment) => pair (first (left v)) (first (right v))
+def assignment : Path (List (Prod Ticket Ticket)) (project Assignment (Prod Ticket Ticket) slots sheet) [pair 172 225, pair 134 187] := refl
+def forWriter : Path (List Text) (project Handout Text line (byTicket sheet)) ["134 planned rug Rex Ria Ross", "172 dispatched book Emir Cali Lena", "187 departed rug Rex Ria Ross", "225 received book Emir Lena Cali"] := refl
+def dealEnds : Path (List Ticket) (project Int Ticket ticket [0, 1, 142, 143, 144]) [172, 225, 210, 119, 172] := refl
+def distinct : Path (List Bool) [intact sheet, intact (deal [sample, sample]), intact (listAppend sheet sheet)] [true, false, false] := refl
+def alpha : Handout := pair 172 (origin sample)
+def beta : Handout := pair 172 (destination sample)
+def collision : Assignment := pair "same-ticket" (pair alpha beta)
+def keepBoth : Path (Prod Bool Deck) (pair (intact (cons collision nil)) (insertOne alpha (cons beta nil))) (pair false (cons beta (cons alpha nil))) := refl

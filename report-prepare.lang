@@ -1,0 +1,33 @@
+import "report-key.lang" (Labeled, LabeledPair, loadOne, question, answer)
+import "report-sheet.lang" (deal, Assignment, Schedule, intact)
+import "report-bank.lang" (bank)
+import "frame-route.lang" (project, has)
+import "frame-schema.lang" (decodeList)
+import "checking.lang" (objectOf, every, strField, fieldAt)
+import "inference.lang" (sizedObject)
+import "neural-io.lang" (publish, onBreak)
+import "clause-input.lang" (readArchive)
+import "output.lang" (stopWith)
+
+def panels : List Text := ["ba", "bb", "bc", "bd", "be", "bf"]
+def Form : Type 0 := Sum Unit Unit
+def queries : Form := inl unit
+def keys : Form := inr unit
+def Job : Type 0 := Prod Form Text
+
+def parse : Text -> Text -> Option Job := fun (mode p : Text) => boolIf (has p panels) (boolIf (textEq mode "questions") (some (pair queries p)) (boolIf (textEq mode "answers") (some (pair keys p)) none)) none
+def arg : List Bytes -> Nat -> Option Text := fun (xs : List Bytes) (n : Nat) => bind (listGet xs n) bytesToText
+def request : List Bytes -> Option Job := fun (xs : List Bytes) => boolIf (intEq (natToInt (listLen xs)) 2) (bind (arg xs 0) (fun (s : Text) => bind (arg xs 1) (parse s))) none
+def exact : Json -> Int -> Bool := fun (j : Json) (n : Int) => every [sizedObject j 2, textEq (strField j "schema") "shipment-wording-v1", sizedObject (fieldAt j "sentences") n]
+def select : Text -> Labeled -> Labeled := fun (p : Text) (xs : Labeled) => fold (fun (x : LabeledPair) (rest : Labeled) => boolIf (textStartsWith (textUpper p) (first x)) (cons x rest) rest) nil xs
+def assemble : Schedule -> Json -> Option Labeled := fun (xs : Schedule) (j : Json) => boolIf (boolAnd (intact xs) (exact j (intMul 2 (natToInt (listLen xs))))) (decodeList Assignment LabeledPair (loadOne (fieldAt j "sentences")) xs) none
+def questions : Labeled -> Json := fun (xs : Labeled) => objectOf [pair "schema" (jsonText "path-questions-v1"), pair "frame" (jsonText "delivery"), pair "pairs" (jsonArray (project LabeledPair Json question xs))]
+def answers : Labeled -> Json := fun (xs : Labeled) => objectOf [pair "schema" (jsonText "delivery-events-v1"), pair "answers" (jsonArray (project LabeledPair Json answer xs))]
+def render : Form -> Labeled -> Json := either (fun (_ : Unit) => questions) (fun (_ : Unit) => answers)
+def emitPanel : Form -> Labeled -> Script ExitCode := fun (m : Form) (xs : Labeled) => boolIf (intEq (natToInt (listLen xs)) 12) (publish (render m xs)) (stopWith "bad-panel-size")
+def generate : Job -> Script ExitCode := fun (v : Job) => readArchive "reports/wording.json" (fun (j : Json) => option (stopWith "invalid-ticket-or-name") (fun (xs : Labeled) => emitPanel (first v) (select (second v) xs)) (assemble (deal bank) j))
+def panel : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (stopWith "usage") generate (request args))) onBreak
+
+def boundary : Path (List (Option Job)) (project (List Bytes) (Option Job) request [[b"questions", b"ba"], [b"answers", b"bf"], [b"questions", b"regression"], [b"answers", b"b"], [b"text", b"bc"], [b"answers"], [b"questions", b"bd", b"extra"]]) [some (pair queries "ba"), some (pair keys "bf"), none, none, none, none, none] := refl
+def minimal : Json := objectOf [pair "schema" (jsonText "shipment-wording-v1"), pair "sentences" (objectOf [pair "101" (jsonText "x"), pair "102" (jsonText "y")])]
+def exactSize : Path (List Bool) [exact minimal 1, exact minimal 2, exact minimal 3, exact (objectOf [pair "schema" (jsonText "wrong"), pair "sentences" (fieldAt minimal "sentences")]) 2, exact (objectOf [pair "schema" (jsonText "shipment-wording-v1"), pair "sentences" (fieldAt minimal "sentences"), pair "extra" jsonNull]) 2] [false, true, false, false, false] := refl
