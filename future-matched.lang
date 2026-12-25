@@ -1,0 +1,19 @@
+import "intent-matched.lang" (source, target, through, withCourier, left, arrived)
+import "intent-cases.lang" (Group, Family, Scenario, Scenarios, blockOf, expand, fact, label, row)
+import "report-facts.lang" (Brief, Briefs, people)
+import "report-key.lang" (Labeled, LabeledPair, Mapping)
+import "frame-route.lang" (project, unique)
+import "frame-schema.lang" (decodeList)
+import "synthesis-input.lang" (CaseId)
+import "checking.lang" (objectOf)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def groups : Family := fold listAppend nil [blockOf "FA" (pair source (pair through left)) (pair "lantern" (people "Keira" "Jon" "Elsa")) (pair "clock" (people "Nora" "Leo" "Tara")) (pair "bookcase" (people "Brynn" "Dean" "Zuri")), blockOf "FB" (pair target (pair through arrived)) (pair "tapestry" (people "Ty" "Carol" "Alma")) (pair "kettle" (people "Esme" "Tobias" "Heidi")) (pair "microscope" (people "Aaron" "Dion" "Clare")), blockOf "FC" (pair source (pair withCourier arrived)) (pair "necklace" (people "Gino" "Dana" "Abel")) (pair "figurine" (people "Kira" "Pavel" "Nina")) (pair "mandolin" (people "Hector" "Lise" "Tyler")), blockOf "FD" (pair target (pair withCourier left)) (pair "telescope" (people "Ruby" "Omar" "Luis")) (pair "helmet" (people "Maren" "Brock" "Hana")) (pair "harmonica" (people "Noel" "Pia" "Gabe"))]
+def all : Scenarios := fold (fun (g : Group) (xs : Scenarios) => listAppend (expand g) xs) nil groups
+def bank : Briefs := project Scenario Brief fact all
+def testPair : Nat -> Option (Prod CaseId Mapping) := fun (i : Nat) => bind (listGet all i) (fun (x : Scenario) => bind (label x) (fun (p : LabeledPair) => some (pair (first p) (second (second p)))))
+def dimensions : Path (Prod (Prod Nat Nat) Bool) (pair (pair (listLen groups) (listLen all)) (unique (project Scenario CaseId first all))) (pair (pair 12 48) true) := refl
+def sample : Path (List (Option (Prod CaseId Mapping))) [testPair 0, testPair 1, testPair 2, testPair 3, testPair 12, testPair 24, testPair 36, testPair 47, testPair 48] [some (pair "FA01" "120/NHI"), some (pair "FA02" "refuse"), some (pair "FA03" "refuse"), some (pair "FA04" "refuse"), some (pair "FB01" "102/IHN"), some (pair "FC01" "120/NHI"), some (pair "FD01" "102/IHN"), some (pair "FD12" "refuse"), none] := refl
+def labeled : Option Labeled := decodeList Scenario LabeledPair label all
+def quartets : Entry := entryOf 16777216 4 (option (stopWith "bad-quartet") (fun (_ : Labeled) => publish (objectOf [pair "schema" (jsonText "future-matched-v1"), pair "pairs" (jsonArray (project Scenario Json row all))])) labeled) onBreak

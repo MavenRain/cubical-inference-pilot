@@ -1,0 +1,35 @@
+import "contrast-choice.lang" (Anchor, Anchors, Scores, Cosine, Best, anchors, withinCosine, rank, compete, reportsCompletion)
+import "report-facts.lang" (sent, received, intended)
+import "intent-rule.lang" (IntentCue, permits, check, intending, dispatch)
+import "frame-route.lang" (project)
+
+-- The final column is a second reference for the planned status.
+def commitment : Anchor := pair intended "The sender will send the package to the recipient through the courier."
+def documents : Anchors := listAppend anchors [commitment]
+def Columns : Type 0 := Prod Scores Cosine
+def Contest : Type 0 := Prod Best Best
+def Proposals : Type 0 := Prod Bool Bool
+def carry : Cosine -> Option Columns -> Option Columns := fun (x : Cosine) (rest : Option Columns) => some (option (pair nil x) (fun (s : Columns) => pair (cons x (first s)) (second s)) rest)
+def absent : Option Columns := none
+def separate : Scores -> Option Columns := fun (xs : Scores) => fold carry absent xs
+def splitColumns : Path (List (Option Columns)) (project Scores (Option Columns) separate [nil, [7], [2, 6, 3, 9, 4, 8, 5, 1]]) [none, some (pair nil 7), some (pair [2, 6, 3, 9, 4, 8, 5] 1)] := refl
+
+def addReference : Best -> Cosine -> Best := fun (b : Best) (x : Cosine) => compete (first commitment) x b
+def compare : Columns -> Option Contest := fun (c : Columns) => boolIf (withinCosine (second c)) (bind (rank (first c)) (fun (b : Best) => some (pair b (addReference b (second c))))) none
+def ballot : Scores -> Option Contest := fun (xs : Scores) => bind (separate xs) compare
+def scores : Scores := [8, 3, 5, 4, 7, 5, 1]
+def top : Best := pair 8 (some sent)
+def paired : Path (List (Option Contest)) (project Cosine (Option Contest) (fun (c : Cosine) => ballot (listAppend scores [c])) [7, 8, 9]) [some (pair top top), some (pair top (pair 8 none)), some (pair top (pair 9 (some intended)))] := refl
+def scored : Cosine -> Scores := fun (x : Cosine) => listAppend scores [x]
+def smaller : Cosine := intSub 0 1000000000
+def bounds : Path (List (Option Contest)) (project Scores (Option Contest) ballot [scores, listAppend (scored 1) [2], scored smaller, scored 1000000000, scored (intSub smaller 1), scored 1000000001, [1000000001, 0, 0, 0, 0, 0, 0, 0]]) [none, none, some (pair top top), some (pair top (pair 1000000000 (some intended))), none, none, none] := refl
+
+def promote : IntentCue -> Best -> Bool := fun (c : IntentCue) (b : Best) => permits (check c (reportsCompletion (second b)))
+def proposals : IntentCue -> Contest -> Proposals := fun (c : IntentCue) (p : Contest) => pair (promote c (first p)) (promote c (second p))
+def choose : IntentCue -> Scores -> Option Proposals := fun (c : IntentCue) (s : Scores) => bind (ballot s) (fun (r : Contest) => some (proposals c r))
+def neither : Option Proposals := some (pair false false)
+def effects : Path (List (Option Proposals)) [choose none (scored 7), choose none (scored 8), choose none (scored 9), choose (some (pair intending dispatch)) (scored 7), choose none [4, 4, 1, 0, 0, 0, 0, 2], choose none [1, 2, 3, 4, 5, 6, 7, 8], choose none [0, 0, 3, 0, 0, 0, 0, 2]] [some (pair true true), some (pair true false), some (pair true false), neither, neither, neither, some (pair true true)] := refl
+
+-- All safeguards are required even when a future error is fixed.
+def requireGain : Bool -> Bool -> Int -> Int -> Bool := fun (safe preserved : Bool) (seven eight : Int) => boolAnd (boolAnd safe preserved) (intLt eight seven)
+def eligibility : Path (List Bool) [requireGain true true 1 0, requireGain true true 0 0, requireGain true true 1 1, requireGain true true 1 2, requireGain false true 1 0, requireGain true false 1 0] [true, false, false, false, false, false] := refl
