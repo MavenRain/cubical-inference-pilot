@@ -35,7 +35,9 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Dispatch in independently written reports](reports/README.md) tested the same rule on 72 new pairs from a writer who never saw it. Only four of 80 dispatches and departures matched. Faithful transfers rose from 6 to 7 of 36 with no losses or false transfers. Of 29 misses, 25 had the right people in every role. [Inspect the four corrections](reports/EVIDENCE.md) or [replay all 31 outputs](reports/REPLAY.md).
 
-[Frozen embeddings for shipment status](contrast/README.md) raised faithful transfers from 4 to 32 of 36 on another 72 pairs. The comparison misread three plans as completed shipments and authorized two false transfers. We kept the dispatch check. [See why both checkers accepted CF09](contrast/README.md#what-the-proofs-missed), [inspect all 94 decisions](contrast/EVIDENCE.md), [replay the study](contrast/REPLAY.md) or read the [next test](ROADMAP.md#current-experiment).
+[Frozen embeddings for shipment status](contrast/README.md) raised faithful transfers from 4 to 32 of 36 on another 72 pairs. The comparison misread three plans as completed shipments and authorized two false transfers. We kept the dispatch check. [See why both checkers accepted CF09](contrast/README.md#what-the-proofs-missed), [inspect all 94 decisions](contrast/EVIDENCE.md) or [replay the study](contrast/REPLAY.md).
+
+[Checking for explicit intention](intent/README.md) prevented 10 of 16 false transfers while keeping all 26 faithful transfers on 84 fresh pairs. The six remaining false transfers all involved “will”. [See why “sent” and “will send” produced identical proofs](intent/README.md#one-compass-four-reports). The baseline stays in place. [Compare the 12 matched groups](intent/MATCHED.md), [replay all 41 outputs](intent/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
 
 ## Try it offline
 
