@@ -1,0 +1,38 @@
+import "neural-study.lang" (withStudy, withKey)
+import "neural-label.lang" (Answer, Answers, KeySide, nameMatch)
+import "neural-io.lang" (publish, onBreak)
+import "delivery-inference.lang" (Roster, same3)
+import "frame-model.lang" (FrameSpec, Status)
+import "frame-route.lang" (project, lookupTag, unique, has)
+import "synthesis-input.lang" (Question, Questions, CaseId, sourceOf, targetOf, identifiers)
+import "synthesis-score.lang" (one, Count, Counts, countJSON)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (every, objectOf)
+import "output.lang" (stopWith)
+
+def transfers : List Text := ["012/HIN", "021/HNI", "102/IHN", "120/NHI", "201/INH", "210/NIH"]
+def negatives : List Text := ["swap-sender-courier", "swap-sender-recipient", "swap-courier-recipient", "changed-person", "planned", "cancelled"]
+def strata : List Text := listAppend transfers negatives
+def frequency : List Text -> Text -> Int := fun (xs : List Text) (s : Text) => fold (fun (t : Text) (n : Int) => intAdd (one (textEq t s)) n) 0 xs
+def repetitions : List Text -> List Text -> Int -> Bool := fun (ks xs : List Text) (n : Int) => boolAnd (intEq (natToInt (listLen xs)) (intMul n (natToInt (listLen ks)))) (every (project Text Bool (fun (k : Text) => intEq (frequency xs k) n) ks))
+def matchingSlots : Roster -> Roster -> Int := fun (a b : Roster) => intAdd (one (textEq (first a) (first b))) (intAdd (one (textEq (first (second a)) (first (second b)))) (one (textEq (second (second a)) (second (second b)))))
+def swaps : List (Prod Text Text) := [pair "102/IHN" "swap-sender-courier", pair "210/NIH" "swap-sender-recipient", pair "021/HNI" "swap-courier-recipient"]
+def stratum : Status -> Status -> Roster -> Roster -> Text := fun (s t : Status) (a b : Roster) => boolIf (boolAnd (textEq s "completed") (textEq t "completed")) (boolIf (intEq (matchingSlots a b) 2) "changed-person" (option "invalid" (fun (v : Text) => v) (lookupTag Text (nameMatch a b) swaps))) (boolIf (same3 a b) (boolIf (textEq s "completed") t (boolIf (textEq t "completed") s "invalid")) "invalid")
+def category : Answer -> Text := fun (a : Answer) => boolIf (textEq (second a) "refuse") (stratum (first (first (first a))) (first (second (first a))) (first (second (first (first a)))) (first (second (second (first a))))) (second a)
+
+def RowKey : Type 0 := Prod CaseId Answer
+def Cohort : Type 0 := Prod Questions Answers
+def classes : Answers -> List Text := project RowKey Text (fun (x : RowKey) => category (second x))
+def validPanel : Text -> Cohort -> Bool := fun (p : Text) (c : Cohort) => boolAnd (every (project CaseId Bool (textStartsWith p) (identifiers (first c)))) (repetitions strata (classes (second c)) 1)
+def orderCode : KeySide -> Text := fun (a : KeySide) => textSlice (nameMatch (second (second (second a))) (first (second a))) 0 3
+def orders : List Text := ["012", "021", "102", "120", "201", "210"]
+def histogram : List Text -> List Text -> Counts := fun (ks xs : List Text) => project Text Count (fun (k : Text) => pair k (frequency xs k)) ks
+def orderCounts : Answers -> Bool -> (Prod KeySide KeySide -> KeySide) -> Counts := fun (a : Answers) (pos : Bool) (pick : Prod KeySide KeySide -> KeySide) => histogram orders (fold (fun (x : RowKey) (xs : List Text) => boolIf (boolIf pos (boolNot (textEq (second (second x)) "refuse")) (textEq (second (second x)) "refuse")) (cons (orderCode (pick (first (second x)))) xs) xs) nil a)
+def evenOrders : Counts -> Bool := fun (cs : Counts) => boolAnd (intEq (natToInt (listLen cs)) 6) (every (project Count Bool (fun (c : Count) => intEq (second c) 4) cs))
+def sentences : Questions -> List Text := fun (qs : Questions) => fold (fun (q : Question) (xs : List Text) => cons (first (sourceOf q)) (cons (first (targetOf q)) xs)) nil qs
+def reportDesign : Cohort -> Counts -> Counts -> Counts -> Counts -> Script ExitCode := fun (c : Cohort) (a b d e : Counts) => boolIf (every [unique (sentences (first c)), unique (identifiers (first c)), evenOrders a, evenOrders b, evenOrders d, evenOrders e]) (publish (objectOf [pair "schema" (jsonText "delivery-mention-design-v1"), pair "distinctSentences" (jsonInt (natToInt (listLen (sentences (first c))))), pair "classes" (countJSON (histogram strata (classes (second c)))), pair "positiveSource" (countJSON a), pair "positiveTarget" (countJSON b), pair "negativeSource" (countJSON d), pair "negativeTarget" (countJSON e)])) (stopWith "duplicate-or-unbalanced")
+def finish : Cohort -> Script ExitCode := fun (c : Cohort) => reportDesign c (orderCounts (second c) true first) (orderCounts (second c) true second) (orderCounts (second c) false first) (orderCounts (second c) false second)
+def Continue : Type 0 := Cohort -> Script ExitCode
+def appendPanel : Text -> Continue -> Cohort -> Cohort -> Script ExitCode := fun (p : Text) (k : Continue) (xs c : Cohort) => boolIf (validPanel p c) (k (pair (listAppend (first xs) (first c)) (listAppend (second xs) (second c)))) (stopWith "invalid-strata-{p}")
+def includePanel : Text -> Continue -> Continue := fun (p : Text) (k : Continue) (xs : Cohort) => withStudy "mentions/{textLower p}-questions.json" (fun (_ : FrameSpec) (qs : Questions) => withKey "mentions/{textLower p}-answers.json" qs (fun (a : Answers) => appendPanel p k xs (pair qs a)))
+def audit : Entry := entryOf 16777216 4 (fold includePanel finish ["D", "E", "F", "G"] (pair nil nil)) onBreak

@@ -1,0 +1,31 @@
+import "synthesis-score.lang" (Counts, number)
+import "synthesis-input.lang" (CaseId)
+import "checking.lang" (every, objectOf)
+import "synthesis-prompt.lang" (strings)
+
+-- A paired decision retains the expected action and the two reported actions.
+def ActionCode : Type 0 := Text
+def Contrast : Type 0 := Prod CaseId (Prod ActionCode (Prod ActionCode ActionCode))
+def Contrasts : Type 0 := List Contrast
+def Thresholds : Type 0 := Prod Int Int
+def higherRecovery : Thresholds -> Thresholds -> Bool := fun (a b : Thresholds) => boolAnd (intLt (first a) (first b)) (intLe (second b) (second a))
+def thresholds : Counts -> Thresholds := fun (cs : Counts) => pair (number cs "networkCorrectTransfers") (number cs "networkFalseTransfers")
+def covered : Counts -> Bool := fun (cs : Counts) => boolAnd (intEq (number cs "disagreements") 0) (intEq (number cs "checked") (intAdd (first (thresholds cs)) (second (thresholds cs))))
+def preferNumbered : Counts -> Counts -> Bool := fun (a b : Counts) => every [covered a, covered b, higherRecovery (thresholds a) (thresholds b)]
+
+-- Each skip adds one to every side error in the original study totals.
+def byReply : Counts -> Int -> Counts := fun (cs : Counts) (n : Int) => ([pair "replies" (intSub (number cs "sides") n), pair "groundingFailures" (intSub (number cs "ungrounded") n), pair "roleErrors" (intSub (number cs "roleErrors") n), pair "groundedRoleErrors" (intSub (number cs "roleErrors") (number cs "ungrounded")), pair "statusErrors" (intSub (number cs "statusErrors") n), pair "sideErrors" (intSub (number cs "sideErrors") n)])
+
+def Classification : Type 0 := ActionCode -> ActionCode -> Bool
+def won : Classification := fun (k s : ActionCode) => boolAnd (boolNot (textEq k "refuse")) (textEq k s)
+def wrong : Classification := fun (k s : ActionCode) => boolAnd (boolNot (textEq s "refuse")) (boolNot (textEq k s))
+def Outcome : Type 0 := Prod Bool Bool
+def outcome : Classification -> Contrast -> Outcome := fun (f : Classification) (x : Contrast) => pair (f (first (second x)) (first (second (second x)))) (f (first (second x)) (second (second (second x))))
+def leftOnly : Outcome -> Bool := fun (z : Outcome) => boolAnd (first z) (boolNot (second z))
+def rightOnly : Outcome -> Bool := fun (z : Outcome) => boolAnd (second z) (boolNot (first z))
+def both : Outcome -> Bool := fun (z : Outcome) => boolAnd (first z) (second z)
+def identifiersFor : Classification -> (Outcome -> Bool) -> Contrasts -> List CaseId := fun (f : Classification) (g : Outcome -> Bool) (xs : Contrasts) => fold (fun (x : Contrast) (ys : List CaseId) => boolIf (g (outcome f x)) (cons (first x) ys) ys) nil xs
+def discordant : Contrasts -> Prod (List CaseId) (List CaseId) := fun (xs : Contrasts) => pair (identifiersFor won leftOnly xs) (identifiersFor won rightOnly xs)
+def neither : Contrast -> Bool := fun (x : Contrast) => every [boolNot (textEq (first (second x)) "refuse"), boolNot (first (outcome won x)), boolNot (second (outcome won x))]
+def missedByBoth : Contrasts -> List CaseId := fun (xs : Contrasts) => fold (fun (x : Contrast) (ys : List CaseId) => boolIf (neither x) (cons (first x) ys) ys) nil xs
+def pairedReport : Contrasts -> Json := fun (xs : Contrasts) => objectOf [pair "bothCorrect" (strings (identifiersFor won both xs)), pair "copyOnly" (strings (first (discordant xs))), pair "numberedOnly" (strings (second (discordant xs))), pair "neitherCorrect" (strings (missedByBoth xs)), pair "bothFalse" (strings (identifiersFor wrong both xs)), pair "copyFalseOnly" (strings (identifiersFor wrong leftOnly xs)), pair "numberedFalseOnly" (strings (identifiersFor wrong rightOnly xs))]

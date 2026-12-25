@@ -1,0 +1,25 @@
+import "mention-design.lang"
+import "output.lang" (stopWith)
+import "synthesis-input.lang" (Sentence)
+import "synthesis-score.lang" (Counts)
+import "permutation.lang" (row3)
+import "delivery-inference.lang" (Roster)
+import "embedding.lang" (PersonName)
+
+def abcNames : Roster := row3 PersonName "Ada" "Ben" "Cia"
+def changed : Roster := row3 PersonName "Ada" "Ben" "Dan"
+def swapped : Roster := row3 PersonName "Ada" "Cia" "Ben"
+def allClasses : Path Bool (repetitions strata (listAppend negatives transfers) 1) true := refl
+def notBalanced : Path (Prod Bool Bool) (pair (repetitions strata (listAppend transfers transfers) 1) (repetitions strata (cons "other" strata) 1)) (pair false false) := refl
+def classifySwap : Path Text (stratum "completed" "completed" abcNames swapped) "swap-courier-recipient" := refl
+def classifyChange : Path Text (stratum "completed" "completed" abcNames changed) "changed-person" := refl
+def singleCause : Path (Prod Text Text) (pair (stratum "completed" "planned" abcNames abcNames) (stratum "completed" "planned" abcNames changed)) (pair "planned" "invalid") := refl
+def completeOrders : Path (Prod Bool Bool) (pair (evenOrders (histogram orders (listAppend (listAppend orders orders) (listAppend orders orders)))) (evenOrders (histogram orders (listAppend orders orders)))) (pair true false) := refl
+def missingClass : Path Bool (repetitions strata (listAppend transfers ["planned", "cancelled", "changed-person", "swap-sender-courier", "swap-sender-recipient", "invalid"]) 1) false := refl
+def incompleteHistogram : Path Bool (evenOrders [pair "012" 4]) false := refl
+def noCountingTwice : Path Bool (repetitions ["planned", "planned"] ["planned"] 1) false := refl
+
+def blank : Text -> Sentence := fun (s : Text) => pair s (pair nil (pair none nil))
+def repeated : Cohort := pair [pair "D01" (pair (blank "one") (blank "shared")), pair "E01" (pair (blank "shared") (blank "two"))] nil
+def balanced : Counts := histogram orders (listAppend (listAppend orders orders) (listAppend orders orders))
+def repeatedSentence : Path (Script ExitCode) (reportDesign repeated balanced balanced balanced balanced) (stopWith "duplicate-or-unbalanced") := refl

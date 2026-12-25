@@ -1,0 +1,13 @@
+import "mention-session.lang" (selectedReader, scoreArgs, runWith, collect, StudyReader, ProofRunner, GradeAfter, ScoreProgram, scoreProgram)
+import "output.lang" (stopWith)
+import "mention-reader.lang" (Reader, copying, numbered)
+
+def bothModes : Path (Prod (Option Reader) (Option Reader)) (pair (selectedReader [b"copy", b"questions"] 2) (selectedReader [b"numbered", b"questions"] 2)) (pair (some copying) (some numbered)) := refl
+def unknownMode : Path (Option Reader) (selectedReader [b"other", b"questions"] 2) none := refl
+def noKeyAtCapture : Path (Option Reader) (selectedReader [b"copy", b"questions", b"key"] 2) none := refl
+def missingInput : Path (Option Reader) (selectedReader [b"numbered"] 2) none := refl
+
+def absentKey : Path (Script ExitCode) (scoreArgs [b"copy", b"questions", b"saved"]) (stopWith "usage") := refl
+def noScoreFallback : Path (Script ExitCode) (scoreArgs [b"unknown", b"questions", b"saved", b"key"]) (stopWith "usage") := refl
+def noExtraCaptureInput : Path (Script ExitCode) (runWith 2 collect [b"numbered", b"questions", b"key"]) (stopWith "usage") := refl
+def keyOnlyAfterProofs : Path ScoreProgram (scoreProgram [b"copy", b"questions", b"saved", b"key"]) (fun (loadStudy : StudyReader) (verify : ProofRunner) (grade : GradeAfter) => loadStudy "questions" (verify (grade copying "key") "saved" copying)) := refl

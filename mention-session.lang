@@ -1,0 +1,41 @@
+import "mention-reader.lang" (Reader, copying, numbered)
+import "mention-prompts.lang" (Schedule, schedule, readerName, requestFor, packetFor, readPacket)
+import "mention-results.lang" (trials, scored)
+import "neural-study.lang" (BatchStep, withStudy, withKey, certificateDoc, verified, AfterProofs, Proofs, parameter)
+import "neural-report.lang" (Runs3)
+import "neural-label.lang" (Answers)
+import "neural-io.lang" (publish, onBreak)
+import "synthesis-input.lang" (Questions)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-record.lang" (replySize)
+import "local-model.lang" (Reply, localCall)
+import "frame-model.lang" (FrameSpec)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def parseReader : Text -> Option Reader := fun (s : Text) => boolIf (textEq s (readerName copying)) (some copying) (boolIf (textEq s (readerName numbered)) (some numbered) none)
+def selectedReader : List Bytes -> Nat -> Option Reader := fun (args : List Bytes) (n : Nat) => boolIf (intEq (natToInt (listLen args)) (natToInt n)) (bind (parameter args 0) parseReader) none
+def StudyReader : Type 0 := Text -> BatchStep -> Script ExitCode
+def openBatch : StudyReader -> Nat -> (Reader -> BatchStep) -> List Bytes -> Script ExitCode := fun (loadStudy : StudyReader) (n : Nat) (k : Reader -> BatchStep) (args : List Bytes) => option (stopWith "usage") (fun (r : Reader) => option (stopWith "usage") (fun (path : Text) => loadStudy path (k r)) (parameter args 1)) (selectedReader args n)
+def runWith : Nat -> (Reader -> BatchStep) -> List Bytes -> Script ExitCode := openBatch withStudy
+
+-- Capture has no argument for a key or a saved reply.
+def Continue : Type 0 := Pool -> Script ExitCode
+def appendAnswer : Text -> Continue -> Pool -> Text -> Script ExitCode := fun (p : Text) (k : Continue) (xs : Pool) (s : Text) => boolIf (replySize (natToInt (textByteLen s))) (k (listAppend xs [pair p s])) (stopWith "bad-response-length")
+def collectOne : Reader -> FrameSpec -> Text -> Continue -> Continue := fun (r : Reader) (f : FrameSpec) (p : Text) (k : Continue) (xs : Pool) => scriptBind Reply ExitCode (localCall (textToBytes (jsonPrint (requestFor r f p)))) (resultCase Text Text (Script ExitCode) stopWith (appendAnswer p k xs))
+def collectPlan : Reader -> FrameSpec -> Schedule -> Script ExitCode := fun (r : Reader) (f : FrameSpec) (plan : Schedule) => fold (collectOne r f) (fun (p : Pool) => publish (packetFor r f plan p)) (first plan) []
+def collect : Reader -> BatchStep := fun (r : Reader) (f : FrameSpec) (qs : Questions) => collectPlan r f (schedule f qs)
+def capture : Entry := entryOf 8388608 4 (scriptBind (List Bytes) ExitCode argv (runWith 2 collect)) onBreak
+
+-- Reuse M5's circuit, refusal policy and both certificate checks.
+def replay : AfterProofs -> Text -> Reader -> BatchStep := fun (k : AfterProofs) (path : Text) (r : Reader) (f : FrameSpec) (qs : Questions) => readJSON path (fun (j : Json) => option (stopWith "invalid-mention-pool") (verified qs k) (bind (readPacket r f (schedule f qs) j) (trials r f qs)))
+def proveArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => option (stopWith "usage") (fun (p : Text) => runWith 3 (replay certificateDoc p) args) (parameter args 2)
+def certificates : Entry := entryOf 16777216 4 (scriptBind (List Bytes) ExitCode argv proveArgs) onBreak
+def after : Reader -> Text -> AfterProofs := fun (r : Reader) (path : Text) (qs : Questions) (rs : Runs3) (_ : Proofs) => withKey path qs (fun (a : Answers) => option (stopWith "unscored-run") publish (scored r qs rs a))
+def ProofRunner : Type 0 := AfterProofs -> Text -> Reader -> BatchStep
+def GradeAfter : Type 0 := Reader -> Text -> AfterProofs
+def ScoreProgram : Type 0 := StudyReader -> ProofRunner -> GradeAfter -> Script ExitCode
+-- Keep file routing parametric so the law checks the order of effects.
+def scoreProgram : List Bytes -> ScoreProgram := fun (args : List Bytes) (loadStudy : StudyReader) (verify : ProofRunner) (grade : GradeAfter) => option (stopWith "usage") (fun (p : Text) => option (stopWith "usage") (fun (key : Text) => openBatch loadStudy 4 (fun (r : Reader) => verify (grade r key) p r) args) (parameter args 3)) (parameter args 2)
+def scoreArgs : List Bytes -> Script ExitCode := fun (args : List Bytes) => scoreProgram args withStudy replay after
+def score : Entry := entryOf 16777216 4 (scriptBind (List Bytes) ExitCode argv scoreArgs) onBreak

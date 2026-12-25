@@ -1,0 +1,5 @@
+import "mention-verify.lang"
+import "ranking-verify.lang" (Run)
+
+def fileAt : Nat -> Option Bytes := fun (n : Nat) => bind (listGet archive n) (fun (job : Run) => some (first job))
+def allOutputs : Path (Prod Nat (List (Option Bytes))) (pair (listLen archive) [fileAt 0, fileAt 1, fileAt 4, fileAt 16, fileAt 17]) (pair 18 [some b"mentions/design.json", some b"mentions/d-copy-results.json", some b"mentions/d-numbered-proofs.json", some b"mentions/g-numbered-proofs.json", some b"mentions/summary.json"]) := refl

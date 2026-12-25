@@ -1,0 +1,32 @@
+import "mention-reader.lang" (Reader, decode, noReading)
+import "mention-spans.lang" (Candidates, Extraction, extract)
+import "mention-prompts.lang" (readerName, promptFor)
+import "delivery-inference.lang" (Roster, same3)
+import "neural-trial.lang" (evaluate, sourceField)
+import "neural-reading.lang" (Reading)
+import "neural-audit.lang" (fieldCode)
+import "neural-label.lang" (Answer, Answers, KeySide)
+import "neural-report.lang" (Run3, Runs3, assessRuns)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (lookupTag, project)
+import "frame-schema.lang" (decodeList)
+import "synthesis-input.lang" (Question, Questions, sourceOf, targetOf)
+import "synthesis-prompt.lang" (strings)
+import "synthesis-readings.lang" (Pool)
+import "checking.lang" (asObject, objectOf, fieldAt)
+
+def ExtractionCheck : Type 0 := Prod Candidates (Option Bool)
+-- Missing exchanges are an invalid replay. A skipped sentence instead
+-- contributes an empty reading to the original end-to-end score.
+def readSide : Reader -> FrameSpec -> Pool -> Text -> Option Reading := fun (r : Reader) (f : FrameSpec) (p : Pool) (s : Text) => option (some noReading) (fun (v : Roster) => bind (lookupTag Text (promptFor f s v) p) (fun (x : Text) => some (decode r s v (asObject x)))) (second (extract s))
+def trialFor : Reader -> FrameSpec -> Pool -> Question -> Option Run3 := fun (r : Reader) (f : FrameSpec) (p : Pool) (q : Question) => bind (readSide r f p (first (sourceOf q))) (fun (x : Reading) => bind (readSide r f p (first (targetOf q))) (fun (y : Reading) => some (pair (first q) (evaluate (pair x y)))))
+def trials : Reader -> FrameSpec -> Questions -> Pool -> Option Runs3 := fun (r : Reader) (f : FrameSpec) (qs : Questions) (p : Pool) => decodeList Question Run3 (trialFor r f p) qs
+
+-- Only scoring sees the reference roster. A triple can have the right
+-- size yet substitute a capitalized distractor for an actual person.
+def compareNames : Roster -> Extraction -> ExtractionCheck := fun (v : Roster) (e : Extraction) => pair (first e) (bind (second e) (fun (w : Roster) => some (same3 v w)))
+def checkedNames : ExtractionCheck -> Json := fun (c : ExtractionCheck) => objectOf [pair "mentions" (strings (first c)), pair "state" (jsonText (option "skipped" (fun (ok : Bool) => boolIf ok "exact" "wrong") (second c)))]
+def compareSide : KeySide -> Text -> Json := fun (a : KeySide) (s : Text) => checkedNames (compareNames (second (second (second a))) (extract s))
+def comparePair : Answers -> Question -> Option Json := fun (key : Answers) (q : Question) => bind (lookupTag Answer (first q) key) (fun (a : Answer) => some (objectOf [pair "id" (jsonText (first q)), pair "source" (compareSide (first (first a)) (first (sourceOf q))), pair "target" (compareSide (second (first a)) (first (targetOf q)))]))
+def study : Json -> Json := fun (j : Json) => objectOf [pair "schema" (jsonText "delivery-neural-study-v1"), pair "sourceField" (jsonText (fieldCode sourceField)), pair "totals" (fieldAt j "totals"), pair "cases" (fieldAt j "cases")]
+def scored : Reader -> Questions -> Runs3 -> Answers -> Option Json := fun (r : Reader) (qs : Questions) (rs : Runs3) (key : Answers) => bind (assessRuns rs key) (fun (j : Json) => bind (decodeList Question Json (comparePair key) qs) (fun (es : List Json) => some (objectOf [pair "schema" (jsonText "delivery-mention-results-v1"), pair "reader" (jsonText (readerName r)), pair "extraction" (jsonArray es), pair "study" (study j)])))

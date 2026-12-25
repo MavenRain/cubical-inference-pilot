@@ -1,0 +1,15 @@
+import "mention-contrast.lang"
+import "synthesis-score.lang" (Counts)
+import "synthesis-input.lang" (CaseId)
+
+def baseline : Thresholds := pair 9 1
+def threshold : Path (List Bool) [higherRecovery baseline (pair 10 1), higherRecovery baseline (pair 10 0), higherRecovery baseline (pair 10 2), higherRecovery baseline (pair 9 0), higherRecovery baseline (pair 8 1)] [true, true, false, false, false] := refl
+def runTotals : Int -> Int -> Int -> Counts := fun (n checked errors : Int) => ([pair "networkCorrectTransfers" n, pair "networkFalseTransfers" 1, pair "checked" checked, pair "disagreements" errors])
+def complete : Counts := runTotals 9 10 0
+def proofGate : Path (List Bool) [preferNumbered complete (runTotals 10 11 0), preferNumbered complete (runTotals 10 10 0), preferNumbered complete (runTotals 10 11 1), preferNumbered (runTotals 9 8 0) (runTotals 10 11 0)] [true, false, false, false] := refl
+def includeSkips : Counts := [pair "sides" 12, pair "ungrounded" 4, pair "roleErrors" 5, pair "statusErrors" 3, pair "sideErrors" 6]
+def conditional : Path Counts (byReply includeSkips 2) [pair "replies" 10, pair "groundingFailures" 2, pair "roleErrors" 3, pair "groundedRoleErrors" 1, pair "statusErrors" 1, pair "sideErrors" 4] := refl
+def example : Contrasts := [pair "X1" (pair "012/HIN" (pair "refuse" "012/HIN")), pair "X2" (pair "refuse" (pair "012/HIN" "refuse")), pair "X3" (pair "021/HNI" (pair "021/HNI" "012/HIN"))]
+def wins : Path (Prod (List CaseId) (List CaseId)) (discordant example) (pair ["X3"] ["X1"]) := refl
+def invalidCounter : Path Bool (preferNumbered complete (runTotals 10 11 (intSub 0 1))) false := refl
+def falseIDs : Path (Prod (List CaseId) (List CaseId)) (pair (identifiersFor wrong leftOnly example) (identifiersFor wrong rightOnly example)) (pair ["X2"] ["X3"]) := refl

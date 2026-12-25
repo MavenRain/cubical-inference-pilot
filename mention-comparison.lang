@@ -1,0 +1,42 @@
+import "mention-contrast.lang" (ActionCode, Contrast, Contrasts, covered, preferNumbered, byReply, pairedReport)
+import "neural-score.lang" (decisionCounts)
+import "neural-summary.lang" (readPanel)
+import "synthesis-score.lang" (Count, Counts, addCounts, totals, number, one, countJSON)
+import "synthesis-input.lang" (CaseId)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-prompt.lang" (strings)
+import "frame-route.lang" (project, lookupTag, has)
+import "frame-schema.lang" (decodeList)
+import "checking.lang" (every, objectOf, fieldAt, strField)
+import "neural-io.lang" (publish, onBreak)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def legal : ActionCode -> Bool := fun (s : ActionCode) => has s ["refuse", "012/HIN", "021/HNI", "102/IHN", "120/NHI", "201/INH", "210/NIH"]
+def agrees : Json -> Bool := fun (j : Json) => boolAnd (legal (strField j "network")) (textEq (strField j "network") (strField j "exact"))
+def actual : Json -> ActionCode := fun (j : Json) => strField (fieldAt j "decision") "network"
+def verifiedCase : Json -> Bool := fun (j : Json) => every [agrees (fieldAt j "operation"), agrees (fieldAt j "decision"), sameJSON (fieldAt j "proof") (boolIf (textEq (actual j) "refuse") jsonNull (fieldAt j "id"))]
+def joinCase : Json -> Json -> Option Contrast := fun (a b : Json) => boolIf (every [verifiedCase a, verifiedCase b, textEq (strField a "id") (strField b "id"), legal (strField a "expected"), textEq (strField a "expected") (strField b "expected")]) (some (pair (strField a "id") (pair (strField a "expected") (pair (actual a) (actual b))))) none
+def stateOf : Json -> Text -> Text := fun (j : Json) (side : Text) => strField (fieldAt j side) "state"
+def occurrences : Text -> Text -> Text -> Int := fun (s a b : Text) => intAdd (one (textEq s a)) (one (textEq s b))
+def exposure : Text -> Text -> Counts := fun (a b : Text) => ([pair "exact" (occurrences "exact" a b), pair "wrong" (occurrences "wrong" a b), pair "skipped" (occurrences "skipped" a b), pair "affectedPairs" (one (intLt (occurrences "exact" a b) 2)), pair "skippedPairs" (one (intLt 0 (occurrences "skipped" a b)))])
+def extractionCounts : Json -> Counts := fun (j : Json) => exposure (stateOf j "source") (stateOf j "target")
+-- Check the end-to-end count fields against the individual case decisions.
+def matchesTotals : Counts -> List Json -> Bool := fun (cs : Counts) (xs : List Json) => boolAnd (covered cs) (every (project Count Bool (fun (c : Count) => intEq (number cs (first c)) (second c)) (totals (project Json Counts (fun (j : Json) => decisionCounts "network" (strField j "expected") (actual j)) xs))))
+def ids : List Json -> Json := fun (xs : List Json) => strings (project Json Text (fun (j : Json) => strField j "id") xs)
+def Study : Type 0 := Prod Counts (List Json)
+def checkedStudy : Text -> Text -> Json -> Option Study := fun (p r : Text) (j : Json) => boolIf (every [textEq (strField j "schema") "delivery-mention-results-v1", textEq (strField j "reader") r]) (bind (readPanel p (fieldAt j "study")) (fun (cs : Counts) => bind (jsonAsArray (fieldAt (fieldAt j "study") "cases")) (fun (xs : List Json) => boolIf (matchesTotals cs xs) (some (pair cs xs)) none))) none
+def Comparison : Type 0 := Prod (Prod Counts Counts) (Prod Counts Contrasts)
+def matchRow : List (Prod CaseId Json) -> Json -> Option Contrast := fun (ys : List (Prod CaseId Json)) (x : Json) => bind (lookupTag Json (strField x "id") ys) (joinCase x)
+def indexed : List Json -> List (Prod CaseId Json) := project Json (Prod CaseId Json) (fun (j : Json) => pair (strField j "id") j)
+def possible : Counts -> Int -> Bool := fun (cs : Counts) (n : Int) => every (project Count Bool (fun (x : Count) => intLe 0 (second x)) (byReply cs n))
+def checkedRows : Study -> Study -> Counts -> Option Comparison := fun (a b : Study) (es : Counts) => boolIf (every [intEq (intAdd (number es "exact") (intAdd (number es "wrong") (number es "skipped"))) 24, possible (first a) (number es "skipped"), possible (first b) (number es "skipped")]) (bind (decodeList Json Contrast (matchRow (indexed (second b))) (second a)) (fun (xs : Contrasts) => some (pair (pair (first a) (first b)) (pair es xs)))) none
+def combineRows : List Json -> Study -> Study -> Option Comparison := fun (es : List Json) (a b : Study) => boolIf (boolAnd (sameJSON (ids es) (ids (second a))) (sameJSON (ids es) (ids (second b)))) (checkedRows a b (totals (project Json Counts extractionCounts es))) none
+def pairPanel : Text -> Json -> Json -> Option Comparison := fun (p : Text) (a b : Json) => boolIf (sameJSON (fieldAt a "extraction") (fieldAt b "extraction")) (bind (jsonAsArray (fieldAt a "extraction")) (fun (es : List Json) => bind (checkedStudy p "copy" a) (fun (x : Study) => bind (checkedStudy p "numbered" b) (combineRows es x)))) none
+def merge : Comparison -> Comparison -> Comparison := fun (x y : Comparison) => pair (pair (addCounts (first (first x)) (first (first y))) (addCounts (second (first x)) (second (first y)))) (pair (addCounts (first (second x)) (first (second y))) (listAppend (second (second x)) (second (second y))))
+def analysisFor : Counts -> Counts -> Json := fun (es cs : Counts) => objectOf [pair "totals" (countJSON cs), pair "attempted" (countJSON (byReply cs (number es "skipped")))]
+def comparisonReport : Counts -> Counts -> Counts -> Contrasts -> Json := fun (a b es : Counts) (xs : Contrasts) => objectOf [pair "schema" (jsonText "delivery-mention-comparison-v1"), pair "panels" (strings ["D", "E", "F", "G"]), pair "extraction" (countJSON es), pair "copy" (analysisFor es a), pair "numbered" (analysisFor es b), pair "paired" (pairedReport xs), pair "preferNumbered" (jsonBool (preferNumbered a b))]
+def finish : Comparison -> Script ExitCode := fun (x : Comparison) => publish (comparisonReport (first (first x)) (second (first x)) (first (second x)) (second (second x)))
+def Next : Type 0 := Comparison -> Script ExitCode
+def panel : Text -> Next -> Script ExitCode := fun (p : Text) (k : Next) => readJSON "mentions/{textLower p}-copy-results.json" (fun (a : Json) => readJSON "mentions/{textLower p}-numbered-results.json" (fun (b : Json) => option (stopWith "invalid-panel-{p}") k (pairPanel p a b)))
+def summarize : Entry := entryOf 16777216 4 (panel "D" (fun (d : Comparison) => panel "E" (fun (e : Comparison) => panel "F" (fun (f : Comparison) => panel "G" (fun (g : Comparison) => finish (merge (merge d e) (merge f g))))))) onBreak

@@ -1,0 +1,20 @@
+import "mention-prompts.lang"
+import "mention-reader.lang" (copying, numbered)
+import "frame-model.lang" (FrameSpec, permute)
+import "synthesis-input.lang" (Sentence, Questions)
+import "synthesis-readings.lang" (Pool)
+import "checking.lang" (asObject)
+
+def deliveryFrame : FrameSpec := pair "delivery" (pair ["sender", "courier", "recipient"] (pair permute (pair ["completed", "planned", "cancelled"] nil)))
+def bareLine : Text -> Sentence := fun (s : Text) => pair s (pair nil (pair none nil))
+def sample : Questions := [pair "K1" (pair (bareLine "Jo sent a letter to May via Uma.") (bareLine "Uma took Jo's letter to may."))]
+def p : Text := jsonPrint (asObject "\{\"frame\":\"delivery\",\"roles\":[\"sender\",\"courier\",\"recipient\"],\"states\":[\"completed\",\"planned\",\"cancelled\"],\"mentions\":\{\"1\":\"Jo\",\"2\":\"May\",\"3\":\"Uma\"},\"text\":\"Jo sent a letter to May via Uma.\"}")
+def expectedPlan : Schedule := pair [p] ["Uma took Jo's letter to may."]
+def independent : Path Schedule (schedule deliveryFrame sample) expectedPlan := refl
+
+def replies : Pool := [pair p "malformed"]
+def snapshot : Json := packetFor copying deliveryFrame expectedPlan replies
+def saved : Path (Prod (Option Pool) (Option Pool)) (pair (readPacket copying deliveryFrame expectedPlan snapshot) (readPacket numbered deliveryFrame expectedPlan snapshot)) (pair (some replies) none) := refl
+def noOmission : Path (Option Pool) (readPacket copying deliveryFrame expectedPlan (packetFor copying deliveryFrame expectedPlan [])) none := refl
+def noChange : Path (Option Pool) (readPacket copying deliveryFrame expectedPlan (packetFor copying deliveryFrame expectedPlan [pair "other" "ok"])) none := refl
+def noHiddenSkips : Path (Option Pool) (readPacket copying deliveryFrame (pair [p] nil) snapshot) none := refl

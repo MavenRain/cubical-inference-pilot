@@ -1,0 +1,22 @@
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster, matchSpans, Spans3, fromSpans)
+import "frame-route.lang" (has)
+import "spans.lang" (Slot, validName, tokenHits)
+
+-- Retain every candidate, including duplicates and surplus names.
+def Candidates : Type 0 := List PersonName
+def Extraction : Type 0 := Prod Candidates (Option Roster)
+
+-- Only the first token can be discounted as a sentence opener.
+def openingWords : List Text := ["A", "An", "The", "After", "As", "At", "By", "Before", "For", "From", "In", "On", "Through", "To", "Via", "When", "With", "During", "Once", "While", "Using", "Yesterday", "Today", "Tomorrow"]
+
+def stem : Text -> PersonName := fun (s : Text) => boolIf (boolOr (textEndsWith "'s" s) (textEndsWith "’s" s)) (option s (textSlice s 0) (intToNat (intSub (natToInt (textLen s)) 2))) s
+def capital : PersonName -> Bool := fun (s : PersonName) => option false (fun (_ : Text) => true) (patMatchWhole (matched (oneOf "ABCDEFGHIJKLMNOPQRSTUVWXYZ")) (textSlice s 0 1))
+def candidate : Slot -> PersonName -> Bool := fun (h : Slot) (s : PersonName) => boolAnd (boolAnd (validName s) (capital s)) (boolNot (boolAnd (intEq (natToInt (foundStart h)) 0) (has (foundValue h) openingWords)))
+def recordName : Slot -> Candidates -> PersonName -> Candidates := fun (h : Slot) (xs : Candidates) (s : PersonName) => boolIf (candidate h s) (cons s xs) xs
+def candidates : List Slot -> Candidates := fun (hits : List Slot) => fold (fun (h : Slot) (xs : Candidates) => recordName h xs (stem (foundValue h))) nil hits
+
+-- The original binder checks case aliases, exact occurrence and order.
+def admit : List Slot -> Candidates -> Option Roster := fun (hits : List Slot) (xs : Candidates) => boolIf (intEq (natToInt (listLen xs)) 3) (bind (listGet xs 0) (fun (a : PersonName) => bind (listGet xs 1) (fun (b : PersonName) => bind (listGet xs 2) (fun (c : PersonName) => bind (matchSpans hits a b c) (fun (p : Spans3) => some (second (fromSpans p))))))) none
+def inspectHits : List Slot -> Extraction := fun (hits : List Slot) => pair (candidates hits) (admit hits (candidates hits))
+def extract : Text -> Extraction := fun (s : Text) => inspectHits (tokenHits (textTrim s))

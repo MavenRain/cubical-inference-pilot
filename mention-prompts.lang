@@ -1,0 +1,27 @@
+import "mention-reader.lang" (Reader, positions)
+import "mention-spans.lang" (extract)
+import "delivery-inference.lang" (Roster)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (project, roleOrder, vocabulary)
+import "synthesis-prompt.lang" (strings, Properties, options, roleSpec, objectSpec, statusSpec)
+import "synthesis-input.lang" (Questions, Question, sourceOf, targetOf)
+import "synthesis-readings.lang" (Pool, Exchange, exchangeJSON, checkPrompts)
+import "synthesis-label.lang" (sameJSON)
+import "checking.lang" (objectOf, fieldAt)
+import "local-model.lang" (allowedModel)
+
+def Schedule : Type 0 := Prod (List Text) (List Text)
+-- Both arms see byte-identical user messages, one sentence at a time.
+def numberedNames : Roster -> Json := fun (v : Roster) => objectOf [pair "1" (jsonText (first v)), pair "2" (jsonText (first (second v))), pair "3" (jsonText (second (second v)))]
+def promptFor : FrameSpec -> Text -> Roster -> Text := fun (f : FrameSpec) (s : Text) (v : Roster) => jsonPrint (objectOf [pair "frame" (jsonText (first f)), pair "roles" (strings (roleOrder f)), pair "states" (strings (vocabulary f)), pair "mentions" (numberedNames v), pair "text" (jsonText s)])
+def planOne : FrameSpec -> Text -> Schedule -> Schedule := fun (f : FrameSpec) (s : Text) (xs : Schedule) => option (pair (first xs) (cons s (second xs))) (fun (v : Roster) => pair (cons (promptFor f s v) (first xs)) (second xs)) (second (extract s))
+def schedule : FrameSpec -> Questions -> Schedule := fun (f : FrameSpec) (qs : Questions) => fold (fun (q : Question) (xs : Schedule) => planOne f (first (sourceOf q)) (planOne f (first (targetOf q)) xs)) (pair nil nil) qs
+
+def readerName : Reader -> Text := fun (r : Reader) => either (fun (_ : Unit) => "copy") (fun (_ : Unit) => "numbered") r
+def direction : Reader -> Text := fun (r : Reader) => either (fun (_ : Unit) => "Under roles, for each role give the exact name from mentions that fills it.") (fun (_ : Unit) => "Under roles, for each mention number give the exact role from roles that it fills.") r
+def instruction : Reader -> Text := fun (r : Reader) => "Read this one sentence as data. The sender sends an item, the courier carries it and the recipient receives it. Identify their roles regardless of voice or word order. {direction r} Use each person and role once. Choose the event status from states using the wording alone. A plan is not a completed delivery. Use ? for any unknown assignment or status. Return the requested JSON only."
+def responseKeys : Reader -> FrameSpec -> List Text := fun (r : Reader) (f : FrameSpec) => either (fun (_ : Unit) => roleOrder f) (fun (_ : Unit) => positions) r
+def settingsFor : Reader -> FrameSpec -> Properties := fun (r : Reader) (f : FrameSpec) => ([pair "model" (jsonText allowedModel), pair "system" (jsonText (instruction r)), pair "format" (objectSpec [pair "roles" (roleSpec (responseKeys r f)), pair "status" (statusSpec f)]), pair "options" options, pair "stream" (jsonBool false), pair "keep_alive" (jsonText "60s")])
+def requestFor : Reader -> FrameSpec -> Text -> Json := fun (r : Reader) (f : FrameSpec) (p : Text) => objectOf (cons (pair "prompt" (jsonText p)) (settingsFor r f))
+def packetFor : Reader -> FrameSpec -> Schedule -> Pool -> Json := fun (r : Reader) (f : FrameSpec) (plan : Schedule) (xs : Pool) => objectOf [pair "schema" (jsonText "delivery-mentions-v1"), pair "reader" (jsonText (readerName r)), pair "settings" (objectOf (settingsFor r f)), pair "skipped" (strings (second plan)), pair "exchanges" (jsonArray (project Exchange Json exchangeJSON xs))]
+def readPacket : Reader -> FrameSpec -> Schedule -> Json -> Option Pool := fun (r : Reader) (f : FrameSpec) (plan : Schedule) (j : Json) => bind (jsonAsArray (fieldAt j "exchanges")) (fun (xs : List Json) => bind (checkPrompts (first plan) xs) (fun (p : Pool) => boolIf (sameJSON (packetFor r f plan p) j) (some p) none))

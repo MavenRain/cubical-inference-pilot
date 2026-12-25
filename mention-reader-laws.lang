@@ -1,0 +1,26 @@
+import "mention-reader.lang"
+import "permutation.lang" (row3)
+import "delivery-inference.lang" (Roster)
+import "embedding.lang" (PersonName)
+import "neural-reading.lang" (Reading, interpretOne)
+import "checking.lang" (asObject)
+
+def line : Text := "Oma got a parcel from Jo via Len."
+def names : Roster := row3 PersonName "Oma" "Jo" "Len"
+def copied : Json := asObject "\{\"roles\":\{\"sender\":\"Jo\",\"courier\":\"Len\",\"recipient\":\"Oma\"},\"status\":\"completed\"}"
+def indexed : Json := asObject "\{\"roles\":\{\"1\":\"recipient\",\"2\":\"sender\",\"3\":\"courier\"},\"status\":\"completed\"}"
+def expected : Reading := interpretOne line copied
+def sameObservation : Path (Prod Reading Reading) (pair (decode copying line names copied) (decode numbered line names indexed)) (pair expected expected) := refl
+
+def byIndex : Text -> Reading := fun (s : Text) => decode numbered line names (asObject s)
+def unknownState : Path Reading (byIndex "\{\"roles\":\{\"1\":\"recipient\",\"2\":\"sender\",\"3\":\"courier\"},\"status\":\"?\"}") (pair "?" (second expected)) := refl
+def unknownAssignment : Path Reading (byIndex "\{\"roles\":\{\"1\":\"recipient\",\"2\":\"sender\",\"3\":\"?\"},\"status\":\"completed\"}") (pair "completed" none) := refl
+def noCompletion : Path Reading (byIndex "\{\"roles\":\{\"1\":\"recipient\",\"2\":\"sender\",\"3\":\"sender\"},\"status\":\"completed\"}") (pair "completed" none) := refl
+def noFourth : Path Reading (byIndex "\{\"roles\":\{\"1\":\"recipient\",\"2\":\"sender\",\"3\":\"courier\",\"4\":\"?\"},\"status\":\"completed\"}") (pair "completed" none) := refl
+def noMissing : Path Reading (byIndex "\{\"roles\":\{\"1\":\"recipient\",\"2\":\"sender\"},\"status\":\"completed\"}") (pair "completed" none) := refl
+def wrongSchema : Path (Prod Reading Reading) (pair (decode copying line names indexed) (decode numbered line names copied)) (pair (pair "completed" none) (pair "completed" none)) := refl
+def outsideRoster : Path Reading (decode copying "Oma got a parcel from Jo via Len in Milan." (row3 PersonName "Oma" "Jo" "Milan") copied) (pair "completed" none) := refl
+def invalidOuter : Path Reading (decode numbered line names (asObject "\{\"roles\":\{},\"status\":\"completed\",\"note\":\"yes\"}")) noReading := refl
+def copiedUnknown : Path Reading (decode copying line names (asObject "\{\"roles\":\{\"sender\":\"Jo\",\"courier\":\"?\",\"recipient\":\"Oma\"},\"status\":\"completed\"}")) (pair "completed" none) := refl
+def noRepeatedKey : Path Reading (byIndex "\{\"roles\":\{\"1\":\"sender\",\"1\":\"recipient\",\"2\":\"sender\",\"3\":\"courier\"},\"status\":\"completed\"}") noReading := refl
+def noRoleCorrection : Path Reading (byIndex "\{\"roles\":\{\"1\":\"sender\",\"2\":\"recipient\",\"3\":\"courier\"},\"status\":\"completed\"}") (interpretOne line (asObject "\{\"roles\":\{\"sender\":\"Oma\",\"courier\":\"Len\",\"recipient\":\"Jo\"},\"status\":\"completed\"}")) := refl

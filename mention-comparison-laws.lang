@@ -1,0 +1,38 @@
+import "mention-comparison.lang"
+import "mention-contrast.lang" (Contrast, Contrasts)
+import "neural-summary.lang" (allKeys)
+import "frame-route.lang" (project, has)
+import "synthesis-score.lang" (Count, Counts, countJSON)
+import "checking.lang" (asObject, objectOf)
+
+def actionRow : Text -> Text -> Json := fun (a b : Text) => objectOf [pair "network" (jsonText a), pair "exact" (jsonText b)]
+def row : Text -> Text -> Json -> Json -> Json := fun (id k : Text) (decision proof : Json) => objectOf [pair "id" (jsonText id), pair "expected" (jsonText k), pair "operation" decision, pair "decision" decision, pair "proof" proof]
+def yes : Json := actionRow "012/HIN" "012/HIN"
+def accepted : Json := row "D01" "012/HIN" yes (jsonText "D01")
+def abstained : Json := row "D01" "012/HIN" (actionRow "refuse" "refuse") jsonNull
+def aligned : Path (Option Contrast) (joinCase accepted abstained) (some (pair "D01" (pair "012/HIN" (pair "012/HIN" "refuse")))) := refl
+def differentPair : Path (Option Contrast) (joinCase accepted (row "D02" "012/HIN" yes (jsonText "D02"))) none := refl
+def differentKey : Path (Option Contrast) (joinCase accepted (row "D01" "refuse" yes (jsonText "D01"))) none := refl
+def proofRequired : Path (Option Contrast) (joinCase (row "D01" "012/HIN" yes jsonNull) abstained) none := refl
+def disagreement : Path (Option Contrast) (joinCase accepted (row "D01" "012/HIN" (actionRow "refuse" "012/HIN") jsonNull)) none := refl
+def extractorErrors : Path Counts (extractionCounts (asObject "\{\"source\":\{\"state\":\"wrong\"},\"target\":\{\"state\":\"skipped\"}}")) [pair "exact" 0, pair "wrong" 1, pair "skipped" 1, pair "affectedPairs" 1, pair "skippedPairs" 1] := refl
+def summaryRow : Counts := [pair "checked" 1, pair "disagreements" 0, pair "networkCorrectTransfers" 1, pair "networkFalseTransfers" 0, pair "networkCorrectRefusals" 0, pair "networkMissed" 0, pair "networkUnauthorized" 0]
+def recount : Path (Prod Bool Bool) (pair (matchesTotals summaryRow [accepted]) (matchesTotals summaryRow [abstained])) (pair true false) := refl
+def bothExact : Path Counts (exposure "exact" "exact") [pair "exact" 2, pair "wrong" 0, pair "skipped" 0, pair "affectedPairs" 0, pair "skippedPairs" 0] := refl
+def oneWrong : Path Counts (exposure "exact" "wrong") [pair "exact" 1, pair "wrong" 1, pair "skipped" 0, pair "affectedPairs" 1, pair "skippedPairs" 0] := refl
+
+-- All twelve synthetic decisions refuse. A mismatched extraction record must
+-- invalidate the panel even though the two sets of decisions are identical.
+def keys : List Text := ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D12"]
+def label : Text -> Text := fun (s : Text) => boolIf (has s ["D01", "D02", "D03", "D04", "D05", "D06"]) "012/HIN" "refuse"
+def fakeCount : Text -> Count := fun (k : Text) => pair k (boolIf (textEq k "sides") 24 (boolIf (has k ["pairs", "rawRefusals", "networkRefusals", "unchangedRefusals"]) 12 (boolIf (has k ["expectedTransfers", "expectedRefusals", "networkCorrectRefusals", "networkMissed", "exactCorrectRefusals", "exactMissed"]) 6 0)))
+def refused : Text -> Json := fun (id : Text) => row id (label id) (actionRow "refuse" "refuse") jsonNull
+def mockStudy : Json := objectOf [pair "schema" (jsonText "delivery-neural-study-v1"), pair "sourceField" (jsonText "HIN"), pair "totals" (countJSON (project Text Count fakeCount allKeys)), pair "cases" (jsonArray (project Text Json refused keys))]
+def annotation : Text -> Text -> Json := fun (tag id : Text) => objectOf [pair "id" (jsonText id), pair "source" (objectOf [pair "state" (jsonText tag)]), pair "target" (objectOf [pair "state" (jsonText "exact")])]
+def dataset : Text -> Text -> Json := fun (r tag : Text) => objectOf [pair "schema" (jsonText "delivery-mention-results-v1"), pair "reader" (jsonText r), pair "study" mockStudy, pair "extraction" (jsonArray (project Text Json (annotation tag) keys))]
+def paired : Text -> Option Contrasts := fun (tag : Text) => bind (pairPanel "D" (dataset "copy" "exact") (dataset "numbered" tag)) (fun (v : Comparison) => some (second (second v)))
+def refusals : Contrasts := project Text Contrast (fun (id : Text) => pair id (pair (label id) (pair "refuse" "refuse"))) keys
+def exactExposure : Path (Prod (Option Contrasts) (Option Contrasts)) (pair (paired "exact") (paired "wrong")) (pair (some refusals) none) := refl
+
+def vetoedFault : Json := objectOf [pair "id" (jsonText "D01"), pair "expected" (jsonText "012/HIN"), pair "operation" (actionRow "012/HIN" "refuse"), pair "decision" (actionRow "refuse" "refuse"), pair "proof" jsonNull]
+def beforeVeto : Path (Option Contrast) (joinCase accepted vetoedFault) none := refl

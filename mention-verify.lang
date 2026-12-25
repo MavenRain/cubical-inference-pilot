@@ -1,0 +1,19 @@
+import "ranking-verify.lang" (Run)
+import "neural-verify.lang" (verifyJobs)
+import "neural-io.lang" (onBreak)
+import "output.lang" (stopWith)
+
+def Panel : Type 0 := Sum Unit (Sum Unit (Sum Unit Unit))
+def dPanel : Panel := inl unit
+def ePanel : Panel := inr (inl unit)
+def fPanel : Panel := inr (inr (inl unit))
+def gPanel : Panel := inr (inr (inr unit))
+def panelId : Panel -> Text := either (fun (_ : Unit) => "d") (fun (p : Sum Unit (Sum Unit Unit)) => either (fun (_ : Unit) => "e") (fun (x : Sum Unit Unit) => either (fun (_ : Unit) => "f") (fun (_ : Unit) => "g") x) p)
+def asset : Panel -> Text -> Bytes := fun (p : Panel) (s : Text) => textToBytes "mentions/{panelId p}-{s}.json"
+def scoreJob : Panel -> Text -> Run := fun (p : Panel) (r : Text) => pair (asset p "{r}-results") [b"/usr/bin/env", b"langc", b"run", b"mention-session.lang", b"score", textToBytes r, asset p "questions", asset p "{r}-pool", asset p "answers"]
+def proofJob : Panel -> Text -> Run := fun (p : Panel) (r : Text) => pair (asset p "{r}-proofs") [b"/usr/bin/env", b"langc", b"run", b"mention-session.lang", b"certificates", textToBytes r, asset p "questions", asset p "{r}-pool"]
+def replayPanel : Panel -> List Run -> List Run := fun (p : Panel) (xs : List Run) => listAppend [scoreJob p "copy", proofJob p "copy", scoreJob p "numbered", proofJob p "numbered"] xs
+def designJob : Run := pair b"mentions/design.json" [b"/usr/bin/env", b"langc", b"run", b"mention-design.lang", b"audit"]
+def summaryJob : Run := pair b"mentions/summary.json" [b"/usr/bin/env", b"langc", b"run", b"mention-comparison.lang", b"summarize"]
+def archive : List Run := cons designJob (fold replayPanel [summaryJob] [dPanel, ePanel, fPanel, gPanel])
+def replayAll : Entry := entryOf 134217728 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifyJobs archive) (stopWith "usage"))) onBreak

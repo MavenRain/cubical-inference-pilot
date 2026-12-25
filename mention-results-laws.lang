@@ -1,0 +1,27 @@
+import "mention-results.lang"
+import "mention-reader.lang" (copying, numbered, noReading)
+import "mention-spans.lang" (extract)
+import "mention-prompts-laws.lang" (deliveryFrame, replies, sample)
+import "permutation.lang" (row3)
+import "delivery-inference.lang" (Roster)
+import "embedding.lang" (PersonName)
+import "neural-reading.lang" (Reading)
+import "neural-label.lang" (readAnswers, Answers)
+import "neural-report.lang" (Runs3)
+import "checking.lang" (asObject, fieldAt, strField)
+
+def people : Roster := row3 PersonName "Jo" "May" "Uma"
+def good : Text := "Jo sent a letter to May via Uma."
+def short : Text := "Jo sent a letter to may via Uma."
+def exactMatch : Path ExtractionCheck (compareNames people (extract good)) (pair ["Jo", "May", "Uma"] (some true)) := refl
+def silentSubstitution : Path ExtractionCheck (compareNames (row3 PersonName "Jo" "may" "Uma") (extract "Jo sent a letter to may via Uma in Quito.")) (pair ["Jo", "Uma", "Quito"] (some false)) := refl
+def missingName : Path ExtractionCheck (compareNames people (extract short)) (pair ["Jo", "Uma"] none) := refl
+def missingReply : Path (Option Reading) (readSide copying deliveryFrame nil good) none := refl
+def recordedFailure : Path (Option Reading) (readSide copying deliveryFrame replies good) (some noReading) := refl
+def skipped : Path (Option Reading) (readSide numbered deliveryFrame nil short) (some noReading) := refl
+
+def reference : Json := asObject "\{\"schema\":\"delivery-answers-v1\",\"answers\":[\{\"id\":\"K1\",\"source\":\{\"status\":\"completed\",\"sender\":\"Jo\",\"courier\":\"Uma\",\"recipient\":\"May\"},\"target\":\{\"status\":\"completed\",\"sender\":\"Jo\",\"courier\":\"Uma\",\"recipient\":\"may\"},\"expected\":\"refuse\"}]}"
+def grade : Option Json := bind (trials copying deliveryFrame sample replies) (fun (rs : Runs3) => bind (readAnswers sample reference) (scored copying sample rs))
+def SideAudit : Type 0 := Prod Text (Prod (Option Int) (Option Int))
+def tally : Json -> Json -> SideAudit := fun (j totals : Json) => pair (strField j "reader") (pair (jsonAsInt (fieldAt totals "ungrounded")) (jsonAsInt (fieldAt totals "networkCorrectRefusals")))
+def keepsBothFailures : Path (Option SideAudit) (bind grade (fun (j : Json) => some (tally j (fieldAt (fieldAt j "study") "totals")))) (some (pair "copy" (pair (some 2) (some 1)))) := refl

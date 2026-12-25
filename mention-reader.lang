@@ -1,0 +1,22 @@
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster, same3)
+import "frame-model.lang" (Row, Role)
+import "frame-route.lang" (has, unique, lookupTag)
+import "frame-bound.lang" (readExact)
+import "neural-reading.lang" (Reading, BoundRoles, interpretOne)
+import "inference.lang" (sizedObject)
+import "checking.lang" (objectOf, fieldAt, strField)
+
+def Reader : Type 0 := Sum Unit Unit
+def copying : Reader := inl unit
+def numbered : Reader := inr unit
+def positions : List Text := ["1", "2", "3"]
+def noReading : Reading := pair "" none
+def knownRole : Role -> Bool := fun (r : Role) => has r ["sender", "courier", "recipient"]
+def nameFor : Row -> Role -> Json := fun (xs : Row) (r : Role) => option jsonNull jsonText (lookupTag PersonName r xs)
+def named : Row -> Json := fun (xs : Row) => objectOf [pair "sender" (nameFor xs "sender"), pair "courier" (nameFor xs "courier"), pair "recipient" (nameFor xs "recipient")]
+def invert : Roster -> Role -> Role -> Role -> Json := fun (v : Roster) (a b c : Role) => boolIf (unique [a, b, c]) (named [pair a (first v), pair b (first (second v)), pair c (second (second v))]) jsonNull
+def unpack : Roster -> Json -> Json := fun (v : Roster) (j : Json) => option jsonNull (fun (_ : Row) => invert v (strField j "1") (strField j "2") (strField j "3")) (readExact knownRole j positions)
+def byName : Reader -> Roster -> Json -> Json := fun (r : Reader) (v : Roster) (j : Json) => either (fun (_ : Unit) => j) (fun (_ : Unit) => objectOf [pair "roles" (unpack v (fieldAt j "roles")), pair "status" (fieldAt j "status")]) r
+def restrictTo : Roster -> Reading -> Reading := fun (v : Roster) (x : Reading) => pair (first x) (bind (second x) (fun (b : BoundRoles) => boolIf (same3 v (second (second b))) (some b) none))
+def decode : Reader -> Text -> Roster -> Json -> Reading := fun (r : Reader) (s : Text) (v : Roster) (j : Json) => boolIf (sizedObject j 2) (restrictTo v (interpretOne s (byName r v j))) noReading

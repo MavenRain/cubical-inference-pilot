@@ -1,0 +1,11 @@
+import "mention-spans.lang"
+import "embedding.lang" (PersonName)
+import "permutation.lang" (row3)
+
+def orderedNames : Path Extraction (extract "The parcel from Oma reached Jo via Len.") (pair ["Oma", "Jo", "Len"] (some (row3 PersonName "Oma" "Jo" "Len"))) := refl
+def spellings : Path Extraction (extract "O'Neil's letter reached Li-An’s house via Jean.") (pair ["O'Neil", "Li-An", "Jean"] (some (row3 PersonName "O'Neil" "Li-An" "Jean"))) := refl
+def missingCandidate : Path Extraction (extract "Ada wrote to Bo.") (pair ["Ada", "Bo"] none) := refl
+def extraCandidate : Path Extraction (extract "Ivo sent Pia a gift via Gil in Lima.") (pair ["Ivo", "Pia", "Gil", "Lima"] none) := refl
+def noDeduplication : Path Extraction (extract "Uma thanked Rio and Rio.") (pair ["Uma", "Rio", "Rio"] none) := refl
+def noGuess : Path Extraction (extract "Ada sent a parcel by nel to Ray.") (pair ["Ada", "Ray"] none) := refl
+def noCaseMerge : Path Extraction (extract "Ari sent a note by ARI to Fay.") (pair ["Ari", "ARI", "Fay"] none) := refl
