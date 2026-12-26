@@ -1,0 +1,23 @@
+import "contrast-cosine.lang" (sealFor, matches, evaluate)
+import "bench-sim.lang" (readAsset, Shape)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (parseInputJSON, readJson, emitJSON)
+import "output.lang" (stopWith)
+
+import "checking.lang" (fieldAt, strField)
+
+-- Eight documents, at most 60 distinct matched, 96 independent and
+-- 10 control reports. A null response is required for an empty query list.
+def columnCount : Nat := 8
+def layout : Int -> Option Shape := fun (n : Int) => boolIf (intLe n 174) (bind (intToNat (intSub n (natToInt columnCount))) (fun (k : Nat) => some (pair columnCount k))) none
+def range : Path (List (Option Shape)) [layout 0, layout 7, layout 8, layout 9, layout 174, layout 175] [none, none, some (pair 8 0), some (pair 8 1), some (pair 8 166), none] := refl
+def inputLayout : Json -> Option Shape := fun (j : Json) => boolIf (textEq (strField j "model") "nomic-embed-text:latest") (bind (jsonAsArray (fieldAt j "input")) (fun (xs : List Json) => layout (natToInt (listLen xs)))) none
+
+def asset : Text -> Bytes := fun (s : Text) => textToBytes "sender/{s}.json"
+def sources : Path (List Bytes) [asset "request", asset "nomic", asset "binding"] [b"sender/request.json", b"sender/nomic.json", b"sender/binding.json"] := refl
+
+def reply : (Bytes -> Script ExitCode) -> Script ExitCode := fun (k : Bytes -> Script ExitCode) => option (stopWith "bad-reply-path") (fun (path : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead path 4194304) (fun (r : Capped FsErr Bytes) => fold k (stopWith "vector-file-too-large") (fun (_ : FsErr) => stopWith "missing-vectors") r)) (fsPath (asset "nomic"))
+def run : (Bytes -> Bytes -> Script ExitCode) -> Script ExitCode := fun (k : Bytes -> Bytes -> Script ExitCode) => readAsset (asset "request") (fun (q : Bytes) => reply (k q))
+def seal : Entry := entryOf 16777216 4 (run (fun (q v : Bytes) => emitJSON (sealFor q v))) cancelledRun
+def calculate : Bytes -> Bytes -> Script ExitCode := fun (q v : Bytes) => readJson (asset "binding") (fun (binding : Json) => boolIf (matches q v binding) (parseInputJSON q (fun (j : Json) => option (stopWith "invalid-layout") (fun (s : Shape) => option (stopWith "invalid-encoding") (evaluate s) (bytesToText v)) (inputLayout j))) (stopWith "unmatched-vectors"))
+def cosines : Entry := entryOf 33554432 4 (run calculate) cancelledRun

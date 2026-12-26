@@ -1,0 +1,67 @@
+import "sender-rule.lang" (Commitment, Match, Action, guard, permitted, words, parse, will)
+import "future-votes.lang" (Votes, Selection, Index, indexOf, weigh, detail, batch, row, one)
+import "future-rule.lang" (Contest)
+import "future-prompt.lang" (columns)
+import "intent-rule.lang" (Cue, Verdict, send, check, permits, objection)
+import "intent-votes.lang" (Use, SideId, SideIds, owner, side, readUse, requests, firstUse, other, again)
+import "contrast-votes.lang" (Row, Rows)
+import "contrast-choice.lang" (Scores, reportsCompletion)
+import "clause-input.lang" (readArchive)
+import "frame-route.lang" (project, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "synthesis-prompt.lang" (strings)
+import "inference.lang" (sizedObject)
+import "checking.lang" (asObject, objectOf, fieldAt, strField, every)
+import "neural-io.lang" (onBreak, publish)
+import "output.lang" (stopWith)
+
+-- Preserve the old request, mask and intention check for each occurrence.
+def Tagged : Type 0 := Prod Use Match
+def Uses : Type 0 := List Tagged
+def hasPhrase : Match -> Bool := option false (fun (_ : Commitment) => true)
+def marker : Match -> Text := option "" words
+def decode : Json -> Option Match := fun (j : Json) => boolIf (textEq (jsonPrint j) "null") (some none) (bind (jsonAsText j) (fun (t : Text) => bind (parse t) (fun (c : Commitment) => some (some c))))
+def fields : Json -> Json := fun (j : Json) => objectOf (project Text (Prod Text Json) (fun (s : Text) => pair s (fieldAt j s)) ["id", "request", "text", "cue"])
+def compatible : Use -> Match -> Bool := fun (x : Use) (m : Match) => option true (fun (_ : Cue) => boolNot (hasPhrase m)) (second (second x))
+def tag : Json -> Option Tagged := fun (j : Json) => boolIf (sizedObject j 5) (bind (jsonField j "cue") (fun (_ : Json) => bind (readUse (fields j)) (fun (x : Use) => bind (bind (jsonField j "commitment") decode) (fun (m : Match) => boolIf (compatible x m) (some (pair x m)) none)))) none
+def readPlan : Json -> Option Uses := fun (j : Json) => boolIf (boolAnd (sizedObject j 2) (textEq (strField j "schema") "sender-plan-v1")) (bind (jsonAsArray (fieldAt j "rows")) (decodeList Json Tagged tag)) none
+def example : Match := some (pair will send)
+def marked : Json := jsonText "will send"
+def cell : Json -> Json -> Option Tagged := fun (a b : Json) => tag (objectOf [pair "id" (jsonText "B"), pair "request" (jsonText "B"), pair "text" (jsonText "same"), pair "cue" a, pair "commitment" b])
+def format : Path (List (Option Tagged)) [cell jsonNull marked, cell jsonNull jsonNull, cell (jsonText "plans to ship") marked, cell jsonNull (jsonText "shall send"), cell jsonNull (jsonBool true), tag (objectOf [])] [some (pair other example), some (pair other none), none, none, none, none] := refl
+
+-- The old reader checks ownership order, text and intention. An alias
+-- must also carry the same sender phrase as its original.
+def Registry : Type 0 := List (Prod SideId Match)
+def agrees : Registry -> Tagged -> Bool := fun (rs : Registry) (u : Tagged) => option false (fun (m : Match) => textEq (marker m) (marker (second u))) (lookupTag Match (owner (first u)) rs)
+def registry : Uses -> Registry := project Tagged (Prod SideId Match) (fun (u : Tagged) => pair (side (first u)) (second u))
+def rows : Uses -> Option Rows := fun (xs : Uses) => boolIf (every (project Tagged Bool (agrees (registry xs)) xs)) (requests (project Tagged Use first xs)) none
+def aliasB : Use := pair (pair "D" "B") (second other)
+def inputs : Uses := [pair firstUse none, pair other example, pair again none, pair aliasB example]
+def sameText : Rows := [pair "A" "same", row]
+def reuse : Path (List (Option Rows)) [rows inputs, rows [pair other example, pair aliasB none], rows [pair other none, pair aliasB example], rows [pair aliasB example, pair other example], rows [pair other none, pair other none], rows nil] [some sameText, none, none, none, none, some nil] := refl
+
+def Decision : Type 0 := Prod SideId (Prod Match (Prod Verdict Action))
+def Decisions : Type 0 := List Decision
+def rule : Use -> Match -> Verdict -> Decision := fun (x : Use) (m : Match) (v : Verdict) => pair (side x) (pair m (pair v (guard m (permits v))))
+def voteFor : Use -> Match -> Contest -> Decision := fun (x : Use) (m : Match) (b : Contest) => rule x m (check (second (second x)) (reportsCompletion (second (second b))))
+def resolve : Index -> Tagged -> Option Decision := fun (idx : Index) (u : Tagged) => bind (lookupTag Contest (owner (first u)) idx) (fun (b : Contest) => some (voteFor (first u) (second u) b))
+def changes : Uses -> Votes -> Option Decisions := fun (xs : Uses) (vs : Votes) => decodeList Tagged Decision (resolve (indexOf vs)) xs
+def picked : (Decision -> Bool) -> Decisions -> SideIds := fun (keep : Decision -> Bool) (ds : Decisions) => fold (fun (d : Decision) (rest : SideIds) => boolIf (keep d) (cons (first d) rest) rest) nil ds
+def eight : Decision -> Bool := fun (d : Decision) => permits (first (second (second d)))
+def guarded : Decision -> Bool := fun (d : Decision) => permitted (second (second (second d)))
+def removed : Decision -> Bool := fun (d : Decision) => boolAnd (eight d) (boolNot (guarded d))
+def vetoEight : Decision -> Bool := fun (d : Decision) => option false (fun (_ : Cue) => true) (objection (first (second (second d))))
+def matches : Decision -> Bool := fun (d : Decision) => hasPhrase (first (second d))
+def lists : Decisions -> List SideIds := fun (ds : Decisions) => project (Decision -> Bool) SideIds (fun (p : Decision -> Bool) => picked p ds) [eight, guarded, removed, vetoEight, matches]
+def outcomes : Json -> Option (List SideIds) := fun (j : Json) => bind (weigh sameText j) (fun (vs : Votes) => bind (changes inputs vs) (fun (ds : Decisions) => some (lists ds)))
+def sharing : Path (Prod (List (Option (List SideIds))) (Option Decisions)) (pair [outcomes (asObject "[[7,1,0,1,2,0,3,6],[7,1,0,1,2,0,3,6]]"), outcomes (asObject "[[7,1,0,1,2,0,3,6],[7,1,0,1,2,0,3,7]]")] (changes inputs one)) (pair [some [["B", "D"], [], ["B", "D"], ["A", "C"], ["B", "D"]], some [[], [], [], ["A", "C"], ["B", "D"]]] none) := refl
+
+def encode : Row -> Scores -> Contest -> Json := fun (r : Row) (xs : Scores) (c : Contest) => objectOf [pair "id" (jsonText (first r)), pair "text" (jsonText (second r)), pair "scores" (jsonArray (project Int Json jsonInt xs)), pair "eight" (detail (first c) (second c))]
+def record : Selection -> Json := fun (v : Selection) => encode (first v) (first (second v)) (second (second v))
+def result : Votes -> Decisions -> Json := fun (vs : Votes) (ds : Decisions) => objectOf [pair "schema" (jsonText "sender-votes-v1"), pair "columns" (strings columns), pair "rows" (jsonArray (project Selection Json record vs)), pair "eight" (strings (picked eight ds)), pair "guarded" (strings (picked guarded ds)), pair "removed" (strings (picked removed ds)), pair "vetoEight" (strings (picked vetoEight ds)), pair "matches" (strings (picked matches ds))]
+def score : Uses -> Rows -> Json -> Script ExitCode := fun (xs : Uses) (rs : Rows) (j : Json) => option (stopWith "invalid-votes") (fun (v : Votes) => option (stopWith "missing-vote") (fun (ds : Decisions) => publish (result v ds)) (changes xs v)) (weigh rs j)
+def withRows : (Uses -> Rows -> Script ExitCode) -> Script ExitCode := fun (k : Uses -> Rows -> Script ExitCode) => readArchive "sender/plan.json" (fun (j : Json) => option (stopWith "bad-plan") (fun (xs : Uses) => option (stopWith "bad-reuse") (k xs) (rows xs)) (readPlan j))
+def run : Uses -> Rows -> Script ExitCode := fun (xs : Uses) (rs : Rows) => readArchive "sender/request.json" (fun (j : Json) => boolIf (textEq (jsonPrint (batch rs)) (jsonPrint j)) (readArchive "sender/cosines.json" (score xs rs)) (stopWith "stale-query-order"))
+def prepare : Entry := entryOf 8388608 4 (withRows (fun (_ : Uses) (rs : Rows) => publish (batch rs))) onBreak
+def decide : Entry := entryOf 16777216 4 (withRows run) onBreak

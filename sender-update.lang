@@ -1,0 +1,73 @@
+import "mention-prompts.lang" (schedule, readPacket)
+import "mention-reader.lang" (copying)
+import "clause-run.lang" (Candidate, Candidates3, checked, joint, compareBoth, runs, ledger, decodePanel)
+import "clause-input.lang" (Labels, readArchive)
+import "neural-trial.lang" (Trial, Actions)
+import "neural-reading.lang" (Reading, Observations, BoundRoles)
+import "synthesis-input.lang" (CaseId, Questions, readQuestions)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-prompt.lang" (strings)
+import "inference.lang" (sizedObject)
+import "frame-route.lang" (unique, has, project, roleOrder, vocabulary)
+import "frame-schema.lang" (readFrame, decodeList)
+import "frame-model.lang" (FrameSpec)
+import "checking.lang" (every, objectOf, strField, fieldAt)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+-- The study driver has the pinned compiler's full import allowance.
+-- Keep the score partition and shared readings together here.
+def controlled : List Text := ["ha", "hb", "hc", "hd"]
+def independent : List Text := ["ia", "ib", "ic", "id"]
+def panels : List Text := listAppend controlled independent
+def allPanels : List Text := listAppend panels ["regression"]
+def file : Text -> Text -> Text := fun (p s : Text) => "sender/{p}-{s}.json"
+def loadFrom : Text -> Text -> Text := fun (p s : Text) => boolIf (textEq p "regression") "clauses/regression-{s}.json" (file p s)
+
+def Schedule : Type 0 := Prod (List Text) (List Text)
+def Seen : Type 0 := List Text
+def unseen : Seen := nil
+def visit : Text -> (Seen -> Seen) -> Seen -> Seen := fun (s : Text) (k : Seen -> Seen) (xs : Seen) => boolIf (has s xs) (fun (_ : Unit) => k xs) (fun (_ : Unit) => cons s (k (cons s xs))) unit
+def distinct : Seen -> Seen := fun (xs : Seen) => fold visit (fun (_ : Seen) => unseen) xs unseen
+def compact : Schedule -> Schedule := fun (xs : Schedule) => pair (distinct (first xs)) (distinct (second xs))
+def reuse : Path (List Schedule) [compact (pair ["b", "a", "b", "c", "a", "B"] ["z", "z", "y", "z"]), compact (pair nil nil)] [pair ["b", "a", "c", "B"] ["z", "y"], pair nil nil] := refl
+def Changes : Type 0 := List Text
+def Policy : Type 0 := Prod Changes (Prod Changes Changes)
+def eightChanges : Policy -> Changes := first
+def guardedChanges : Policy -> Changes := fun (d : Policy) => first (second d)
+def removed : Policy -> Changes := fun (d : Policy) => second (second d)
+def matching : Changes -> Changes -> Changes := fun (all chosen : Changes) => fold (fun (s : Text) (rest : Changes) => boolIf (has s chosen) (cons s rest) rest) nil all
+def stable : Changes -> Changes -> Bool := fun (all ids : Changes) => textEq (jsonPrint (strings (matching all ids))) (jsonPrint (strings ids))
+def sameCount : Changes -> Changes -> Bool := fun (a b : Changes) => intEq (natToInt (listLen a)) (natToInt (listLen b))
+def sizeCheck : Path (List Bool) [sameCount nil nil, sameCount ["a"] nil, sameCount nil ["a"], sameCount ["b", "a"] ["a", "b"]] [true, false, false, true] := refl
+def partition : Policy -> Bool := fun (ds : Policy) => every [unique (eightChanges ds), unique (listAppend (guardedChanges ds) (removed ds)), stable (eightChanges ds) (guardedChanges ds), stable (eightChanges ds) (removed ds), sameCount (eightChanges ds) (listAppend (guardedChanges ds) (removed ds))]
+def exact : Path (List Bool) (project Policy Bool partition [pair nil (pair nil nil), pair ["a", "b", "c"] (pair ["a", "c"] ["b"]), pair ["a"] (pair nil nil), pair ["a"] (pair ["a"] ["a"]), pair ["a"] (pair ["b"] ["a"]), pair ["a", "a"] (pair ["a"] nil), pair ["a", "b"] (pair ["b", "a"] nil)]) [true, true, false, false, false, false, false] := refl
+def readChanges : Json -> Text -> Option Changes := fun (j : Json) (name : Text) => bind (jsonAsArray (fieldAt j name)) (decodeList Json Text jsonAsText)
+def validate : Policy -> Option Policy := fun (ds : Policy) => boolIf (partition ds) (some ds) none
+def Views : Type 0 := Prod Candidates3 Candidates3
+def transition : Bool -> Reading -> Reading := fun (promote : Bool) (r : Reading) => pair (boolIf (boolAnd (textEq (first r) "planned") (option false (fun (_ : BoundRoles) => promote) (second r))) "completed" (first r)) (second r)
+def trials : Changes -> CaseId -> Trial -> Trial := fun (ds : Changes) (id : CaseId) (t : Trial) => pair (pair (transition (has "{id}/source" ds) (first (first t))) (transition (has "{id}/target" ds) (second (first t)))) (second t)
+def both : Changes -> Candidate -> Candidate := fun (ds : Changes) (c : Candidate) => pair (first c) (pair (second (checked c)) (trials ds (first (first c)) (second (checked c))))
+def accepts : Nat -> Bytes -> Bytes -> Bool := fun (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, bytesEq err b"", bytesEq out (textToBytes "{jsonPrint (objectOf [pair "verified" (jsonInt 5)])}\n")]
+def checkResult : ProcResult -> Bool := fun (p : ProcResult) => fold accepts (fun (_ : Nat) (_ _ : Bytes) => false) (fun (_ : FsErr) => false) (fun (_ _ : Bytes) => false) false p
+def Batch : Type 0 := Questions -> Int -> Json -> Views -> Script ExitCode
+def answered : Policy -> FrameSpec -> Questions -> Batch -> Pool -> Script ExitCode := fun (ds : Policy) (f : FrameSpec) (qs : Questions) (k : Batch) (pool : Pool) => option (stopWith "cannot-decode-sender") (fun (cs : Candidates3) => k qs (natToInt (listLen pool)) (ledger cs) (pair (project Candidate Candidate (both (eightChanges ds)) cs) (project Candidate Candidate (both (guardedChanges ds)) cs))) (decodePanel f qs pool)
+def frameOK : FrameSpec -> Bool := fun (f : FrameSpec) => every [textEq (first f) "delivery", textEq (jsonPrint (strings (roleOrder f))) (jsonPrint (strings ["sender", "courier", "recipient"])), textEq (jsonPrint (strings (vocabulary f))) (jsonPrint (strings ["completed", "planned", "cancelled"]))]
+def grade : Questions -> Candidates3 -> Labels -> Option Json := fun (qs : Questions) (cs : Candidates3) (k : Labels) => compareBoth qs (runs joint cs) (runs checked cs) k
+
+-- Both promotions are computed from one archive. The first change list
+-- applies Eight, the second applies Guarded, and the last is their difference.
+def instructions : Json -> Option Policy := fun (j : Json) => boolIf (boolAnd (sizedObject j 8) (textEq (strField j "schema") "sender-votes-v1")) (bind (readChanges j "eight") (fun (a : Changes) => bind (readChanges j "guarded") (fun (b : Changes) => bind (readChanges j "removed") (fun (c : Changes) => validate (pair a (pair b c)))))) none
+def packet : Json -> Json := fun (old : Json) => objectOf [pair "schema" (jsonText "sender-votes-v1"), pair "columns" (jsonArray []), pair "rows" (jsonArray []), pair "eight" old, pair "guarded" (jsonArray [jsonText "y"]), pair "removed" (jsonArray [jsonText "x"]), pair "vetoEight" (jsonArray []), pair "matches" (jsonArray [])]
+def example : Json := packet (jsonArray [jsonText "x", jsonText "y"])
+def broken : Json := packet (jsonArray [jsonText "x"])
+def subset : Path (List (Option Policy)) [instructions example, instructions broken, instructions jsonNull] [some (pair ["x", "y"] (pair ["y"] ["x"])), none, none] := refl
+
+def outcome : Json -> Json -> Json := fun (a b : Json) => objectOf [pair "schema" (jsonText "sender-results-v1"), pair "events" (fieldAt a "events"), pair "extraction" (fieldAt a "extraction"), pair "baseline" (fieldAt a "joint"), pair "eight" (fieldAt a "checked"), pair "guarded" (fieldAt b "checked")]
+def identifier : Text -> Json := fun (s : Text) => objectOf [pair "joint" (jsonText "baseline"), pair "checked" (jsonText s)]
+def result : Json := outcome (identifier "eight") (identifier "guarded")
+def named : Path (Prod Text (Prod Text Text)) (pair (strField result "baseline") (pair (strField result "eight") (strField result "guarded"))) (pair "baseline" (pair "eight" "guarded")) := refl
+def fromEvidence : (Policy -> Script ExitCode) -> Script ExitCode := fun (k : Policy -> Script ExitCode) => option (stopWith "sender-check-setup") (fun (spec : CmdSpec) => scriptBind ProcResult ExitCode (procRun spec b"") (fun (p : ProcResult) => boolIf (checkResult p) (readArchive "sender/votes.json" (fun (j : Json) => option (stopWith "invalid-vote-ids") k (instructions j))) (stopWith "unverified-sender-evidence"))) (cmdSpec [b"/usr/bin/env", b"langc", b"run", b"sender-verify.lang", b"evidenceOnly"] (durationOf 1800000000000) 1024 8192)
+def readCurrent : Policy -> FrameSpec -> Text -> Batch -> Script ExitCode := fun (ds : Policy) (f : FrameSpec) (p : Text) (k : Batch) => readJSON (loadFrom p "questions") (fun (j : Json) => option (stopWith "bad-questions-{p}") (fun (qs : Questions) => readArchive (file p "copy-pool") (fun (r : Json) => option (stopWith "bad-copy-pool-{p}") (answered ds f qs k) (readPacket copying f (compact (schedule f qs)) r))) (readQuestions f j))
+def withFrame : (Policy -> FrameSpec -> Script ExitCode) -> Script ExitCode := fun (k : Policy -> FrameSpec -> Script ExitCode) => fromEvidence (fun (ds : Policy) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "invalid-frame") (fun (f : FrameSpec) => boolIf (frameOK f) (k ds f) (stopWith "expected-delivery")) (readFrame j)))
+def gradeAll : Questions -> Views -> Labels -> Option Json := fun (qs : Questions) (vs : Views) (key : Labels) => bind (grade qs (first vs) key) (fun (a : Json) => bind (grade qs (second vs) key) (fun (b : Json) => some (outcome a b)))

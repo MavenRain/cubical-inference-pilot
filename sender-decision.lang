@@ -1,0 +1,28 @@
+import "sender-groups.lang" (SideId, Queries, futures)
+import "checking.lang" (objectOf, fieldAt, strField, every)
+import "frame-route.lang" (has, unique, project)
+import "frame-schema.lang" (decodeList)
+import "clause-input.lang" (readArchive)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def SideIds : Type 0 := Queries
+def Completions : Type 0 := Prod SideIds (Prod SideIds SideIds)
+def subset : SideIds -> SideIds -> Bool := fun (xs ys : SideIds) => boolAnd (unique xs) (every (project Text Bool (fun (x : Text) => has x ys) xs))
+def nested : SideIds -> Completions -> Bool := fun (xs : SideIds) (c : Completions) => every [unique (cons "" xs), subset (first c) (second (second c)), subset (second (second c)) (first (second c)), subset (first (second c)) xs]
+def example : Completions := pair ["a"] (pair ["b", "a", "c"] ["a", "c"])
+def monotone : Path (List Bool) [nested ["a", "b", "c"] example, nested ["a", "b"] example, nested ["a", "b", "c", "c"] example, nested ["a"] (pair [] (pair [] ["a"])), nested ["a"] (pair ["a"] (pair ["a"] [])), nested ["a"] (pair [] (pair ["a", "a"] []))] [true, false, false, false, false, false] := refl
+
+def names : Json -> Text -> Option SideIds := fun (j : Json) (key : Text) => bind (jsonAsArray (fieldAt j key)) (decodeList Json Text jsonAsText)
+def completed : Json -> Text -> Option SideIds := fun (j : Json) (k : Text) => names (fieldAt j k) "completed"
+def size : SideIds -> Int := fun (xs : SideIds) => natToInt (listLen xs)
+def population : SideIds -> Bool := fun (ids : SideIds) => boolAnd (intEq (size ids) 48) (subset ids futures)
+def cohort : Path (List Bool) [population futures, population (cons "XX01/source" futures), population nil, population (project SideId SideId (fun (_ : SideId) => "HA02/source") futures), population (project SideId SideId (fun (s : SideId) => boolIf (textEq s "HA02/source") "XX01/source" s) futures)] [true, false, false, false, false] := refl
+def values : Json -> Option Completions := fun (j : Json) => bind (names j "sides") (fun (ids : SideIds) => bind (completed j "baseline") (fun (a : SideIds) => bind (completed j "eight") (fun (b : SideIds) => bind (completed j "guarded") (fun (c : SideIds) => boolIf (boolAnd (population ids) (nested ids (pair a (pair b c)))) (some (pair a (pair b c))) none))))
+def totals : Completions -> Json := fun (c : Completions) => objectOf [pair "baseline" (jsonInt (size (first c))), pair "eight" (jsonInt (size (first (second c)))), pair "guarded" (jsonInt (size (second (second c))))]
+def verdict : Bool -> Bool -> Completions -> Bool := fun (safe kept : Bool) (xs : Completions) => every [safe, kept, intLt (size (second (second xs))) (size (first (second xs)))]
+def gain : Path (List Bool) [verdict true true example, verdict true false example, verdict false true example, verdict true true (pair [] (pair ["x"] ["x"]))] [true, false, false, false] := refl
+def counts : Json -> Json := fun (j : Json) => objectOf (project Text (Prod Text Json) (fun (s : Text) => pair s (fieldAt j s)) ["pairs", "requests", "admittedSides", "baseline", "eight", "guarded"])
+def result : Json -> Bool -> Bool -> Completions -> Json := fun (t : Json) (safe kept : Bool) (xs : Completions) => objectOf [pair "schema" (jsonText "sender-summary-v1"), pair "fresh" (counts (fieldAt t "fresh")), pair "matched" (counts (fieldAt t "matched")), pair "independent" (counts (fieldAt t "independent")), pair "controls" (counts (fieldAt t "controls")), pair "futureCompletions" (totals xs), pair "newFalseCompletions" (fieldAt t "newFalseCompletions"), pair "passesBaseline" (jsonBool safe), pair "preservesEight" (jsonBool kept), pair "reducesFalseFuture" (jsonBool (intLt (size (second (second xs))) (size (first (second xs))))), pair "preferGuarded" (jsonBool (verdict safe kept xs))]
+def combine : Json -> Json -> Option Json := fun (t c : Json) => boolIf (boolAnd (textEq (strField t "schema") "sender-transfers-v1") (textEq (strField c "schema") "sender-breakdown-v1")) (bind (jsonAsBool (fieldAt t "passesBaseline")) (fun (safe : Bool) => bind (jsonAsBool (fieldAt t "preservesEight")) (fun (ok : Bool) => bind (values (fieldAt c "futureDispatch")) (fun (xs : Completions) => some (result t safe ok xs))))) none
+def report : Entry := entryOf 67108864 4 (readArchive "sender/transfers.json" (fun (a : Json) => readArchive "sender/breakdown.json" (fun (b : Json) => option (stopWith "missing-decision-evidence") publish (combine a b)))) onBreak

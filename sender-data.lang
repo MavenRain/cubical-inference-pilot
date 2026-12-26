@@ -1,0 +1,27 @@
+import "sender-files.lang" (panels, paths)
+import "sender-bank.lang" (bank)
+import "sender-matched.lang" (labeled)
+import "intent-prepare.lang" (facts, rightSize)
+import "report-key.lang" (Labeled, LabeledPair)
+import "report-sheet.lang" (deal)
+import "report-prepare.lang" (Job, queries, keys, arg, select, assemble, emitPanel, questions, answers)
+import "report-validate.lang" (matches)
+import "clause-input.lang" (readArchive)
+import "frame-route.lang" (has, project)
+import "checking.lang" (objectOf, strField, fieldAt)
+import "synthesis-prompt.lang" (strings)
+import "neural-io.lang" (publish, onBreak)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def parse : Text -> Text -> Option Job := fun (mode p : Text) => boolIf (has p panels) (boolIf (textEq mode "questions") (some (pair queries p)) (boolIf (textEq mode "answers") (some (pair keys p)) none)) none
+def request : List Bytes -> Option Job := fun (xs : List Bytes) => boolIf (rightSize xs) (bind (arg xs 0) (fun (s : Text) => bind (arg xs 1) (parse s))) none
+def options : Path (List (Option Job)) (project (List Bytes) (Option Job) request [[b"questions", b"ha"], [b"answers", b"id"], [b"other", b"hc"], [b"answers", b"cf"], [b"answers", b"regression"], [b"answers", b"ib", b"extra"], [b"questions"], nil]) [some (pair queries "ha"), some (pair keys "id"), none, none, none, none, none, none] := refl
+def withFacts : (Labeled -> Script ExitCode) -> Script ExitCode := fun (k : Labeled -> Script ExitCode) => readArchive "sender/wording.json" (fun (j : Json) => option (stopWith "invalid-ticket-or-name") k (bind labeled (fun (controlled : Labeled) => bind (assemble (deal bank) j) (fun (written : Labeled) => some (listAppend controlled written)))))
+def writePanel : Job -> Script ExitCode := fun (v : Job) => withFacts (fun (xs : Labeled) => emitPanel (first v) (select (second v) xs))
+def panel : Entry := entryOf 33554432 4 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (stopWith "usage") writePanel (request args))) onBreak
+def compareFiles : Labeled -> Text -> Script ExitCode -> Script ExitCode := fun (xs : Labeled) (p : Text) (next : Script ExitCode) => readJSON (first (paths p)) (fun (q : Json) => readJSON (second (paths p)) (fun (a : Json) => boolIf (matches (questions (select p xs)) (answers (select p xs)) q a) next (stopWith "fact-mismatch-{p}")))
+def factSample : Nat -> Option (Prod Text Text) := fun (i : Nat) => bind labeled (fun (xs : Labeled) => bind (listGet xs i) (fun (x : LabeledPair) => some (pair (strField (fieldAt (facts x) "source") "event") (strField (fieldAt (facts x) "target") "event"))))
+def events : Path (List (Option (Prod Text Text))) (project Nat (Option (Prod Text Text)) factSample [0, 1, 12, 38, 48]) [some (pair "dispatched" "departed"), some (pair "planned" "departed"), some (pair "received" "dispatched"), some (pair "departed" "planned"), none] := refl
+def checked : Labeled -> Script ExitCode := fun (xs : Labeled) => fold (compareFiles xs) (publish (objectOf [pair "schema" (jsonText "sender-validated-v1"), pair "matchedToFacts" (strings (project LabeledPair Text first xs)), pair "facts" (jsonArray (project LabeledPair Json facts xs))])) panels
+def validate : Entry := entryOf 33554432 4 (withFacts checked) onBreak

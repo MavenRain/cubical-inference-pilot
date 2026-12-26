@@ -1,0 +1,37 @@
+import "sender-update.lang" (loadFrom, allPanels, readCurrent, withFrame, gradeAll, Policy, Views, Batch)
+import "clause-run.lang" (Candidate, Candidates3, joint, checked, runs)
+import "neural-trial.lang" (agrees, endToEnd, claimFor, Claim3, Trial)
+import "neural-report.lang" (Run3, Runs3)
+import "neural-proof.lang" (proveTransfer, ProofPair)
+import "neural-check.lang" (requireProof, mustPass)
+import "neural-audit.lang" (resultCode)
+import "clause-input.lang" (readLabels)
+import "neural-io.lang" (onBreak, publish)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (project, has)
+import "synthesis-input.lang" (Questions, CaseId)
+import "checking.lang" (objectOf)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def Proofs : Type 0 := List Json
+def After : Type 0 := Proofs -> Proofs -> Proofs -> Script ExitCode
+def Continue : Type 0 := Proofs -> Script ExitCode
+def Verifier : Type 0 := Continue -> Runs3 -> Script ExitCode
+def verifyAll : Verifier -> Views -> After -> Script ExitCode := fun (v : Verifier) (rs : Views) (k : After) => v (fun (a : Proofs) => v (fun (b : Proofs) => v (k a b) (runs checked (second rs))) (runs checked (first rs))) (runs joint (first rs))
+def beforeKeys : Path (Verifier -> Views -> After -> Script ExitCode) verifyAll (fun (v : Verifier) (rs : Views) (k : After) => v (fun (a : Proofs) => v (fun (b : Proofs) => v (k a b) (runs checked (second rs))) (runs checked (first rs))) (runs joint (first rs))) := refl
+def proofRecord : CaseId -> ProofPair -> Json := fun (id : CaseId) (p : ProofPair) => objectOf [pair "id" (jsonText id), pair "errand" (jsonText (first p)), pair "rzk" (jsonText (second p))]
+def claimReady : Trial -> Bool := fun (t : Trial) => boolAnd (agrees t) (option (textEq (resultCode (first (endToEnd t))) "refuse") (fun (_ : Claim3) => true) (claimFor t))
+def certifyOne : CaseId -> Continue -> Proofs -> ProofPair -> Script ExitCode := fun (id : CaseId) (k : Continue) (ps : Proofs) (p : ProofPair) => requireProof id mustPass p (fun (_ : Unit) => k (listAppend ps [proofRecord id p]))
+def verifyOne : Run3 -> Continue -> Continue := fun (r : Run3) (k : Continue) (ps : Proofs) => boolIf (claimReady (second r)) (fun (_ : Unit) => option (k ps) (fun (c : Claim3) => certifyOne (first r) k ps (proveTransfer c)) (claimFor (second r))) (fun (_ : Unit) => stopWith "unproved-circuit-action-{first r}") unit
+def verify : Verifier := fun (k : Continue) (rs : Runs3) => fold verifyOne k rs []
+def Purpose : Type 0 := Sum Unit Unit
+
+def panel : List Bytes -> Option Text := fun (args : List Bytes) => option (bind (bind (listGet args 0) bytesToText) (fun (p : Text) => boolIf (has p allPanels) (some p) none)) (fun (_ : Bytes) => none) (listGet args 1)
+def onePanel : Path (List (Option Text)) (project (List Bytes) (Option Text) panel [nil, [b"ha"], [b"id"], [b"regression"], [b"aa"], [b"ha", b"key"]]) [none, some "ha", some "id", some "regression", none, none] := refl
+def certificatesFor : Json -> After := fun (grammar : Json) (a b c : Proofs) => publish (objectOf [pair "schema" (jsonText "sender-proofs-v1"), pair "grammar" grammar, pair "baseline" (jsonArray a), pair "eight" (jsonArray b), pair "guarded" (jsonArray c)])
+def mark : Text -> Questions -> Views -> After := fun (p : Text) (qs : Questions) (vs : Views) (_ _ _ : Proofs) => readJSON (loadFrom p "answers") (fun (a : Json) => option (stopWith "bad-sender-grades") publish (bind (readLabels qs a) (gradeAll qs vs)))
+def check : Purpose -> Text -> Batch := fun (mode : Purpose) (p : Text) (qs : Questions) (_ : Int) (grammar : Json) (vs : Views) => verifyAll verify vs (either (fun (_ : Unit) => certificatesFor grammar) (fun (_ : Unit) => mark p qs vs) mode)
+def program : Purpose -> Script ExitCode := fun (mode : Purpose) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (stopWith "usage") (fun (p : Text) => withFrame (fun (ds : Policy) (f : FrameSpec) => readCurrent ds f p (check mode p))) (panel args))
+def certificates : Entry := entryOf 134217728 4 (program (inl unit)) onBreak
+def score : Entry := entryOf 134217728 4 (program (inr unit)) onBreak
