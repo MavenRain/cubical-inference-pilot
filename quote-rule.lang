@@ -1,0 +1,62 @@
+import "embedding.lang" (PersonName)
+import "delivery-inference.lang" (Roster)
+import "spans.lang" (Slot, tokenHits, singletonHit, addHit)
+import "checking.lang" (every, objectOf)
+import "inference.lang" (sizedObject, stringAt)
+import "frame-route.lang" (project)
+
+-- The only three events that can support a proposed completion.
+def Event : Type 0 := Sum Unit (Sum Unit Unit)
+def dispatch : Event := inl unit
+def departure : Event := inr (inl unit)
+def receipt : Event := inr (inr unit)
+def Subject : Type 0 := Prod Text Roster
+def Span : Type 0 := Prod Nat Nat
+def Excerpt : Type 0 := Prod Span Text
+def Claim : Type 0 := Prod Event (Prod PersonName Text)
+def Evidence : Type 0 := Prod Event (Prod PersonName Excerpt)
+def Reason : Type 0 := Sum Unit (Sum Unit (Sum Unit Unit))
+def abstained : Reason := inl unit
+def malformed : Reason := inr (inl unit)
+def mismatch : Reason := inr (inr (inl unit))
+def ungrounded : Reason := inr (inr (inr unit))
+def Review : Type 0 := Sum Reason Evidence
+def ResultOf : Type 0 := Sum Unit Review
+def enoughWords : List Slot -> Bool := fun (xs : List Slot) => intLe 2 (natToInt (listLen xs))
+def actor : Roster -> Event -> PersonName := fun (r : Roster) => either (fun (_ : Unit) => first r) (either (fun (_ : Unit) => first (second r)) (fun (_ : Unit) => second (second r)))
+def eventName : Event -> Text := either (fun (_ : Unit) => "dispatch") (either (fun (_ : Unit) => "departure") (fun (_ : Unit) => "receipt"))
+def event : Text -> Option Event := fun (s : Text) => boolIf (textEq s "dispatch") (some dispatch) (boolIf (textEq s "departure") (some departure) (boolIf (textEq s "receipt") (some receipt) none))
+
+-- Align by the unique actor token. Character offsets are half open.
+def boundary : Nat -> List Slot -> Bool := fun (i : Nat) (xs : List Slot) => fold (fun (h : Slot) (ok : Bool) => boolAnd ok (boolOr (intLe (natToInt i) (natToInt (foundStart h))) (intLe (natToInt (foundEnd h)) (natToInt i)))) true xs
+def exact : Text -> Text -> List Slot -> Nat -> Nat -> Option Excerpt := fun (s q : Text) (xs : List Slot) (i j : Nat) => boolIf (every [intLe (natToInt j) (natToInt (textLen s)), boundary i xs, boundary j xs, textEq q (textSlice s i j)]) (some (pair (pair i j) q)) none
+def locate : Text -> Text -> List Slot -> Slot -> Slot -> Option Excerpt := fun (s q : Text) (xs : List Slot) (a b : Slot) => bind (intToNat (intSub (natToInt (foundStart a)) (natToInt (foundStart b)))) (fun (i : Nat) => bind (intToNat (intAdd (natToInt i) (natToInt (textLen q)))) (exact s q xs i))
+-- Grounded roles already passed the reader's name grammar. Match the
+-- actor as a token here without imposing that grammar a second time.
+def sole : List Slot -> PersonName -> Option Slot := fun (xs : List Slot) (name : PersonName) => singletonHit (fold (addHit name) nil xs)
+def anchor : Text -> PersonName -> Text -> List Slot -> List Slot -> Option Excerpt := fun (s a q : Text) (xs ys : List Slot) => boolIf (boolAnd (textEq q (textTrim q)) (enoughWords ys)) (bind (sole xs a) (fun (u : Slot) => bind (sole ys a) (locate s q xs u))) none
+def excerpt : Text -> PersonName -> Text -> Option Excerpt := fun (s a q : Text) => anchor s a q (tokenHits s) (tokenHits q)
+
+def inspect : Subject -> Claim -> Review := fun (s : Subject) (c : Claim) => boolIf (textEq (actor (second s) (first c)) (first (second c))) (option (inl ungrounded) (fun (q : Excerpt) => inr (pair (first c) (pair (first (second c)) q))) (excerpt (first s) (first (second c)) (second (second c)))) (inl mismatch)
+def decide : Subject -> Text -> Text -> Text -> Review := fun (s : Subject) (v a q : Text) => boolIf (every [textEq v "abstain", textEq a "", textEq q ""]) (inl abstained) (option (inl malformed) (fun (e : Event) => inspect s (pair e (pair a q))) (event v))
+def fields : Subject -> Json -> Option Review := fun (s : Subject) (j : Json) => bind (stringAt j "event") (fun (v : Text) => bind (stringAt j "actor") (fun (a : Text) => bind (stringAt j "quote") (fun (q : Text) => some (decide s v a q))))
+def review : Subject -> Json -> Review := fun (s : Subject) (j : Json) => boolIf (sizedObject j 3) (option (inl malformed) (fun (r : Review) => r) (fields s j)) (inl malformed)
+def response : Subject -> Text -> ResultOf := fun (s : Subject) (t : Text) => inr (resultCase JsonErr Json Review (fun (_ : JsonErr) => inl malformed) (review s) (jsonParse t))
+def allowed : ResultOf -> Bool := either (fun (_ : Unit) => false) (either (fun (_ : Reason) => false) (fun (_ : Evidence) => true))
+
+def people : Roster := pair "Ann" (pair "Bea" "Cia")
+def offered : Subject := pair "Ann sent Cia a parcel via Bea." people
+def brief : Text := "Ann sent"
+def atStart : Excerpt := pair (pair 0 8) brief
+def cue : Evidence := pair dispatch (pair "Ann" atStart)
+def hasWords : Path (List Bool) (project Text Bool (fun (s : Text) => enoughWords (tokenHits s)) ["", "Ann!", brief, "Ann sent Cia"]) [false, false, true, true] := refl
+def actorRoles : Path (Roster -> Roster) (fun (r : Roster) => pair (actor r dispatch) (pair (actor r departure) (actor r receipt))) (fun (r : Roster) => pair (first r) (pair (first (second r)) (second (second r)))) := refl
+def excerptAt : Path (List (Option Excerpt)) [excerpt (first offered) "Ann" brief, excerpt "Today, Ann sent it." "Ann" brief, excerpt "Ann sent" "Ann" brief, excerpt "Cia got Ann's parcel." "Cia" "Cia got", excerpt "Bea left, arrival pending." "Bea" "Bea left,"] [some atStart, some (pair (pair 7 15) brief), some atStart, some (pair (pair 0 7) "Cia got"), some (pair (pair 0 9) "Bea left,")] := refl
+def notExact : Path (List (Option Excerpt)) (project Text (Option Excerpt) (excerpt (first offered) "Ann") ["", "Ann", "Ann ", "Ann sen", " Ann sent", "Ann  sent", "Ann shipped", "ann sent", "Ann sent.", "sent Cia", "nn sent", "Ann sent Cia a parc"]) [none, none, none, none, none, none, none, none, none, none, none, none] := refl
+def clipped : Path (List (Option Excerpt)) [excerpt "Ann sends parcels." "Ann" "Ann send", excerpt "JoAnn sent a box." "Ann" brief, excerpt "When Ann sent it." "Ann" "hen Ann sent", excerpt "Ann sent Ann a gift." "Ann" brief, excerpt "Ann's box." "Bea" "Ann's box"] [none, none, none, none, none] := refl
+def sample : Text -> Text -> Text -> Json := fun (e a q : Text) => objectOf [pair "event" (jsonText e), pair "actor" (jsonText a), pair "quote" (jsonText q)]
+def decisionExamples : Path (List Review) (project Json Review (review offered) [sample "dispatch" "Ann" brief, sample "departure" "Ann" brief, sample "receipt" "Cia" brief, sample "dispatch" "Ann" "Ann shipped", sample "dispatch" "ann" brief, sample "abstain" "" "", sample "abstain" "Ann" brief, sample "sent" "Ann" brief, jsonNull, objectOf [pair "event" (jsonText "abstain"), pair "actor" jsonNull, pair "quote" (jsonText "")]]) [inr cue, inl mismatch, inl ungrounded, inl ungrounded, inl mismatch, inl abstained, inl malformed, inl malformed, inl malformed, inl malformed] := refl
+def otherActors : Path (List Review) [review (pair "Bea left with the box." people) (sample "departure" "Bea" "Bea left"), review (pair "Cia got the box." people) (sample "receipt" "Cia" "Cia got")] [inr (pair departure (pair "Bea" (pair (pair 0 8) "Bea left"))), inr (pair receipt (pair "Cia" (pair (pair 0 7) "Cia got")))] := refl
+def change : Path (Evidence -> Reason -> List Bool) (fun (e : Evidence) (r : Reason) => ([allowed (inl unit), allowed (inr (inl r)), allowed (inr (inr e))])) (fun (_ : Evidence) (_ : Reason) => ([false, false, true])) := refl
+def changesOnlyWhenGrounded : Path (List ResultOf) [response offered "bad", response offered "\{}", response offered (jsonPrint (sample "dispatch" "Ann" brief)), response offered (jsonPrint (sample "abstain" "" "")), response offered (jsonPrint (objectOf [pair "event" (jsonText "dispatch"), pair "actor" (jsonText "Ann"), pair "quote" (jsonText brief), pair "why" jsonNull]))] [inr (inl malformed), inr (inl malformed), inr (inr cue), inr (inl abstained), inr (inl malformed)] := refl
+def fullContext : Path (List (Option Excerpt)) [excerpt "Today, Ann sent the parcel." "Ann" "Today, Ann sent", excerpt "Today, Ann sent." "Ann" "Ann sent.", excerpt "Ann sent" "Ann" "Then Ann sent", excerpt "Ann sent" "Ann" "Ann sent it", excerpt "Éli took it." "Éli" "Éli took"] [some (pair (pair 0 15) "Today, Ann sent"), some (pair (pair 7 16) "Ann sent."), none, none, some (pair (pair 0 8) "Éli took")] := refl

@@ -1,0 +1,23 @@
+import "quote-bank.lang" (bank, Voice, Style, voice)
+import "contrast-author.lang" (index, histogram, designs, kinds, kind, group)
+import "report-facts.lang" (Brief, origin, destination)
+import "report-sheet.lang" (Schedule, Assignment, Handout, left, right, line, byTicket, deal, intact)
+import "frame-route.lang" (project)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (objectOf, strField, fieldAt)
+import "output.lang" (stopWith)
+import "neural-io.lang" (onBreak, publish)
+
+def emptyStyle : Style := none
+def style : Schedule -> Handout -> Style := fun (xs : Schedule) (h : Handout) => fold (fun (a : Assignment) (rest : Style) => boolIf (boolOr (intEq (first (left a)) (first h)) (intEq (first (right a)) (first h))) (voice (first a) (second h)) rest) emptyStyle xs
+def specify : Voice -> Text := either (fun (_ : Unit) => "arrangement") (either (fun (_ : Unit) => "promise") (fun (_ : Unit) => "schedule"))
+def individual : Schedule -> Handout -> Text := fun (xs : Schedule) (h : Handout) => option (line h) (fun (v : Voice) => "{line h} {specify v}") (style xs h)
+def assignedCard : Nat -> Option Text := fun (n : Nat) => bind (listGet (deal bank) n) (fun (a : Assignment) => some (individual (deal bank) (right a)))
+
+def packet : Schedule -> Json := fun (xs : Schedule) => objectOf [pair "schema" (jsonText "quote-assignments-v1"), pair "cards" (strings (project Handout Text (individual xs) (byTicket xs))), pair "pairs" (jsonArray (project Assignment Json index xs)), pair "source" (histogram kinds (project Brief Text (fun (b : Brief) => kind (origin b)) bank)), pair "target" (histogram kinds (project Brief Text (fun (b : Brief) => kind (destination b)) bank)), pair "design" (histogram designs (project Brief Text group bank))]
+def example : Json := packet (deal bank)
+def assigned : Json -> Nat -> Json := fun (j : Json) (n : Nat) => option jsonNull (fun (x : Json) => x) (bind (jsonAsArray (fieldAt j "pairs")) (fun (xs : List Json) => listGet xs n))
+def assignments : Entry := entryOf 16777216 4 (boolIf (intact (deal bank)) (publish example) (stopWith "invalid-assignments")) onBreak
+
+def styleBound : Path (List (Option Text)) [assignedCard 0, assignedCard 7, assignedCard 8, assignedCard 47, assignedCard 48] [some "225 dispatched zither Rita Caleb Hazel", some "103 planned cornet Damon Jill Sasha promise", some "209 planned cauldron Nia Graham Lydia schedule", some "167 negated vest Faye Gary Kevin", none] := refl
+def issued : Path (Prod Json (Prod Text Json)) (pair (assigned example 0) (pair (strField (assigned example 47) "id") (assigned example 48))) (pair (objectOf [pair "id" (jsonText "KA01"), pair "source" (jsonInt 172), pair "target" (jsonInt 225)]) (pair "KD12" jsonNull)) := refl

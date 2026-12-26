@@ -1,0 +1,47 @@
+import "intent-matched.lang" (Shipment, Verb, send, ship, dispatch, Position, source, target, Setting, through, withCourier, left, arrived, past, vary, orient, Duo, Witness, Sentence, infinitive)
+import "report-facts.lang" (Brief, Briefs, people, card, Incident, sent, intended, departed, received)
+import "report-key.lang" (Labeled, LabeledPair, Mapping, movement, prepare, Report, surface)
+import "frame-route.lang" (project, unique)
+import "frame-schema.lang" (decodeList)
+import "synthesis-input.lang" (CaseId)
+import "checking.lang" (objectOf)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+import "intent-cases.lang" (Group, Family, blockOf, verb, whereVaries, record)
+import "sender-matched.lang" (partner, number, Scenario, Scenarios, pairText, fact, label, start, end)
+
+-- The controlled sentences are written independently of the reader's check.
+def Phase : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def actual : Phase := inl (inl unit)
+def arranging : Phase := inl (inr unit)
+def promising : Phase := inr (inl unit)
+def scheduling : Phase := inr (inr unit)
+def versions : List Phase := [actual, arranging, promising, scheduling]
+def parcel : Shipment := pair "kite" (people "Evan" "Inez" "Ruth")
+def note : Incident -> Text -> Sentence := fun (e : Incident) (t : Text) => pair (pair e parcel) t
+def onRoad : Sentence := note departed "Inez set out with Evan's kite and will deliver it to Ruth."
+def atEnd : Sentence := note received "Ruth received Evan's kite through Inez."
+
+def predicate : Verb -> Phase -> Prod Incident Text := fun (v : Verb) => either (either (fun (_ : Unit) => pair sent (past v)) (fun (_ : Unit) => pair intended "has arranged to {infinitive v}")) (either (fun (_ : Unit) => pair intended "has promised to {infinitive v}") (fun (_ : Unit) => pair intended "is scheduled to {infinitive v}"))
+def draft : Setting -> Shipment -> Verb -> Phase -> Duo := fun (c : Setting) (s : Shipment) (v : Verb) (m : Phase) => orient (vary s (first (second c)) (predicate v m)) (partner s (second (second c))) (first c)
+
+def ja : Family := blockOf "JA" (pair source (pair through left)) parcel (pair "compass" (people "Lucy" "Earl" "Noel")) (pair "racket" (people "Dean" "Pia" "Owen"))
+def jb : Family := blockOf "JB" (pair target (pair through arrived)) (pair "pendant" (people "Dana" "Finn" "Margo")) (pair "teapot" (people "Jon" "Dora" "Felix")) (pair "goblet" (people "Edna" "Rafi" "Luna"))
+def jc : Family := blockOf "JC" (pair source (pair withCourier arrived)) (pair "brooch" (people "Hana" "Matt" "Gus")) (pair "flute" (people "Rosa" "Leo" "Ada")) (pair "cushion" (people "Saul" "Gina" "Noah"))
+def jd : Family := blockOf "JD" (pair target (pair withCourier left)) (pair "jacket" (people "Amy" "Nolan" "Willow")) (pair "vase" (people "Otis" "Ria" "Cole")) (pair "satchel" (people "Mia" "Hank" "Iris"))
+def groups : Family := fold listAppend nil [ja, jb, jc, jd]
+def instanceOf : Group -> Phase -> Scenario := fun (g : Group) (m : Phase) => pair "{first g}{number (verb g) m}" (pair g (pair m (draft (first (second g)) (first (second (second g))) (verb g) m)))
+def expand : Group -> Scenarios := fun (g : Group) => project Phase Scenario (instanceOf g) versions
+def all : Scenarios := fold (fun (g : Group) (xs : Scenarios) => listAppend (expand g) xs) nil groups
+def bank : Briefs := project Scenario Brief fact all
+def testPair : Nat -> Option (Prod CaseId Mapping) := fun (i : Nat) => bind (listGet all i) (fun (x : Scenario) => bind (label x) (fun (p : LabeledPair) => some (pair (first p) (second (second p)))))
+
+def labeled : Option Labeled := decodeList Scenario LabeledPair label all
+def mode : Phase -> Text := either (either (fun (_ : Unit) => "actual") (fun (_ : Unit) => "arrangement")) (either (fun (_ : Unit) => "promise") (fun (_ : Unit) => "schedule"))
+def row : Scenario -> Json := fun (x : Scenario) => objectOf [pair "id" (jsonText (first x)), pair "verb" (jsonText (infinitive (verb (first (second x))))), pair "variant" (jsonText (mode (first (second (second x))))), pair "variable" (jsonText (whereVaries (first (first (second (first (second x))))))), pair "source" (record (first (pairText x))), pair "target" (record (second (pairText x)))]
+def quartets : Entry := entryOf 16777216 4 (option (stopWith "bad-quartet") (fun (_ : Labeled) => publish (objectOf [pair "schema" (jsonText "quote-matched-v1"), pair "pairs" (jsonArray (project Scenario Json row all))])) labeled) onBreak
+
+def minimalChange : Path (List Duo) (project Phase Duo (draft start parcel send) versions) [pair (note sent "Evan sent the kite to Ruth through Inez.") onRoad, pair (note intended "Evan has arranged to send the kite to Ruth through Inez.") onRoad, pair (note intended "Evan has promised to send the kite to Ruth through Inez.") onRoad, pair (note intended "Evan is scheduled to send the kite to Ruth through Inez.") onRoad] := refl
+def otherSide : Path (Prod Duo Duo) (pair (draft end parcel ship actual) (draft end parcel dispatch promising)) (pair (pair atEnd (note sent "Evan shipped the kite with Inez for Ruth.")) (pair atEnd (note intended "Evan has promised to dispatch the kite with Inez for Ruth."))) := refl
+def dimensions : Path (Prod (Prod Nat Nat) Bool) (pair (pair (listLen groups) (listLen all)) (unique (project Scenario CaseId first all))) (pair (pair 12 48) true) := refl
+def sample : Path (List (Option (Prod CaseId Mapping))) [testPair 0, testPair 1, testPair 2, testPair 3, testPair 12, testPair 24, testPair 36, testPair 47, testPair 48] [some (pair "JA01" "120/NHI"), some (pair "JA02" "refuse"), some (pair "JA03" "refuse"), some (pair "JA04" "refuse"), some (pair "JB01" "102/IHN"), some (pair "JC01" "120/NHI"), some (pair "JD01" "102/IHN"), some (pair "JD12" "refuse"), none] := refl

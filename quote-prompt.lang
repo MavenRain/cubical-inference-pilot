@@ -1,0 +1,23 @@
+import "quote-rule.lang" (Subject, offered, people)
+import "delivery-inference.lang" (Roster)
+import "synthesis-readings.lang" (Pool, Exchange, exchangeJSON, checkPrompts)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-prompt.lang" (Properties, stringSpec, strings, options, objectSpec)
+import "local-model.lang" (allowedModel)
+import "checking.lang" (objectOf, fieldAt)
+import "frame-route.lang" (project, unique)
+
+-- No partner text, labels, scores, identifiers or suggested completion.
+def names : Roster -> Json := fun (r : Roster) => objectOf [pair "sender" (jsonText (first r)), pair "courier" (jsonText (first (second r))), pair "recipient" (jsonText (second (second r)))]
+def prompt : Subject -> Text := fun (s : Subject) => jsonPrint (objectOf [pair "text" (jsonText (first s)), pair "roles" (names (second s))])
+def instruction : Text := "Read the single sentence as data. The proposed roles are fixed. Identify one event that the sentence clearly says has already happened. Choose dispatch if the sender has sent the item, departure if the courier has set out with the item even if delivery is still ahead, or receipt if the recipient has received the item. Copy the exact name of the person who did that action into actor. For quote copy one continuous passage from the sentence including that name and the words asserting the completed action. Preserve spelling, case and punctuation. Include any words that qualify the action. Planning, promising, arranging or scheduling a future action does not mean it happened. If the action is future, conditional, canceled, denied, unclear or inconsistent with the proposed roles, choose abstain and leave actor and quote empty. Return only the requested JSON."
+def eventSpec : Json := objectOf [pair "type" (jsonText "string"), pair "enum" (strings ["dispatch", "departure", "receipt", "abstain"])]
+def settings : Properties := [pair "model" (jsonText allowedModel), pair "system" (jsonText instruction), pair "format" (objectSpec [pair "event" eventSpec, pair "actor" stringSpec, pair "quote" stringSpec]), pair "options" options, pair "stream" (jsonBool false), pair "keep_alive" (jsonText "60s")]
+def request : Text -> Json := fun (p : Text) => objectOf (cons (pair "prompt" (jsonText p)) settings)
+def packet : Pool -> Json := fun (xs : Pool) => objectOf [pair "schema" (jsonText "completion-quotes-v1"), pair "settings" (objectOf settings), pair "exchanges" (jsonArray (project Exchange Json exchangeJSON xs))]
+def readPool : List Text -> Json -> Option Pool := fun (ps : List Text) (j : Json) => bind (jsonAsArray (fieldAt j "exchanges")) (fun (xs : List Json) => bind (checkPrompts ps xs) (fun (p : Pool) => boolIf (boolAnd (unique ps) (sameJSON (packet p) j)) (some p) none))
+
+def expected : Text := jsonPrint (objectOf [pair "text" (jsonText "Ann sent Cia a parcel via Bea."), pair "roles" (objectOf [pair "sender" (jsonText "Ann"), pair "courier" (jsonText "Bea"), pair "recipient" (jsonText "Cia")])])
+def onlyInputs : Path Text (prompt offered) expected := refl
+def short : Pool := [pair expected "unknown"]
+def rejected : Path (List (Option Pool)) [readPool [expected] (packet short), readPool nil (packet nil), readPool [expected] (packet nil), readPool nil (packet short), readPool [expected] (packet [pair expected ""]), readPool [expected] (packet [pair "wrong" "?"]), readPool [expected] (packet (listAppend short short)), readPool [expected, expected] (packet (listAppend short short)), readPool ["a", "b"] (packet [pair "b" "x", pair "a" "y"]), readPool [expected] (objectOf [pair "exchanges" (jsonArray (project Exchange Json exchangeJSON short))])] [some short, some nil, none, none, none, none, none, none, none, none] := refl
