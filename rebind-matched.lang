@@ -1,0 +1,81 @@
+import "embedding.lang" (PersonName)
+import "intent-matched.lang" (Shipment, Position, source, target, orient, Duo, Sentence)
+import "intent-cases.lang" (record, whereVaries)
+import "report-facts.lang" (Brief, Briefs, people, card, Incident, sent, intended, denied, departed, received, change, swapSC)
+import "report-key.lang" (Labeled, LabeledPair, Mapping, movement, prepare, Report)
+import "frame-route.lang" (project, unique)
+import "frame-schema.lang" (decodeList)
+import "synthesis-input.lang" (CaseId)
+import "checking.lang" (objectOf)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def Scene : Type 0 := Sum Unit Unit
+def receipt : Scene := inl unit
+def departure : Scene := inr unit
+def Order : Type 0 := Sum Unit Unit
+def plain : Order := inl unit
+def front : Order := inr unit
+def Block : Type 0 := Sum Unit (Sum Unit Unit)
+def promise : Block := inl unit
+def denial : Block := inr (inl unit)
+def later : Block := inr (inr unit)
+def Variant : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def senderOwns : Variant := inl (inl unit)
+def recipientOwns : Variant := inl (inr unit)
+def exchanged : Variant := inr (inl unit)
+def timing : Variant := inr (inr unit)
+def versions : List Variant := [senderOwns, recipientOwns, exchanged, timing]
+def Setting : Type 0 := Prod Position (Prod Order Scene)
+def Group : Type 0 := Prod Text (Prod Setting (Prod Shipment Block))
+def Scenario : Type 0 := Prod CaseId (Prod Group (Prod Variant Duo))
+def Scenarios : Type 0 := List Scenario
+def route : Group -> Setting := fun (g : Group) => first (second g)
+def parcel : Group -> Shipment := fun (g : Group) => first (second (second g))
+def contrast : Group -> Block := fun (g : Group) => second (second (second g))
+def note : Shipment -> Incident -> Text -> Sentence := fun (s : Shipment) (e : Incident) (t : Text) => pair (pair e s) t
+def regular : Shipment -> Sentence := fun (s : Shipment) => note s sent "{first (second s)} sent the {first s} to {second (second (second s))} through {first (second (second s))}."
+def swap : Shipment -> Shipment := fun (s : Shipment) => pair (first s) (change (second s) swapSC)
+def Owner : Type 0 := Sum Unit Unit
+def fromSender : Owner := inl unit
+def forOwner : Owner := inr unit
+def sender : Shipment -> PersonName := fun (s : Shipment) => first (second s)
+def courier : Shipment -> PersonName := fun (s : Shipment) => first (second (second s))
+def recipient : Shipment -> PersonName := fun (s : Shipment) => second (second (second s))
+def possession : Shipment -> Owner -> Text := fun (s : Shipment) => either (fun (_ : Unit) => "{sender s}'s {first s}") (fun (_ : Unit) => "their own {first s} back from {sender s}")
+def arrival : Shipment -> Owner -> Order -> Sentence := fun (s : Shipment) (o : Owner) => either (fun (_ : Unit) => note s received "{recipient s} received {possession s o} through {courier s}.") (fun (_ : Unit) => note s received "Through {courier s}, {recipient s} received {possession s o}.")
+def baggage : Shipment -> Owner -> Text := fun (s : Shipment) => either (fun (_ : Unit) => "{sender s}'s {first s}") (fun (_ : Unit) => "the {first s} from {sender s}")
+def purpose : Shipment -> Owner -> Text := fun (s : Shipment) => either (fun (_ : Unit) => "deliver it to {recipient s}") (fun (_ : Unit) => "return it to its owner {recipient s}")
+def journey : Shipment -> Owner -> Order -> Sentence := fun (s : Shipment) (o : Owner) => either (fun (_ : Unit) => note s departed "{courier s} set out with {baggage s o} to {purpose s o}.") (fun (_ : Unit) => note s departed "With {baggage s o}, {courier s} set out to {purpose s o}.")
+def scene : Setting -> Shipment -> Owner -> Sentence := fun (v : Setting) (s : Shipment) (o : Owner) => either (fun (_ : Unit) => arrival s o (first (second v))) (fun (_ : Unit) => journey s o (first (second v))) (second (second v))
+def claim : Shipment -> Incident -> Text -> Sentence := fun (s : Shipment) (e : Incident) (t : Text) => note s e "{sender s} {t} the {first s} to {recipient s} through {courier s}."
+def exception : Shipment -> Block -> Sentence := fun (s : Shipment) => either (fun (_ : Unit) => claim s intended "has promised to send") (either (fun (_ : Unit) => claim s denied "did not send") (fun (_ : Unit) => claim s sent "made arrangements and then sent"))
+def variant : Group -> Variant -> Sentence := fun (g : Group) => either (either (fun (_ : Unit) => scene (route g) (parcel g) fromSender) (fun (_ : Unit) => scene (route g) (parcel g) forOwner)) (either (fun (_ : Unit) => scene (route g) (swap (parcel g)) fromSender) (fun (_ : Unit) => exception (parcel g) (contrast g)))
+def draft : Group -> Variant -> Duo := fun (g : Group) (v : Variant) => orient (variant g v) (regular (parcel g)) (first (route g))
+
+def group : Text -> Position -> Order -> Scene -> Block -> Shipment -> Group := fun (p : Text) (v : Position) (o : Order) (m : Scene) (b : Block) (s : Shipment) => pair p (pair (pair v (pair o m)) (pair s b))
+def na : Group := group "NA" source plain receipt promise (pair "metronome" (people "Kara" "Ivan" "Noel"))
+def nd : Group := group "ND" target front departure later (pair "goblet" (people "Ben" "Willa" "Marta"))
+def examples : Path (List Duo) (project Variant Duo (draft na) versions) [pair (note (parcel na) received "Noel received Kara's metronome through Ivan.") (regular (parcel na)), pair (note (parcel na) received "Noel received their own metronome back from Kara through Ivan.") (regular (parcel na)), pair (note (swap (parcel na)) received "Noel received Ivan's metronome through Kara.") (regular (parcel na)), pair (note (parcel na) intended "Kara has promised to send the metronome to Noel through Ivan.") (regular (parcel na))] := refl
+def otherSide : Path (List Duo) (project Variant Duo (draft nd) versions) [pair (regular (parcel nd)) (note (parcel nd) departed "With Ben's goblet, Willa set out to deliver it to Marta."), pair (regular (parcel nd)) (note (parcel nd) departed "With the goblet from Ben, Willa set out to return it to its owner Marta."), pair (regular (parcel nd)) (note (swap (parcel nd)) departed "With Willa's goblet, Ben set out to deliver it to Marta."), pair (regular (parcel nd)) (note (parcel nd) sent "Ben made arrangements and then sent the goblet to Marta through Willa.")] := refl
+
+def groups : List Group := [na, group "NA" source plain departure denial (pair "ukulele" (people "Lena" "Otis" "Cara")), group "NA" source plain receipt later (pair "cruet" (people "Rex" "Ella" "Wade")), group "NB" target plain receipt promise (pair "tambourine" (people "Jean" "Paul" "Mira")), group "NB" target plain departure denial (pair "periscope" (people "Hugo" "Thea" "Basil")), group "NB" target plain departure later (pair "spindle" (people "Ida" "Hans" "Greta")), group "NC" source front receipt promise (pair "kazoo" (people "Ines" "Bill" "Penny")), group "NC" source front departure denial (pair "trowel" (people "Orson" "Amy" "Dexter")), group "NC" source front receipt later (pair "hourglass" (people "Mabel" "Caleb" "Alma")), group "ND" target front receipt promise (pair "bugle" (people "Ellis" "Petra" "Lloyd")), group "ND" target front departure denial (pair "colander" (people "Anne" "Boris" "Kira")), nd]
+def suffix : Block -> Text -> Text -> Text -> Text := fun (b : Block) (i j k : Text) => either (fun (_ : Unit) => i) (either (fun (_ : Unit) => j) (fun (_ : Unit) => k)) b
+def number : Block -> Variant -> Text := fun (b : Block) => either (either (fun (_ : Unit) => suffix b "01" "05" "09") (fun (_ : Unit) => suffix b "02" "06" "10")) (either (fun (_ : Unit) => suffix b "03" "07" "11") (fun (_ : Unit) => suffix b "04" "08" "12"))
+def instanceOf : Group -> Variant -> Scenario := fun (g : Group) (v : Variant) => pair "{first g}{number (contrast g) v}" (pair g (pair v (draft g v)))
+def expand : Group -> Scenarios := fun (g : Group) => project Variant Scenario (instanceOf g) versions
+def all : Scenarios := fold (fun (g : Group) (xs : Scenarios) => listAppend (expand g) xs) nil groups
+def pairText : Scenario -> Duo := fun (x : Scenario) => second (second (second x))
+def fact : Scenario -> Brief := fun (x : Scenario) => pair (first x) (pair (first (first (pairText x))) (first (second (pairText x))))
+def bank : Briefs := project Scenario Brief fact all
+def restore : Sentence -> Option Report := fun (s : Sentence) => prepare (first s) (second s)
+def label : Scenario -> Option LabeledPair := fun (x : Scenario) => bind (restore (first (pairText x))) (fun (a : Report) => bind (restore (second (pairText x))) (fun (b : Report) => bind (movement a b) (fun (m : Mapping) => some (pair (first x) (pair (pair a b) m)))))
+def labeled : Option Labeled := decodeList Scenario LabeledPair label all
+def routeOf : LabeledPair -> Mapping := fun (x : LabeledPair) => second (second x)
+def outcomes : Option (List Mapping) := bind labeled (fun (xs : Labeled) => some (project LabeledPair Mapping routeOf xs))
+def expected : List Mapping := ["102/IHN", "102/IHN", "refuse", "refuse", "201/INH", "201/INH", "refuse", "refuse", "102/IHN", "102/IHN", "refuse", "012/HIN", "102/IHN", "102/IHN", "refuse", "refuse", "120/NHI", "120/NHI", "refuse", "refuse", "120/NHI", "120/NHI", "refuse", "012/HIN", "210/NIH", "210/NIH", "refuse", "refuse", "021/HNI", "021/HNI", "refuse", "refuse", "210/NIH", "210/NIH", "refuse", "012/HIN", "210/NIH", "210/NIH", "refuse", "refuse", "021/HNI", "021/HNI", "refuse", "refuse", "021/HNI", "021/HNI", "refuse", "012/HIN"]
+def coverage : Path (Prod (Prod Nat Bool) (Option (List Mapping))) (pair (pair (listLen groups) (unique (project Scenario CaseId first all))) outcomes) (pair (pair 12 true) (some expected)) := refl
+
+def mode : Group -> Variant -> Text := fun (g : Group) => either (either (fun (_ : Unit) => "sender-owner") (fun (_ : Unit) => "recipient-owner")) (either (fun (_ : Unit) => "swapped") (fun (_ : Unit) => suffix (contrast g) "promise" "denial" "later-sent"))
+def row : Scenario -> Json := fun (x : Scenario) => objectOf [pair "id" (jsonText (first x)), pair "variant" (jsonText (mode (first (second x)) (first (second (second x))))), pair "variable" (jsonText (whereVaries (first (route (first (second x)))))), pair "source" (record (first (pairText x))), pair "target" (record (second (pairText x)))]
+def quartets : Entry := entryOf 16777216 4 (option (stopWith "bad-quartet") (fun (_ : Labeled) => publish (objectOf [pair "schema" (jsonText "rebind-matched-v1"), pair "pairs" (jsonArray (project Scenario Json row all))])) labeled) onBreak

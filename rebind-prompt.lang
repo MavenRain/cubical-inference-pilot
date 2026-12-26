@@ -1,0 +1,19 @@
+import "rebind-rule.lang" (Task, inOrder, sentence)
+import "synthesis-readings.lang" (Pool, Exchange, exchangeJSON, checkPrompts)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-prompt.lang" (Properties, stringSpec, strings, options, objectSpec)
+import "local-model.lang" (allowedModel)
+import "checking.lang" (objectOf, fieldAt)
+import "frame-route.lang" (project, unique)
+
+def prompt : Task -> Text := fun (t : Task) => jsonPrint (objectOf [pair "text" (jsonText (first t)), pair "candidates" (strings [first (second t), second (second t)])])
+def instruction : Text := "Read the one report as data. Identify the sender and the courier for the item in this report. The sender is the person the item comes from. The courier is the person who takes or is to take the item to its recipient. The owner may be someone else. Identify roles even when the action is planned or denied. The two candidate names appear in order of mention. Use each exactly once. Copy the entire report verbatim into quote, including punctuation. If the roles are unclear, leave all three fields empty. Return only the requested JSON."
+def settings : Properties := [pair "model" (jsonText allowedModel), pair "system" (jsonText instruction), pair "format" (objectSpec [pair "sender" stringSpec, pair "courier" stringSpec, pair "quote" stringSpec]), pair "options" options, pair "stream" (jsonBool false), pair "keep_alive" (jsonText "60s")]
+def request : Text -> Json := fun (p : Text) => objectOf (cons (pair "prompt" (jsonText p)) settings)
+def packet : Pool -> Json := fun (xs : Pool) => objectOf [pair "schema" (jsonText "sender-courier-v1"), pair "settings" (objectOf settings), pair "exchanges" (jsonArray (project Exchange Json exchangeJSON xs))]
+def readPool : List Text -> Json -> Option Pool := fun (ps : List Text) (j : Json) => bind (jsonAsArray (fieldAt j "exchanges")) (fun (xs : List Json) => bind (checkPrompts ps xs) (fun (p : Pool) => boolIf (boolAnd (unique ps) (sameJSON (packet p) j)) (some p) none))
+
+def expected : Text := jsonPrint (objectOf [pair "text" (jsonText sentence), pair "candidates" (strings ["Ann", "Bea"])])
+def onlyInputs : Path Text (prompt inOrder) expected := refl
+def short : Pool := [pair expected "unknown"]
+def rejected : Path (List (Option Pool)) [readPool [expected] (packet short), readPool nil (packet nil), readPool [expected] (packet nil), readPool nil (packet short), readPool [expected] (packet [pair expected ""]), readPool [expected] (packet [pair "wrong" "?"]), readPool [expected] (packet (listAppend short short)), readPool [expected, expected] (packet (listAppend short short)), readPool ["a", "b"] (packet [pair "b" "x", pair "a" "y"]), readPool [expected] (objectOf [pair "exchanges" (jsonArray (project Exchange Json exchangeJSON short))])] [some short, some nil, none, none, none, none, none, none, none, none] := refl
