@@ -1,0 +1,32 @@
+import "rebind-files.lang" (panels)
+import "ranking-verify.lang" (Run)
+import "neural-verify.lang" (verifyJobs)
+import "neural-io.lang" (onBreak)
+import "output.lang" (stopWith)
+import "frame-route.lang" (project)
+
+def groups : List Text := listAppend panels ["regression"]
+def file : Text -> Bytes := fun (name : Text) => textToBytes "rebind/{name}.json"
+def job : Text -> Text -> Text -> List Bytes -> Run := fun (name moduleName method : Text) (args : List Bytes) => pair (file name) (listAppend [b"/usr/bin/env", b"langc", b"run", textToBytes "rebind-{moduleName}.lang", textToBytes method] args)
+def generate : Text -> List Run -> List Run := fun (p : Text) (rest : List Run) => cons (job "{p}-questions" "data" "panel" [b"questions", textToBytes p]) (cons (job "{p}-answers" "data" "panel" [b"answers", textToBytes p]) rest)
+def anchors : Run := pair (file "anchors") [b"/usr/bin/env", b"langc", b"run", b"future-prompt.lang", b"reference"]
+def before : List Run := cons (job "assignments" "author" "assignments" nil) (cons (job "matched" "matched" "quartets" nil) (fold generate [job "validated" "data" "validate" nil, job "design" "history" "audit" nil, anchors] panels))
+def role : List Run := [job "initial" "initial" "prepare" nil, job "role-requests" "roles" "prepare" nil]
+def changed : List Run := listAppend role [job "role-votes" "roles" "decide" nil]
+def guarded : List Run := listAppend changed [job "plan" "plan" "prepare" nil, job "request" "votes" "prepare" nil, job "binding" "cosine" "seal" nil, job "cosines" "cosine" "cosines" nil, job "guarded" "votes" "decide" nil, job "requests" "review" "prepare" nil]
+def evidence : List Run := listAppend guarded [job "named-votes" "review" "verify" nil]
+def prove : Text -> Run := fun (p : Text) => job "{p}-proofs" "study" "certificates" [textToBytes p]
+def score : Text -> Run := fun (p : Text) => job "{p}-results" "study" "score" [textToBytes p]
+def after : List Run := listAppend (project Text Run prove groups) (listAppend (project Text Run score groups) [job "transfers" "compare" "summarize" nil, job "observations" "audit" "report" nil, job "coverage" "coverage" "measure" nil, job "summary" "decision" "report" nil])
+def archive : List Run := listAppend before (listAppend evidence after)
+def selected : Path (List Bytes) (project Run Bytes first evidence) [b"rebind/initial.json", b"rebind/role-requests.json", b"rebind/role-votes.json", b"rebind/plan.json", b"rebind/request.json", b"rebind/binding.json", b"rebind/cosines.json", b"rebind/guarded.json", b"rebind/requests.json", b"rebind/named-votes.json"] := refl
+def atRun : Nat -> Option Run := fun (i : Nat) => listGet archive i
+def order : Path (Prod Nat (List (Option Run))) (pair (listLen archive) (project Nat (Option Run) atRun [0, 1, 17, 18, 20, 21, 23, 30, 31, 39, 40, 48, 49, 52, 53])) (pair 53 [some (job "assignments" "author" "assignments" nil), some (job "matched" "matched" "quartets" nil), some (job "od-answers" "data" "panel" [b"answers", b"od"]), some (job "validated" "data" "validate" nil), some anchors, some (job "initial" "initial" "prepare" nil), some (job "role-votes" "roles" "decide" nil), some (job "named-votes" "review" "verify" nil), some (prove "na"), some (prove "regression"), some (score "na"), some (score "regression"), some (job "transfers" "compare" "summarize" nil), some (job "summary" "decision" "report" nil), none]) := refl
+
+def verify : List Run -> Script ExitCode := fun (rs : List Run) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifyJobs rs) (stopWith "usage"))
+def inputsOnly : Entry := entryOf 134217728 4 (verify before) onBreak
+def rolesOnly : Entry := entryOf 134217728 4 (verify role) onBreak
+def changedOnly : Entry := entryOf 134217728 4 (verify changed) onBreak
+def guardedOnly : Entry := entryOf 134217728 4 (verify guarded) onBreak
+def evidenceOnly : Entry := entryOf 134217728 4 (verify evidence) onBreak
+def replayAll : Entry := entryOf 134217728 4 (verify archive) onBreak

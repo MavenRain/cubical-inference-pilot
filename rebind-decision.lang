@@ -1,0 +1,45 @@
+import "clause-input.lang" (readArchive)
+import "frame-route.lang" (project, unique)
+import "frame-schema.lang" (decodeList)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (objectOf, strField, fieldAt, every)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def PairIds : Type 0 := List Text
+def SideIds : Type 0 := List Text
+def Counts : Type 0 := Prod Nat Nat
+def Progress : Type 0 := Prod Counts Counts
+def Regressions : Type 0 := Prod (Prod PairIds PairIds) (Prod PairIds SideIds)
+def Sample : Type 0 := Prod Progress Regressions
+def fewer : Counts -> Bool := fun (p : Counts) => intLt (natToInt (second p)) (natToInt (first p))
+def more : Counts -> Bool := fun (p : Counts) => intLt (natToInt (first p)) (natToInt (second p))
+def improved : Progress -> Bool := fun (p : Progress) => boolAnd (fewer (first p)) (more (second p))
+def noneNew : List Text -> Bool := fun (xs : List Text) => intEq (natToInt (listLen xs)) 0
+def safe : Regressions -> Bool := fun (v : Regressions) => every [noneNew (first (first v)), noneNew (second (first v)), noneNew (first (second v)), noneNew (second (second v))]
+def pass : Sample -> Bool := fun (s : Sample) => boolAnd (improved (first s)) (safe (second s))
+def clean : Regressions := pair (pair nil nil) (pair nil nil)
+def gain : Progress := pair (pair 3 1) (pair 0 1)
+def success : Sample := pair gain clean
+def fewerOnly : Sample := pair (pair (pair 3 2) (pair 1 1)) clean
+def moreOnly : Sample := pair (pair (pair 3 3) (pair 1 2)) clean
+def strict : Path (List Bool) (project Sample Bool pass [success, fewerOnly, moreOnly, pair (pair (pair 1 3) (pair 2 1)) clean, pair gain (pair (pair ["loss"] nil) (pair nil nil)), pair gain (pair (pair nil ["false"]) (pair nil nil)), pair gain (pair (pair nil nil) (pair ["mistaken"] nil)), pair gain (pair (pair nil nil) (pair nil ["false/source"]))]) [true, false, false, false, false, false, false, false] := refl
+def prefer : Sample -> Sample -> Sample -> Bool -> Bool := fun (m i c : Sample) (controlsPass : Bool) => every [pass m, pass i, safe (second c), controlsPass]
+def trial : Sample -> Sample -> Bool := fun (m i : Sample) => prefer m i moreOnly true
+def separate : Path (List Bool) [trial success success, trial success moreOnly, trial fewerOnly success, prefer success success success false, prefer success success (pair gain (pair (pair ["lost"] nil) (pair nil nil))) true] [true, false, false, false, false] := refl
+
+def names : Json -> Text -> Option (List Text) := fun (j : Json) (k : Text) => bind (jsonAsArray (fieldAt j k)) (decodeList Json Text jsonAsText)
+def reversals : Json -> Text -> Option SideIds := fun (a : Json) (k : Text) => names (fieldAt a k) "reversals"
+def scale : Json -> Option Counts := fun (t : Json) => bind (bind (jsonAsInt (fieldAt (fieldAt t "named") "faithfulTransfers")) intToNat) (fun (n : Nat) => bind (bind (jsonAsInt (fieldAt (fieldAt t "rebound") "faithfulTransfers")) intToNat) (fun (r : Nat) => some (pair n r)))
+def progress : Json -> Json -> Option Progress := fun (t a : Json) => bind (reversals a "named") (fun (n : SideIds) => bind (reversals a "rebound") (fun (r : SideIds) => bind (scale t) (fun (p : Counts) => some (pair (pair (listLen n) (listLen r)) p))))
+def risks : Json -> Json -> Option Regressions := fun (d a : Json) => bind (names (fieldAt d "faithfulTransfers") "beforeOnly") (fun (lost : PairIds) => bind (names (fieldAt d "falseTransfers") "afterOnly") (fun (bad : PairIds) => bind (names (fieldAt d "approvedWithReadingError") "afterOnly") (fun (wrong : PairIds) => bind (names a "newFalseCompletions") (fun (xs : SideIds) => some (pair (pair lost bad) (pair wrong xs))))))
+def sample : Json -> Json -> Option Sample := fun (t a : Json) => bind (progress t a) (fun (p : Progress) => bind (risks (fieldAt (fieldAt t "comparison") "differences") a) (fun (r : Regressions) => some (pair p r)))
+def section : Json -> Json -> Text -> Option Sample := fun (t c : Json) (k : Text) => sample (fieldAt t k) (fieldAt (fieldAt c k) "readings")
+def counts : Counts -> Json := fun (a : Counts) => objectOf [pair "named" (jsonInt (natToInt (first a))), pair "rebound" (jsonInt (natToInt (second a)))]
+def harms : Regressions -> Json := fun (v : Regressions) => objectOf [pair "lostFaithful" (strings (first (first v))), pair "newFalseTransfers" (strings (second (first v))), pair "newApprovalsWithReadingError" (strings (first (second v))), pair "newFalseCompletions" (strings (second (second v)))]
+def describe : Sample -> Json := fun (s : Sample) => objectOf [pair "reversals" (counts (first (first s))), pair "faithfulTransfers" (counts (second (first s))), pair "strictImprovement" (jsonBool (improved (first s))), pair "regressions" (harms (second s)), pair "safe" (jsonBool (safe (second s)))]
+def result : Sample -> Sample -> Sample -> Bool -> Json := fun (m i c : Sample) (ok : Bool) => objectOf [pair "schema" (jsonText "rebind-summary-v1"), pair "matched" (describe m), pair "independent" (describe i), pair "controls" (describe c), pair "controlsPass" (jsonBool ok), pair "preferRebound" (jsonBool (prefer m i c ok))]
+def recommend : Json -> Option Bool := fun (j : Json) => jsonAsBool (fieldAt j "preferRebound")
+def both : Path (List (Option Bool)) (project Json (Option Bool) recommend [result success success moreOnly true, result success fewerOnly moreOnly true, result success success success false, jsonNull]) [some true, some false, some false, none] := refl
+def combine : Json -> Json -> Option Json := fun (t c : Json) => boolIf (boolAnd (textEq (strField t "schema") "rebind-transfers-v1") (textEq (strField c "schema") "rebind-coverage-v1")) (bind (section t c "matched") (fun (m : Sample) => bind (section t c "independent") (fun (i : Sample) => bind (section t c "controls") (fun (v : Sample) => bind (jsonAsBool (fieldAt t "controlsPass")) (fun (b : Bool) => some (result m i v b)))))) none
+def report : Entry := entryOf 67108864 4 (readArchive "rebind/transfers.json" (fun (t : Json) => readArchive "rebind/coverage.json" (fun (c : Json) => option (stopWith "missing-decision-evidence") publish (combine t c)))) onBreak

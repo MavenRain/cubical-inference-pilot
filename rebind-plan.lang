@@ -1,0 +1,67 @@
+import "delivery-inference.lang" (Roster)
+import "neural-reading.lang" (Reading, BoundRoles, roleBindings)
+import "rebind-input.lang" (Side, Sides, SideId, Original, reading, report, initial, grounded, person, side)
+import "rebind-views.lang" (Views, Changes, before, after, flips, extraId, readViews)
+import "sender-rule.lang" (Commitment, Match, prefix, words, will)
+import "intent-rule.lang" (IntentCue, Cue, intending, send, detect, phrase)
+import "contrast-text.lang" (query)
+import "frame-route.lang" (project, unique, lookupTag, has)
+import "checking.lang" (objectOf)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+-- Group in separate passes. A swapped assignment starts a new request.
+def Hints : Type 0 := Prod IntentCue Match
+def Payload : Type 0 := Prod Text Hints
+def Occurrence : Type 0 := Prod SideId (Prod Original Payload)
+def Occurrences : Type 0 := List Occurrence
+def Link : Type 0 := Prod SideId SideId
+def Row : Type 0 := Prod Link Payload
+def Rows : Type 0 := List Row
+def Index : Type 0 := List (Prod Original SideId)
+def Step : Type 0 := Index -> Rows
+def locate : Occurrence -> Index -> SideId := fun (x : Occurrence) (seen : Index) => option (first x) (fun (id : SideId) => id) (lookupTag SideId (first (second x)) seen)
+def route : Occurrence -> Step -> Step := fun (x : Occurrence) (k : Step) (seen : Index) => cons (pair (pair (first x) (locate x seen)) (second (second x))) (k (cons (pair (first (second x)) (locate x seen)) seen))
+def end : Step := fun (_ : Index) => nil
+def group : Occurrences -> Rows := fun (xs : Occurrences) => fold route end xs nil
+def Eligible : Type 0 := Option (Prod Original Payload)
+def keep : SideId -> Eligible -> Occurrences -> Occurrences := fun (id : SideId) (v : Eligible) (xs : Occurrences) => option xs (fun (p : Prod Original Payload) => cons (pair id p) xs) v
+def eligible : Original -> Reading -> Eligible := fun (s : Original) (r : Reading) => bind (query s r) (fun (q : Text) => bind (second r) (fun (b : BoundRoles) => some (pair s (pair q (pair (detect s r) (prefix (first (first b)) s))))))
+def Subject : Type 0 := Prod Original Roster
+def Detail : Type 0 := Prod SideId Subject
+def Subjects : Type 0 := List Detail
+def Ledger : Type 0 := Prod Rows Subjects
+def subject : Original -> Reading -> Option Subject := fun (s : Original) (r : Reading) => bind (eligible s r) (fun (_ : Prod Original Payload) => bind (second r) (fun (b : BoundRoles) => some (pair s (first b))))
+def include : SideId -> Original -> Reading -> Subjects -> Subjects := fun (id : SideId) (s : Original) (r : Reading) (xs : Subjects) => option xs (fun (v : Subject) => cons (pair id v) xs) (subject s r)
+def record : Row -> Json := fun (v : Row) => objectOf [pair "id" (jsonText (first (first v))), pair "request" (jsonText (second (first v))), pair "text" (jsonText (first (second v))), pair "cue" (option jsonNull (fun (c : Cue) => jsonText (phrase c)) (first (second (second v)))), pair "commitment" (option jsonNull (fun (c : Commitment) => jsonText (words c)) (second (second (second v))))]
+def occurrenceId : Row -> SideId := fun (x : Row) => first (first x)
+def describe : Detail -> Json := fun (v : Detail) => objectOf [pair "id" (jsonText (first v)), pair "text" (jsonText (first (second v))), pair "roles" (person (second (second v)))]
+def keys : List SideId -> Text := fun (xs : List SideId) => jsonPrint (jsonArray (project SideId Json jsonText xs))
+def coherent : Rows -> Subjects -> Bool := fun (rs : Rows) (ds : Subjects) => (fun (ids : List SideId) => boolAnd (unique ids) (textEq (keys ids) (keys (project Detail SideId first ds)))) (project Row SideId occurrenceId rs)
+def seal : Ledger -> Json := fun (b : Ledger) => objectOf [pair "schema" (jsonText "quote-plan-v1"), pair "embedding" (objectOf [pair "schema" (jsonText "sender-plan-v1"), pair "rows" (jsonArray (project Row Json record (first b)))]), pair "subjects" (jsonArray (project Detail Json describe (second b)))]
+def panel : SideId -> Text := fun (s : SideId) => fold (fun (p rest : Text) => boolIf (boolOr (textStartsWith p s) (textStartsWith "swap/{p}" s)) p rest) "controls" ["NA", "NB", "NC", "ND", "OA", "OB", "OC", "OD"]
+def scoped : Side -> Eligible := fun (x : Side) => bind (eligible (report x) (reading x)) (fun (v : Prod Original Payload) => some (pair "{panel (first x)}/{first v}" (second v)))
+def add : Side -> Occurrences -> Occurrences := fun (x : Side) => keep (first x) (scoped x)
+def addPerson : Side -> Subjects -> Subjects := fun (x : Side) => include (first x) (report x) (reading x)
+def plan : Sides -> Ledger := fun (xs : Sides) => pair (group (fold add nil xs)) (fold addPerson nil xs)
+def changes : Changes -> Side -> Sides -> Sides := fun (ds : Changes) (x : Side) (xs : Sides) => boolIf (has (first x) ds) (cons (pair (extraId (first x)) (second x)) xs) xs
+def extra : Views -> Sides := fun (v : Views) => fold (changes (flips v)) nil (after v)
+def combine : Ledger -> Ledger -> Ledger := fun (a b : Ledger) => pair (listAppend (first a) (first b)) (listAppend (second a) (second b))
+def schedule : Views -> Ledger := fun (v : Views) => combine (plan (before v)) (plan (extra v))
+def original : Original := "Ada will send the bag to Cora through Bea."
+def ada : Roster := pair "Ada" (pair "Bea" "Cora")
+def bea : Roster := pair "Bea" (pair "Ada" "Cora")
+def sample : SideId -> Text -> Roster -> Side := fun (id status : Text) (r : Roster) => side id original (pair status (roleBindings original (person r)))
+def batch : Roster -> Sides := fun (r : Roster) => ([sample "NA01/source" "planned" r, sample "NA02/source" "planned" r])
+def changed : Views := pair (batch ada) (pair (batch bea) ["NA01/source", "NA02/source"])
+def untouched : Views := pair (batch ada) (pair (batch ada) nil)
+def normal : Payload := pair "The sender will send the bag to the recipient through the courier." (pair none (some (pair will send)))
+def reversed : Payload := pair "The courier will send the bag to the recipient through the sender." (pair none none)
+def sameRows : Rows := [pair (pair "NA01/source" "NA01/source") normal, pair (pair "NA02/source" "NA01/source") normal]
+def newRows : Rows := [pair (pair "swap/NA01/source" "swap/NA01/source") reversed, pair (pair "swap/NA02/source" "swap/NA01/source") reversed]
+def changedRoles : Subjects := [pair "swap/NA01/source" (pair original bea), pair "swap/NA02/source" (pair original bea)]
+def masks : Path (Prod (Prod Rows Rows) Subjects) (pair (pair (first (schedule untouched)) (first (schedule changed))) (second (plan (extra changed)))) (pair (pair sameRows (listAppend sameRows newRows)) changedRoles) := refl
+def bypass : Path Ledger (plan [sample "A" "completed" bea, side "B" original (pair "planned" none), sample "C" "cancelled" ada]) (pair nil nil) := refl
+def finish : Ledger -> Script ExitCode := fun (b : Ledger) => boolIf (coherent (first b) (second b)) (publish (seal b)) (stopWith "inconsistent-vector-plan")
+def prepare : Entry := entryOf 67108864 4 (readViews (fun (v : Views) => finish (schedule v))) onBreak
+def separate : Path (List SideId) (project Row SideId (fun (x : Row) => second (first x)) (first (plan [sample "NA01/source" "planned" ada, sample "NA02/source" "planned" ada, sample "OA01/target" "planned" ada, sample "swap/OB01/source" "planned" ada, sample "swap/OD01/target" "planned" ada]))) ["NA01/source", "NA01/source", "OA01/target", "swap/OB01/source", "swap/OD01/target"] := refl
