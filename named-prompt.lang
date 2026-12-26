@@ -1,0 +1,20 @@
+import "quote-rule.lang" (Subject, Event, actor, dispatch, departure, receipt, people, offered)
+import "quote-prompt.lang" (names, prompt, request, packet, readPool)
+import "synthesis-readings.lang" (Pool)
+import "delivery-inference.lang" (Roster)
+import "checking.lang" (objectOf)
+import "frame-route.lang" (project)
+
+-- Only the prompt varies. Use the same system message, parameters and output type.
+def comparison : Event -> Text -> Text := either (fun (_ : Unit) (a : Text) => "Has {a} already sent the item, or has {a} only arranged, promised or scheduled it?") (either (fun (_ : Unit) (a : Text) => "Has {a} already set out with the item, or has {a} only agreed to carry it? Delivery can still be ahead.") (fun (_ : Unit) (a : Text) => "Has {a} already received the item, or is {a} only expecting it?"))
+def question : Roster -> Event -> Text := fun (r : Roster) (e : Event) => comparison e (actor r e)
+def alternatives : Roster -> Json := fun (r : Roster) => objectOf [pair "dispatch" (jsonText (question r dispatch)), pair "departure" (jsonText (question r departure)), pair "receipt" (jsonText (question r receipt)), pair "abstain" (jsonText "If the report establishes none of these completed actions by the named person, abstain.")]
+def named : Subject -> Text := fun (s : Subject) => jsonPrint (objectOf [pair "text" (jsonText (first s)), pair "roles" (names (second s)), pair "alternatives" (alternatives (second s))])
+
+def example : Text := jsonPrint (objectOf [pair "text" (jsonText "Ann sent Cia a parcel via Bea."), pair "roles" (names people), pair "alternatives" (objectOf [pair "dispatch" (jsonText "Has Ann already sent the item, or has Ann only arranged, promised or scheduled it?"), pair "departure" (jsonText "Has Bea already set out with the item, or has Bea only agreed to carry it? Delivery can still be ahead."), pair "receipt" (jsonText "Has Cia already received the item, or is Cia only expecting it?"), pair "abstain" (jsonText "If the report establishes none of these completed actions by the named person, abstain.")])])
+def onlyPrompt : Path Json (request (named offered)) (request example) := refl
+def changed : Subject := pair (first offered) (pair "Bea" (pair "Cia" "Ann"))
+def questions : Roster -> List Text := fun (r : Roster) => project Event Text (question r) [dispatch, departure, receipt]
+def swapRoles : Path (List Text) (questions (second changed)) ["Has Bea already sent the item, or has Bea only arranged, promised or scheduled it?", "Has Cia already set out with the item, or has Cia only agreed to carry it? Delivery can still be ahead.", "Has Ann already received the item, or is Ann only expecting it?"] := refl
+def pool : Pool := [pair example "reply"]
+def separated : Path (List (Option Pool)) [readPool [named offered] (packet pool), readPool [prompt offered] (packet pool), readPool [named changed] (packet pool), readPool [named offered] (packet [pair (prompt offered) "reply"])] [some pool, none, none, none] := refl
