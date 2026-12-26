@@ -39,7 +39,9 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Checking for explicit intention](intent/README.md) prevented 10 of 16 false transfers while keeping all 26 faithful transfers on 84 fresh pairs. The six remaining false transfers all involved “will”. [See why “sent” and “will send” produced identical proofs](intent/README.md#one-compass-four-reports). The baseline stays in place. [Compare the 12 matched groups](intent/MATCHED.md) or [replay all 41 outputs](intent/REPLAY.md).
 
-[Adding a future shipment reference](future/README.md) cut false transfers from 11 to 4 on 96 new pairs and kept all 23 faithful transfers. The baseline made three faithful transfers with no false ones, so it stays in place. [See why “sent” and “will send” can have the same proofs](future/README.md#a-tapestry-sent-today-or-promised-for-later), [inspect the 144 eligible reports](future/EVIDENCE.md), [replay 48 records](future/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
+[Adding a future shipment reference](future/README.md) cut false transfers from 11 to 4 on 96 new pairs and kept all 23 faithful transfers. The baseline made three faithful transfers with no false ones, so it stays in place. [See why “sent” and “will send” can have the same proofs](future/README.md#a-tapestry-sent-today-or-promised-for-later), [inspect the 144 eligible reports](future/EVIDENCE.md) or [replay 48 records](future/REPLAY.md).
+
+[Checking the proposed sender’s verb](sender/README.md) cut false transfers from 18 to 5 and preserved all 23 faithful transfers on 96 fresh pairs. The five remaining false transfers were commitments to ship later. The baseline made two faithful transfers and no false ones, so it stays in place. [Compare two identical proofs](sender/README.md#one-basket-two-identical-proofs), [inspect 143 eligible reports](sender/EVIDENCE.md), [replay the study](sender/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
 
 ## Try it offline
 
