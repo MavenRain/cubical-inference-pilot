@@ -1,0 +1,44 @@
+import "quote-rule.lang" (Subject, offered, people)
+import "quote-prompt.lang" (prompt, names)
+import "delivery-inference.lang" (Roster, same3)
+import "neural-reading.lang" (BoundRoles, roleBindings)
+import "frame-route.lang" (has, lookupTag, project, unique)
+import "frame-schema.lang" (decodeList)
+import "inference.lang" (sizedObject)
+import "checking.lang" (fieldAt, strField, every, objectOf)
+import "synthesis-prompt.lang" (strings)
+import "synthesis-label.lang" (sameJSON)
+
+def SideId : Type 0 := Text
+def SideIds : Type 0 := List SideId
+def Item : Type 0 := Prod SideId Subject
+def Items : Type 0 := List Item
+def Queue : Type 0 := Prod Items Items
+def Seen : Type 0 := List (Prod Text (Prod Roster Bool))
+def Step : Type 0 := Seen -> Option Items
+
+def item : Item -> Json := fun (x : Item) => objectOf [pair "id" (jsonText (first x)), pair "text" (jsonText (first (second x))), pair "roles" (names (second (second x)))]
+def readItem : Json -> Option Item := fun (j : Json) => (fun (id s : Text) => bind (roleBindings s (fieldAt j "roles")) (fun (r : BoundRoles) => (fun (v : Item) => boolIf (boolAnd (boolNot (textEq id "")) (sameJSON (item v) j)) (some v) none) (pair id (pair s (first r))))) (strField j "id") (strField j "text")
+def ids : Items -> SideIds := project Item SideId first
+def prompts : Queue -> List Text := fun (xs : Queue) => project Item Text (fun (x : Item) => prompt (second x)) (second xs)
+
+-- An original must have one fixed reading and one promotion decision.
+-- Keep only its first eligible occurrence for the model request.
+def reuse : Subject -> Bool -> Prod Roster Bool -> Bool := fun (s : Subject) (b : Bool) (prior : Prod Roster Bool) => boolAnd (same3 (second s) (first prior)) (boolIf b (second prior) (boolNot (second prior)))
+def newItem : Item -> Bool -> Step -> Step := fun (x : Item) (b : Bool) (k : Step) (seen : Seen) => bind (k (cons (pair (first (second x)) (pair (second (second x)) b)) seen)) (fun (xs : Items) => some (boolIf b (cons x xs) xs))
+def visit : Item -> Bool -> Step -> Step := fun (x : Item) (b : Bool) (k : Step) (seen : Seen) => option (newItem x b k) (fun (old : Prod Roster Bool) (vs : Seen) => boolIf (reuse (second x) b old) k (fun (_ : Seen) => none) vs) (lookupTag (Prod Roster Bool) (first (second x)) seen) seen
+def choose : SideIds -> Item -> Step -> Step := fun (ds : SideIds) (x : Item) => visit x (has (first x) ds)
+def selected : Items -> SideIds -> Items := fun (xs : Items) (ds : SideIds) => fold (fun (x : Item) (rest : Items) => boolIf (has (first x) ds) (cons x rest) rest) nil xs
+def done : Step := fun (_ : Seen) => some nil
+def computed : Items -> SideIds -> Items -> Option Queue := fun (xs : Items) (ds : SideIds) (picked : Items) => boolIf (boolAnd (unique (ids xs)) (sameJSON (strings (ids picked)) (strings ds))) (bind (fold (choose ds) done xs nil) (fun (calls : Items) => some (pair picked calls))) none
+def arrange : Items -> SideIds -> Option Queue := fun (xs : Items) (ds : SideIds) => computed xs ds (selected xs ds)
+def decode : Json -> Json -> Option Queue := fun (plan votes : Json) => boolIf (every [sizedObject plan 3, textEq (strField plan "schema") "quote-plan-v1", sizedObject votes 8, textEq (strField votes "schema") "sender-votes-v1"]) (bind (bind (jsonAsArray (fieldAt plan "subjects")) (decodeList Json Item readItem)) (fun (xs : Items) => bind (bind (jsonAsArray (fieldAt votes "guarded")) (decodeList Json SideId jsonAsText)) (arrange xs))) none
+def manifest : Queue -> Json := fun (xs : Queue) => objectOf [pair "schema" (jsonText "quote-requests-v1"), pair "promotions" (strings (ids (first xs))), pair "requests" (jsonArray (project Item Json item (second xs)))]
+
+def other : Subject := pair "Cia got a parcel from Ann via Bea." people
+def reversal : Subject := pair (first offered) (pair "Bea" (pair "Ann" "Cia"))
+def few : Items := [pair "a" offered, pair "b" other, pair "c" offered]
+def ordered : Path (List (Option Queue)) [arrange few ["a", "b", "c"], arrange few ["a", "c"], arrange few ["b"], arrange few nil, arrange nil nil] [some (pair few [pair "a" offered, pair "b" other]), some (pair [pair "a" offered, pair "c" offered] [pair "a" offered]), some (pair [pair "b" other] [pair "b" other]), some (pair [] []), some (pair [] [])] := refl
+def badQueue : Path (List (Option Queue)) [arrange few ["x"], arrange few ["b", "a", "c"], arrange few ["b", "b"], arrange few ["a"], arrange few ["c"], arrange [pair "x" offered, pair "x" other] nil, arrange [pair "x" offered, pair "y" reversal] ["x", "y"], arrange [pair "x" offered, pair "y" reversal] nil] [none, none, none, none, none, none, none, none] := refl
+def reports : Path (List (Option Item)) [readItem (item (pair "a" offered)), readItem (item (pair "b" reversal)), readItem (item (pair "" other)), readItem (item (pair "a" (pair "Ann sent the box." people))), readItem (item (pair "a" (pair (first offered) (pair "Ann" (pair "Ann" "Cia"))))), readItem jsonNull] [some (pair "a" offered), some (pair "b" reversal), none, none, none, none] := refl
+def packet : Path (List Text) (prompts (pair few [pair "a" offered, pair "b" other])) [prompt offered, prompt other] := refl

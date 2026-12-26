@@ -1,0 +1,39 @@
+import "contrast-design.lang" (previous)
+import "report-design.lang" (details)
+import "quote-files.lang" (panels, paths)
+import "clause-design.lang" (Panel, Mix, Collect, gather, requireOriginals, append)
+import "clause-input.lang" (Labels, readLabels)
+import "mention-design.lang" (sentences)
+import "neural-io.lang" (onBreak)
+import "synthesis-input.lang" (Question, sourceOf, targetOf, Questions, identifiers, readQuestions)
+import "frame-model.lang" (FrameSpec)
+import "frame-schema.lang" (readFrame)
+import "frame-route.lang" (unique, project, has)
+import "neural-study.lang" (plain, frameOK)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (every)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def history : Mix := listAppend previous ["contrast/ca", "contrast/cb", "contrast/cc", "contrast/cd", "contrast/ce", "contrast/cf"]
+def prior : Mix := listAppend history ["intent/da", "intent/db", "intent/dc", "intent/dd", "intent/ea", "intent/eb", "intent/ec", "future/fa", "future/fb", "future/fc", "future/fd", "future/ga", "future/gb", "future/gc", "future/gd", "sender/ha", "sender/hb", "sender/hc", "sender/hd", "sender/ia", "sender/ib", "sender/ic", "sender/id"]
+def studies : Path (Prod Nat (List (Option Text))) (pair (listLen prior) [listGet prior 42, listGet prior 43, listGet prior 49, listGet prior 50, listGet prior 57, listGet prior 58, listGet prior 62, listGet prior 65, listGet prior 66]) (pair 66 [some "contrast/cf", some "intent/da", some "intent/ec", some "future/fa", some "future/gd", some "sender/ha", some "sender/ia", some "sender/id", none]) := refl
+
+-- A matched panel has three blocks with one repeated partner each.
+-- Keep every occurrence for the exact reuse comparison.
+def partners : Text -> Text -> Text -> Mix := fun (a b c : Text) => ([a, a, a, a, b, b, b, b, c, c, c, c])
+def partnerAt : Mix -> Nat -> Text := fun (xs : Mix) (i : Nat) => option "" (fun (s : Text) => s) (listGet xs i)
+def matchBlock : Mix -> Mix -> Bool := fun (fixed varied : Mix) => (fun (a b c : Text) => every [intEq (natToInt (listLen varied)) 12, unique (listAppend [a, b, c] varied), textEq (jsonPrint (strings fixed)) (jsonPrint (strings (partners a b c)))]) (partnerAt fixed 0) (partnerAt fixed 4) (partnerAt fixed 8)
+def fixedWords : Mix := partners "one" "two" "three"
+def varyingWords : Mix := ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"]
+def repeatsAllowed : Path (List Bool) [matchBlock fixedWords varyingWords, matchBlock varyingWords fixedWords, matchBlock (partners "one" "one" "three") varyingWords, matchBlock (partners "one" "b" "three") varyingWords, matchBlock fixedWords fixedWords, matchBlock fixedWords nil, matchBlock (listAppend fixedWords ["four"]) varyingWords] [true, false, false, false, false, false, false] := refl
+
+def matchedHistory : Mix := ["intent/da", "intent/db", "intent/dc", "intent/dd", "future/fa", "future/fb", "future/fc", "future/fd", "sender/ha", "sender/hb", "sender/hc", "sender/hd"]
+def pairedHistory : Text -> Questions -> Bool := fun (p : Text) (qs : Questions) => every [unique (identifiers qs), every (project Question Bool (fun (q : Question) => boolAnd (plain (sourceOf q)) (plain (targetOf q))) qs), (fun (a b : Mix) => boolIf (has p ["intent/da", "intent/dc", "future/fa", "future/fc", "sender/ha", "sender/hc"]) (matchBlock b a) (matchBlock a b)) (project Question Text (fun (q : Question) => first (sourceOf q)) qs) (project Question Text (fun (q : Question) => first (targetOf q)) qs)]
+def older : Text -> Collect -> Collect := fun (p : Text) (k : Collect) (past : Mix) => boolIf (has p matchedHistory) (readJSON "frames/delivery.json" (fun (frame : Json) => readJSON "{p}-questions.json" (fun (j : Json) => option (stopWith "invalid-history-{p}") (fun (qs : Questions) => boolIf (pairedHistory p qs) (k (listAppend past (sentences qs))) (stopWith "invalid-groups-{p}")) (bind (readFrame frame) (fun (f : FrameSpec) => boolIf (frameOK f) (readQuestions f j) none))))) (gather p k past)
+
+def done : Mix -> Panel -> Script ExitCode := fun (past : Mix) (xs : Panel) => boolIf (every [unique (identifiers (first xs)), intEq (natToInt (listLen (first xs))) 96, intEq (natToInt (listLen past)) 1584]) (details past (sentences (first xs)) xs) (stopWith "wrong-input-count")
+def More : Type 0 := Panel -> Script ExitCode
+def readPanel : FrameSpec -> Text -> More -> More := fun (f : FrameSpec) (p : Text) (k : More) (all : Panel) => readJSON (first (paths p)) (fun (q : Json) => option (stopWith "bad-questions-{p}") (fun (qs : Questions) => readJSON (second (paths p)) (fun (j : Json) => option (stopWith "bad-key-{p}") (fun (a : Labels) => k (append all (pair qs a))) (readLabels qs j))) (readQuestions f q))
+def current : Collect := fun (past : Mix) => readJSON "frames/delivery.json" (fun (j : Json) => option (stopWith "bad-frame") (fun (f : FrameSpec) => fold (readPanel f) (done past) panels (pair nil (pair nil nil))) (readFrame j))
+def audit : Entry := entryOf 33554432 4 (requireOriginals "questions" "pairs" (requireOriginals "answers" "answers" (fold older current prior nil))) onBreak

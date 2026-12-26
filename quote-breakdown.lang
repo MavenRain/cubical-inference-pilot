@@ -1,0 +1,43 @@
+import "quote-groups.lang" (SideId, Queries, reportIds, futureMatched, futureIndependent, futures, onWay, positiveDepartures, matchedRoad, independentRoad, categories, style, sides)
+import "frame-route.lang" (project, has, unique)
+import "frame-schema.lang" (decodeList)
+import "checking.lang" (fieldAt, strField, every, objectOf)
+import "synthesis-prompt.lang" (strings)
+import "clause-input.lang" (readArchive)
+import "neural-io.lang" (onBreak, publish)
+import "output.lang" (stopWith)
+
+-- Count completed readings even on refused pairs. An approval on a side
+-- reports the decision on the whole pair containing that occurrence.
+def Reading : Type 0 := Prod Bool Bool
+def Verdicts : Type 0 := Prod Reading (Prod Reading Reading)
+def Row : Type 0 := Prod SideId (Prod Text Verdicts)
+def Rows : Type 0 := List Row
+def Method : Type 0 := Verdicts -> Reading
+def baseline : Method := first
+def guarded : Method := fun (v : Verdicts) => first (second v)
+def quoted : Method := fun (v : Verdicts) => second (second v)
+def ids : Queries -> (Reading -> Bool) -> Method -> Rows -> Queries := fun (qs : Queries) (p : Reading -> Bool) (f : Method) (xs : Rows) => fold (fun (x : Row) (rest : Queries) => boolIf (boolAnd (has (first x) qs) (p (f (second (second x))))) (cons (first x) rest) rest) nil xs
+def closed : Reading := pair true false
+def active : Reading := pair true true
+def waiting : Reading := pair false false
+def examples : Rows := [pair "a" (pair "planned" (pair waiting (pair closed waiting))), pair "b" (pair "planned" (pair waiting (pair active active))), pair "c" (pair "departed" (pair waiting (pair active waiting)))]
+def bySide : Path (List Queries) [ids ["a", "b"] first guarded examples, ids ["a", "b"] second guarded examples, ids ["a", "b"] first quoted examples, ids ["c"] first guarded examples, ids ["c"] second quoted examples, ids ["b"] first baseline examples] [["a", "b"], ["b"], ["b"], ["c"], [], []] := refl
+
+def readArm : Json -> Text -> Option Reading := fun (j : Json) (m : Text) => bind (jsonAsBool (fieldAt j "{m}Refused")) (fun (refused : Bool) => bind (jsonAsText (fieldAt j m)) (fun (s : Text) => some (pair (textEq s "completed") (boolNot refused))))
+def parse : Json -> Option Row := fun (j : Json) => bind (readArm j "baseline") (fun (a : Reading) => bind (readArm j "guarded") (fun (b : Reading) => bind (readArm j "quoted") (fun (c : Reading) => some (pair (strField j "id") (pair (strField j "event") (pair a (pair b c)))))))
+def total : Queries -> Int := fun (qs : Queries) => natToInt (listLen qs)
+def matches : Queries -> Text -> Rows -> Bool := fun (qs : Queries) (e : Text) (xs : Rows) => intEq (total qs) (fold (fun (x : Row) (n : Int) => boolIf (boolAnd (has (first x) qs) (textEq (first (second x)) e)) (intAdd n 1) n) 0 xs)
+def checkKeys : Path (List Bool) [matches ["a", "b"] "planned" examples, matches ["a", "z"] "planned" examples, matches ["c"] "planned" examples, matches ["a", "a"] "planned" examples, matches ["a", "b"] "planned" (listAppend examples examples)] [true, false, false, false, false] := refl
+def complete : Rows -> Bool := fun (xs : Rows) => every [intEq (natToInt (listLen xs)) 202, unique (cons "" (project Row SideId first xs)), matches futures "planned" xs, matches onWay "departed" xs, matches (reportIds "actual") "dispatched" xs]
+def arm : Rows -> Queries -> Method -> Json := fun (xs : Rows) (qs : Queries) (f : Method) => objectOf [pair "completed" (strings (ids qs first f xs)), pair "approved" (strings (ids qs second f xs))]
+def group : Rows -> Queries -> Json := fun (xs : Rows) (qs : Queries) => objectOf [pair "sides" (strings qs), pair "baseline" (arm xs qs baseline), pair "guarded" (arm xs qs guarded), pair "quoted" (arm xs qs quoted)]
+def controlled : Rows -> Json := fun (xs : Rows) => objectOf (project Text (Prod Text Json) (fun (t : Text) => pair t (group xs (reportIds t))) (cons "actual" categories))
+def independent : Rows -> Json := fun (xs : Rows) => objectOf (project Text (Prod Text Json) (fun (t : Text) => pair t (group xs (sides (style [t])))) categories)
+def split : Queries -> Queries -> Prod Queries Queries := fun (qs ms : Queries) => fold (fun (s : SideId) (p : Prod Queries Queries) => boolIf (has s ms) (pair (cons s (first p)) (second p)) (pair (first p) (cons s (second p)))) (pair nil nil) qs
+def splitByMatch : Path (Prod Queries Queries) (split ["c", "a", "d", "b"] ["a", "x", "c"]) (pair ["c", "a"] ["d", "b"]) := refl
+def decision : Rows -> Prod Queries Queries -> Json := fun (xs : Rows) (ms : Prod Queries Queries) => objectOf [pair "schema" (jsonText "quote-breakdown-v1"), pair "futureDispatch" (group xs futures), pair "matched" (controlled xs), pair "independent" (independent xs), pair "matchedFuture" (group xs futureMatched), pair "independentFuture" (group xs futureIndependent), pair "promotedByGuarded" (group xs (first ms)), pair "notPromotedByGuarded" (group xs (second ms)), pair "departedWithArrivalAhead" (group xs onWay), pair "matchedDepartures" (group xs matchedRoad), pair "independentDepartures" (group xs independentRoad), pair "departuresOnPositives" (group xs positiveDepartures)]
+def collect : Json -> Queries -> Option Json := fun (c : Json) (ms : Queries) => boolIf (every [textEq (strField c "schema") "quote-coverage-v1", unique (cons "" ms)]) (bind (bind (jsonAsArray (fieldAt c "observations")) (decodeList Json Row parse)) (fun (xs : Rows) => boolIf (complete xs) (some (decision xs (split futures ms))) none)) none
+def readMatches : Json -> Option Queries := fun (j : Json) => boolIf (textEq (strField j "schema") "quote-votes-v1") (bind (jsonAsArray (fieldAt j "guarded")) (decodeList Json SideId jsonAsText)) none
+def report : Entry := entryOf 67108864 4 (readArchive "quote/coverage.json" (fun (b : Json) => readArchive "quote/votes.json" (fun (v : Json) => option (stopWith "missing-side-evidence") publish (bind (readMatches v) (collect b))))) onBreak
+def promotionKeys : Path (List (Option Queries)) (project Json (Option Queries) readMatches [objectOf [pair "schema" (jsonText "quote-votes-v1"), pair "guarded" (strings ["a", "b"])], objectOf [pair "schema" (jsonText "quote-votes-v1"), pair "guarded" (strings [])], objectOf [pair "schema" (jsonText "sender-votes-v1"), pair "guarded" (strings ["a"])], jsonNull]) [some ["a", "b"], some [], none, none] := refl

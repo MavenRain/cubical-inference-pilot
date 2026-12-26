@@ -1,0 +1,44 @@
+import "quote-rule.lang" (Subject, Claim, Evidence, Review, Event, dispatch, departure, receipt, event, eventName, actor, sample, brief, people, offered, abstained, cue)
+import "quote-schedule.lang" (SideId, Item, Items, Queue, prompts)
+import "quote-prompt.lang" (prompt, readPool, names)
+import "quote-review.lang" (Verdict, Decisions, decisions, record, changes, recorded, row, originals)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-label.lang" (sameJSON)
+import "report-facts.lang" (Incident, description, sent, departed, received, intended, calledOff, denied, depends)
+import "clause-input.lang" (readArchive)
+import "delivery-inference.lang" (Roster, same3)
+import "frame-route.lang" (project, lookupTag, unique)
+import "frame-schema.lang" (decodeList)
+import "checking.lang" (strField, fieldAt, objectOf, every)
+import "inference.lang" (stringAt)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+-- Read the fact key only in this post-scoring audit.
+def Label : Type 0 := Prod Incident Roster
+def Key : Type 0 := Prod SideId Label
+def Keys : Type 0 := List Key
+def Alignment : Type 0 := Prod Bool Bool
+
+def incident : Text -> Option Incident := fun (s : Text) => fold (fun (e : Incident) (r : Option Incident) => boolIf (textEq (description e) s) (some e) r) none [sent, departed, received, intended, calledOff, depends, denied]
+def compare : Label -> Event -> Text -> Alignment := fun (l : Label) (e : Event) (a : Text) => pair (textEq (description (first l)) (either (fun (_ : Unit) => "dispatched") (either (fun (_ : Unit) => "departed") (fun (_ : Unit) => "received")) e)) (textEq a (actor (second l) e))
+def judge : Label -> Json -> Option Alignment := fun (l : Label) (j : Json) => bind (event (strField j "event")) (fun (e : Event) => bind (stringAt j "actor") (fun (a : Text) => some (compare l e a)))
+def valid : Int -> Keys -> Bool := fun (n : Int) (ks : Keys) => boolAnd (intEq (natToInt (listLen ks)) n) (unique (cons "" (project Key SideId first ks)))
+def label : Json -> Option Label := fun (j : Json) => bind (incident (strField j "event")) (fun (e : Incident) => bind (stringAt j "sender") (fun (s : Text) => bind (stringAt j "courier") (fun (c : Text) => bind (stringAt j "recipient") (fun (r : Text) => some (pair e (pair s (pair c r)))))))
+def keys : Json -> Option Keys := fun (j : Json) => bind (stringAt j "id") (fun (id : Text) => bind (label (fieldAt j "source")) (fun (a : Label) => bind (label (fieldAt j "target")) (fun (b : Label) => some [pair "{id}/source" a, pair "{id}/target" b])))
+def pairs : Json -> Option Keys := fun (j : Json) => bind (bind (jsonAsArray j) (decodeList Json Keys keys)) (fun (ks : List Keys) => some (fold listAppend nil ks))
+def marks : Label -> Json -> Json := fun (l : Label) (j : Json) => option jsonNull (fun (a : Alignment) => objectOf [pair "event" (jsonBool (first a)), pair "actor" (jsonBool (second a))]) (judge l j)
+def grade : Verdict -> Subject -> Label -> Json -> Json := fun (v : Verdict) (s : Subject) (l : Label) (j : Json) => objectOf [pair "review" (row v), pair "source" (jsonText (first s)), pair "proposed" (names (second s)), pair "claim" j, pair "reference" (jsonText (description (first l))), pair "roles" (names (second l)), pair "rolesCorrect" (jsonBool (same3 (second s) (second l))), pair "claimCorrect" (marks l j)]
+def entryFor : Keys -> Items -> Pool -> Verdict -> Option Json := fun (ks : Keys) (xs : Items) (ps : Pool) (v : Verdict) => bind (lookupTag Label (first v) ks) (fun (l : Label) => bind (lookupTag Subject (first v) xs) (fun (s : Subject) => bind (lookupTag Text (prompt s) ps) (fun (raw : Text) => some (grade v s l (resultCase JsonErr Json Json (fun (_ : JsonErr) => jsonNull) (fun (j : Json) => j) (jsonParse raw))))))
+def checked : Keys -> Queue -> Pool -> Decisions -> Option Json := fun (ks : Keys) (q : Queue) (ps : Pool) (vs : Decisions) => boolIf (valid 202 ks) (bind (decodeList Verdict Json (entryFor ks (first q) ps) vs) (fun (xs : List Json) => some (objectOf [pair "schema" (jsonText "quote-audit-v1"), pair "calls" (jsonInt (natToInt (listLen ps))), pair "reports" (jsonInt (natToInt (listLen vs))), pair "observations" (jsonArray xs)]))) none
+def assess : Queue -> Pool -> Decisions -> Json -> Json -> Option Json := fun (q : Queue) (ps : Pool) (vs : Decisions) (fresh controls : Json) => bind (pairs (fieldAt fresh "facts")) (fun (a : Keys) => bind (pairs (fieldAt controls "answers")) (fun (b : Keys) => checked (listAppend a b) q ps vs))
+def afterScoring : Queue -> Pool -> Decisions -> Script ExitCode := fun (q : Queue) (ps : Pool) (vs : Decisions) => readArchive "quote/votes.json" (fun (j : Json) => boolIf (sameJSON (record (changes vs) vs) j) (fun (_ : Unit) => readArchive "quote/validation.json" (fun (a : Json) => readArchive "clauses/regression-answers.json" (fun (b : Json) => option (stopWith "invalid-facts") publish (assess q ps vs a b)))) (fun (_ : Unit) => stopWith "audit-disagreement") unit)
+def examine : Queue -> Script ExitCode := fun (q : Queue) => readArchive "quote/quotes.json" (fun (j : Json) => option (stopWith "invalid-quote-pool") (fun (ps : Pool) => option (stopWith "cannot-audit") (afterScoring q ps) (decisions q j)) (readPool (prompts q) j))
+def report : Entry := entryOf 67108864 4 (recorded examine) onBreak
+
+def known : Label := pair sent people
+def reversed : Roster := pair "Bea" (pair "Ann" "Cia")
+def matchBoth : Path (List Alignment) [compare known dispatch "Ann", compare (pair intended people) dispatch "Ann", compare (pair departed people) departure "Ann", compare (pair departed people) departure "Bea", compare (pair received reversed) receipt "Cia", compare (pair sent reversed) departure "Bea"] [pair true true, pair false true, pair true false, pair true true, pair true true, pair false false] := refl
+def abstentions : Path (List (Option Alignment)) (project Json (Option Alignment) (judge known) [sample "dispatch" "Ann" brief, sample "departure" "Ann" brief, sample "abstain" "" "", sample "unexpected" "Ann" brief, jsonNull]) [some (pair true true), some (pair false false), none, none, none] := refl
+def allLabels : Path (List (Option Incident)) (project Text (Option Incident) incident ["dispatched", "departed", "received", "planned", "cancelled", "conditional", "negated", "other"]) [some sent, some departed, some received, some intended, some calledOff, some depends, some denied, none] := refl
+def keyed : Path (List Bool) [valid 1 [pair "a" known], valid 1 nil, valid 2 [pair "a" known, pair "a" known], valid 1 [pair "" known], valid 0 nil] [true, false, false, false, true] := refl

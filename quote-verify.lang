@@ -1,0 +1,27 @@
+import "quote-files.lang" (panels)
+import "ranking-verify.lang" (Run)
+import "neural-verify.lang" (verifyJobs)
+import "neural-io.lang" (onBreak)
+import "output.lang" (stopWith)
+import "frame-route.lang" (project)
+
+def groups : List Text := listAppend panels ["regression"]
+def file : Text -> Bytes := fun (name : Text) => textToBytes "quote/{name}.json"
+def job : Text -> Text -> Text -> List Bytes -> Run := fun (name moduleName method : Text) (args : List Bytes) => pair (file name) (listAppend [b"/usr/bin/env", b"langc", b"run", textToBytes "quote-{moduleName}.lang", textToBytes method] args)
+def generate : Text -> List Run -> List Run := fun (p : Text) (rest : List Run) => cons (job "{p}-questions" "data" "panel" [b"questions", textToBytes p]) (cons (job "{p}-answers" "data" "panel" [b"answers", textToBytes p]) rest)
+def anchors : Run := pair (file "anchors") [b"/usr/bin/env", b"langc", b"run", b"future-prompt.lang", b"reference"]
+def before : List Run := cons (job "assignments" "author" "assignments" nil) (cons (job "matched" "matched" "quartets" nil) (fold generate [job "validation" "data" "validate" nil, job "design" "history" "audit" nil, anchors] panels))
+def guarded : List Run := [job "plan" "plan" "prepare" nil, job "request" "votes" "prepare" nil, job "binding" "cosine" "seal" nil, job "cosines" "cosine" "cosines" nil, job "guarded" "votes" "decide" nil, job "requests" "review" "prepare" nil]
+def evidence : List Run := listAppend guarded [job "votes" "review" "decide" nil]
+def prove : Text -> Run := fun (p : Text) => job "{p}-proofs" "study" "certificates" [textToBytes p]
+def score : Text -> Run := fun (p : Text) => job "{p}-results" "study" "score" [textToBytes p]
+def after : List Run := listAppend (project Text Run prove groups) (listAppend (project Text Run score groups) [job "transfers" "compare" "summarize" nil, job "coverage" "coverage" "measure" nil, job "breakdown" "breakdown" "report" nil, job "audit" "audit" "report" nil, job "summary" "decision" "report" nil])
+def archive : List Run := listAppend before (listAppend evidence after)
+def selected : Path (List Bytes) (project Run Bytes first evidence) [b"quote/plan.json", b"quote/request.json", b"quote/binding.json", b"quote/cosines.json", b"quote/guarded.json", b"quote/requests.json", b"quote/votes.json"] := refl
+def atRun : Nat -> Option Run := fun (i : Nat) => listGet archive i
+def order : Path (Prod Nat (List (Option Run))) (pair (listLen archive) (project Nat (Option Run) atRun [0, 1, 17, 20, 21, 25, 26, 27, 28, 36, 37, 45, 46, 48, 49, 50, 51])) (pair 51 [some (job "assignments" "author" "assignments" nil), some (job "matched" "matched" "quartets" nil), some (job "kd-answers" "data" "panel" [b"answers", b"kd"]), some (pair b"quote/anchors.json" [b"/usr/bin/env", b"langc", b"run", b"future-prompt.lang", b"reference"]), some (job "plan" "plan" "prepare" nil), some (job "guarded" "votes" "decide" nil), some (job "requests" "review" "prepare" nil), some (job "votes" "review" "decide" nil), some (job "ja-proofs" "study" "certificates" [b"ja"]), some (job "regression-proofs" "study" "certificates" [b"regression"]), some (job "ja-results" "study" "score" [b"ja"]), some (job "regression-results" "study" "score" [b"regression"]), some (job "transfers" "compare" "summarize" nil), some (job "breakdown" "breakdown" "report" nil), some (job "audit" "audit" "report" nil), some (job "summary" "decision" "report" nil), none]) := refl
+
+def verify : List Run -> Script ExitCode := fun (rs : List Run) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifyJobs rs) (stopWith "usage"))
+def guardedOnly : Entry := entryOf 134217728 4 (verify guarded) onBreak
+def evidenceOnly : Entry := entryOf 134217728 4 (verify evidence) onBreak
+def replayAll : Entry := entryOf 134217728 4 (verify archive) onBreak

@@ -1,0 +1,50 @@
+import "quote-schedule.lang" (SideId, SideIds, Item, Items, Queue, prompts, ids, few, other, arrange, decode, manifest)
+import "quote-rule.lang" (Event, Review, Evidence, Excerpt, ResultOf, Reason, Subject, response, allowed, eventName, abstained, mismatch, malformed, ungrounded, offered, cue, sample, brief)
+import "quote-prompt.lang" (prompt, readPool, packet)
+import "synthesis-readings.lang" (Pool)
+import "frame-route.lang" (project, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (objectOf, fieldAt, strField)
+import "synthesis-label.lang" (sameJSON)
+import "clause-input.lang" (readArchive)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def Verdict : Type 0 := Prod SideId (Prod SideId Review)
+def Decisions : Type 0 := List Verdict
+def Changes : Type 0 := Prod SideIds (Prod SideIds SideIds)
+
+-- Parse each distinct reply once. Expand by its original prompt, never by score.
+def Finding : Type 0 := Prod Text (Prod SideId Review)
+def Findings : Type 0 := List Finding
+def absent : Unit -> Option Finding := fun (_ : Unit) => none
+def analyzed : Pool -> Item -> Option Finding := fun (ps : Pool) (x : Item) => (fun (p : Text) => bind (lookupTag Text p ps) (fun (raw : Text) => either absent (fun (r : Review) => some (pair p (pair (first x) r))) (response (second x) raw))) (prompt (second x))
+def assign : Findings -> Item -> Option Verdict := fun (vs : Findings) (x : Item) => bind (lookupTag (Prod SideId Review) (prompt (second x)) vs) (fun (v : Prod SideId Review) => some (pair (first x) v))
+def decisions : Queue -> Json -> Option Decisions := fun (q : Queue) (j : Json) => bind (readPool (prompts q) j) (fun (ps : Pool) => bind (decodeList Item Finding (analyzed ps) (second q)) (fun (vs : Findings) => decodeList Item Verdict (assign vs) (first q)))
+def selected : Bool -> Verdict -> SideIds -> SideIds := fun (b : Bool) (v : Verdict) (xs : SideIds) => (fun (ok : Bool) => boolIf (boolIf b ok (boolNot ok)) (cons (first v) xs) xs) (allowed (inr (second (second v))))
+def changes : Decisions -> Changes := fun (vs : Decisions) => pair (project Verdict SideId first vs) (pair (fold (selected true) nil vs) (fold (selected false) nil vs))
+def reason : Reason -> Text := either (fun (_ : Unit) => "abstain") (either (fun (_ : Unit) => "malformed") (either (fun (_ : Unit) => "actor-mismatch") (fun (_ : Unit) => "ungrounded")))
+def outcome : Review -> Text := either reason (fun (_ : Evidence) => "accepted")
+def passage : Excerpt -> Json := fun (q : Excerpt) => objectOf [pair "start" (jsonInt (natToInt (first (first q)))), pair "end" (jsonInt (natToInt (second (first q)))), pair "text" (jsonText (second q))]
+def evidence : Evidence -> Json := fun (e : Evidence) => objectOf [pair "event" (jsonText (eventName (first e))), pair "actor" (jsonText (first (second e))), pair "quote" (passage (second (second e)))]
+def row : Verdict -> Json := fun (v : Verdict) => objectOf [pair "id" (jsonText (first v)), pair "request" (jsonText (first (second v))), pair "decision" (jsonText (outcome (second (second v)))), pair "evidence" (either (fun (_ : Reason) => jsonNull) evidence (second (second v)))]
+def count : Text -> Decisions -> Int := fun (s : Text) (vs : Decisions) => fold (fun (v : Verdict) (n : Int) => boolIf (textEq s (outcome (second (second v)))) (intAdd n 1) n) 0 vs
+def counts : Decisions -> Json := fun (vs : Decisions) => objectOf (project Text (Prod Text Json) (fun (s : Text) => pair s (jsonInt (count s vs))) ["accepted", "abstain", "malformed", "actor-mismatch", "ungrounded"])
+def originals : Decisions -> Decisions := fun (vs : Decisions) => fold (fun (v : Verdict) (xs : Decisions) => boolIf (textEq (first v) (first (second v))) (cons v xs) xs) nil vs
+def record : Changes -> Decisions -> Json := fun (cs : Changes) (vs : Decisions) => objectOf [pair "schema" (jsonText "quote-votes-v1"), pair "guarded" (strings (first cs)), pair "quoted" (strings (first (second cs))), pair "removed" (strings (second (second cs))), pair "requests" (strings (project Verdict SideId first (originals vs))), pair "byRequest" (counts (originals vs)), pair "byReport" (counts vs), pair "reviews" (jsonArray (project Verdict Json row vs))]
+def available : (Queue -> Script ExitCode) -> Script ExitCode := fun (k : Queue -> Script ExitCode) => readArchive "quote/plan.json" (fun (p : Json) => readArchive "quote/guarded.json" (fun (v : Json) => option (stopWith "invalid-guarded-queue") k (decode p v)))
+def recorded : (Queue -> Script ExitCode) -> Script ExitCode := fun (k : Queue -> Script ExitCode) => available (fun (q : Queue) => readArchive "quote/requests.json" (fun (j : Json) => boolIf (sameJSON (manifest q) j) (fun (_ : Unit) => k q) (fun (_ : Unit) => stopWith "unmatched-requests") unit))
+def examine : Queue -> Script ExitCode := fun (q : Queue) => readArchive "quote/quotes.json" (fun (j : Json) => option (stopWith "unmatched-responses") (fun (vs : Decisions) => publish (record (changes vs) vs)) (decisions q j))
+def prepare : Entry := entryOf 16777216 4 (available (fun (q : Queue) => publish (manifest q))) onBreak
+def decide : Entry := entryOf 33554432 4 (recorded examine) onBreak
+
+def mix : Queue := pair few [pair "a" offered, pair "b" other]
+def yes : Text := jsonPrint (sample "dispatch" "Ann" brief)
+def no : Text := jsonPrint (sample "abstain" "" "")
+def exchanges : Pool := [pair (prompt offered) yes, pair (prompt other) no]
+def checked : Decisions := [pair "a" (pair "a" (inr cue)), pair "b" (pair "b" (inl abstained)), pair "c" (pair "a" (inr cue))]
+def askedOnce : Path (Prod (Option Decisions) Changes) (pair (decisions mix (packet exchanges)) (changes checked)) (pair (some checked) (pair ["a", "b", "c"] (pair ["a", "c"] ["b"]))) := refl
+def noCalls : Path (Prod (Option Decisions) Changes) (pair (decisions (pair [] []) (packet [])) (changes [])) (pair (some []) (pair [] (pair [] []))) := refl
+def kept : Path (List (Option Decisions)) [decisions mix (packet []), decisions mix (packet (listAppend exchanges exchanges)), decisions mix (packet [pair (prompt other) yes, pair (prompt offered) no]), decisions mix (packet [pair (prompt offered) "?", pair (prompt other) yes]), decisions (pair few []) (packet [])] [none, none, none, some [pair "a" (pair "a" (inl malformed)), pair "b" (pair "b" (inl ungrounded)), pair "c" (pair "a" (inl malformed))], none] := refl
+def why : Path (List Text) (project Reason Text reason [abstained, malformed, mismatch, ungrounded]) ["abstain", "malformed", "actor-mismatch", "ungrounded"] := refl

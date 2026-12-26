@@ -1,0 +1,99 @@
+import "quote-update.lang" (Policy, Changes, Views, Batch, readCurrent, withFrame, gradeAll, guardedChanges, quotedChanges, removed, loadFrom, file, panels)
+import "clause-run.lang" (Candidate, Candidates3, joint, checked, runs)
+import "clause-metrics.lang" (Decision, Case, Detail, Details, Side, Panel, Names, noLoss, roleChange, decisions, diagnostics, better, arm, differences, supportedGain, admitted, sideCount, validChanges, regressions, statusChange, sideIds, incorrectChange)
+import "clause-input.lang" (Event, EventPair, Labels, readLabels, readArchive)
+import "neural-trial.lang" (Trial, agrees, endToEnd)
+import "neural-report.lang" (Run3, Runs3)
+import "neural-audit.lang" (resultCode)
+import "neural-label.lang" (Answer)
+import "neural-score.lang" (faithful)
+import "neural-reading.lang" (Reading)
+import "neural-io.lang" (publish, onBreak)
+import "mention-spans.lang" (extract)
+import "delivery-inference.lang" (Roster)
+import "inference.lang" (sizedObject)
+import "frame-model.lang" (FrameSpec)
+import "frame-route.lang" (project, unique, lookupTag, has)
+import "frame-schema.lang" (decodeList)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-input.lang" (Questions, CaseId, sourceOf, targetOf)
+import "synthesis-prompt.lang" (strings)
+import "checking.lang" (every, objectOf, fieldAt, strField)
+import "align-input.lang" (readJSON)
+import "output.lang" (stopWith)
+
+def changed : Changes -> Names -> Names -> Bool := fun (ds : Changes) (a b : Names) => boolAnd (unique ds) (sameJSON (strings ds) (strings (listAppend a b)))
+def notInterchangeable : Path (List Bool) [changed ["a", "b"] ["a"] ["b"], changed ["b", "a"] ["a"] ["b"], changed ["a"] ["a"] ["b"], changed ["a", "a"] ["a"] ["a"], changed nil nil nil] [true, false, false, false, true] := refl
+
+def noErrors : Names -> Bool := fun (xs : Names) => option true (fun (_ : Text) => false) (listGet xs 0)
+def clearList : Path (List Bool) (project Names Bool noErrors [nil, ["A/source"], ["A/source", "B/target"]]) [true, false, false] := refl
+def gate : Bool -> Bool -> Bool -> Bool -> Names -> Names -> Bool := fun (improved retained controls safe : Bool) (a b : Names) => every [improved, retained, controls, safe, noErrors a, noErrors b]
+def adoption : Path (List Bool) [gate true true true true nil nil, gate false true true true nil nil, gate true false true true nil nil, gate true true false true nil nil, gate true true true false nil nil, gate true true true true ["X/source"] nil, gate true true true true nil ["W/target"]] [true, false, false, false, false, false, false] := refl
+
+def Records : Type 0 := List Json
+def Archive : Type 0 := Prod Json Json
+def identify : Json -> CaseId := fun (j : Json) => strField j "id"
+def proofIds : Records -> Names := project Json CaseId identify
+def dual : Json -> Bool := fun (p : Json) => every [sizedObject p 3, boolNot (textEq (strField p "errand") ""), boolNot (textEq (strField p "rzk") "")]
+def consistent : Candidate -> Bool := fun (r : Candidate) => boolAnd (agrees (second (joint r))) (agrees (second (checked r)))
+def decision : Answer -> Trial -> Decision := fun (a : Answer) (t : Trial) => pair (resultCode (first (endToEnd t))) (faithful a (first t))
+def assessed : Candidate -> Answer -> Case := fun (r : Candidate) (a : Answer) => pair (first (first r)) (pair (second a) (pair (decision a (second (joint r))) (decision a (second (checked r)))))
+def side : Text -> Event -> Reading -> Reading -> Side := fun (s : Text) (e : Event) (x y : Reading) => pair e (pair (option false (fun (_ : Roster) => true) (second (extract s))) (pair x y))
+def detail : Candidate -> Answer -> EventPair -> Detail := fun (r : Candidate) (a : Answer) (e : EventPair) => pair (assessed r a) (pair (side (first (sourceOf (first r))) (first e) (first (first (first (second r)))) (first (first (second (second r))))) (side (first (targetOf (first r))) (second e) (second (first (first (second r)))) (second (first (second (second r))))))
+def scored : Labels -> Candidate -> Option Detail := fun (k : Labels) (r : Candidate) => bind (lookupTag Answer (first (first r)) (first k)) (fun (a : Answer) => bind (lookupTag EventPair (first (first r)) (second k)) (fun (e : EventPair) => some (detail r a e)))
+def action : Run3 -> Text := fun (r : Run3) => resultCode (first (endToEnd (second r)))
+def issued : Run3 -> Bool := fun (r : Run3) => boolNot (textEq (action r) "refuse")
+def approvals : (Candidate -> Bool) -> Candidates3 -> Names := fun (f : Candidate -> Bool) (rs : Candidates3) => fold (fun (r : Candidate) (ids : Names) => boolIf (f r) (cons (first (first r)) ids) ids) nil rs
+def allowedProofs : Names -> Records -> Bool := fun (ids : Names) (ps : Records) => boolAnd (sameJSON (strings ids) (strings (proofIds ps))) (every (project Json Bool dual ps))
+def proofArm : (Candidate -> Run3) -> Candidates3 -> Json -> Bool := fun (arm : Candidate -> Run3) (rs : Candidates3) (j : Json) => option false (allowedProofs (approvals (fun (r : Candidate) => issued (arm r)) rs)) (jsonAsArray j)
+def cert : Text -> Text -> Json := fun (id proof : Text) => objectOf [pair "id" (jsonText id), pair "errand" (jsonText "source"), pair "rzk" (jsonText proof)]
+def coverage : Path (List Bool) [allowedProofs nil nil, allowedProofs ["T"] [cert "T" "proof"], allowedProofs ["T"] [cert "T" ""], allowedProofs ["T"] [cert "S" "proof"], allowedProofs nil [cert "T" "proof"]] [true, true, false, false, false] := refl
+
+-- Keep all three contrasts paired by case, including shared report sides.
+def Section : Type 0 := Prod Panel (Prod Panel Panel)
+def guardedWay : Section -> Panel := first
+def quotedWay : Section -> Panel := fun (v : Section) => first (second v)
+def relative : Section -> Panel := fun (v : Section) => second (second v)
+def validArchive : Views -> Json -> Json -> Bool := fun (vs : Views) (grammar p : Json) => every [sizedObject p 5, textEq (strField p "schema") "quote-proofs-v1", proofArm joint (first vs) (fieldAt p "baseline"), proofArm checked (first vs) (fieldAt p "guarded"), proofArm checked (second vs) (fieldAt p "quoted"), sameJSON grammar (fieldAt p "grammar")]
+def cross : Runs3 -> Candidate -> Option Candidate := fun (from : Runs3) (r : Candidate) => bind (lookupTag Trial (first (first r)) from) (fun (t : Trial) => some (pair (first r) (pair t (second (checked r)))))
+def score : Int -> Labels -> Candidates3 -> Option Panel := fun (n : Int) (k : Labels) (cs : Candidates3) => bind (decodeList Candidate Detail (scored k) cs) (fun (ds : Details) => some (pair n ds))
+def three : Int -> Labels -> Views -> Option Section := fun (n : Int) (k : Labels) (vs : Views) => bind (score n k (first vs)) (fun (a : Panel) => bind (score n k (second vs)) (fun (b : Panel) => bind (decodeList Candidate Candidate (cross (runs checked (first vs))) (second vs)) (fun (cs : Candidates3) => bind (score n k cs) (fun (c : Panel) => some (pair a (pair b c))))))
+def assess : Int -> Questions -> Labels -> Views -> Json -> Archive -> Option Section := fun (n : Int) (qs : Questions) (k : Labels) (vs : Views) (grammar : Json) (a : Archive) => bind (gradeAll qs vs k) (fun (r : Json) => boolIf (every [every (project Candidate Bool consistent (first vs)), every (project Candidate Bool consistent (second vs)), sameJSON r (first a), validArchive vs grammar (second a)]) (three n k vs) none)
+
+def add : Panel -> Panel -> Panel := fun (x y : Panel) => pair (intAdd (first x) (first y)) (listAppend (second x) (second y))
+def identifiers : Panel -> Names := fun (p : Panel) => project Case CaseId first (decisions p)
+def expectedIds : Text -> Names := fun (p : Text) => boolIf (textEq p "regression") ["V03", "W07", "X09", "J03", "P05"] (project Text CaseId (fun (n : Text) => "{textUpper p}{n}") ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"])
+def validIds : Text -> Names -> Bool := fun (p : Text) (ids : Names) => sameJSON (strings ids) (strings (expectedIds p))
+def emptyPanel : Panel := pair 0 nil
+def zero : Section := pair emptyPanel (pair emptyPanel emptyPanel)
+def append : Section -> Section -> Section := fun (a b : Section) => pair (add (guardedWay a) (guardedWay b)) (pair (add (quotedWay a) (quotedWay b)) (add (relative a) (relative b)))
+def calls : Section -> Prod Int (Prod Int Int) := fun (s : Section) => pair (first (guardedWay s)) (pair (first (quotedWay s)) (first (relative s)))
+def amount : Int -> Section := fun (n : Int) => pair (pair n nil) (pair (pair n nil) (pair n nil))
+def addCalls : Path (Prod Int (Prod Int Int)) (calls (append (amount 15) (amount 24))) (pair 39 (pair 39 39)) := refl
+
+def valid : Text -> Section -> Bool := fun (p : Text) (vs : Section) => every [validIds p (identifiers (guardedWay vs)), validIds p (identifiers (quotedWay vs)), validIds p (identifiers (relative vs)), validChanges (guardedWay vs), validChanges (quotedWay vs), noErrors (sideIds roleChange (second (relative vs)))]
+def Next : Type 0 := Section -> Script ExitCode
+def continueWith : Text -> Next -> Section -> Section -> Script ExitCode := fun (p : Text) (k : Next) (xs v : Section) => boolIf (valid p v) (k (append xs v)) (stopWith "unexpected-panel-{p}")
+def check : Text -> Next -> Section -> Batch := fun (p : Text) (next : Next) (xs : Section) (qs : Questions) (n : Int) (grammar : Json) (vs : Views) => readJSON (loadFrom p "answers") (fun (a : Json) => readArchive (file p "results") (fun (r : Json) => readArchive (file p "proofs") (fun (v : Json) => option (stopWith "invalid-panel-evidence-{p}") (continueWith p next xs) (bind (readLabels qs a) (fun (k : Labels) => assess n qs k vs grammar (pair r v))))))
+def step : Policy -> FrameSpec -> Text -> Next -> Next := fun (ds : Policy) (f : FrameSpec) (p : Text) (next : Next) (xs : Section) => readCurrent ds f p (check p next xs)
+def controlled : Names := ["ja", "jb", "jc", "jd"]
+def independent : Names := ["ka", "kb", "kc", "kd"]
+def samples : Path Names (listAppend controlled independent) panels := refl
+def moves : Panel -> Names := fun (p : Panel) => sideIds statusChange (second p)
+def allChanges : Policy -> Section -> Section -> Bool := fun (ds : Policy) (a b : Section) => every [changed (guardedChanges ds) (moves (guardedWay a)) (moves (guardedWay b)), changed (quotedChanges ds) (moves (quotedWay a)) (moves (quotedWay b)), changed (removed ds) (moves (relative a)) (moves (relative b))]
+
+def sides : Json -> Json := fun (j : Json) => objectOf [pair "beforeOnly" (fieldAt j "jointOnly"), pair "afterOnly" (fieldAt j "checkedOnly"), pair "both" (fieldAt j "both")]
+def delta : Json -> Json := fun (j : Json) => objectOf (project Text (Prod Text Json) (fun (k : Text) => pair k (sides (fieldAt j k))) ["faithfulTransfers", "falseTransfers", "approvedWithReadingError", "missed"])
+def comparison : Panel -> Json := fun (p : Panel) => objectOf [pair "differences" (delta (differences (decisions p))), pair "roleChanges" (strings (sideIds roleChange (second p))), pair "statusChanges" (strings (moves p)), pair "correctedStatus" (strings (sideIds supportedGain (second p))), pair "incorrectChanges" (strings (sideIds incorrectChange (second p)))]
+def report : Section -> Json := fun (v : Section) => objectOf [pair "pairs" (jsonInt (natToInt (listLen (second (guardedWay v))))), pair "requests" (jsonInt (first (guardedWay v))), pair "admittedSides" (jsonInt (sideCount admitted (second (guardedWay v)))), pair "baseline" (arm (decisions (guardedWay v)) first), pair "guarded" (arm (decisions (guardedWay v)) second), pair "quoted" (arm (decisions (quotedWay v)) second), pair "baselineToGuarded" (comparison (guardedWay v)), pair "baselineToQuoted" (comparison (quotedWay v)), pair "guardedToQuoted" (comparison (relative v))]
+def falseCompletions : Panel -> Names := fun (p : Panel) => sideIds incorrectChange (second p)
+def preserves : Bool -> Bool -> Bool := fun (fresh controls : Bool) => boolAnd fresh controls
+def required : Path (List Bool) [preserves true true, preserves true false, preserves false true, preserves false false] [true, false, false, false] := refl
+
+def accept : Section -> Section -> Section -> Bool := fun (a m c : Section) => gate (better (decisions (quotedWay a))) (noLoss (decisions (relative m))) (noLoss (decisions (quotedWay c))) (regressions (decisions (quotedWay c))) (falseCompletions (quotedWay a)) (falseCompletions (quotedWay c))
+def summary : Section -> Section -> Section -> Section -> Json := fun (a m i c : Section) => objectOf [pair "schema" (jsonText "quote-transfers-v1"), pair "fresh" (report a), pair "matched" (report m), pair "independent" (report i), pair "controls" (report c), pair "controlChecks" (diagnostics (decisions (quotedWay c))), pair "freshImprovement" (jsonBool (better (decisions (quotedWay a)))), pair "matchedPreserved" (jsonBool (noLoss (decisions (relative m)))), pair "controlsPreserved" (jsonBool (noLoss (decisions (quotedWay c)))), pair "controlsPass" (jsonBool (regressions (decisions (quotedWay c)))), pair "newFalseCompletions" (strings (listAppend (falseCompletions (quotedWay a)) (falseCompletions (quotedWay c)))), pair "passesBaseline" (jsonBool (accept a m c)), pair "preservesGuarded" (jsonBool (preserves (noLoss (decisions (relative a))) (noLoss (decisions (relative c)))))]
+def finish : Policy -> Section -> Section -> Section -> Next := fun (ds : Policy) (m i c a : Section) => boolIf (allChanges ds a c) (publish (summary a m i c)) (stopWith "unexplained-changes")
+def controls : Policy -> Section -> Section -> Next := fun (ds : Policy) (m i c : Section) => finish ds m i c (append m i)
+def run : Policy -> FrameSpec -> Script ExitCode := fun (ds : Policy) (f : FrameSpec) => fold (step ds f) (fun (m : Section) => fold (step ds f) (fun (i : Section) => step ds f "regression" (controls ds m i) zero) independent zero) controlled zero
+def summarize : Entry := entryOf 268435456 4 (withFrame run) onBreak
+def freshPanels : Path Names (listAppend controlled independent) ["ja", "jb", "jc", "jd", "ka", "kb", "kc", "kd"] := refl
