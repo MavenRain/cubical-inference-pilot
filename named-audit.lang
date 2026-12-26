@@ -1,0 +1,16 @@
+import "named-review.lang" (Arm, quoted, specific, tallyFile, ReviewSet, readReviews)
+import "quote-schedule.lang" (Queue)
+import "quote-review.lang" (Decisions, record, changes)
+import "quote-audit.lang" (assess)
+import "synthesis-readings.lang" (Pool)
+import "synthesis-label.lang" (sameJSON)
+import "clause-input.lang" (readArchive)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def matches : Decisions -> Json -> Bool := fun (vs : Decisions) (j : Json) => sameJSON (record (changes vs) vs) j
+def check : Path (List Bool) [matches [] (record (changes []) []), matches [] jsonNull] [true, false] := refl
+def afterScoring : Arm -> Queue -> Pool -> Decisions -> Script ExitCode := fun (arm : Arm) (q : Queue) (ps : Pool) (vs : Decisions) => readArchive (tallyFile arm) (fun (j : Json) => boolIf (matches vs j) (fun (_ : Unit) => readArchive "named/validation.json" (fun (a : Json) => readArchive "clauses/regression-answers.json" (fun (b : Json) => option (stopWith "invalid-facts") publish (assess q ps vs a b)))) (fun (_ : Unit) => stopWith "audit-disagreement") unit)
+def report : Arm -> Script ExitCode := fun (a : Arm) => readReviews a (fun (q : Queue) (rs : ReviewSet) => afterScoring a q (first rs) (second rs))
+def auditQuoted : Entry := entryOf 67108864 4 (report quoted) onBreak
+def auditNamed : Entry := entryOf 67108864 4 (report specific) onBreak

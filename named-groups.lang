@@ -1,0 +1,43 @@
+import "named-bank.lang" (bank, voice, Voice, label)
+import "sender-matched.lang" (Scenario)
+import "named-matched.lang" (all, mode)
+import "intent-cases.lang" (whereVaries)
+import "report-facts.lang" (Brief, Fact, origin, destination, description, mayMove)
+import "synthesis-input.lang" (CaseId)
+import "frame-route.lang" (project, unique, has)
+
+def SideId : Type 0 := Text
+def Queries : Type 0 := List SideId
+def variable : Scenario -> Text := fun (x : Scenario) => "{first x}/{whereVaries (first (first (second (first (second x)))))}"
+def phaseName : Scenario -> Text := fun (x : Scenario) => mode (first (second (second x)))
+def reportIds : Text -> Queries := fun (s : Text) => fold (fun (x : Scenario) (rest : Queries) => boolIf (textEq (phaseName x) s) (cons (variable x) rest) rest) nil all
+def Which : Type 0 := Brief -> Fact -> Bool
+def pairIds : Which -> Brief -> Queries -> Queries := fun (p : Which) (b : Brief) (xs : Queries) => (fun (rest : Queries) => boolIf (p b (origin b)) (cons "{first b}/source" rest) rest) (boolIf (p b (destination b)) (cons "{first b}/target" xs) xs)
+def sides : Which -> Queries := fun (p : Which) => fold (pairIds p) nil bank
+-- Read the bank's labels directly. The full assignment writer is unnecessary here.
+def style : List Text -> Which := fun (labels : List Text) (b : Brief) (v : Fact) => option false (fun (s : Voice) => has (label s) labels) (voice (first b) v)
+def inTransit : Which := fun (_ : Brief) (v : Fact) => textEq (description (first v)) "departed"
+def positive : Which := fun (b : Brief) (v : Fact) => boolAnd (mayMove (origin b) (destination b)) (inTransit b v)
+def categories : List Text := ["arrangement", "promise", "schedule"]
+def futureMatched : Queries := fold listAppend nil (project Text Queries reportIds ["arrangement", "promise"])
+def futureIndependent : Queries := sides (style categories)
+def futures : Queries := listAppend futureMatched futureIndependent
+
+-- The stable partner of a varying sender can be on either side.
+def companion : Scenario -> SideId := fun (x : Scenario) => "{first x}/{either (fun (_ : Unit) => "target") (fun (_ : Unit) => "source") (first (first (second (first (second x)))))}"
+def completed : Scenario -> Bool := fun (x : Scenario) => has (phaseName x) ["actual", "fulfilled"]
+def road : Bool -> Scenario -> Queries -> Queries := fun (onlySent : Bool) (x : Scenario) (xs : Queries) => either (fun (_ : Unit) => boolIf (boolOr (boolNot onlySent) (completed x)) (cons (companion x) xs) xs) (fun (_ : Unit) => xs) (second (second (first (second (first (second x))))))
+def matchedRoad : Queries := fold (road false) nil all
+def independentRoad : Queries := sides inTransit
+def onWay : Queries := listAppend matchedRoad independentRoad
+def positiveDepartures : Queries := listAppend (fold (road true) nil all) (sides positive)
+def carried : Scenario -> Queries -> Queries := fun (x : Scenario) (xs : Queries) => either (fun (_ : Unit) => xs) (fun (_ : Unit) => boolIf (completed x) (cons (variable x) xs) xs) (first (second (first (second (first (second x))))))
+def matchedCarrying : Queries := fold carried nil all
+def carrying : Queries := listAppend matchedCarrying (sides (style ["carrying"]))
+def afterPlans : Queries := listAppend (reportIds "fulfilled") (sides (style ["laterSent"]))
+def kinds : Path (Prod Queries (Prod Queries Queries)) (pair (sides (style ["arrangement"])) (pair (sides (style ["promise"])) (sides (style ["schedule"])))) (pair ["MA07/source", "MB07/source", "MC07/target", "MD09/target"] (pair ["MA08/target", "MB09/target", "MC09/source", "MD08/source"] ["MA09/target", "MB08/source", "MC08/target", "MD07/source"])) := refl
+def groups : Path (Prod (List Nat) (List Bool)) (pair (project Queries Nat (fun (qs : Queries) => listLen qs) [reportIds "actual", reportIds "arrangement", reportIds "promise", reportIds "fulfilled", futures, matchedRoad, independentRoad, onWay, positiveDepartures, afterPlans, carrying]) [unique (listAppend futures onWay), unique (listAppend futures afterPlans), unique (listAppend futures carrying)]) (pair [12, 12, 12, 12, 36, 24, 23, 47, 24, 18, 18] [true, true, true]) := refl
+def departureIds : Path Queries (fold (road true) nil all) ["LA01/target", "LA04/target", "LA05/target", "LA08/target", "LA09/target", "LA12/target", "LD01/source", "LD04/source", "LD05/source", "LD08/source", "LD09/source", "LD12/source"] := refl
+def carryIds : Path Queries matchedCarrying ["LC01/source", "LC04/source", "LC05/source", "LC08/source", "LC09/source", "LC12/source", "LD01/target", "LD04/target", "LD05/target", "LD08/target", "LD09/target", "LD12/target"] := refl
+def additions : Path (Prod Queries Queries) (pair (sides (style ["laterSent"])) (sides (style ["carrying"]))) (pair ["MA02/source", "MA03/source", "MB02/target", "MC01/source", "MC03/target", "MD02/target"] ["MA04/target", "MA11/source", "MB06/target", "MB09/source", "MC07/source", "MC12/target"]) := refl
+def assignmentCounts : Path (List Nat) (project Text Nat (fun (s : Text) => listLen (sides (style [s]))) ["arrangement", "promise", "schedule", "laterSent", "carrying"]) [4, 4, 4, 6, 6] := refl

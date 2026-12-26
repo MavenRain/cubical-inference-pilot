@@ -1,0 +1,17 @@
+import "contrast-cosine.lang" (sealFor, matches, evaluate)
+import "bench-sim.lang" (readAsset, Shape)
+import "bench-input.lang" (cancelledRun)
+import "hybrid-vectors.lang" (parseInputJSON, readJson, emitJSON)
+import "output.lang" (stopWith)
+
+import "checking.lang" (fieldAt, strField)
+import "sender-cosine.lang" (inputLayout)
+
+def asset : Text -> Bytes := fun (s : Text) => textToBytes "named/{s}.json"
+def sources : Path (List Bytes) [asset "request", asset "nomic", asset "binding"] [b"named/request.json", b"named/nomic.json", b"named/binding.json"] := refl
+
+def reply : (Bytes -> Script ExitCode) -> Script ExitCode := fun (k : Bytes -> Script ExitCode) => option (stopWith "bad-reply-path") (fun (path : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead path 4194304) (fun (r : Capped FsErr Bytes) => fold k (stopWith "vector-file-too-large") (fun (_ : FsErr) => stopWith "missing-vectors") r)) (fsPath (asset "nomic"))
+def run : (Bytes -> Bytes -> Script ExitCode) -> Script ExitCode := fun (k : Bytes -> Bytes -> Script ExitCode) => readAsset (asset "request") (fun (q : Bytes) => reply (k q))
+def seal : Entry := entryOf 16777216 4 (run (fun (q v : Bytes) => emitJSON (sealFor q v))) cancelledRun
+def calculate : Bytes -> Bytes -> Script ExitCode := fun (q v : Bytes) => readJson (asset "binding") (fun (binding : Json) => boolIf (matches q v binding) (parseInputJSON q (fun (j : Json) => option (stopWith "invalid-layout") (fun (s : Shape) => option (stopWith "invalid-encoding") (evaluate s) (bytesToText v)) (inputLayout j))) (stopWith "unmatched-vectors"))
+def cosines : Entry := entryOf 33554432 4 (run calculate) cancelledRun

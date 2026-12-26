@@ -1,0 +1,27 @@
+import "named-review.lang" (Arm, quoted, specific, ordered, recorded)
+import "quote-schedule.lang" (Queue)
+import "quote-prompt.lang" (packet, request)
+import "quote-collect.lang" (reserve, finish, collectOne)
+import "synthesis-readings.lang" (Pool)
+import "checking.lang" (every, objectOf)
+import "frame-route.lang" (project)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def firstClaim : Text := "named/.attempt-la/ok/lb/ok/lc/ok/ld/ok/ma/ok/mb/ok/mc/ok/md/ok/regression/ok/quoted"
+def reservation : Arm -> Text := either (fun (_ : Unit) => firstClaim) (fun (_ : Unit) => "{firstClaim}/ok/named")
+def required : Arm -> Nat := either (fun (_ : Unit) => 6) (fun (_ : Unit) => 7)
+def command : Arm -> Bytes := either (fun (_ : Unit) => b"guardedOnly") (fun (_ : Unit) => b"quotedOnly")
+def setup : Arm -> Prod Text (Prod Bytes Nat) := fun (a : Arm) => pair (reservation a) (pair (command a) (required a))
+def sequence : Path (List (Prod Text (Prod Bytes Nat))) (project Arm (Prod Text (Prod Bytes Nat)) setup [quoted, specific]) [pair "named/.attempt-la/ok/lb/ok/lc/ok/ld/ok/ma/ok/mb/ok/mc/ok/md/ok/regression/ok/quoted" (pair b"guardedOnly" 6), pair "named/.attempt-la/ok/lb/ok/lc/ok/ld/ok/ma/ok/mb/ok/mc/ok/md/ok/regression/ok/quoted/ok/named" (pair b"quotedOnly" 7)] := refl
+def accepts : Arm -> Nat -> Bytes -> Bytes -> Bool := fun (a : Arm) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, bytesEq err b"", bytesEq out (textToBytes "{jsonPrint (objectOf [pair "verified" (jsonInt (natToInt (required a)))])}\n")]
+def checkResult : Arm -> ProcResult -> Bool := fun (a : Arm) (p : ProcResult) => fold (accepts a) (fun (_ : Nat) (_ _ : Bytes) => false) (fun (_ : FsErr) => false) (fun (_ _ : Bytes) => false) false p
+def preflight : Path (List Bool) [accepts quoted 0 b"{\"verified\":6}\n" b"", accepts quoted 0 b"{\"verified\":5}\n" b"", accepts quoted 0 b"{\"verified\":6}" b"", accepts quoted 1 b"{\"verified\":6}\n" b"", accepts quoted 0 b"{\"verified\":6}\n" b"warning", accepts specific 0 b"{\"verified\":6}\n" b"", accepts specific 0 b"{\"verified\":7}\n" b""] [true, false, false, false, false, false, true] := refl
+def send : Arm -> Queue -> Script ExitCode := fun (a : Arm) (q : Queue) => fold collectOne (fun (p : Pool) => publish (packet p)) (ordered a q) []
+def once : Arm -> Text -> Queue -> Script ExitCode := fun (a : Arm) (dir : Text) (q : Queue) => reserve dir (fun (_ : Unit) => scriptBind ExitCode ExitCode (send a q) (finish dir))
+-- Rebuild the common schedule before each arm. Verify the Quoted archive
+-- before collecting Named, but derive both queues from Guarded alone.
+def captureFor : Arm -> Script ExitCode := fun (a : Arm) => option (stopWith "preflight-setup") (fun (spec : CmdSpec) => scriptBind ProcResult ExitCode (procRun spec b"") (fun (r : ProcResult) => boolIf (checkResult a r) (fun (_ : Unit) => recorded (once a (reservation a))) (fun (_ : Unit) => stopWith "unverified-guarded-inputs") unit)) (cmdSpec [b"/usr/bin/env", b"langc", b"run", b"named-verify.lang", command a] (durationOf 1800000000000) 1024 8192)
+def run : Arm -> Script ExitCode := fun (a : Arm) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (captureFor a) (fun (_ : Bytes) => stopWith "usage") (listGet args 0))
+def collectQuoted : Entry := entryOf 67108864 4 (run quoted) onBreak
+def collectNamed : Entry := entryOf 67108864 4 (run specific) onBreak

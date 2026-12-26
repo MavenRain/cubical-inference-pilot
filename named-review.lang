@@ -1,0 +1,40 @@
+import "quote-schedule.lang" (Queue, Item, other, decode, manifest)
+import "quote-rule.lang" (Subject, offered)
+import "quote-prompt.lang" (prompt, readPool, packet)
+import "named-prompt.lang" (named)
+import "quote-review.lang" (Decisions, decisions, record, changes, mix, yes, no, exchanges, checked)
+import "synthesis-readings.lang" (Pool)
+import "frame-route.lang" (project, lookupTag)
+import "frame-schema.lang" (decodeList)
+import "synthesis-label.lang" (sameJSON)
+import "clause-input.lang" (readArchive)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+
+def Arm : Type 0 := Sum Unit Unit
+def quoted : Arm := inl unit
+def specific : Arm := inr unit
+def label : Arm -> Text := either (fun (_ : Unit) => "quoted") (fun (_ : Unit) => "named")
+def wording : Arm -> Subject -> Text := either (fun (_ : Unit) => prompt) (fun (_ : Unit) => named)
+def ordered : Arm -> Queue -> List Text := fun (a : Arm) (q : Queue) => project Item Text (fun (x : Item) => wording a (second x)) (second q)
+def Exchange : Type 0 := Prod Text Text
+-- Verify the entire ordered archive under the arm's own prompts first.
+-- The shared checker indexes replies by the original text and proposed roles.
+def indexed : Arm -> Pool -> Item -> Option Exchange := fun (a : Arm) (ps : Pool) (x : Item) => bind (lookupTag Text (wording a (second x)) ps) (fun (raw : Text) => some (pair (prompt (second x)) raw))
+def bindArchive : Arm -> Queue -> Json -> Option Pool := fun (a : Arm) (q : Queue) (j : Json) => bind (readPool (ordered a q) j) (fun (ps : Pool) => decodeList Item Exchange (indexed a ps) (second q))
+def ReviewSet : Type 0 := Prod Pool Decisions
+def decide : Arm -> Queue -> Json -> Option ReviewSet := fun (a : Arm) (q : Queue) (j : Json) => bind (bindArchive a q j) (fun (ps : Pool) => bind (decisions q (packet ps)) (fun (vs : Decisions) => some (pair ps vs)))
+def replies : Pool := [pair (named offered) yes, pair (named other) no]
+def accepted : Option ReviewSet := some (pair exchanges checked)
+def parity : Path (List (Option ReviewSet)) [decide quoted mix (packet exchanges), decide specific mix (packet replies), decide quoted mix (packet replies), decide specific mix (packet exchanges), decide specific mix (packet [pair (named other) no, pair (named offered) yes]), decide specific mix (packet (listAppend replies replies)), decide specific mix (packet []), decide specific (pair [] []) (packet [])] [accepted, accepted, none, none, none, none, none, some (pair nil nil)] := refl
+def rawFile : Arm -> Text := fun (a : Arm) => "named/{label a}.json"
+def tallyFile : Arm -> Text := fun (a : Arm) => "named/{label a}-votes.json"
+def files : Path (List Text) [rawFile quoted, rawFile specific, tallyFile quoted, tallyFile specific] ["named/quoted.json", "named/named.json", "named/quoted-votes.json", "named/named-votes.json"] := refl
+
+def available : (Queue -> Script ExitCode) -> Script ExitCode := fun (k : Queue -> Script ExitCode) => readArchive "named/plan.json" (fun (p : Json) => readArchive "named/guarded.json" (fun (v : Json) => option (stopWith "invalid-guarded-queue") k (decode p v)))
+def recorded : (Queue -> Script ExitCode) -> Script ExitCode := fun (k : Queue -> Script ExitCode) => available (fun (q : Queue) => readArchive "named/requests.json" (fun (j : Json) => boolIf (sameJSON (manifest q) j) (fun (_ : Unit) => k q) (fun (_ : Unit) => stopWith "unmatched-requests") unit))
+def readReviews : Arm -> (Queue -> ReviewSet -> Script ExitCode) -> Script ExitCode := fun (a : Arm) (k : Queue -> ReviewSet -> Script ExitCode) => recorded (fun (q : Queue) => readArchive (rawFile a) (fun (j : Json) => option (stopWith "unmatched-{label a}-responses") (k q) (decide a q j)))
+def emit : Arm -> Script ExitCode := fun (a : Arm) => readReviews a (fun (_ : Queue) (r : ReviewSet) => publish (record (changes (second r)) (second r)))
+def prepare : Entry := entryOf 16777216 4 (available (fun (q : Queue) => publish (manifest q))) onBreak
+def decideQuoted : Entry := entryOf 67108864 4 (emit quoted) onBreak
+def decideNamed : Entry := entryOf 67108864 4 (emit specific) onBreak

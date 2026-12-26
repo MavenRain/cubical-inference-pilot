@@ -1,0 +1,46 @@
+import "named-files.lang" (panels)
+import "neural-label.lang" (keyNames)
+import "report-facts.lang" (Brief, Briefs, Fact, Incident, departed, sent, received, intended)
+import "report-observe.lang" (Observation, View, side, refusals, roleCorrect, wrongOnRefusal)
+import "report-coverage.lang" (Observations, Rows, Two, pairReports, readRows, unpack, accounted, ids, kind, byKind, kinds, fired, wrongChange, skipped, otherRoles, wrongStatus)
+import "clause-input.lang" (Event, readEvent, readArchive, referenceStatus)
+import "clause-metrics.lang" (before, after, admitted)
+import "align-input.lang" (readJSON)
+import "neural-io.lang" (publish, onBreak)
+import "frame-route.lang" (has, project, lookupTag)
+import "synthesis-label.lang" (sameJSON)
+import "synthesis-prompt.lang" (strings)
+import "frame-schema.lang" (decodeList)
+import "checking.lang" (objectOf, every, fieldAt, strField)
+import "output.lang" (stopWith)
+import "quote-coverage.lang" (Queries, queried, inOrder, named, aligned, showCount, restrict, panel, Index, index, confirms, cases, collect, briefs)
+def Audits : Type 0 := Prod Observations (Prod Observations Observations)
+def qRows : Audits -> Observations := fun (v : Audits) => first (second v)
+def nRows : Audits -> Observations := fun (v : Audits) => second (second v)
+def blank : Audits := pair nil (pair nil nil)
+def append : Audits -> Audits -> Audits := fun (a b : Audits) => pair (listAppend (first a) (first b)) (pair (listAppend (qRows a) (qRows b)) (listAppend (nRows a) (nRows b)))
+def subset : View -> Audits -> Audits := fun (v : View) (xs : Audits) => pair (restrict v (first xs)) (pair (restrict v (qRows xs)) (restrict v (nRows xs)))
+def matchedPrefix : Text := "L"
+def independentPrefix : Text := "M"
+def paired : Int -> Queries -> Queries -> Queries -> Bool := fun (n : Int) (g q r : Queries) => boolAnd (aligned n g q) (aligned n g r)
+def alignedSides : Path (List Bool) [paired 2 ["a", "b"] ["a", "b"] ["a", "b"], paired 2 ["a", "b"] ["b", "a"] ["a", "b"], paired 2 ["a", "b"] ["a", "b"] ["b", "a"], paired 2 ["a", "b"] ["a", "b"] ["a"], paired 2 ["a", "a"] ["a", "a"] ["a", "a"]] [true, false, false, false, false] := refl
+def validate : Int -> Audits -> Bool := fun (n : Int) (v : Audits) => paired n (named (first v)) (named (qRows v)) (named (nRows v))
+def expected : Int -> Int -> Int -> Bool := fun (a b c : Int) => every [intEq a 96, intEq b 96, intEq c 10]
+def allSides : Path (List Bool) [expected 96 96 10, expected 95 97 10, expected 96 96 8, expected 96 72 10, expected 97 96 10, expected 95 96 10, expected 96 95 10, expected 96 97 10, expected 96 96 9, expected 96 96 11] [true, false, false, false, false, false, false, false, false, false] := refl
+def count : Audits -> Int := fun (v : Audits) => natToInt (listLen (first v))
+
+def items : (Queries -> Json) -> Queries -> Audits -> Json := fun (out : Queries -> Json) (qs : Queries) (v : Audits) => objectOf [pair "sides" (out (named (first v))), pair "skipped" (out (ids skipped (first v))), pair "queried" (out (ids (queried qs) (first v))), pair "rolesCorrect" (out (ids (roleCorrect before) (first v))), pair "baselineErrors" (out (ids (wrongStatus before) (first v))), pair "guardedErrors" (out (ids (wrongStatus after) (first v))), pair "quotedErrors" (out (ids (wrongStatus after) (qRows v))), pair "namedErrors" (out (ids (wrongStatus after) (nRows v))), pair "baselineErrorsOnRefusals" (out (ids (wrongOnRefusal before first) (first v))), pair "guardedErrorsOnRefusals" (out (ids (wrongOnRefusal after second) (first v))), pair "quotedErrorsOnRefusals" (out (ids (wrongOnRefusal after second) (qRows v))), pair "namedErrorsOnRefusals" (out (ids (wrongOnRefusal after second) (nRows v))), pair "guardedPromotions" (out (ids fired (first v))), pair "quotedPromotions" (out (ids fired (qRows v))), pair "namedPromotions" (out (ids fired (nRows v))), pair "guardedIncorrect" (out (ids wrongChange (first v))), pair "quotedIncorrect" (out (ids wrongChange (qRows v))), pair "namedIncorrect" (out (ids wrongChange (nRows v))), pair "guardedPromotionsWithWrongRoles" (out (ids otherRoles (first v))), pair "quotedPromotionsWithWrongRoles" (out (ids otherRoles (qRows v))), pair "namedPromotionsWithWrongRoles" (out (ids otherRoles (nRows v)))]
+def byEvent : Queries -> Audits -> Json := fun (qs : Queries) (xs : Audits) => objectOf (project Text (Prod Text Json) (fun (s : Text) => pair s (items showCount qs (pair (byKind s (first xs)) (pair (byKind s (qRows xs)) (byKind s (nRows xs)))))) kinds)
+def record : Queries -> Observation -> Observation -> Observation -> Json := fun (qs : Queries) (a b c : Observation) => objectOf [pair "id" (jsonText (first a)), pair "event" (jsonText (kind a)), pair "expected" (jsonText (referenceStatus (first (side a)))), pair "requested" (jsonBool (admitted (side a))), pair "queried" (jsonBool (queried qs a)), pair "rolesCorrect" (jsonBool (roleCorrect before a)), pair "baseline" (jsonText (first (before (side a)))), pair "guarded" (jsonText (first (after (side a)))), pair "quoted" (jsonText (first (after (side b)))), pair "named" (jsonText (first (after (side c)))), pair "baselineRefused" (jsonBool (first (refusals a))), pair "guardedRefused" (jsonBool (second (refusals a))), pair "quotedRefused" (jsonBool (second (refusals b))), pair "namedRefused" (jsonBool (second (refusals c)))]
+def row : Queries -> Index -> Index -> Observation -> Option Json := fun (qs : Queries) (ys zs : Index) (x : Observation) => bind (lookupTag Observation (first x) ys) (fun (y : Observation) => bind (lookupTag Observation (first x) zs) (fun (z : Observation) => some (record qs x y z)))
+def summary : Queries -> Audits -> Audits -> List Json -> Json := fun (qs : Queries) (xs ys : Audits) (rows : List Json) => objectOf [pair "schema" (jsonText "named-coverage-v1"), pair "fresh" (items showCount qs xs), pair "matched" (items showCount qs (subset (panel matchedPrefix) xs)), pair "independent" (items showCount qs (subset (panel independentPrefix) xs)), pair "controls" (items showCount qs ys), pair "freshIds" (items strings qs xs), pair "controlIds" (items strings qs ys), pair "byEvent" (byEvent qs xs), pair "observations" (jsonArray rows)]
+def complete : Audits -> Queries -> Json -> Json -> Bool := fun (v : Audits) (qs : Queries) (q n : Json) => every [validate 202 v, inOrder qs (first v), inOrder qs (qRows v), inOrder qs (nRows v), confirms q "guarded" (first v), confirms n "guarded" (first v), confirms q "quoted" (qRows v), confirms n "quoted" (nRows v)]
+def finish : Audits -> Audits -> Audits -> Queries -> Json -> Json -> Script ExitCode := fun (xs ys v : Audits) (qs : Queries) (q n : Json) => boolIf (every [validate 192 xs, validate 10 ys, expected (count (subset (panel matchedPrefix) xs)) (count (subset (panel independentPrefix) xs)) (count ys), complete v qs q n]) (option (stopWith "side-mismatch") (fun (rs : List Json) => publish (summary qs xs ys rs)) (decodeList Observation Json (row qs (index (qRows v)) (index (nRows v))) (first v))) (stopWith "unaccounted-reports")
+def both : Audits -> Audits -> Queries -> Script ExitCode := fun (xs ys : Audits) (qs : Queries) => readArchive "named/quoted-votes.json" (fun (q : Json) => readArchive "named/named-votes.json" (finish xs ys (append xs ys) qs q))
+def votes : Audits -> Audits -> Script ExitCode := fun (xs ys : Audits) => readArchive "named/plan.json" (fun (j : Json) => option (stopWith "invalid-query-ids") (fun (rs : Rows) => both xs ys (project (Prod Text Json) Text first rs)) (readRows (fieldAt j "subjects")))
+def audit : Briefs -> Json -> Json -> Option Audits := fun (keys : Briefs) (q r : Json) => bind (readRows (fieldAt q "pairs")) (fun (qs : Rows) => bind (cases r "baseline") (fun (a : Rows) => bind (collect keys qs a r "guarded") (fun (xs : Observations) => bind (collect keys qs a r "quoted") (fun (ys : Observations) => bind (collect keys qs a r "named") (fun (zs : Observations) => some (pair xs (pair ys zs)))))))
+def Continue : Type 0 := Audits -> Script ExitCode
+def readPanel : Briefs -> Text -> Text -> Continue -> Continue := fun (ks : Briefs) (p path : Text) (k : Continue) (v : Audits) => readJSON path (fun (q : Json) => readArchive "named/{p}-results.json" (fun (r : Json) => option (stopWith "invalid-results-{p}") (fun (xs : Audits) => k (append v xs)) (audit ks q r)))
+def controls : Continue := fun (xs : Audits) => readJSON "clauses/regression-answers.json" (fun (j : Json) => option (stopWith "invalid-control-keys") (fun (ks : Briefs) => readPanel ks "regression" "clauses/regression-questions.json" (votes xs) blank) (briefs (fieldAt j "answers")))
+def include : Briefs -> Text -> Continue -> Continue := fun (ks : Briefs) (p : Text) => readPanel ks p "named/{p}-questions.json"
+def measure : Entry := entryOf 134217728 4 (readArchive "named/validation.json" (fun (j : Json) => option (stopWith "invalid-facts") (fun (ks : Briefs) => fold (include ks) controls panels blank) (briefs (fieldAt j "facts")))) onBreak

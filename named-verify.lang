@@ -1,0 +1,29 @@
+import "named-files.lang" (panels)
+import "ranking-verify.lang" (Run)
+import "neural-verify.lang" (verifyJobs)
+import "neural-io.lang" (onBreak)
+import "output.lang" (stopWith)
+import "frame-route.lang" (project)
+
+def groups : List Text := listAppend panels ["regression"]
+def file : Text -> Bytes := fun (name : Text) => textToBytes "named/{name}.json"
+def job : Text -> Text -> Text -> List Bytes -> Run := fun (name moduleName method : Text) (args : List Bytes) => pair (file name) (listAppend [b"/usr/bin/env", b"langc", b"run", textToBytes "named-{moduleName}.lang", textToBytes method] args)
+def generate : Text -> List Run -> List Run := fun (p : Text) (rest : List Run) => cons (job "{p}-questions" "data" "panel" [b"questions", textToBytes p]) (cons (job "{p}-answers" "data" "panel" [b"answers", textToBytes p]) rest)
+def anchors : Run := pair (file "anchors") [b"/usr/bin/env", b"langc", b"run", b"future-prompt.lang", b"reference"]
+def before : List Run := cons (job "assignments" "author" "assignments" nil) (cons (job "matched" "matched" "quartets" nil) (fold generate [job "validation" "data" "validate" nil, job "design" "history" "audit" nil, anchors] panels))
+def guarded : List Run := [job "plan" "plan" "prepare" nil, job "request" "votes" "prepare" nil, job "binding" "cosine" "seal" nil, job "cosines" "cosine" "cosines" nil, job "guarded" "votes" "decide" nil, job "requests" "review" "prepare" nil]
+def quoted : List Run := listAppend guarded [job "quoted-votes" "review" "decideQuoted" nil]
+def evidence : List Run := listAppend quoted [job "named-votes" "review" "decideNamed" nil]
+def prove : Text -> Run := fun (p : Text) => job "{p}-proofs" "study" "certificates" [textToBytes p]
+def score : Text -> Run := fun (p : Text) => job "{p}-results" "study" "score" [textToBytes p]
+def after : List Run := listAppend (project Text Run prove groups) (listAppend (project Text Run score groups) [job "transfers" "compare" "summarize" nil, job "coverage" "coverage" "measure" nil, job "breakdown" "breakdown" "report" nil, job "quoted-audit" "audit" "auditQuoted" nil, job "named-audit" "audit" "auditNamed" nil, job "summary" "decision" "report" nil])
+def archive : List Run := listAppend before (listAppend evidence after)
+def selected : Path (List Bytes) (project Run Bytes first evidence) [b"named/plan.json", b"named/request.json", b"named/binding.json", b"named/cosines.json", b"named/guarded.json", b"named/requests.json", b"named/quoted-votes.json", b"named/named-votes.json"] := refl
+def atRun : Nat -> Option Run := fun (i : Nat) => listGet archive i
+def order : Path (Prod Nat (List (Option Run))) (pair (listLen archive) (project Nat (Option Run) atRun [0, 1, 17, 20, 21, 25, 26, 27, 28, 29, 37, 38, 46, 47, 49, 50, 51, 52, 53])) (pair 53 [some (job "assignments" "author" "assignments" nil), some (job "matched" "matched" "quartets" nil), some (job "md-answers" "data" "panel" [b"answers", b"md"]), some (pair b"named/anchors.json" [b"/usr/bin/env", b"langc", b"run", b"future-prompt.lang", b"reference"]), some (job "plan" "plan" "prepare" nil), some (job "guarded" "votes" "decide" nil), some (job "requests" "review" "prepare" nil), some (job "quoted-votes" "review" "decideQuoted" nil), some (job "named-votes" "review" "decideNamed" nil), some (job "la-proofs" "study" "certificates" [b"la"]), some (job "regression-proofs" "study" "certificates" [b"regression"]), some (job "la-results" "study" "score" [b"la"]), some (job "regression-results" "study" "score" [b"regression"]), some (job "transfers" "compare" "summarize" nil), some (job "breakdown" "breakdown" "report" nil), some (job "quoted-audit" "audit" "auditQuoted" nil), some (job "named-audit" "audit" "auditNamed" nil), some (job "summary" "decision" "report" nil), none]) := refl
+
+def verify : List Run -> Script ExitCode := fun (rs : List Run) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (intEq (natToInt (listLen args)) 0) (verifyJobs rs) (stopWith "usage"))
+def guardedOnly : Entry := entryOf 134217728 4 (verify guarded) onBreak
+def quotedOnly : Entry := entryOf 134217728 4 (verify quoted) onBreak
+def evidenceOnly : Entry := entryOf 134217728 4 (verify evidence) onBreak
+def replayAll : Entry := entryOf 134217728 4 (verify archive) onBreak

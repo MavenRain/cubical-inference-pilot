@@ -1,0 +1,20 @@
+import "sender-votes.lang" (Uses, readPlan, rows, score)
+import "future-votes.lang" (batch)
+import "contrast-votes.lang" (Rows)
+import "clause-input.lang" (readArchive)
+import "inference.lang" (sizedObject)
+import "checking.lang" (objectOf, fieldAt, strField)
+import "neural-io.lang" (publish, onBreak)
+import "output.lang" (stopWith)
+def readBook : Json -> Option Uses := fun (j : Json) => boolIf (boolAnd (sizedObject j 3) (textEq (strField j "schema") "quote-plan-v1")) (bind (jsonAsArray (fieldAt j "subjects")) (fun (_ : List Json) => readPlan (fieldAt j "embedding"))) none
+
+def resource : Text -> Text := fun (s : Text) => "named/{s}.json"
+def resources : Path (List Text) [resource "plan", resource "request", resource "cosines"] ["named/plan.json", "named/request.json", "named/cosines.json"] := refl
+def withRows : (Uses -> Rows -> Script ExitCode) -> Script ExitCode := fun (k : Uses -> Rows -> Script ExitCode) => readArchive (resource "plan") (fun (j : Json) => option (stopWith "bad-plan") (fun (xs : Uses) => option (stopWith "bad-reuse") (k xs) (rows xs)) (readBook j))
+def run : Uses -> Rows -> Script ExitCode := fun (xs : Uses) (rs : Rows) => readArchive (resource "request") (fun (j : Json) => boolIf (textEq (jsonPrint (batch rs)) (jsonPrint j)) (readArchive (resource "cosines") (score xs rs)) (stopWith "stale-query-order"))
+def prepare : Entry := entryOf 8388608 4 (withRows (fun (_ : Uses) (rs : Rows) => publish (batch rs))) onBreak
+def decide : Entry := entryOf 16777216 4 (withRows run) onBreak
+
+def noRows : Json := objectOf [pair "schema" (jsonText "sender-plan-v1"), pair "rows" (jsonArray [])]
+def planExample : Json -> Json := fun (j : Json) => objectOf [pair "schema" (jsonText "quote-plan-v1"), pair "embedding" j, pair "subjects" (jsonArray [])]
+def envelope : Path (List (Option Uses)) [readBook (planExample noRows), readBook noRows, readBook (planExample jsonNull), readBook (planExample (planExample noRows)), readBook (objectOf [pair "schema" (jsonText "quote-plan-v1"), pair "embedding" noRows, pair "subjects" jsonNull])] [some nil, none, none, none, none] := refl
