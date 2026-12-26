@@ -47,6 +47,8 @@ The same map, `cab`, works on both rows. The second row can be computed after in
 
 [Asking about each named person’s action](named/README.md) passed the M5 decision rule on 96 fresh pairs. **Named is now the M5 research reference.** It made 29 faithful transfers and no false ones. Quoted made 28 faithful transfers and eight false ones. All gains were on matched reports. Both prompts issued the same 13 transfers on independently worded pairs. [Inspect ten approvals for one lantern](named/README.md#one-lantern-and-four-readings), [trace 139 eligible reports](named/EVIDENCE.md), [replay 53 outputs](named/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
 
+[Reading the sender and courier again](rebind/README.md) improved faithful transfers from 19 to 22 on matched pairs and reduced them from 19 to 18 on independently worded pairs. False transfers fell from four to one across 96 fresh pairs. **Named remains the reference** because the independent sample lost a faithful transfer. [See why two checked proofs still allowed the wrong transfer](rebind/README.md#one-spatula), [trace all 202 reports including controls](rebind/EVIDENCE.md), [replay 53 outputs](rebind/REPLAY.md) or see the [next test](ROADMAP.md#current-experiment).
+
 ## Try it offline
 
 Use the [Errand compiler build instructions](https://github.com/MavenRain/errand-lang/blob/2d780b6979a82f694330d180a5b9863e51c69ec1/README.md#building-the-compiler) and put `build/langc` on `PATH`. Run these commands from the root of this repository. They need no model server.
