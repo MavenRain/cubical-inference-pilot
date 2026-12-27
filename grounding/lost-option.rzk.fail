@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The old run is not known after the filter in B.
+#define lost-option : permitted-runs saved-grounded-B-before
+  =_{Mask} permitted-runs saved-raw-B-before := refl

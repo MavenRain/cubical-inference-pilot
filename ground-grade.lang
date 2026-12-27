@@ -1,0 +1,54 @@
+import "dispute-reference.lang" (Gold, target, independent, known)
+import "ground-archive.lang" (Arm)
+import "dispute-archive.lang" (basis)
+import "ground-freeze.lang" (Trial, trialId, stages)
+import "update-sequence.lang" (Stage)
+import "update-reference.lang" (Target, requiredState)
+import "update-state.lang" (History, permitted, status)
+import "update-freeze.lang" (Archive)
+import "select-catalog.lang" (Catalog)
+import "select-pair.lang" (Block, one)
+import "partial-facts.lang" (Known, sameBlock)
+import "partial-reference.lang" (Completions, completeFacts, cites, across)
+import "partial-transfer.lang" (Answer, Findings)
+import "partial-metrics.lang" (Comparison, Statistics, correct, stats)
+import "stated-metrics.lang" (PairLoss, delta, noLoss)
+import "ticket-files.lang" (collect)
+import "checking.lang" (every)
+import "frame-route.lang" (project)
+import "probe-metrics.lang" (point)
+
+-- A dispute suspends all eligible pairs while retaining independent evidence.
+def Reference : Type 0 := Prod Target Completions
+def Observation : Type 0 := Prod History Answer
+def Grade : Type 0 := Prod Trial (Prod Reference Observation)
+def Review : Type 0 := List Grade
+def Criterion : Type 0 := Grade -> Bool
+
+-- The reference enumerates assignments from the frozen key. It neither
+-- reads the model's masks nor evaluates the Rzk transition.
+def afterCorrection : Known -> Known := option none (fun (p : Block) => boolIf (sameBlock p one) none (some p))
+def remaining : Known -> Stage -> Known := fun (p : Known) => either (fun (_ : Unit) => p) (either (fun (_ : Unit) => p) (fun (_ : Unit) => afterCorrection p))
+def restrictToOne : Completions -> Stage -> Completions := fun (xs : Completions) => either (fun (_ : Unit) => xs) (fun (_ : Sum Unit Unit) => filter (cites one) xs)
+def referenceFor : Catalog -> Known -> Completions -> Reference := fun (c : Catalog) (p : Known) (xs : Completions) => pair (pair p (pair (boolIf (known p) nil xs) (across c (boolIf (known p) nil xs)))) xs
+def resolve : Catalog -> Completions -> Stage -> Known -> Reference := fun (c : Catalog) (xs : Completions) (s : Stage) (p : Known) => referenceFor c p (boolIf (known p) xs (restrictToOne xs s))
+def reference : Catalog -> Gold -> Stage -> Reference := fun (c : Catalog) (g : Gold) (s : Stage) => resolve c (completeFacts (independent g)) s (remaining (target g) s)
+
+-- Look up either kind of observation without running another scorer.
+def byId : (X : Type 0) -> List (Prod Text X) -> Text -> Option X := fun (X : Type 0) (rs : List (Prod Text X)) (id : Text) => fold (fun (r : Prod Text X) (rest : Option X) => boolIf (textEq (first r) id) (some (second r)) rest) none rs
+def observe : Archive -> Findings -> Trial -> Option Observation := fun (rs : Archive) (xs : Findings) (t : Trial) => bind (byId History rs (trialId t)) (fun (h : History) => bind (byId Answer xs (trialId t)) (fun (a : Answer) => some (pair h a)))
+def grade : Catalog -> Gold -> Archive -> Findings -> Trial -> Option Grade := fun (c : Catalog) (g : Gold) (rs : Archive) (xs : Findings) (t : Trial) => bind (observe rs xs t) (fun (o : Observation) => some (pair t (pair (reference c g (second (second t))) o)))
+def review : Catalog -> Gold -> Archive -> Findings -> Arm -> Text -> Option Review := fun (c : Catalog) (g : Gold) (rs : Archive) (xs : Findings) (a : Arm) (id : Text) => collect Stage Grade (fun (s : Stage) => grade c g rs xs (pair a (pair id s))) stages
+def wanted : Grade -> Target := fun (g : Grade) => first (first (second g))
+def saved : Grade -> History := fun (g : Grade) => first (second (second g))
+def comparison : Grade -> Comparison := fun (g : Grade) => pair (second (second (wanted g))) (second (second (second g)))
+def sameBasis : Criterion := fun (g : Grade) => noLoss (delta (second (first (second g))) (basis (saved g)))
+def difference : Grade -> PairLoss := fun (g : Grade) => delta (first (second (wanted g))) (permitted (saved g))
+def sameState : Criterion := fun (g : Grade) => textEq (jsonPrint (requiredState (wanted g))) (jsonPrint (status (saved g)))
+def samePairs : Criterion := fun (g : Grade) => noLoss (difference g)
+def rightFields : Criterion := fun (g : Grade) => correct (comparison g)
+def exact : Criterion := fun (g : Grade) => every [sameState g, sameBasis g, samePairs g, rightFields g]
+def count : Criterion -> Review -> Int := fun (ok : Criterion) (gs : Review) => fold (fun (g : Grade) (n : Int) => intAdd (point (ok g)) n) 0 gs
+def losses : Review -> Int := fun (gs : Review) => fold (fun (g : Grade) (n : Int) => intAdd (natToInt (listLen (first (difference g)))) n) 0 gs
+def extras : Review -> Int := fun (gs : Review) => fold (fun (g : Grade) (n : Int) => intAdd (natToInt (listLen (second (difference g)))) n) 0 gs
+def outcomes : Review -> Statistics := fun (gs : Review) => stats (project Grade Comparison comparison gs)

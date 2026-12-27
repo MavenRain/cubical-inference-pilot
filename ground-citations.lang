@@ -1,0 +1,24 @@
+import "ground-reader.lang" (versions, cards)
+import "dispute-reader.lang" (valid)
+import "checking.lang" (objectOf, fieldAt, strField, every)
+import "ticket-files.lang" (fieldsOnly, collect, fail, withJson)
+import "frame-route.lang" (project)
+
+-- Verify archived slices by comparing byte prefixes, independently
+-- of the filter's text normalization, splitting and cursor arithmetic.
+def Slice : Type 0 := Prod Nat (Prod Nat Text)
+def Count : Type 0 := Option Int
+def roles : List Text := ["old", "upgraded", "unrelated"]
+
+def offset : Json -> Text -> Option Nat := fun (j : Json) (key : Text) => bind (jsonAsInt (fieldAt j key)) intToNat
+def readSlice : Json -> Option Slice := fun (j : Json) => bind (offset j "startByte") (fun (a : Nat) => bind (offset j "endByte") (fun (b : Nat) => bind (jsonAsText (fieldAt j "quote")) (fun (q : Text) => some (pair a (pair b q)))))
+def validRange : Bytes -> Nat -> Nat -> Text -> Bool := fun (s : Bytes) (a b : Nat) (q : Text) => every [intLt (natToInt a) (natToInt b), intLe (natToInt b) (natToInt (bytesLen s)), bytesEq (bytesConcat (bytesSlice s 0 a) (textToBytes q)) (bytesSlice s 0 b)]
+def matches : Text -> Json -> Bool := fun (s : Text) (j : Json) => option false (fun (v : Slice) => validRange (textToBytes s) (first v) (first (second v)) (second (second v))) (readSlice j)
+def claim : Text -> Json -> Json -> Json -> Count := fun (s : Text) (p k v : Json) => boolIf (jsonIsNull k) (boolIf (jsonIsNull v) (some 0) none) (boolIf (boolAnd (textEq (jsonPrint p) (jsonPrint k)) (matches s v)) (some 1) none)
+def total : List Text -> (Text -> Count) -> Count := fun (ids : List Text) (f : Text -> Count) => bind (collect Text Int f ids) (fun (ns : List Int) => some (fold intAdd 0 ns))
+def admitted : Text -> Json -> Json -> Json -> Count := fun (s : Text) (p k v : Json) => boolIf (jsonIsNull v) (boolIf (boolAnd (textEq (jsonPrint k) (jsonPrint p)) (boolOr (jsonIsNull k) (fieldsOnly ["refuse"] k))) (some 0) none) (boolIf (every [fieldsOnly roles p, fieldsOnly roles k, fieldsOnly roles v]) (total roles (fun (r : Text) => claim s (fieldAt p r) (fieldAt k r) (fieldAt v r))) none)
+def claims : Text -> Json -> Count := fun (s : Text) (j : Json) => admitted s (fieldAt j "proposed") (fieldAt j "retained") (fieldAt j "spans")
+def card : Json -> Text -> Json -> Count := fun (texts : Json) (id : Text) (j : Json) => boolIf (textEq id (strField j "card")) (claims (strField texts id) (fieldAt j "claims")) none
+def checkCase : Json -> Json -> Json -> Text -> Count := fun (texts refs archive : Json) (id : Text) => total ["first", "second"] (fun (part : Text) => card texts (strField (fieldAt refs id) part) (fieldAt (fieldAt archive id) part))
+def count : Json -> Json -> Json -> Count := fun (texts refs archive : Json) => boolIf (boolAnd (valid versions cards refs texts) (fieldsOnly versions archive)) (total versions (checkCase texts refs archive)) none
+def check : (Int -> Script ExitCode) -> Script ExitCode := fun (k : Int -> Script ExitCode) => withJson "grounding/comments.json" (fun (texts : Json) => withJson "grounding/pairing.json" (fun (refs : Json) => withJson "grounding/audit.json" (fun (j : Json) => option (fail "invalid evidence slice") k (count texts refs j))))

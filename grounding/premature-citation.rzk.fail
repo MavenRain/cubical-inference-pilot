@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The repeated unrelated role alone allows two different citations.
+#define premature-citation : second (ask saved-raw-D-before)
+  =_{Checked Paste} ready Paste paste1 := refl

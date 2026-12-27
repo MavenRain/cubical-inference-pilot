@@ -108,4 +108,5 @@ checked the computations under the recorded claims. We evaluated semantic
 accuracy separately against the independent key. We stopped after the planned comparison.
 
 [Measured results](results.json) · [Frozen replies](replies.jsonl) ·
-[Offline replay](REPLAY.md) · [Next test](../ROADMAP.md#current-experiment)
+[Offline replay](REPLAY.md) · [Checking role support](../grounding/README.md) ·
+[Current experiment](../ROADMAP.md#current-experiment)

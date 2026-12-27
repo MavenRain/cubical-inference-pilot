@@ -2,15 +2,18 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** One maintainer comment says Paste 2 came from the old importer. Another says it came from the upgraded importer. Can we keep that dispute on record while deciding where a new regression assertion belongs?
+**GitHub issue triage.** Three CSV exports each have two columns named `tag`. Maintainers disagree about which run produced one of the exports. Can we move a regression assertion to the correct column and cite the upgraded run?
 
-[Reading the comments separately](disputes/README.md) identified all three disputed pastes across six versions of one synthetic issue. Reading them together identified none. The separate readings gave 31/36 correct field decisions, compared with 24/36 together. **Neither passed.** Each method invented five roles. The [next test](ROADMAP.md#current-experiment) asks whether each proposed role can be checked against the words that support it.
+[Checking each proposed role against a phrase](grounding/README.md) lost nine correct assignments on a new synthetic issue. Frozen Qwen read all 16 comments correctly. Using those readings directly gave 48/48 correct field decisions. Filtering gave 42/48. Erasing a dispute prompted four premature answers. The filter also blocked two justified answers.
+
+On the [previous issue](disputes/README.md), the same per-comment approach found all three disputes but invented five roles. It invented none on the new issue. The [next test](ROADMAP.md#current-experiment) asks whether keeping uncertain claims and asking one focused question can preserve justified moves and prevent premature answers.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-[Replay the new study](disputes/REPLAY.md) or check the full sequence with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+[Replay the new study](grounding/REPLAY.md) or check the full sequence with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
 
 ```text
+langc run ground-verify.lang verify
 langc run dispute-verify.lang verify
 langc run update-verify.lang verify
 langc run stated-verify.lang verify

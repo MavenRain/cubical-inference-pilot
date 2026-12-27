@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- Keeping an absent claim cannot create a paste.
+#define invented-role : admit keep unknown
+  =_{Fact} assigned paste1 := refl

@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- Even without an exact citation both routes swap columns in D.
+#define wrong-column : first (ask saved-raw-D-before)
+  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain JuniperQ6) := refl

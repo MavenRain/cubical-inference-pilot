@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- A correction for Paste 1 cannot resolve a dispute about Paste 2.
+#define wrong-target : saved-raw-G-corrected
+  =_{History} saved-raw-A-corrected := refl

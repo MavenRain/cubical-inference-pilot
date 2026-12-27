@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The frozen check found no matching phrase in the first D comment.
+#define borrowed-support : grounded-first-D
+  =_{Claims} raw-first-D := refl

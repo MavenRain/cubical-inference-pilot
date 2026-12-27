@@ -1,0 +1,38 @@
+import "ground-score.lang"
+import "ground-archive.lang" (Arm, Case, Card, raw, grounded, attach)
+import "ground-reference.lang" (DropCounts)
+import "ground-grade.lang" (Reference, Grade)
+import "ground-freeze.lang" (stages)
+import "ground-reader.lang" (versions)
+import "dispute-reference.lang" (Gold, gold, noFacts, old, upgrade)
+import "select-pair.lang" (one, two, three, p21)
+import "partial-facts.lang" (facts)
+import "stated-claims.lang" (stated)
+import "update-state.lang" (opened)
+import "update-sequence.lang" (Stage, label, corrected)
+import "migration-baseline.lang" (leftSlot)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf, fieldAt)
+
+def source : Json := objectOf [pair "L" (jsonText "Paste 2 was old."), pair "R" (jsonText "Paste 1 is upgraded."), pair "M" (jsonText "No metadata.")]
+def key : Gold := gold (old two) (upgrade one) none (facts (some two) (some one) none)
+def lhs : Card := attach source "L" (stated (old two))
+def rhs : Card := attach source "R" (stated (upgrade one))
+def guessed : Card := attach source "L" (stated (facts (some two) (some one) none))
+def absent : Card := attach source "M" (stated (old two))
+def test : Arm -> Text -> Card -> Reading := fun (a : Arm) (id : Text) (v : Card) => pair a (pair key (pair id (pair v rhs)))
+def decisions : Path (List Bool) [goodReading (test raw "X" lhs), goodReading (test grounded "X" lhs), goodReading (test raw "X" guessed), goodReading (test grounded "X" guessed), goodReading (test grounded "X" absent)] [true, true, false, true, false] := refl
+def rows : Series := [pair (test grounded "X" guessed) nil, pair (test grounded "Y" absent) nil]
+def counts : Path (Prod DropCounts (List Int)) (pair (removedTotals rows) [tally native rows, tally faithful rows, totalClaims rows, exactComments rows]) (pair (pair 1 1) [1, 1, 3, 3]) := refl
+def loss : Path (Prod (Option Text) Json) (pair (firstFailure rows) (fieldAt (totals rows) "omitted")) (pair (some "Y-reading") (jsonInt 1)) := refl
+def freshness : Path (List Bool) [fresh "unrelated", fresh "JuniperQ6", fresh "value juniperq6"] [true, false, false] := refl
+
+def correctPair : Reference := pair (pair none (pair [pair two (pair one three)] (pair (some leftSlot) (some one)))) [pair two (pair one three)]
+def successful : Text -> Stage -> Grade := fun (id : Text) (s : Stage) => pair (pair grounded (pair id s)) (pair correctPair (pair (opened [p21]) (pair (some leftSlot) (some one))))
+def good : Text -> Assessment := fun (id : Text) => pair (test grounded id lhs) (project Stage Grade (successful id) stages)
+def perfect : Series := project Text Assessment good versions
+def rest : Series := project Text Assessment good ["B", "C", "D", "E", "F", "G", "H"]
+def incomplete : Assessment := pair (first (good "A")) (project Stage Grade (successful "A") [label, corrected])
+def repeated : Assessment := pair (first (good "A")) (project Stage Grade (successful "A") [label, label, corrected])
+def missed : Assessment := pair (test grounded "A" absent) (second (good "A"))
+def acceptance : Path (List Bool) [passed perfect, passed rest, passed (cons incomplete rest), passed (cons repeated rest), passed (cons (good "B") rest), passed (cons missed rest)] [true, false, false, false, false, false] := refl
