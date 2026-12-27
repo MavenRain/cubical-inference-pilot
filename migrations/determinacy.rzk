@@ -1,0 +1,45 @@
+#lang rzk-1
+
+-- A single observation cannot name two different stamps.
+#define injective (u v : Stamp) (p : says u =_{Claim} says v) : u =_{Stamp} v :=
+  idJ(Claim , says u ,
+    \ a _ -> rec-Claim U (u =_{Stamp} u) (\ t -> u =_{Stamp} t) (u =_{Stamp} u) a ,
+    refl , says v , p)
+
+#define forced-name (r : Log) (c : Valid r) (s : Slot) (z : Stamp)
+  (e : r s =_{Claim} says z)
+  : stamp r c s =_{Stamp} z :=
+  injective (stamp r c s) z
+    (append Claim (says (stamp r c s)) (r s) (says z)
+      (invert Claim (r s) (says (stamp r c s)) (reported r c s)) e)
+
+#define forced-place (r : Log) (c : Valid r) (s : Slot) (z : Stamp)
+  (e : r s =_{Claim} says z)
+  : locate r c z =_{Slot} s :=
+  append Slot (locate r c z) (locate r c (stamp r c s)) s
+    (apply Stamp Slot (locate r c) z (stamp r c s)
+      (invert Stamp (stamp r c s) z (forced-name r c s z e)))
+    (returns r c s)
+
+#define forced-slot (X : U) (p : Migration) (x y : Attachment X)
+  (e : Evidence p) (h : Link X (before p) (after p) x y)
+  : follow p e (first x) =_{Slot} first y :=
+  append Slot (follow p e (first x)) (locate (after p) (second e) (first h)) (first y)
+    (apply Stamp Slot (locate (after p) (second e))
+      (stamp (before p) (first e) (first x)) (first h)
+      (forced-name (before p) (first e) (first x) (first h) (first (second h))))
+    (forced-place (after p) (second e) (first y) (first h) (first (second (second h))))
+
+-- Every output with the required evidence and payload agrees with the lift.
+#define unique-output (X : U) (p : Migration) (x y : Attachment X)
+  (e : Evidence p) (h : Link X (before p) (after p) x y)
+  : arrive X p x e =_{Attachment X} y :=
+  append (Attachment X) (arrive X p x e) (first y , second x) y
+    (apply Slot (Attachment X) (\ s -> (s , second x))
+      (follow p e (first x)) (first y) (forced-slot X p x y e h))
+    (apply X (Attachment X) (\ v -> (first y , v))
+      (second x) (second y) (second (second (second h))))
+
+#define certificate-independent (X : U) (p : Migration) (x : Attachment X)
+  (a b : Evidence p) : arrive X p x a =_{Attachment X} arrive X p x b :=
+  unique-output X p x (arrive X p x b) a (backed X p x b)

@@ -1,0 +1,15 @@
+import "migration-baseline.lang"
+import "migration-input.lang"
+import "migration-route.lang"
+
+def ia : Snapshot := pair (seen ivy) (seen ash)
+def ai : Snapshot := pair (seen ash) (seen ivy)
+def incomplete : Snapshot := pair (seen ivy) none
+def replayLogs : Archive := [pair "m01" (pair ia ia), pair "m02" (pair ia ai), pair "m03" (pair ai ai), pair "m04" (pair ai ia), pair "m05" (pair incomplete ia), pair "m06" (pair ia (pair (seen ash) disputed))]
+def stationary : Placements := pair (some rightSlot) (some leftSlot)
+def crossed : Placements := pair (some leftSlot) (some rightSlot)
+def certifiedLaw : Path (List (Option Order)) [certify ia, certify ai, certify incomplete, certify (pair disputed (seen ash)), certify (pair (seen ivy) (seen ivy)), certify (pair (seen ash) (seen ash)), certify (pair none none)] [some (pair ivy ash), some (pair ash ivy), none, none, none, none, none] := refl
+def runLaw : Path (List Placements) (predict replayLogs [single "m01", single "m02", single "m03", single "m04", single "m05", single "m06", chain "m02" "m04", chain "m04" "m02", chain "m02" "m03", chain "m02" "m02", chain "m05" "m01", chain "m01" "m06", single "m12"]) [stationary, crossed, stationary, crossed, withheld, withheld, stationary, stationary, crossed, withheld, withheld, withheld, withheld] := refl
+def renderingLaw : Path Text (results [pair (single "m01") stationary, pair (chain "m02" "m03") crossed, pair (single "m05") withheld]) "m01 right left\nm02+m03 left right\nm05 hold hold\n" := refl
+
+def fieldLaw : Path (List (Option (Attachment Assertion))) [deliver Assertion replayLogs (single "m01") primary, deliver Assertion replayLogs (single "m02") primary, deliver Assertion replayLogs (single "m02") control, deliver Assertion replayLogs (chain "m02" "m04") primary, deliver Assertion replayLogs (chain "m02" "m02") primary, deliver Assertion replayLogs (single "m05") control] [some primary, some (pair leftSlot paddedGreen), some (pair rightSlot mixedBlue), some primary, none, none] := refl

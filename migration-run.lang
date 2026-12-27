@@ -1,0 +1,19 @@
+import "migration-input.lang" (output)
+import "migration-route.lang" (Plan, queries, withPlan)
+import "migration-observe.lang" (decode, events, transcript, Rows)
+import "ticket-files.lang" (fail, cancel, withText)
+import "ticket-verify.lang" (accepted, asString)
+
+def Mode : Type 0 := Sum Unit Unit
+def defaultMode : Mode := inl unit
+def classicMode : Mode := inr unit
+
+def requested : Plan -> Text -> Bool := fun (ps : Plan) (s : Text) => textEq s (queries ps)
+def wellFormed : Plan -> List Text -> Option Text := fun (ps : Plan) (xs : List Text) => bind (decode ps xs) (fun (_ : Rows) => some (transcript xs))
+def validated : Plan -> Nat -> Bytes -> Bytes -> Option Text := fun (ps : Plan) (n : Nat) (out err : Bytes) => boolIf (accepted n out err) (wellFormed ps (events (asString err))) none
+def modeName : Mode -> Bytes := either (fun (_ : Unit) => b"nbe") (fun (_ : Unit) => b"classic")
+def spec : Mode -> Option CmdSpec := fun (m : Mode) => cmdSpec [b"rzk", b"typecheck", b"--checker", modeName m, b"migrations/view.rzk", b"migrations/saved.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk", b"migrations/compose.rzk", b"migrations/assertions.rzk", b"migrations/plan.rzk"] (durationOf 120000000000) 131072 131072
+def readResult : Plan -> ProcResult -> Script ExitCode := fun (ps : Plan) (r : ProcResult) => fold (fun (n : Nat) (out err : Bytes) => option (fail "migration computation") output (validated ps n out err)) (fun (_ : Nat) (_ _ : Bytes) => fail "checker interrupted") (fun (_ : FsErr) => fail "checker unavailable") (fun (_ _ : Bytes) => fail "checker timed out") (fail "output over limit") r
+def compute : Mode -> Plan -> Script ExitCode := fun (m : Mode) (ps : Plan) => withText "migrations/plan.rzk" (fun (s : Text) => boolIf (requested ps s) (fun (_ : Unit) => option (fail "checker command") (fun (c : CmdSpec) => scriptBind ProcResult ExitCode (procRun c b"") (readResult ps)) (spec m)) (fun (_ : Unit) => fail "changed migration query") unit)
+def nbe : Entry := entryOf 2097152 0 (withPlan (compute defaultMode)) cancel
+def classic : Entry := entryOf 2097152 0 (withPlan (compute classicMode)) cancel

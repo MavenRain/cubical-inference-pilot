@@ -1,0 +1,15 @@
+import "migration-observe.lang"
+import "migration-baseline.lang"
+import "migration-route.lang"
+
+def firstRow : Text := "ready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)"
+def nextRow : Text := "ready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)"
+def noRow : Text := "held (Σ (slot : Slot), Assertion)"
+def nbeLog : Text := "[ 1 out of 2 ] Computing NF for move Assertion m02 primary\n[ 1 out of 2 ]  {firstRow}\n[ 2 out of 2 ] Computing NF for move Assertion m02 control\n[ 2 out of 2 ]  {nextRow}\n"
+def classicLog : Text := "Loading file\n[ 1 out of 2 ] Computing NF for move Assertion m02 primary\n  {firstRow}\n[ 2 out of 2 ] Computing NF for move Assertion m02 control\n  {nextRow}\n"
+def seenRows : List Text := ["Computing NF for move Assertion m02 primary", firstRow, "Computing NF for move Assertion m02 control", nextRow]
+def sample : Route := single "m02"
+def placed : Scored := pair sample (pair (some leftSlot) (some rightSlot))
+def normalizeLaw : Path (Prod (List Text) (List Text)) (pair (events nbeLog) (events classicLog)) (pair seenRows seenRows) := refl
+def parseLaw : Path (List (Option (Option Position))) [parseTerm paddedGreen firstRow, parseTerm mixedBlue nextRow, parseTerm mixedBlue noRow, parseTerm mixedBlue firstRow, parseTerm paddedGreen nextRow, parseTerm paddedGreen "held", parseTerm paddedGreen "{firstRow} extra"] [some (some leftSlot), some (some rightSlot), some none, none, none, none, none] := refl
+def decodeLaw : Path (List (Option Rows)) [decode [sample] seenRows, decode [single "m03"] seenRows, decode [sample] (listAppend seenRows [firstRow]), decode [sample] [firstRow, nextRow], decode [sample] ["Computing NF for move Assertion m02 primary", noRow, "Computing NF for move Assertion m02 control", noRow], decode [sample] ["Computing NF for move Assertion m02 primary", nextRow, "Computing NF for move Assertion m02 control", firstRow]] [some [placed], none, none, none, some [pair sample withheld], none] := refl

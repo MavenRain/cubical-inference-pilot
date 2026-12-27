@@ -1,0 +1,23 @@
+#lang rzk-1
+
+-- Agreement at the join plus a round trip through its stamp suffices.
+#define composes (X : U) (p q : Migration) (x : Attachment X)
+  (e : Evidence p) (f : Evidence q) (agreement : Shared p q e f)
+  : arrive X q (arrive X p x e) f
+      =_{Attachment X} arrive X (record (before p) (after q)) x (first e , second f)
+  := apply Stamp (Attachment X) (\ z -> (locate (after q) (second f) z , second x))
+      (stamp (before q) (first f) (follow p e (first x)))
+      (stamp (before p) (first e) (first x))
+      (through p q e f agreement (first x))
+
+#define cancels (X : U) (x : Attachment X)
+  : relay X m02 m04 x =_{Result X} ready (Attachment X) x
+  := ind-Slot
+      (\ s -> relay X m02 m04 (s , second x)
+               =_{Result X} ready (Attachment X) (s , second x))
+      refl refl (first x)
+
+#define broken-join (X : U) (x : Attachment X)
+  : relay X m02 m02 x =_{Result X} held (Attachment X) := refl
+#define no-restart (X : U) (x : Attachment X)
+  : relay X m05 m01 x =_{Result X} held (Attachment X) := refl

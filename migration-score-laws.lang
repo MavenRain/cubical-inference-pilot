@@ -1,0 +1,11 @@
+import "migration-score.lang"
+import "migration-baseline.lang"
+import "migration-route.lang"
+import "checking.lang" (objectOf)
+
+def stayed : Scored := pair (single "m01") (pair (some rightSlot) (some leftSlot))
+def mixed : Scored := pair (chain "m02" "m04") (pair none (some leftSlot))
+def actual : Option Review := some [pair (some rightSlot) (some rightSlot), pair (some rightSlot) (some leftSlot), pair (some rightSlot) none, pair none (some leftSlot)]
+def compareLaw : Path (List (Option Review)) [compareRows ["m01 right right", "m02+m04 right hold"] [stayed, mixed], compareRows ["m01 right right"] [stayed, mixed], compareRows ["m01 right left", "m01 right left"] [stayed], compareRows ["m02 right left"] [stayed], compareRows ["m01 right other"] [stayed], compareRows ["m01 right left more"] [stayed]] [actual, none, none, none, none, none] := refl
+def exercises : Review := [pair (some rightSlot) (some rightSlot), pair (some leftSlot) (some leftSlot), pair (some rightSlot) (some leftSlot), pair (some rightSlot) none, pair none (some leftSlot), pair none none]
+def metricsLaw : Path (Prod (List Int) Json) (pair (metrics exercises) (summary exercises)) (pair [6, 3, 2, 1, 1, 1, 1] (objectOf [pair "fields" (jsonInt 6), pair "exact" (jsonInt 3), pair "placed" (jsonInt 2), pair "withheld" (jsonInt 1), pair "wrongSlot" (jsonInt 1), pair "missed" (jsonInt 1), pair "falseTransfers" (jsonInt 1)])) := refl

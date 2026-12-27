@@ -1,0 +1,9 @@
+#lang rzk-1
+
+#define event (p : Migration) : U := Checked (Valid (before p))
+#define old-certificate : inspect (before m01) =_{event m01} ready (Valid (before m01)) ivy-first := refl
+#define new-certificate : inspect (after m02) =_{Checked (Valid (after m02))} ready (Valid (after m02)) ash-first := refl
+
+#define incomplete : inspect (after m06) =_{Checked (Valid (after m06))} held (Valid (after m06)) := refl
+#define conflict : inspect (before m07) =_{event m07} held (Valid (before m07)) := refl
+#define duplicate : inspect (after m10) =_{Checked (Valid (after m10))} held (Valid (after m10)) := refl

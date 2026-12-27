@@ -1,0 +1,47 @@
+import "migration-input.lang"
+import "migration-route.lang"
+import "ticket-files.lang" (cancel)
+import "frame-route.lang" (project)
+
+def Position : Type 0 := Sum Unit Unit
+def Order : Type 0 := Prod Stamp Stamp
+def Change : Type 0 := Prod Order Order
+def Action : Type 0 := Position -> Position
+def Placements : Type 0 := Prod (Option Position) (Option Position)
+
+def leftSlot : Position := inl unit
+def rightSlot : Position := inr unit
+def withheld : Placements := pair none none
+
+def Attachment : Type 0 -> Type 0 := fun (X : Type 0) => Prod Position X
+def Assertion : Type 0 := Sum Unit Unit
+def paddedGreen : Assertion := inl unit
+def mixedBlue : Assertion := inr unit
+def primary : Attachment Assertion := pair rightSlot paddedGreen
+def control : Attachment Assertion := pair leftSlot mixedBlue
+
+def knownStamp : Claim -> Option Stamp := option none (either (fun (t : Stamp) => some t) (fun (_ : Unit) => none))
+def isIvy : Stamp -> Bool := either (fun (_ : Unit) => true) (fun (_ : Unit) => false)
+def equalStamp : Stamp -> Stamp -> Bool := fun (x y : Stamp) => boolIf (isIvy x) (isIvy y) (boolNot (isIvy y))
+def certify : Snapshot -> Option Order := fun (r : Snapshot) => bind (knownStamp (first r)) (fun (a : Stamp) => bind (knownStamp (second r)) (fun (b : Stamp) => boolIf (equalStamp a b) none (some (pair a b))))
+def validChange : EvidencePair -> Option Change := fun (p : EvidencePair) => bind (certify (first p)) (fun (a : Order) => bind (certify (second p)) (fun (b : Order) => some (pair a b)))
+def fetch : Archive -> Text -> Option Change := fun (rs : Archive) (id : Text) => fold (fun (e : Stored) (rest : Option Change) => boolIf (textEq (first e) id) (validChange (second e)) rest) none rs
+def stampAt : Order -> Position -> Stamp := fun (r : Order) => either (fun (_ : Unit) => first r) (fun (_ : Unit) => second r)
+def indexOf : Order -> Stamp -> Position := fun (r : Order) (s : Stamp) => boolIf (equalStamp (first r) s) leftSlot rightSlot
+def move : Change -> Action := fun (c : Change) (slot : Position) => indexOf (second c) (stampAt (first c) slot)
+def agrees : Order -> Order -> Bool := fun (a b : Order) => boolAnd (equalStamp (first a) (first b)) (equalStamp (second a) (second b))
+def along : Change -> Change -> Option Action := fun (a b : Change) => boolIf (agrees (second a) (first b)) (some (fun (slot : Position) => move b (move a slot))) none
+def itinerary : Archive -> Route -> Option Action := fun (rs : Archive) => either (fun (s : Text) => bind (fetch rs s) (fun (a : Change) => some (move a))) (fun (ids : Prod Text Text) => bind (fetch rs (first ids)) (fun (a : Change) => bind (fetch rs (second ids)) (along a)))
+def reindex : (X : Type 0) -> Option Action -> Attachment X -> Option (Attachment X) := fun (X : Type 0) (a : Option Action) (x : Attachment X) => bind a (fun (f : Action) => some (pair (f (first x)) (second x)))
+def deliver : (X : Type 0) -> Archive -> Route -> Attachment X -> Option (Attachment X) := fun (X : Type 0) (rs : Archive) (r : Route) => reindex X (itinerary rs r)
+def position : Option (Attachment Assertion) -> Option Position := fun (x : Option (Attachment Assertion)) => bind x (fun (v : Attachment Assertion) => some (first v))
+def applyBoth : Option Action -> Placements := fun (action : Option Action) => pair (position (reindex Assertion action primary)) (position (reindex Assertion action control))
+def simulate : Archive -> Route -> Placements := fun (rs : Archive) (r : Route) => applyBoth (itinerary rs r)
+def predict : Archive -> Plan -> List Placements := fun (rs : Archive) => project Route Placements (simulate rs)
+
+def Scored : Type 0 := Prod Route Placements
+def destination : Option Position -> Text := option "hold" (either (fun (_ : Unit) => "left") (fun (_ : Unit) => "right"))
+def line : Scored -> Text := fun (r : Scored) => "{named (first r)} {destination (first (second r))} {destination (second (second r))}"
+def results : List Scored -> Text := fun (xs : List Scored) => textConcat (textJoin "\n" (project Scored Text line xs)) "\n"
+def structured : Archive -> Plan -> List Scored := fun (rs : Archive) => project Route Scored (fun (r : Route) => pair r (simulate rs r))
+def baseline : Entry := entryOf 327680 0 (withLogs (fun (rs : Archive) => withPlan (fun (ps : Plan) => output (results (structured rs ps))))) cancel

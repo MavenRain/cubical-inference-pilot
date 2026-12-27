@@ -1,0 +1,66 @@
+#lang rzk-1
+
+#define Attachment (X : U) : U := Σ (slot : Slot) , X
+
+-- The shared point must justify both positions using one observed stamp.
+#define Link (X : U) (a b : Log) (x y : Attachment X) : U :=
+  Σ (z : Stamp) ,
+  Σ (_ : a (first x) =_{Claim} says z) ,
+  Σ (_ : b (first y) =_{Claim} says z) ,
+    second x =_{X} second y
+
+#define Fiber (X : U) (i j : II) (v : View i j) : U :=
+  Σ (ports : (k : II | ((k === 0_I) /\ (j === 0_I)) \/ ((k === 1_I) /\ (i === 1_I))) -> Attachment X) ,
+    (u : 1 | (i === 1_I) /\ (j === 0_I)) ->
+      Link X (second v 0_I) (second v 1_I) (ports 0_I) (ports 1_I)
+
+#define origin (X : U) (x : Attachment X) : Fiber X 0_I 0_I bare :=
+  (\ k -> x , \ u -> recBOT)
+
+-- There is a source boundary only. The destination is computed.
+#define Lift (X : U) (p : Migration) (x : Attachment X) : U :=
+  ((i , j) : II * II | (j === 0_I) \/ (i === 1_I)) -> Fiber X i j (p (i , j))
+    [ i === 0_I |-> origin X x ]
+
+#define Evidence (p : Migration) : U :=
+  Σ (_ : Valid (before p)) , Valid (after p)
+#define Result (X : U) : U := Checked (Attachment X)
+
+#define append (A : U) (a b c : A) (p : a =_{A} b) (q : b =_{A} c)
+  : a =_{A} c := idJ(A , b , \ u v -> a =_{A} u , p , c , q)
+#define invert (A : U) (a b : A) (p : a =_{A} b) : b =_{A} a :=
+  idJ(A , a , \ u v -> u =_{A} a , refl , b , p)
+#define apply (A B : U) (f : A -> B) (a b : A) (p : a =_{A} b) : f a =_{B} f b :=
+  idJ(A , a , \ u v -> f a =_{B} f u , refl , b , p)
+
+#define located (r : Log) (c : Valid r) (z : Stamp)
+  : r (locate r c z) =_{Claim} says z :=
+  append Claim (r (locate r c z)) (says (stamp r c (locate r c z))) (says z)
+    (reported r c (locate r c z))
+    (apply Stamp Claim says (stamp r c (locate r c z)) z (restores r c z))
+
+#define follow (p : Migration) (e : Evidence p) (s : Slot) : Slot :=
+  locate (after p) (second e) (stamp (before p) (first e) s)
+
+#define section (X : U) (p : Migration) (x : Attachment X) (e : Evidence p) : Lift X p x :=
+  \ (i , j) ->
+    ( \ k -> recOR ( k === 0_I |-> x
+                   , k === 1_I |-> (follow p e (first x) , second x))
+    , \ u -> (stamp (before p) (first e) (first x) ,
+              (reported (before p) (first e) (first x) ,
+               (located (after p) (second e) (stamp (before p) (first e) (first x)) , refl))))
+
+#define arrive (X : U) (p : Migration) (x : Attachment X) (e : Evidence p)
+  : Attachment X := first (section X p x e (1_I , 1_I)) 1_I
+
+#define bind (A B : U) (v : Checked A) (k : A -> Checked B) : Checked B :=
+  rec-Checked A (Checked B) (held B) k v
+
+#define check (p : Migration) : Checked (Evidence p) :=
+  bind (Valid (before p)) (Evidence p) (inspect (before p)) (\ a ->
+    bind (Valid (after p)) (Evidence p) (inspect (after p)) (\ b ->
+      ready (Evidence p) (a , b)))
+
+#define move (X : U) (p : Migration) (x : Attachment X) : Result X :=
+  bind (Evidence p) (Attachment X) (check p) (\ e ->
+    ready (Attachment X) (arrive X p x e))

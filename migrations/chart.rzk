@@ -1,0 +1,56 @@
+#lang rzk-1
+
+#data Checked (A : U) := held | ready (value : A)
+
+-- A chart certifies one snapshot. Its two functions run between a
+-- position and a stable stamp, never between old and new positions.
+#define Chart (x y : Claim) : U :=
+  Σ (name : Slot -> Stamp) ,
+  Σ (place : Stamp -> Slot) ,
+  Σ (old-left : x =_{Claim} says (name leftSlot)) ,
+  Σ (old-right : y =_{Claim} says (name rightSlot)) ,
+  Σ (from-name : (s : Slot) -> place (name s) =_{Slot} s) ,
+    (z : Stamp) -> name (place z) =_{Stamp} z
+
+#define Valid (r : Log) : U := Chart (r leftSlot) (r rightSlot)
+#define stamp (r : Log) (c : Valid r) : Slot -> Stamp := first c
+#define locate (r : Log) (c : Valid r) : Stamp -> Slot := first (second c)
+#define returns (r : Log) (c : Valid r)
+  : (s : Slot) -> locate r c (stamp r c s) =_{Slot} s :=
+  first (second (second (second (second c))))
+#define restores (r : Log) (c : Valid r)
+  : (z : Stamp) -> stamp r c (locate r c z) =_{Stamp} z :=
+  second (second (second (second (second c))))
+
+#define reported (r : Log) (c : Valid r) (s : Slot)
+  : r s =_{Claim} says (stamp r c s) :=
+  ind-Slot (\ t -> r t =_{Claim} says (stamp r c t))
+    (first (second (second c))) (first (second (second (second c)))) s
+
+#define ivy-first : Chart (says ivy) (says ash) :=
+  (rec-Slot Stamp ivy ash , (rec-Stamp Slot leftSlot rightSlot ,
+   (refl , (refl ,
+     (ind-Slot (\ s -> rec-Stamp Slot leftSlot rightSlot (rec-Slot Stamp ivy ash s) =_{Slot} s) refl refl ,
+      ind-Stamp (\ t -> rec-Slot Stamp ivy ash (rec-Stamp Slot leftSlot rightSlot t) =_{Stamp} t) refl refl)))))
+
+#define ash-first : Chart (says ash) (says ivy) :=
+  (rec-Slot Stamp ash ivy , (rec-Stamp Slot rightSlot leftSlot ,
+   (refl , (refl ,
+     (ind-Slot (\ s -> rec-Stamp Slot rightSlot leftSlot (rec-Slot Stamp ash ivy s) =_{Slot} s) refl refl ,
+      ind-Stamp (\ t -> rec-Slot Stamp ash ivy (rec-Stamp Slot rightSlot leftSlot t) =_{Stamp} t) refl refl)))))
+
+#define distinct : (u v : Stamp) -> Checked (Chart (says u) (says v)) :=
+  ind-Stamp (\ a -> (b : Stamp) -> Checked (Chart (says a) (says b)))
+    (ind-Stamp (\ b -> Checked (Chart (says ivy) (says b)))
+       (held (Chart (says ivy) (says ivy))) (ready (Chart (says ivy) (says ash)) ivy-first))
+    (ind-Stamp (\ b -> Checked (Chart (says ash) (says b)))
+       (ready (Chart (says ash) (says ivy)) ash-first) (held (Chart (says ash) (says ash))))
+
+#define complete : (x y : Claim) -> Checked (Chart x y) :=
+  ind-Claim (\ a -> (b : Claim) -> Checked (Chart a b))
+    (\ b -> held (Chart blank b))
+    (\ u -> ind-Claim (\ b -> Checked (Chart (says u) b))
+       (held (Chart (says u) blank)) (distinct u) (held (Chart (says u) disputed)))
+    (\ b -> held (Chart disputed b))
+
+#define inspect (r : Log) : Checked (Valid r) := complete (r leftSlot) (r rightSlot)

@@ -1,0 +1,34 @@
+import "migration-input.lang" (Archive, inputLines, output, withLogs)
+import "migration-route.lang" (Route, Plan, request, withPlan)
+import "migration-baseline.lang"
+import "ticket-files.lang" (cancel, fail, withText)
+import "ticket-schema.lang" (element)
+import "ticket-observe.lang" (contains)
+import "frame-route.lang" (project)
+
+def Arrival : Type 0 := Option (Attachment Assertion)
+def Rows : Type 0 := List Scored
+def Cursor : Type 0 := Int -> Option Rows
+
+def keepEvent : Text -> Text -> List Text -> List Text := fun (raw s : Text) (xs : List Text) => boolIf (boolOr (textStartsWith "Computing NF for " s) (boolOr (textStartsWith "  " raw) (contains "]  " raw))) (cons s xs) xs
+def event : Text -> List Text -> List Text := fun (raw : Text) => keepEvent raw (textTrim (boolIf (textStartsWith "  " raw) raw (element (textSplit "] " raw) 1)))
+def events : Text -> List Text := fun (s : Text) => fold event nil (textSplit "\n" s)
+
+def typeName : Text := "(Σ (slot : Slot), Assertion)"
+def whereAt : Position -> Text := either (fun (_ : Unit) => "leftSlot") (fun (_ : Unit) => "rightSlot")
+def assertionTerm : Assertion -> Text := either (fun (_ : Unit) => "retain paddedGreen") (fun (_ : Unit) => "retain mixedBlue")
+def arrived : Attachment Assertion -> Text := fun (v : Attachment Assertion) => "ready {typeName} ({whereAt (first v)}, {assertionTerm (second v)})"
+def held : Text := "held {typeName}"
+def render : Arrival -> Text := option held arrived
+def parseTerm : Assertion -> Text -> Option (Option Position) := fun (a : Assertion) (s : Text) => boolIf (textEq s held) (some none) (boolIf (textEq s (arrived (pair leftSlot a))) (some (some leftSlot)) (boolIf (textEq s (arrived (pair rightSlot a))) (some (some rightSlot)) none))
+def heading : Route -> Text -> Text := fun (r : Route) (value : Text) => "Computing NF for {request r} {value}"
+def cell : List Text -> Int -> Option Text := fun (xs : List Text) (i : Int) => bind (intToNat i) (fun (n : Nat) => listGet xs n)
+def observe : List Text -> Int -> Text -> Attachment Assertion -> Option (Option Position) := fun (xs : List Text) (i : Int) (label : Text) (x : Attachment Assertion) => bind (cell xs i) (fun (s : Text) => boolIf (textEq label s) (bind (cell xs (intAdd i 1)) (parseTerm (second x))) none)
+def nextPair : List Text -> Route -> Cursor -> Cursor := fun (xs : List Text) (r : Route) (rest : Cursor) (i : Int) => bind (observe xs i (heading r "primary") primary) (fun (a : Option Position) => bind (observe xs (intAdd i 2) (heading r "control") control) (fun (b : Option Position) => bind (rest (intAdd i 4)) (fun (tail : Rows) => some (cons (pair r (pair a b)) tail))))
+def endRows : List Text -> Cursor := fun (xs : List Text) (i : Int) => boolIf (intEq i (natToInt (listLen xs))) (some nil) none
+def decode : Plan -> List Text -> Option Rows := fun (ps : Plan) (xs : List Text) => fold (nextPair xs) (endRows xs) ps 0
+
+def structuredPair : Archive -> Route -> Text := fun (rs : Archive) (r : Route) => textJoin "\n" [heading r "primary", render (deliver Assertion rs r primary), heading r "control", render (deliver Assertion rs r control)]
+def transcript : List Text -> Text := fun (lines : List Text) => textConcat (textJoin "\n" lines) "\n"
+def structuredTrace : Entry := entryOf 524288 0 (withLogs (fun (rs : Archive) => withPlan (fun (ps : Plan) => output (transcript (project Route Text (structuredPair rs) ps))))) cancel
+def grade : Entry := entryOf 524288 0 (withPlan (fun (ps : Plan) => withText "migrations/trace.txt" (fun (s : Text) => option (fail "migration trace") (fun (rs : Rows) => output (results rs)) (decode ps (inputLines s))))) cancel
