@@ -1,3 +1,4 @@
+import "ticket-resume.lang" (pending)
 import "ticket-reader.lang" (Record, Transcript, parseLine, line, Stop, afterWrite)
 import "ticket-files.lang" (fieldsOnly, collect, say, fail, cancel, withText)
 import "ticket-schema.lang" (lengthIs, element)
@@ -7,27 +8,39 @@ import "frame-route.lang" (project)
 import "ticket-verify.lang" (asString)
 
 def Partial : Type 0 := Prod Text Text
-def Completion : Type 0 := Sum Text (Option Partial)
+def Failure : Type 0 := Sum (Option Partial) Unit
+def Completion : Type 0 := Sum Text Failure
 def Attempted : Type 0 := Prod Text Completion
 def Log : Type 0 := List Attempted
 
 def incomplete : Text := "incomplete-generation"
 def partialLine : Text -> Partial -> Text := fun (id : Text) (p : Partial) => jsonPrint (objectOf [pair "id" (jsonText id), pair "error" (jsonText incomplete), pair "reason" (jsonText (first p)), pair "partial" (jsonText (second p))])
 def errorLine : Text -> Option Partial -> Text := fun (id : Text) => option (jsonPrint (objectOf [pair "id" (jsonText id), pair "error" (jsonText incomplete)])) (partialLine id)
-def entry : Attempted -> Text := fun (r : Attempted) => either (fun (s : Text) => line (pair (first r) s)) (errorLine (first r)) (second r)
+def timeout : Text := "request-timeout"
+def timed : Text -> Attempted := fun (id : Text) => pair id (inr (inr unit))
+def timeoutLine : Text -> Text := fun (id : Text) => jsonPrint (objectOf [pair "id" (jsonText id), pair "error" (jsonText timeout)])
+def failedLine : Text -> Failure -> Text := fun (id : Text) => either (errorLine id) (fun (_ : Unit) => timeoutLine id)
+def entry : Attempted -> Text := fun (r : Attempted) => either (fun (s : Text) => line (pair (first r) s)) (failedLine (first r)) (second r)
 def render : Log -> Text := fun (xs : Log) => textConcat (textJoin "\n" (project Attempted Text entry xs)) "\n"
 def complete : Record -> Attempted := fun (r : Record) => pair (first r) (inl (second r))
 def optionalPart : Json -> Option (Option Partial) := fun (j : Json) => boolIf (fieldsOnly ["id", "error"] j) (some none) (boolIf (fieldsOnly ["id", "error", "reason", "partial"] j) (bind (jsonAsText (fieldAt j "reason")) (fun (why : Text) => bind (jsonAsText (fieldAt j "partial")) (fun (s : Text) => some (some (pair why s))))) none)
-def failed : Json -> Option Attempted := fun (j : Json) => boolIf (textEq (strField j "error") incomplete) (bind (jsonAsText (fieldAt j "id")) (fun (id : Text) => bind (optionalPart j) (fun (p : Option Partial) => some (pair id (inr p))))) none
+def failedFor : Json -> Text -> Option Attempted := fun (j : Json) (id : Text) => boolIf (textEq (strField j "error") incomplete) (bind (optionalPart j) (fun (p : Option Partial) => some (pair id (inr (inl p))))) (boolIf (boolAnd (textEq (strField j "error") timeout) (fieldsOnly ["id", "error"] j)) (some (timed id)) none)
+def failed : Json -> Option Attempted := fun (j : Json) => bind (jsonAsText (fieldAt j "id")) (failedFor j)
 def parseEntry : Text -> Option Attempted := fun (s : Text) => option (bind (jsonDecode s) failed) (fun (r : Record) => some (complete r)) (parseLine s)
 def readLog : Text -> Option Log := fun (s : Text) => collect Text Attempted parseEntry (textSplit "\n" (textTrim s))
-def forReader : Attempted -> Record := fun (a : Attempted) => pair (first a) (either (fun (s : Text) => s) (fun (_ : Option Partial) => "") (second a))
+def forReader : Attempted -> Record := fun (a : Attempted) => pair (first a) (either (fun (s : Text) => s) (fun (_ : Failure) => "") (second a))
 def usable : Log -> Transcript := project Attempted Record forReader
 
 -- The original helper wrote one success and a terminal diagnostic.
 -- Recover only that shape. No reply is synthesized for the second ID.
-def prefix : List Text -> Text -> Record -> Option Log := fun (ids : List Text) (s : Text) (r : Record) => bind (listGet ids 1) (fun (id : Text) => boolIf (every [textEq (element ids 0) (first r), textEq s "{line r}\nticket study refused {incomplete}\n"]) (some [complete r, pair id (inr none)]) none)
+def prefix : List Text -> Text -> Record -> Option Log := fun (ids : List Text) (s : Text) (r : Record) => bind (listGet ids 1) (fun (id : Text) => boolIf (every [textEq (element ids 0) (first r), textEq s "{line r}\nticket study refused {incomplete}\n"]) (some [complete r, pair id (inr (inl none))]) none)
 def recover : List Text -> Text -> Option Log := fun (ids : List Text) (s : Text) => bind (parseLine (element (textSplit "\n" s) 0)) (prefix ids s)
+
+-- A curl timeout comes after dispatch. Record the attempted ID, keep
+-- the entire preceding archive and never include that ID in pending.
+def diagnostic : Text := "ticket study refused {timeout}\n"
+def markTimeout : List Text -> Text -> Log -> Option Log := fun (ids : List Text) (s : Text) (xs : Log) => boolIf (textEq s "{render xs}{diagnostic}") (bind (pending ids (usable xs)) (fun (todo : List Text) => bind (listGet todo 0) (fun (id : Text) => some (listAppend xs [timed id])))) none
+def recoverTimeout : List Text -> Text -> Option Log := fun (ids : List Text) (s : Text) => bind (readLog (textReplace diagnostic "" s)) (markTimeout ids s)
 
 -- Keep the shared host guard and HTTP checks. Only a recognized incomplete
 -- generation advances to the next request. Transport errors still stop.

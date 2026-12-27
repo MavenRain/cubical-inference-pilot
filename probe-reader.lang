@@ -1,7 +1,7 @@
 import "ticket-reader.lang" (Transcript, Stop, body, validReport, enabled, acquired, ordered, afterWrite)
 import "ticket-resume.lang" (pending)
 import "ticket-files.lang" (fieldsOnly, withJson, withText, publishJSON, say, fail, cancel)
-import "probe-log.lang" (Log, readLog, render, usable, one, recover)
+import "probe-log.lang" (Log, readLog, render, usable, one, recover, recoverTimeout)
 import "ticket-schema.lang" (element)
 import "checking.lang" (objectOf, every, strField)
 import "frame-route.lang" (project, unique)
@@ -23,6 +23,7 @@ def requests : Entry := entryOf 131072 0 (withRequests publishJSON) cancel
 def recordsOf : Text -> Option Transcript := fun (s : Text) => bind (readLog s) (fun (xs : Log) => some (usable xs))
 def untried : List Text -> Text -> Option (List Text) := fun (ids : List Text) (s : Text) => bind (readLog s) (fun (xs : Log) => boolIf (textEq s (render xs)) (pending ids (usable xs)) none)
 def initial : Entry := entryOf 131072 0 (withText "probes/initial.log.txt" (fun (s : Text) => option (fail "unexpected initial capture") (fun (xs : Log) => say (render xs) (exitCodeOf 0)) (recover reports s))) cancel
+def timedPrefix : Entry := entryOf 131072 0 (withText "probes/resume.log.txt" (fun (s : Text) => option (fail "unexpected timeout log") (fun (xs : Log) => say (render xs) (exitCodeOf 0)) (recoverTimeout reports s))) cancel
 def transcript : List Text -> Text -> Option Transcript := fun (ids : List Text) (s : Text) => bind (recordsOf s) (fun (xs : Transcript) => boolIf (ordered ids xs) (some xs) none)
 def reserve : Text -> Stop -> Script ExitCode := fun (path : Text) (go : Stop) => option (fail "invalid reservation") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (fun (r : ProcResult) => boolIf (acquired r) go (fun (_ : Unit) => fail "capture already reserved or unavailable") unit)) (cmdSpec [b"/bin/mkdir", textToBytes path] (durationOf 10000000000) 128 1024)
 def send : Json -> List Text -> Stop := fun (j : Json) (ids : List Text) => fold (one j) (fun (_ : Unit) => scriptPure ExitCode (exitCodeOf 0)) ids

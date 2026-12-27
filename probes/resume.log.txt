@@ -1,0 +1,4 @@
+{"id":"P01","reply":"{\n  \"before\": [\n    [\n      6,\n      \"pear\",\n      \"plum\"\n    ],\n    [\n      7,\n      \"plum\",\n      \"pear\"\n    ]\n  ],\n  \"after\": [\n    [\n      13,\n      \"plum\",\n      \"pear\"\n    ],\n    [\n      14,\n      \"pear\",\n      \"plum\"\n    ]\n  ]\n}"}
+{"error":"incomplete-generation","id":"P02"}
+{"id":"P03","reply":"{\n  \"before\": [\n    [12, \"tag\", \"tag\"],\n    [13, \"lime\", \"fig\"],\n    [14, \"fig\", \"lime\"],\n    [15, \"``\"]\n  ],\n  \"after\": [\n    [3, \"tag\", \"tag\"],\n    [4, \"lime\", \"fig\"],\n    [5, \"fig\", \"lime\"],\n    [6, \"```\"]\n  ]\n}"}
+ticket study refused request-timeout

@@ -3,8 +3,8 @@ import "local-model.lang" (Reply, refusal)
 import "frame-route.lang" (project)
 
 def full : Attempted := pair "A" (inl "ok")
-def lost : Attempted := pair "B" (inr none)
-def cut : Attempted := pair "C" (inr (some (pair "length" "half")))
+def lost : Attempted := pair "B" (inr (inl none))
+def cut : Attempted := pair "C" (inr (inl (some (pair "length" "half"))))
 def sample : Log := [full, lost, cut]
 def archive : Text := "\{\"id\":\"A\",\"reply\":\"ok\"}\n\{\"error\":\"incomplete-generation\",\"id\":\"B\"}\n\{\"error\":\"incomplete-generation\",\"id\":\"C\",\"partial\":\"half\",\"reason\":\"length\"}\n"
 def retention : Path (Prod Text (Option Log)) (pair (render sample) (readLog archive)) (pair archive (some sample)) := refl
@@ -15,3 +15,10 @@ def noMixture : Path (List (Option Log)) (project Text (Option Log) readLog [tex
 def short : Bytes := b"{\"model\":\"qwen3:4b-instruct-2507-q4_K_M\",\"done\":true,\"done_reason\":\"length\",\"response\":\"half\"}"
 def finished : Bytes := b"{\"model\":\"qwen3:4b-instruct-2507-q4_K_M\",\"done\":true,\"done_reason\":\"stop\",\"response\":\"ok\"}"
 def preserve : Path (List Reply) [logged "C" 0 short b"", logged "A" 0 finished b"", logged "C" 28 short b"", logged "C" 0 b"{}" b""] [resOk Text Text (entry cut), resOk Text Text (entry full), refusal "request-timeout", refusal "invalid-response"] := refl
+
+def more : Text := "{archive}ticket study refused request-timeout\n"
+def timedLog : Log := listAppend sample [timed "D"]
+def timedArchive : Text := "{archive}\{\"error\":\"request-timeout\",\"id\":\"D\"}\n"
+def retainedTimeout : Path (Prod Text (Option Log)) (pair (render timedLog) (readLog timedArchive)) (pair timedArchive (some timedLog)) := refl
+def afterTimeout : Path (List (Option Log)) [recoverTimeout ["A", "B", "C", "D", "E"] more, recoverTimeout ["B", "A", "C", "D"] more, recoverTimeout ["A", "B", "C"] more, recoverTimeout ["A", "B", "C", "D"] (textReplace "request-timeout" "service-unknown" more), recoverTimeout ["A", "B", "C", "D"] (textConcat more more)] [some timedLog, none, none, none, none] := refl
+def partialNeverRead : Path (Prod Text Text) (forReader (timed "D")) (pair "D" "") := refl
