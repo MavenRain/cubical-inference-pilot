@@ -1,0 +1,10 @@
+#lang rzk-1
+
+-- Paste 1 is the upgraded run.
+#define announcement : Notice := labelUpgrade paste1
+-- The record calling Paste 1 the old run was wrong. It is the upgrade.
+#define amendment : Notice := correctOldToUpgrade paste1
+
+#define stage-before (h : History) : History := h
+#define stage-label (h : History) : History := advance (stage-before h) announcement
+#define stage-corrected (h : History) : History := advance (stage-label h) amendment
