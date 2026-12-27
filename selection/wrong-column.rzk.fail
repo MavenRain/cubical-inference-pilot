@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The first two pastes do not give the correct destination for B.
+#define wrong-column : place fixed-B
+  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain TeAL) := refl

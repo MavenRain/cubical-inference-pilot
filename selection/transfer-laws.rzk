@@ -1,0 +1,29 @@
+#lang rzk-1
+
+-- Both readings of B check. Their actions differ on every payload.
+#define fixed-action (X : U) (x : X)
+  : carry X fixed-B (rightSlot , x) =_{Result X} ready (Attachment X) (leftSlot , x) := refl
+#define qwen-action (X : U) (x : X)
+  : carry X qwen-B (rightSlot , x) =_{Result X} ready (Attachment X) (rightSlot , x) := refl
+#define no-evidence (X : U) (x : Attachment X)
+  : carry X qwen-C x =_{Result X} held (Attachment X) := refl
+
+#data NoSlot
+#data OnLeft := here
+#define ends-left (X : U) : Result X -> U :=
+  rec-Checked (Attachment X) U NoSlot
+    (\ row0 -> rec-Slot U OnLeft NoSlot (first row0))
+#define distinct-actions (X : U) (x : X)
+  (e : carry X fixed-B (rightSlot , x) =_{Result X} carry X qwen-B (rightSlot , x))
+  : NoSlot :=
+  idJ(Result X , carry X fixed-B (rightSlot , x) , \ r _ -> ends-left X r ,
+    here , carry X qwen-B (rightSlot , x) , e)
+
+#define fixed-a : place fixed-A
+  =_{Result Assertion} ready (Attachment Assertion) (leftSlot , retain TeAL) := refl
+#define qwen-a : place qwen-A =_{Result Assertion} place fixed-A := refl
+#define fixed-b : place fixed-B =_{Result Assertion} place fixed-A := refl
+#define qwen-b : place qwen-B
+  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain TeAL) := refl
+#define fixed-c : place fixed-C =_{Result Assertion} place fixed-A := refl
+#define qwen-c : place qwen-C =_{Result Assertion} held (Attachment Assertion) := refl

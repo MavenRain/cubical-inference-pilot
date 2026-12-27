@@ -1,0 +1,8 @@
+#lang rzk-1
+
+#compute-nf place fixed-A
+#compute-nf place fixed-B
+#compute-nf place fixed-C
+#compute-nf place qwen-A
+#compute-nf place qwen-B
+#compute-nf place qwen-C

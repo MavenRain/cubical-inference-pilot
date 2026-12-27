@@ -1,0 +1,27 @@
+import "probe-freeze.lang" (core)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-verify.lang" (checkFiles)
+import "ticket-files.lang" (publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def Fault : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def backwards : Fault := inl (inl unit)
+def misread : Fault := inl (inr unit)
+def misplaced : Fault := inr (inl unit)
+def lowercased : Fault := inr (inr unit)
+
+def nameOf : Fault -> Text := either (either (fun (_ : Unit) => "reversed") (fun (_ : Unit) => "not-an-answer")) (either (fun (_ : Unit) => "wrong-column") (fun (_ : Unit) => "wrong-value"))
+def mentions : Text -> Text -> Unit -> Text -> Bool := fun (x y : Text) (_ : Unit) (s : Text) => boolAnd (contains x s) (contains y s)
+def expected : Fault -> Text -> Bool := either (either (mentions "pick-qwen-B" "cited pair13") (mentions "pick-qwen-C" "unreadable")) (either (mentions "place fixed-B" "rightSlot, retain TeAL") (mentions "place qwen-B" "rightSlot, retain teal"))
+def rejected : Fault -> Nat -> Bytes -> Bytes -> Bool := fun (bad : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, contains "Type Error:" (asString out), expected bad (asString out), contains "Checking #define {nameOf bad}" (asString err), boolNot (contains "PANIC!" (asString err)), boolNot (contains "PANIC!" (asString out))]
+def proofFiles : List Bytes := listAppend core [b"probes/inference.rzk", b"selection/selection.rzk", b"selection/selection-laws.rzk", b"selection/bank.rzk", b"selection/bank-laws.rzk", b"selection/evidence.rzk", b"selection/saved.rzk", b"selection/binding.rzk", b"selection/transfer.rzk", b"selection/transfer-laws.rzk"]
+def negative : Text -> Fault -> KeepGoing -> KeepGoing := fun (mode : Text) (bad : Fault) => checkFiles mode (nameOf bad) (listAppend proofFiles [textToBytes "selection/{nameOf bad}.rzk.fail"]) (rejected bad)
+def faults : List Fault := [backwards, misread, misplaced, lowercased]
+def proofs : Text -> KeepGoing -> KeepGoing := fun (mode : Text) (k : KeepGoing) => checkFiles mode "evidence selection" proofFiles accepted (fold (negative mode) k faults)
+
+def artifact : Text -> Text -> Text -> Replay := fun (file name target : Text) => pair "select-{file}.lang" (pair name "selection/{target}")
+def comparisons : List Replay := [artifact "reader" "requests" "requests.json", artifact "catalog" "save" "catalog.json", artifact "evidence" "bank" "bank.rzk", artifact "evidence" "audit" "selections.json", artifact "evidence" "encode" "evidence.rzk", artifact "freeze" "plan" "plan.rzk", artifact "freeze" "nbe" "orders.txt", artifact "freeze" "classic" "orders.txt", artifact "freeze" "save" "saved.rzk", artifact "freeze" "certify" "binding.rzk", artifact "transfer" "plan" "queries.rzk", artifact "transfer" "nbe" "trace.txt", artifact "transfer" "classic" "trace.txt", artifact "score" "score" "results.json"]
+def modes : List Text := ["nbe", "classic"]
+def done : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen comparisons))), pair "proofRuns" (jsonInt (natToInt (listLen modes))), pair "corruptionsRejected" (jsonInt (intMul (natToInt (listLen modes)) (natToInt (listLen faults))))])
+def verify : Entry := entryOf 10485760 0 (fold rebuild (fold proofs done modes) comparisons unit) cancel

@@ -2,15 +2,16 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** Two CSV columns are both named `tag`. After an upgrade, which column should inherit a new regression assertion? In [Automatic witnesses from GitHub pastes](probes/README.md), two pasted rows in opposite orders can identify the column under a fixed-permutation assumption. We saved each migration before introducing the new value `KiWi`.
+**GitHub issue triage.** A maintainer pastes three CSV results into a ticket. Only two document the upgrade. In [Which two runs belong to the upgrade?](selection/README.md), the first two pastes pass every row check and still send a new regression assertion to the wrong column in one version.
 
-On eight synthetic comments, the parser grounded all eight and made all four justified placements. Frozen Qwen grounded one and missed three placements. Neither made a false transfer. All four of Qwen's control refusals followed reading failures. The [next test](ROADMAP.md#current-experiment) asks which pastes a maintainer meant to compare.
+We changed only the maintainer's comment. Frozen Qwen identified both relevant pairs and abstained when the records were missing. We saved the migrations, then introduced the tag `TeAL`. Without rereading the issue, Rzk placed the assertion twice and withheld it once, with zero false transfers. The fixed first-two rule made two false transfers. These are three versions of one synthetic issue. The [next test](ROADMAP.md#current-experiment) asks what a maintainer can reuse when several pairs remain possible.
 
-[Same endpoints, different migrations](migrations/README.md) explains how the checked action follows a logged identity when both endpoints look identical. [Encode once. Transport something new.](tickets/README.md) shows how maintainers can reuse a regression input and assertion across reports while keeping a failure log tied to its CI attempt.
+[Automatic witnesses](probes/README.md) explains how we parse the cells. [Same endpoints, different migrations](migrations/README.md) shows how the checked action follows an identity across identical headers. [Encode once. Transport something new.](tickets/README.md) shows why a regression test can travel while a failure log stays with its CI attempt.
 
-Replay the [automatic witnesses](probes/REPLAY.md), [migration](migrations/REPLAY.md) and [ticket](tickets/REPLAY.md) studies with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+Replay the [selection](selection/REPLAY.md), [automatic witness](probes/REPLAY.md), [migration](migrations/REPLAY.md) and [ticket](tickets/REPLAY.md) studies with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
 
 ```text
+langc run select-verify.lang verify
 langc run probe-verify.lang verify
 langc run migration-verify.lang verify
 langc run ticket-verify.lang verify

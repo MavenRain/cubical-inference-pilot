@@ -129,6 +129,6 @@ and keeps the action fixed. It does not establish an accuracy advantage
 for cubical transport over ordinary matching, or a general embedding of
 unfamiliar text.
 
-For the [next experiment](../ROADMAP.md#current-experiment), keep the
-parser for literal cells. The unresolved language question is which
-pastes in a discussion are actually evidence for the reported change.
+In the [follow-up study](../selection/README.md) we kept the parser for
+literal cells and asked Qwen which pastes the maintainer meant to compare.
+The selected pair changed the destination of a new assertion.

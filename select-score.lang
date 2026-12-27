@@ -1,0 +1,25 @@
+import "select-evidence.lang" (Arm, fixed, qwen, label, names, Decision, Run, Study, replay)
+import "select-metrics.lang" (Expected, Placement, Grade, Review, keyEntry, byPair, byMove, actual, pairExact, summary, size, smallest)
+import "select-pair.lang" (array)
+import "select-reader.lang" (versions, thread, nonempty)
+import "select-transfer.lang" (readMoves, freshLiteral)
+import "probe-source.lang" (width)
+import "probe-transfer.lang" (Transfers, destinations)
+import "migration-input.lang" (inputLines)
+import "migration-score.lang" (readPosition, exact)
+import "migration-baseline.lang" (destination)
+import "ticket-observe.lang" (contains)
+import "ticket-files.lang" (fieldsOnly, collect, withText, withJson, publishJSON, fail, cancel)
+import "checking.lang" (every, fieldAt, strField, objectOf)
+import "frame-route.lang" (project, unique)
+
+def fresh : Text -> Bool := fun (s : Text) => boolAnd (nonempty s) (boolNot (contains (textLower freshLiteral) (textLower s)))
+def unseen : Text -> Json -> Bool := fun (post : Text) (comments : Json) => every [fieldsOnly versions comments, fresh post, unique (project Text Text (strField comments) versions), every (project Text Bool fresh (project Text Text (strField comments) versions))]
+def grade : Text -> Json -> Json -> Json -> Arm -> Decision -> Option Grade := fun (post : Text) (comments key moves : Json) (a : Arm) (d : Decision) => bind (keyEntry (fieldAt key (first d))) (fun (want : Expected) => bind (readPosition (strField moves (label a (first d)))) (fun (got : Placement) => some (pair (first d) (pair (width (thread post (strField comments (first d)))) (pair (pair (first want) (second d)) (pair (second want) got))))))
+def review : Text -> Json -> Json -> Json -> Arm -> Run -> Option Review := fun (post : Text) (comments key moves : Json) (a : Arm) => collect Decision Grade (grade post comments key moves a)
+def row : Grade -> Prod Text Json := fun (g : Grade) => pair (first g) (objectOf [pair "sourceBytes" (jsonInt (size g)), pair "expectedPair" (array (first (byPair g))), pair "actualPair" (actual (byPair g)), pair "pairExact" (jsonBool (pairExact (byPair g))), pair "expected" (jsonText (destination (first (byMove g)))), pair "actual" (jsonText (destination (second (byMove g)))), pair "moveExact" (jsonBool (exact (byMove g)))])
+def report : Review -> Json := fun (xs : Review) => objectOf [pair "cases" (objectOf (project Grade (Prod Text Json) row xs)), pair "summary" (summary xs), pair "smallestFailure" (option jsonNull (fun (g : Grade) => jsonText (first g)) (smallest xs))]
+def compareArms : Text -> Json -> Json -> Json -> Study -> Option Json := fun (post : Text) (comments key moves : Json) (xs : Study) => bind (review post comments key moves fixed (first xs)) (fun (f : Review) => bind (review post comments key moves qwen (second xs)) (fun (q : Review) => some (objectOf [pair "fixed" (report f), pair "qwen" (report q)])))
+def assess : Text -> Json -> Json -> Text -> Text -> Option Json := fun (post : Text) (comments key : Json) (log trace : Text) => boolIf (boolAnd (unseen post comments) (fieldsOnly versions key)) (bind (replay log) (fun (xs : Study) => bind (readMoves names (inputLines trace)) (fun (ys : Transfers) => compareArms post comments key (destinations ys) xs))) none
+def evaluate : Text -> Json -> Json -> Script ExitCode := fun (post : Text) (comments key : Json) => withText "selection/replies.jsonl" (fun (log : Text) => withText "selection/trace.txt" (fun (s : Text) => option (fail "invalid selection evaluation") publishJSON (assess post comments key log s)))
+def score : Entry := entryOf 2097152 0 (withText "selection/thread.md" (fun (post : Text) => withJson "selection/comments.json" (fun (comments : Json) => withJson "selection/key.json" (evaluate post comments)))) cancel

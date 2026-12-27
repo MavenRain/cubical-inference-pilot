@@ -1,0 +1,15 @@
+import "select-score.lang"
+import "select-evidence.lang" (fixed, qwen)
+import "select-pair.lang" (array, choose, p13, p31)
+import "select-metrics.lang" (Grade)
+import "migration-baseline.lang" (leftSlot, rightSlot)
+import "checking.lang" (objectOf, strField, fieldAt)
+
+def anecdotes : Json := objectOf [pair "A" (jsonText "é"), pair "B" (jsonText "two"), pair "C" (jsonText "three")]
+def reference : Json := objectOf [pair "A" (objectOf [pair "pair" (array (some p31)), pair "destination" (jsonText "right")])]
+def observed : Json := objectOf [pair "fixed-A" (jsonText "left"), pair "qwen-A" (jsonText "right")]
+def sample : Grade := pair "A" (pair 31 (pair (pair (some p31) (choose p13)) (pair (some rightSlot) (some rightSlot))))
+def pairedReadings : Path (List (Option Grade)) [grade "x" anecdotes reference observed qwen (pair "A" (choose p13)), grade "x" anecdotes reference observed fixed (pair "A" none), grade "x" anecdotes reference observed qwen (pair "C" none), grade "x" anecdotes reference reference fixed (pair "A" none)] [some sample, some (pair "A" (pair 31 (pair (pair (some p31) none) (pair (some rightSlot) (some leftSlot))))), none, none] := refl
+def missedPair : Path (Prod Text Json) (pair (strField (report [sample]) "smallestFailure") (fieldAt (report nil) "smallestFailure")) (pair "A" jsonNull) := refl
+def leaking : Json := objectOf [pair "A" (jsonText "tEaL"), pair "B" (jsonText "two"), pair "C" (jsonText "three")]
+def freshness : Path (List Bool) [unseen "tag" anecdotes, unseen "TA teal" anecdotes, unseen "tag" leaking, unseen "" anecdotes, unseen "tag" reference] [true, false, false, false, false] := refl
