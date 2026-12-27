@@ -1,0 +1,33 @@
+import "grouped-ask.lang" (Policy, policies, method)
+import "grouped-query.lang" (active)
+import "grouped-reply.lang" (Record, Records, answerFor, withReplies)
+import "clarify-reply.lang" (caseId)
+import "clarify-fork.lang" (Branch)
+import "clarify-index.lang" (Issue, Panel, disputes, grounding, paths, origin)
+import "clarify-stages.lang" (stages, trial)
+import "clarify-select.lang" (nonempty)
+import "update-sequence.lang" (Stage, stageName)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (collect, cancel, fail)
+import "frame-route.lang" (project)
+
+def Sample : Type 0 := Prod Record Stage
+def Samples : Type 0 := List Sample
+def Run : Type 0 := Prod Sample Policy
+
+def samples : Records -> Samples := fun (xs : Records) => fold (fun (r : Record) (rest : Samples) => listAppend (project Stage Sample (fun (s : Stage) => pair r s) stages) rest) nil xs
+def runs : Records -> List Run := fun (xs : Records) => fold (fun (s : Sample) (rest : List Run) => listAppend (project Policy Run (fun (m : Policy) => pair s m) policies) rest) nil (samples xs)
+def panel : Sample -> Panel := fun (s : Sample) => first (first (first s))
+def id : Sample -> Text := fun (s : Sample) => caseId (first (first s))
+def key : Text -> Stage -> Policy -> Text := fun (name : Text) (s : Stage) (m : Policy) => "{name}-{method m}-{stageName s}"
+def runId : Run -> Text := fun (r : Run) => key (id (first r)) (second (first r)) (second r)
+def names : Records -> List Text := fun (xs : Records) => project Run Text runId (runs xs)
+def include : Sample -> Policy -> Branch -> Bool := fun (s : Sample) (m : Policy) => active (answerFor (second (first s)) m) (second s)
+def survivors : Sample -> Policy -> List Branch := fun (s : Sample) (m : Policy) => filter (include s m) (paths (panel s))
+def reference : Sample -> Branch -> Text := fun (s : Sample) (b : Branch) => trial (origin (panel s) b) (second s)
+def saved : Sample -> Branch -> Text := fun (s : Sample) (b : Branch) => "saved-{reference s b}"
+def definition : Run -> Option Text := fun (r : Run) => bind (nonempty (project Branch Text (saved (first r)) (survivors (first r) (second r)))) (fun (hs : Text) => some "#define group-{runId r} : Alternatives := {hs}")
+def freeze : Issue -> Script ExitCode := fun (i : Issue) => withReplies i (fun (xs : Records) => option (fail "empty family after a reply") (fun (ds : List Text) => output (asRzk ds)) (collect Run Text definition (runs xs)))
+def disputeGroups : Entry := entryOf 4194304 0 (freeze disputes) cancel
+def groundingGroups : Entry := entryOf 4194304 0 (freeze grounding) cancel

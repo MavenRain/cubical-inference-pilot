@@ -1,0 +1,38 @@
+import "grouped-query.lang" (Query, Resolution, shown, anyTrue)
+import "grouped-policy.lang" (Plan)
+import "grouped-ask.lang" (Policy, singleOnly, allowList, method, pick, file, claims, logJson)
+import "clarify-index.lang" (Issue, disputes, grounding, issueName, Panel)
+import "clarify-ask.lang" (Study, Scenario, withStudy)
+import "clarify-reply.lang" (truth, caseId, sameJson, publish)
+import "clarify-fork.lang" (Question)
+import "update-sequence.lang" (stageName)
+import "checking.lang" (objectOf, fieldAt)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (fieldsOnly, withJson, collect, fail, cancel)
+
+def Replies : Type 0 := Prod (Option Resolution) (Option Resolution)
+def Record : Type 0 := Prod Scenario Replies
+def Records : Type 0 := List Record
+
+def answerFor : Replies -> Policy -> Option Resolution := fun (rs : Replies) => either (fun (_ : Unit) => first rs) (fun (_ : Unit) => second rs)
+def answered : Plan -> Bool -> Resolution := fun (c : Plan) (v : Bool) => pair (first c) (pair (first (second c)) v)
+def replyJson : Panel -> Resolution -> Json := fun (p : Panel) (r : Resolution) => objectOf [pair "stage" (jsonText (stageName (first r))), pair "claims" (jsonArray (claims p (first (second r)))), pair "answer" (jsonBool (second (second r)))]
+def entry : Panel -> Replies -> Policy -> Prod Text Json := fun (p : Panel) (rs : Replies) (m : Policy) => pair (method m) (option jsonNull (replyJson p) (answerFor rs m))
+def receiptsJson : Panel -> Replies -> Json := fun (p : Panel) (rs : Replies) => objectOf [entry p rs singleOnly, entry p rs allowList]
+def withLog : Issue -> (Study -> Script ExitCode) -> Script ExitCode := fun (i : Issue) (k : Study -> Script ExitCode) => withStudy i (fun (xs : Study) => withJson (file i "questions.json") (fun (j : Json) => boolIf (sameJson (logJson xs) j) k (fun (_ : Study) => fail "changed list or question") xs))
+
+-- Only this step opens the role keys. Validate the whole list before taking its disjunction.
+def simulate : Json -> Query -> Option Bool := fun (j : Json) (q : Query) => bind (collect Question Bool (truth j) (shown q)) (fun (bits : List Bool) => some (anyTrue bits))
+def resolve : Json -> Scenario -> Policy -> Option (Option Resolution) := fun (j : Json) (x : Scenario) (m : Policy) => option (some none) (fun (c : Plan) => bind (simulate j (first (second c))) (fun (v : Bool) => some (some (answered c v)))) (pick m x)
+def replies : Json -> Scenario -> Option Replies := fun (j : Json) (x : Scenario) => bind (resolve j x singleOnly) (fun (a : Option Resolution) => bind (resolve j x allowList) (fun (b : Option Resolution) => some (pair a b)))
+def pairJson : Json -> Scenario -> Option (Prod Text Json) := fun (j : Json) (x : Scenario) => bind (replies (fieldAt j (caseId x)) x) (fun (rs : Replies) => some (pair (caseId x) (receiptsJson (first x) rs)))
+def answer : Issue -> Script ExitCode := fun (i : Issue) => withLog i (fun (xs : Study) => withJson "{issueName i}/key.json" (fun (j : Json) => option (fail "incomplete role evidence") publish (collect Scenario (Prod Text Json) (pairJson j) xs)))
+def disputeReplies : Entry := entryOf 4194304 0 (answer disputes) cancel
+def groundingReplies : Entry := entryOf 4194304 0 (answer grounding) cancel
+
+-- Replay binds the one bit to the exact frozen stage and source list.
+def decode : Panel -> Option Plan -> Json -> Option (Option Resolution) := fun (p : Panel) (c : Option Plan) (j : Json) => option (boolIf (jsonIsNull j) (some none) none) (fun (a : Plan) => boolIf (sameJson j (replyJson p (answered a true))) (some (some (answered a true))) (boolIf (sameJson j (replyJson p (answered a false))) (some (some (answered a false))) none)) c
+def readOne : Json -> Scenario -> Policy -> Option (Option Resolution) := fun (j : Json) (x : Scenario) (m : Policy) => decode (first x) (pick m x) (fieldAt j (method m))
+def readPair : Scenario -> Json -> Option Record := fun (x : Scenario) (j : Json) => boolIf (fieldsOnly [method singleOnly, method allowList] j) (bind (readOne j x singleOnly) (fun (a : Option Resolution) => bind (readOne j x allowList) (fun (b : Option Resolution) => some (pair x (pair a b))))) none
+def restore : Study -> Json -> Option Records := fun (xs : Study) (j : Json) => boolIf (fieldsOnly (project Scenario Text caseId xs) j) (collect Scenario Record (fun (x : Scenario) => readPair x (fieldAt j (caseId x))) xs) none
+def withReplies : Issue -> (Records -> Script ExitCode) -> Script ExitCode := fun (i : Issue) (k : Records -> Script ExitCode) => withLog i (fun (xs : Study) => withJson (file i "replies.json") (fun (j : Json) => option (fail "missing or misplaced list answer") k (restore xs j)))
