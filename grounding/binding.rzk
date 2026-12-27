@@ -1,0 +1,66 @@
+#lang rzk-1
+
+#define raw-first-A : Claims := assignments unknown unknown unknown
+#define grounded-first-A : Claims := assignments unknown unknown unknown
+#define bound-first-A : grounded-first-A =_{Claims} screen (decisions omit omit omit) raw-first-A := refl
+#define raw-second-A : Claims := assignments unknown unknown unknown
+#define grounded-second-A : Claims := assignments unknown unknown unknown
+#define bound-second-A : grounded-second-A =_{Claims} screen (decisions omit omit omit) raw-second-A := refl
+#define bound-raw-A : initial-raw-A =_{History} read-both raw-first-A raw-second-A := refl
+#define bound-grounded-A : initial-grounded-A =_{History} read-both grounded-first-A grounded-second-A := refl
+#define raw-first-B : Claims := assignments (assigned paste3) unknown unknown
+#define grounded-first-B : Claims := assignments unknown unknown unknown
+#define bound-first-B : grounded-first-B =_{Claims} screen (decisions omit omit omit) raw-first-B := refl
+#define raw-second-B : Claims := assignments unknown (assigned paste1) unknown
+#define grounded-second-B : Claims := assignments unknown (assigned paste1) unknown
+#define bound-second-B : grounded-second-B =_{Claims} screen (decisions omit keep omit) raw-second-B := refl
+#define bound-raw-B : initial-raw-B =_{History} read-both raw-first-B raw-second-B := refl
+#define bound-grounded-B : initial-grounded-B =_{History} read-both grounded-first-B grounded-second-B := refl
+#define raw-first-C : Claims := assignments (assigned paste1) unknown (assigned paste3)
+#define grounded-first-C : Claims := assignments (assigned paste1) unknown (assigned paste3)
+#define bound-first-C : grounded-first-C =_{Claims} screen (decisions keep omit keep) raw-first-C := refl
+#define raw-second-C : Claims := assignments unknown (assigned paste1) unknown
+#define grounded-second-C : Claims := assignments unknown (assigned paste1) unknown
+#define bound-second-C : grounded-second-C =_{Claims} screen (decisions omit keep omit) raw-second-C := refl
+#define bound-raw-C : initial-raw-C =_{History} read-both raw-first-C raw-second-C := refl
+#define bound-grounded-C : initial-grounded-C =_{History} read-both grounded-first-C grounded-second-C := refl
+#define raw-first-D : Claims := assignments unknown unknown (assigned paste3)
+#define grounded-first-D : Claims := assignments unknown unknown unknown
+#define bound-first-D : grounded-first-D =_{Claims} screen (decisions omit omit omit) raw-first-D := refl
+#define raw-second-D : Claims := assignments unknown unknown (assigned paste3)
+#define grounded-second-D : Claims := assignments unknown unknown unknown
+#define bound-second-D : grounded-second-D =_{Claims} screen (decisions omit omit omit) raw-second-D := refl
+#define bound-raw-D : initial-raw-D =_{History} read-both raw-first-D raw-second-D := refl
+#define bound-grounded-D : initial-grounded-D =_{History} read-both grounded-first-D grounded-second-D := refl
+#define raw-first-E : Claims := assignments (assigned paste2) (assigned paste1) unknown
+#define grounded-first-E : Claims := assignments unknown unknown unknown
+#define bound-first-E : grounded-first-E =_{Claims} screen (decisions omit omit omit) raw-first-E := refl
+#define raw-second-E : Claims := assignments unknown unknown (assigned paste3)
+#define grounded-second-E : Claims := assignments unknown unknown (assigned paste3)
+#define bound-second-E : grounded-second-E =_{Claims} screen (decisions omit omit keep) raw-second-E := refl
+#define bound-raw-E : initial-raw-E =_{History} read-both raw-first-E raw-second-E := refl
+#define bound-grounded-E : initial-grounded-E =_{History} read-both grounded-first-E grounded-second-E := refl
+#define raw-first-F : Claims := assignments unknown unknown unknown
+#define grounded-first-F : Claims := assignments unknown unknown unknown
+#define bound-first-F : grounded-first-F =_{Claims} screen (decisions omit omit omit) raw-first-F := refl
+#define raw-second-F : Claims := assignments (assigned paste2) unknown unknown
+#define grounded-second-F : Claims := assignments unknown unknown unknown
+#define bound-second-F : grounded-second-F =_{Claims} screen (decisions omit omit omit) raw-second-F := refl
+#define bound-raw-F : initial-raw-F =_{History} read-both raw-first-F raw-second-F := refl
+#define bound-grounded-F : initial-grounded-F =_{History} read-both grounded-first-F grounded-second-F := refl
+#define raw-first-G : Claims := assignments unknown (assigned paste2) unknown
+#define grounded-first-G : Claims := assignments unknown unknown unknown
+#define bound-first-G : grounded-first-G =_{Claims} screen (decisions omit omit omit) raw-first-G := refl
+#define raw-second-G : Claims := assignments (assigned paste2) unknown unknown
+#define grounded-second-G : Claims := assignments unknown unknown unknown
+#define bound-second-G : grounded-second-G =_{Claims} screen (decisions omit omit omit) raw-second-G := refl
+#define bound-raw-G : initial-raw-G =_{History} read-both raw-first-G raw-second-G := refl
+#define bound-grounded-G : initial-grounded-G =_{History} read-both grounded-first-G grounded-second-G := refl
+#define raw-first-H : Claims := assignments unknown unknown (assigned paste2)
+#define grounded-first-H : Claims := assignments unknown unknown unknown
+#define bound-first-H : grounded-first-H =_{Claims} screen (decisions omit omit omit) raw-first-H := refl
+#define raw-second-H : Claims := assignments unknown unknown (assigned paste2)
+#define grounded-second-H : Claims := assignments unknown unknown (assigned paste2)
+#define bound-second-H : grounded-second-H =_{Claims} screen (decisions omit omit keep) raw-second-H := refl
+#define bound-raw-H : initial-raw-H =_{History} read-both raw-first-H raw-second-H := refl
+#define bound-grounded-H : initial-grounded-H =_{History} read-both grounded-first-H grounded-second-H := refl
