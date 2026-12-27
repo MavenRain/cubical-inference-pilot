@@ -1,0 +1,32 @@
+import "clarify-fork.lang" (Branch)
+import "clarify-index.lang" (Issue, disputes, grounding, Panel, paths, origin)
+import "clarify-stages.lang" (trial, stages)
+import "clarify-policy.lang" (Policy, policies, method, includesBranch)
+import "clarify-reply.lang" (Decision, Decisions, withReplies)
+import "update-sequence.lang" (Stage, stageName)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (cancel, fail, collect)
+import "frame-route.lang" (project)
+
+def Run : Type 0 := Prod Decision (Prod Policy Stage)
+def Runs : Type 0 := List Run
+
+def forPolicy : Decision -> Policy -> Runs := fun (d : Decision) (p : Policy) => project Stage Run (fun (s : Stage) => pair d (pair p s)) stages
+def forCase : Decision -> Runs := fun (d : Decision) => fold (fun (p : Policy) (rest : Runs) => listAppend (forPolicy d p) rest) nil policies
+def runs : Decisions -> Runs := fun (ds : Decisions) => fold (fun (d : Decision) (rest : Runs) => listAppend (forCase d) rest) nil ds
+def panel : Run -> Panel := fun (r : Run) => first (first (first r))
+def policy : Run -> Policy := fun (r : Run) => first (second r)
+def stage : Run -> Stage := fun (r : Run) => second (second r)
+def runId : Run -> Text := fun (r : Run) => "{first (panel r)}-{method (policy r)}-{stageName (stage r)}"
+def names : Runs -> List Text := project Run Text runId
+def survivors : Run -> List Branch := fun (r : Run) => filter (includesBranch (policy r) (second (first r)) (stage r)) (paths (panel r))
+def reference : Run -> Branch -> Text := fun (r : Run) (b : Branch) => trial (origin (panel r) b) (stage r)
+def saved : Run -> Branch -> Text := fun (r : Run) (b : Branch) => "saved-{reference r b}"
+
+-- Never interpret an empty family as agreement.
+def nonempty : List Text -> Option Text := fun (xs : List Text) => fold (fun (h : Text) (rest : Option Text) => some (option "onlyHistory {h}" (fun (t : Text) => "requireAlso {h} ({t})") rest)) none xs
+def definition : Run -> Option Text := fun (r : Run) => bind (nonempty (project Branch Text (saved r) (survivors r))) (fun (s : Text) => some "#define group-{runId r} : Alternatives := {s}")
+def freeze : Issue -> Script ExitCode := fun (i : Issue) => withReplies i (fun (ds : Decisions) => option (fail "empty clarification group") (fun (xs : List Text) => output (asRzk xs)) (collect Run Text definition (runs ds)))
+def disputeGroups : Entry := entryOf 4194304 0 (freeze disputes) cancel
+def groundingGroups : Entry := entryOf 4194304 0 (freeze grounding) cancel

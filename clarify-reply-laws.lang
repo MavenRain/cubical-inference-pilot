@@ -1,0 +1,27 @@
+import "clarify-reply.lang"
+import "clarify-index.lang" (Panel)
+import "clarify-fork.lang" (Question, earlier, later)
+import "clarify-ask.lang" (Scenario)
+import "clarify-policy.lang" (Confirmed)
+import "clarify-vote.lang" (Votes)
+import "update-sequence.lang" (label, before)
+import "stated-claims.lang" (rolesJson)
+import "partial-facts.lang" (facts)
+import "select-pair.lang" (one, two)
+import "ground-link.lang" (oldRun, upgradeRun)
+import "migration-baseline.lang" (leftSlot)
+import "checking.lang" (objectOf)
+
+def firstClaim : Question := pair earlier (pair oldRun one)
+def otherClaim : Question := pair later (pair oldRun one)
+def labels : Json := objectOf [pair "first" (rolesJson (facts (some one) none none)), pair "second" (rolesJson (facts none (some two) none))]
+def precise : Path (List (Option Bool)) [truth labels firstClaim, truth labels otherClaim, truth labels (pair earlier (pair upgradeRun one)), truth labels (pair earlier (pair oldRun two)), truth labels (pair later (pair upgradeRun two)), truth jsonNull firstClaim] [some true, some false, some false, some false, some true, none] := refl
+def p : Panel := pair "C" (pair (pair "T" (facts (some one) none none)) (pair "A" (facts none none none)))
+def vs : Votes := [pair [pair firstClaim false] (pair none none), pair [pair firstClaim true] (pair (some leftSlot) none)]
+def example : Scenario := pair p (pair vs (pair vs vs))
+def yes : Confirmed := pair before (pair firstClaim true)
+def no : Confirmed := pair before (pair firstClaim false)
+def replay : Path (List (Option (Option Confirmed))) [decode example (replyJson p yes), decode example (replyJson p no), decode example jsonNull, decode example (replyJson p (pair label (pair firstClaim true))), decode example (replyJson p (pair before (pair otherClaim true)))] [some (some yes), some (some no), none, none, none] := refl
+def allHold : Votes := [pair [pair firstClaim false] (pair none none), pair [pair firstClaim true] (pair none none)]
+def silent : Scenario := pair p (pair allHold (pair allHold allHold))
+def noQuestion : Path (Prod (Option (Option Confirmed)) (Option (Option Confirmed))) (pair (decode silent jsonNull) (decode silent (replyJson p yes))) (pair (some none) none) := refl

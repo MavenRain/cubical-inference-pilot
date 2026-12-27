@@ -1,0 +1,14 @@
+#lang rzk-1
+
+#define one-history (X : U) (x : Attachment X) (h : History)
+  : transport-all X x (onlyHistory h)
+    =_{Answers X} answer X x agreement (frozen (permitted-runs h)) := refl
+
+-- A hold at the front vetoes either field. The tail can have any size.
+#define declined-head (X : U) (x : Attachment X) (hs : Alternatives)
+  : transport-all X x (requireAlso declinedRuns hs)
+    =_{Answers X} (held (Attachment X) , held Paste) := refl
+
+#define dispute-head (X : U) (x : Attachment X) (p : Paste) (m : Mask) (hs : Alternatives)
+  : transport-all X x (requireAlso (oldAndUpgraded p m) hs)
+    =_{Answers X} (held (Attachment X) , held Paste) := refl

@@ -1,0 +1,22 @@
+import "clarify-select.lang"
+import "clarify-index.lang" (Panel)
+import "clarify-fork.lang" (Question, earlier, Branch)
+import "clarify-vote.lang" (Votes)
+import "clarify-policy.lang" (accept, deleteUnmatched, agree, clarify)
+import "clarify-reply.lang" (Decision)
+import "partial-facts.lang" (facts)
+import "update-sequence.lang" (before, label, corrected)
+import "ground-link.lang" (oldRun)
+import "select-pair.lang" (one)
+
+def p : Panel := pair "X" (pair (pair "T" (facts (some one) none none)) (pair "U" (facts none none none)))
+def q : Question := pair earlier (pair oldRun one)
+def no : Branch := [pair q false]
+def yes : Branch := [pair q true]
+def a : Votes := [pair no (pair none none), pair yes (pair none none)]
+def d : Decision := pair (pair p (pair a (pair a a))) (some (pair label (pair q true)))
+def restricted : Path (List (List Branch)) [survivors (pair d (pair clarify before)), survivors (pair d (pair clarify label)), survivors (pair d (pair clarify corrected)), survivors (pair d (pair agree corrected))] [[no, yes], [yes], [yes], [no, yes]] := refl
+def baselines : Path (List (List Branch)) [survivors (pair d (pair accept before)), survivors (pair d (pair deleteUnmatched label))] [[yes], [no]] := refl
+def groups : Path (List (Option Text)) [nonempty nil, nonempty ["a"], nonempty ["a", "b", "c"]] [none, some "onlyHistory a", some "requireAlso a (requireAlso b (onlyHistory c))"] := refl
+def generated : Path (Option Text) (definition (pair d (pair clarify corrected))) (some "#define group-X-clarified-corrected : Alternatives := onlyHistory saved-corrected-X-y") := refl
+def allRuns : Path Int (natToInt (listLen (runs [d]))) 12 := refl
