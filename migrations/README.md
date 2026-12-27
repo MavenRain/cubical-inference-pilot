@@ -63,4 +63,4 @@ Each of the [24 routes](routes.txt) was queried with both assertions. There were
 | Rzk | 24 | 24 | 0 | 0 | 0 | 48/48 |
 | Structured | 24 | 24 | 0 | 0 | 0 | 48/48 |
 
-These are linked controls on one synthetic issue. No language model read a report, and no weights changed. The tie supports the computational result. It gives no evidence of an accuracy advantage or of reliable extraction from real tickets. [The next test](../ROADMAP.md#current-experiment) addresses the assumption that trustworthy stamps are available.
+These are linked controls on one synthetic issue. No language model read a report, and no weights changed. The tie supports the computational result. It gives no evidence of an accuracy advantage or of reliable extraction from real tickets. The [follow-up study](../probes/README.md) derives the correspondence from two pasted rows under a fixed-permutation assumption.

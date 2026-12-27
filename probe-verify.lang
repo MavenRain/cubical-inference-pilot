@@ -1,0 +1,36 @@
+import "probe-log.lang" (Log, recover, recoverTimeout, readLog, render, usable)
+import "probe-reader.lang" (reports)
+import "probe-freeze.lang" (core)
+import "ticket-reader.lang" (ordered)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-verify.lang" (checkFiles)
+import "ticket-files.lang" (withText, fail, publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def Fault : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def firstOnly : Fault := inl (inl unit)
+def substituted : Fault := inl (inr unit)
+def wrongLog : Fault := inr (inl unit)
+def lowercased : Fault := inr (inr unit)
+
+def paired : List Text -> Text -> Text -> Log -> Log -> Log -> Bool := fun (ids : List Text) (secondLog archive : Text) (a b all : Log) => every [textStartsWith (render a) secondLog, textStartsWith (render b) archive, textEq (render all) archive, ordered ids (usable all)]
+def matches : List Text -> Text -> Text -> Text -> Bool := fun (ids : List Text) (a b s : Text) => option false (fun (x : Log) => option false (fun (y : Log) => option false (paired ids b s x y) (readLog s)) (recoverTimeout ids b)) (recover ids a)
+def withCaptures : KeepGoing -> Script ExitCode := fun (k : KeepGoing) => withText "probes/initial.log.txt" (fun (a : Text) => withText "probes/resume.log.txt" (fun (b : Text) => withText "probes/replies.jsonl" (fun (s : Text) => boolIf (matches reports a b s) k (fun (_ : Unit) => fail "capture prefix mismatch") unit)))
+
+def nameOf : Fault -> Text := either (either (fun (_ : Unit) => "first-only") (fun (_ : Unit) => "wrong-witness")) (either (fun (_ : Unit) => "wrong-log") (fun (_ : Unit) => "wrong-value"))
+def contradiction : Text -> Text -> Unit -> Text -> Bool := fun (x y : Text) (_ : Unit) (s : Text) => boolAnd (contains x s) (contains y s)
+def reason : Fault -> Text -> Bool := either (either (contradiction "fits exchange (observed ab (grid v1 v0 v1 v0))" "passes") (contradiction "route preserve" "exchange, (refl")) (either (contradiction "left-log (infer (observed ab ba))" "ready Claim (says ivy)") (contradiction "place parser-P01" "leftSlot, retain kiwi"))
+def rejected : Fault -> Nat -> Bytes -> Bytes -> Bool := fun (bad : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, contains "Type Error:" (asString out), reason bad (asString out), contains "Checking #define {nameOf bad}" (asString err), boolNot (contains "PANIC!" (asString err)), boolNot (contains "PANIC!" (asString out))]
+def derivations : List Bytes := listAppend core [b"probes/inference.rzk", b"probes/laws.rzk"]
+def proofFiles : List Bytes := listAppend derivations [b"probes/evidence.rzk", b"probes/saved.rzk", b"probes/binding.rzk", b"probes/transfer.rzk", b"probes/transfer-laws.rzk"]
+def negative : Text -> Fault -> KeepGoing -> KeepGoing := fun (mode : Text) (bad : Fault) => checkFiles mode (nameOf bad) (listAppend proofFiles [textToBytes "probes/{nameOf bad}.rzk.fail"]) (rejected bad)
+def proofs : Text -> KeepGoing -> KeepGoing := fun (mode : Text) (k : KeepGoing) => checkFiles mode "automatic witness" proofFiles accepted (negative mode firstOnly (negative mode wrongLog (negative mode lowercased k)))
+
+def artifact : Text -> Text -> Text -> Replay := fun (file name target : Text) => pair "probe-{file}.lang" (pair name "probes/{target}")
+def comparisons : List Replay := [artifact "reader" "requests" "requests.json", artifact "encode" "audit" "observations.json", artifact "encode" "encode" "evidence.rzk", artifact "freeze" "plan" "plan.rzk", artifact "freeze" "nbe" "orders.txt", artifact "freeze" "classic" "orders.txt", artifact "freeze" "save" "saved.rzk", artifact "freeze" "certify" "binding.rzk", artifact "transfer" "plan" "queries.rzk", artifact "transfer" "nbe" "trace.txt", artifact "transfer" "classic" "trace.txt", artifact "score" "score" "results.json"]
+def done : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "prefixes" (jsonInt 2), pair "comparisons" (jsonInt (natToInt (listLen comparisons))), pair "proofRuns" (jsonInt 2), pair "corruptionsRejected" (jsonInt 7)])
+
+-- Rzk 0.11.5 nbe panics on the invalid direct equality of two migrations.
+-- Both modes must reject its concrete consequence in wrong-log.rzk.fail.
+def verify : Entry := entryOf 10485760 0 (withCaptures (fold rebuild (proofs "nbe" (proofs "classic" (negative "classic" substituted done))) comparisons)) cancel

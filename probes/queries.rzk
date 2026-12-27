@@ -1,0 +1,18 @@
+#lang rzk-1
+
+#compute-nf place parser-P01
+#compute-nf place parser-P02
+#compute-nf place parser-P03
+#compute-nf place parser-P04
+#compute-nf place parser-P05
+#compute-nf place parser-P06
+#compute-nf place parser-P07
+#compute-nf place parser-P08
+#compute-nf place qwen-P01
+#compute-nf place qwen-P02
+#compute-nf place qwen-P03
+#compute-nf place qwen-P04
+#compute-nf place qwen-P05
+#compute-nf place qwen-P06
+#compute-nf place qwen-P07
+#compute-nf place qwen-P08

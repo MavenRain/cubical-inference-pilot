@@ -1,0 +1,37 @@
+import "probe-encode.lang" (Attempt, Arm, label, names, Case, Batch, Study, parsed, prompted, assemble)
+import "probe-reader.lang" (reports)
+import "probe-source.lang" (width, ground, observation, Observation)
+import "probe-metrics.lang"
+import "probe-transfer.lang" (Placement, Transfers, destinations, readMoves, freshLiteral)
+import "migration-input.lang" (inputLines)
+import "migration-score.lang" (Decision, Review, exact, readPosition)
+import "migration-baseline.lang" (destination)
+import "ticket-observe.lang" (contains)
+import "ticket-files.lang" (fieldsOnly, collect, withJson, withText, fail, cancel, publishJSON)
+import "checking.lang" (every, fieldAt, strField, objectOf)
+import "frame-route.lang" (project)
+
+def Grade : Type 0 := Prod Text (Prod Int Measurement)
+def Results : Type 0 := List Grade
+
+def unseen : Json -> List Text -> Bool := fun (texts : Json) (ids : List Text) => every (project Text Bool (fun (id : Text) => boolNot (contains (textLower freshLiteral) (textLower (strField texts id)))) ids)
+def compareOne : Text -> Text -> Attempt -> Observation -> Placement -> Placement -> Grade := fun (id s : Text) (a : Attempt) (ref : Observation) (want got : Placement) => pair id (pair (width s) (pair (extraction ref a) (pair want got)))
+def grade : Json -> Json -> Json -> Json -> Arm -> Case -> Option Grade := fun (texts ref key moves : Json) (arm : Arm) (c : Case) => bind (ground (strField texts (first c)) (observation (fieldAt ref (first c)))) (fun (o : Observation) => bind (readPosition (strField key (first c))) (fun (want : Placement) => bind (readPosition (strField moves (label arm (first c)))) (fun (got : Placement) => some (compareOne (first c) (strField texts (first c)) (second c) o want got))))
+def reading : Grade -> Extraction := fun (g : Grade) => first (second (second g))
+def move : Grade -> Decision := fun (g : Grade) => second (second (second g))
+def size : Grade -> Int := fun (g : Grade) => first (second g)
+def success : Grade -> Bool := fun (g : Grade) => every [intEq (first (first (reading g))) 8, intEq (second (first (reading g))) 8, second (reading g), exact (move g)]
+def earlier : Grade -> Grade -> Grade := fun (g h : Grade) => boolIf (intLt (size g) (size h)) g (boolIf (intLt (size h) (size g)) h (boolIf (textLt (first g) (first h)) g h))
+def consider : Grade -> Option Grade -> Option Grade := fun (g : Grade) (rest : Option Grade) => boolIf (success g) rest (some (option g (earlier g) rest))
+def smallest : Results -> Option Grade := fun (xs : Results) => fold consider none xs
+def counters : Totals -> PlacementCounts -> Json := fun (a : Totals) (p : PlacementCounts) => objectOf [pair "literalCells" (jsonInt (first (first a))), pair "spanCells" (jsonInt (second (first a))), pair "literalReports" (jsonInt (first (first (second a)))), pair "spanReports" (jsonInt (second (first (second a)))), pair "groundedReports" (jsonInt (second (second a))), pair "placed" (jsonInt (first (first p))), pair "withheld" (jsonInt (second (first p))), pair "missed" (jsonInt (first (second p))), pair "falseTransfers" (jsonInt (second (second p)))]
+def summary : Results -> Json := fun (xs : Results) => counters (extractionTotals (project Grade Extraction reading xs)) (placements (project Grade Decision move xs))
+
+def row : Grade -> Prod Text Json := fun (g : Grade) => pair (first g) (objectOf [pair "sourceBytes" (jsonInt (size g)), pair "literalCells" (jsonInt (first (first (reading g)))), pair "spanCells" (jsonInt (second (first (reading g)))), pair "grounded" (jsonBool (second (reading g))), pair "expected" (jsonText (destination (first (move g)))), pair "actual" (jsonText (destination (second (move g))))])
+def report : Results -> Json := fun (xs : Results) => objectOf [pair "cases" (objectOf (project Grade (Prod Text Json) row xs)), pair "summary" (summary xs), pair "smallestFailure" (option jsonNull (fun (g : Grade) => jsonText (first g)) (smallest xs))]
+def admissible : List Text -> Json -> Json -> Json -> Bool := fun (ids : List Text) (texts ref key : Json) => every [fieldsOnly ids texts, fieldsOnly ids ref, fieldsOnly ids key, unseen texts ids]
+def review : Json -> Json -> Json -> Json -> Arm -> Batch -> Option Results := fun (texts ref key moves : Json) (a : Arm) => collect Case Grade (grade texts ref key moves a)
+def compareArms : Json -> Json -> Json -> Json -> Study -> Option Json := fun (texts ref key moves : Json) (xs : Study) => bind (review texts ref key moves parsed (first xs)) (fun (p : Results) => bind (review texts ref key moves prompted (second xs)) (fun (q : Results) => some (objectOf [pair "parser" (report p), pair "qwen" (report q)])))
+def assess : Json -> Json -> Json -> Text -> Text -> Option Json := fun (texts ref key : Json) (log trace : Text) => boolIf (admissible reports texts ref key) (bind (assemble reports texts log) (fun (xs : Study) => bind (readMoves names (inputLines trace)) (fun (ys : Transfers) => compareArms texts ref key (destinations ys) xs))) none
+def evaluate : Json -> Json -> Json -> Script ExitCode := fun (texts ref key : Json) => withText "probes/replies.jsonl" (fun (log : Text) => withText "probes/trace.txt" (fun (s : Text) => option (fail "invalid probe evaluation") publishJSON (assess texts ref key log s)))
+def score : Entry := entryOf 2097152 0 (withJson "probes/reports.json" (fun (texts : Json) => withJson "probes/reference.json" (fun (ref : Json) => withJson "probes/key.json" (evaluate texts ref)))) cancel

@@ -14,3 +14,5 @@ def sample : Review := [pair (some leftSlot) (some leftSlot), pair (some rightSl
 def transferScores : Path (Prod PlacementCounts PlacementCounts) (pair (placements sample) (placements nil)) (pair (pair (pair 1 1) (pair 2 2)) (pair (pair 0 0) (pair 0 0))) := refl
 def readings : List Extraction := [pair (pair 8 8) true, pair (pair 7 8) false, pair (pair 8 6) false, pair (pair 0 0) false]
 def totals : Path (Prod Matches (Prod Matches Int)) (extractionTotals readings) (pair (pair 23 22) (pair (pair 2 2) 1)) := refl
+
+def coordinates : Path (List Bool) [sameSpan (pair 7 (pair 3 5)) (pair 7 (pair 3 5)), sameSpan (pair 6 (pair 3 5)) (pair 7 (pair 3 5)), sameSpan (pair 8 (pair 3 5)) (pair 7 (pair 3 5)), sameSpan (pair 7 (pair 2 5)) (pair 7 (pair 3 5)), sameSpan (pair 7 (pair 4 5)) (pair 7 (pair 3 5)), sameSpan (pair 7 (pair 3 4)) (pair 7 (pair 3 5)), sameSpan (pair 7 (pair 3 6)) (pair 7 (pair 3 5))] [true, false, false, false, false, false, false] := refl

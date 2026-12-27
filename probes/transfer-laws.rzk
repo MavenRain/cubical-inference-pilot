@@ -1,0 +1,17 @@
+#lang rzk-1
+
+-- These reductions quantify over the payload and its type.
+#define switched (X : U) (x : X)
+  : carry X parser-P01 (rightSlot , x) =_{Result X} ready (Attachment X) (leftSlot , x) := refl
+#define stayed (X : U) (x : X)
+  : carry X parser-P03 (rightSlot , x) =_{Result X} ready (Attachment X) (rightSlot , x) := refl
+#define cannot-guess (X : U) (x : Attachment X)
+  : carry X (held Migration) x =_{Result X} held (Attachment X) := refl
+
+#define new-value : place parser-P01
+  =_{Result Assertion} ready (Attachment Assertion) (leftSlot , retain KiWi) := refl
+#define from-text : place qwen-P01 =_{Result Assertion} place parser-P01 := refl
+#define incomplete-reading : place qwen-P02
+  =_{Result Assertion} held (Attachment Assertion) := refl
+#define conflicting-evidence : place parser-P04
+  =_{Result Assertion} held (Attachment Assertion) := refl

@@ -2,13 +2,16 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** Two CSV columns are both named `tag`. When a migration changes their order, which one should inherit a regression assertion? [Same endpoints, different migrations](migrations/README.md) shows how to follow a logged column identity across the change. Both Rzk and structured matching made 24 correct placements and 24 correct decisions to withhold. The [next experiment](ROADMAP.md#current-experiment) asks whether we can derive the correspondence from the issue itself.
+**GitHub issue triage.** Two CSV columns are both named `tag`. After an upgrade, which column should inherit a new regression assertion? In [Automatic witnesses from GitHub pastes](probes/README.md), two pasted rows in opposite orders can identify the column under a fixed-permutation assumption. We saved each migration before introducing the new value `KiWi`.
 
-[Encode once. Transport something new.](tickets/README.md) covers a different question. A maintainer can reuse a regression input and its assertion across reports while refusing to copy the failure log to another CI attempt.
+On eight synthetic comments, the parser grounded all eight and made all four justified placements. Frozen Qwen grounded one and missed three placements. Neither made a false transfer. All four of Qwen's control refusals followed reading failures. The [next test](ROADMAP.md#current-experiment) asks which pastes a maintainer meant to compare.
 
-Replay the [migration](migrations/REPLAY.md) and [ticket](tickets/REPLAY.md) studies with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+[Same endpoints, different migrations](migrations/README.md) explains how the checked action follows a logged identity when both endpoints look identical. [Encode once. Transport something new.](tickets/README.md) shows how maintainers can reuse a regression input and assertion across reports while keeping a failure log tied to its CI attempt.
+
+Replay the [automatic witnesses](probes/REPLAY.md), [migration](migrations/REPLAY.md) and [ticket](tickets/REPLAY.md) studies with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
 
 ```text
+langc run probe-verify.lang verify
 langc run migration-verify.lang verify
 langc run ticket-verify.lang verify
 ```

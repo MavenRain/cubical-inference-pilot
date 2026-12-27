@@ -1,0 +1,9 @@
+import "probe-verify.lang"
+import "probe-log-laws.lang" (refused, more, timedArchive)
+
+def ids : List Text := ["A", "B", "C", "D", "E"]
+def allReplies : Text := "{timedArchive}\{\"id\":\"E\",\"reply\":\"done\"}\n"
+def auditLaw : Path (List Bool) [matches ids refused more allReplies, matches ids (textReplace "ok" "oops" refused) more allReplies, matches ids refused (textReplace "half" "late" more) allReplies, matches ids refused more timedArchive, matches ids refused more (textReplace "request-timeout" "incomplete-generation" allReplies), matches ids refused more (textReplace "E" "D" allReplies), matches ids refused more "{allReplies}\n"] [true, false, false, false, false, false, false] := refl
+def outage : Bytes := b"Type Error: fits exchange (observed ab (grid v1 v0 v1 v0)) passes"
+def which : Bytes := b"Checking #define first-only"
+def rejectionLaw : Path (List Bool) [rejected firstOnly 1 outage which, rejected firstOnly 0 outage which, rejected firstOnly 1 outage (bytesConcat which b"PANIC!"), rejected firstOnly 1 b"Type Error:" which, rejected firstOnly 1 outage b"", rejected wrongLog 1 outage which] [true, false, false, false, false, false] := refl
