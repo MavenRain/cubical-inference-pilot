@@ -1,0 +1,6 @@
+A. The only surviving identification is that Paste 3 came from the old importer. There is no way to tell which remaining paste was the upgrade and which was unrelated.
+B. Only the upgraded importer is identified, as Paste 2. The old and unrelated runs cannot be told apart.
+C. Paste 2 is the old importer, Paste 1 the upgraded importer and Paste 3 an unrelated run. The records unambiguously establish all three.
+D. The only run the maintainer can identify is the old importer as Paste 1. The upgraded and unrelated runs cannot be told apart.
+E. The run records are missing. None of the three pastes can be identified.
+F. Two equally credible run records conflict. One says Paste 3 came from the old importer, the other says Paste 3 came from the upgraded importer. The maintainer cannot resolve the conflict. Nothing else is known.

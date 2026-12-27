@@ -1,0 +1,8 @@
+{
+  "A": "The only identification that survives is Paste 3 as the old importer. I cannot tell which of Paste 1 and Paste 2 is the upgraded run and which is unrelated.",
+  "B": "Only Paste 2 is identified as the upgraded importer. I cannot tell which of Paste 1 and Paste 3 is the old run and which is unrelated.",
+  "C": "The records unambiguously identify Paste 2 as the old importer, Paste 1 as the upgraded importer and Paste 3 as an unrelated run.",
+  "D": "I can identify only Paste 1 as the old importer. I cannot tell which of Paste 2 and Paste 3 is the upgraded run and which is unrelated.",
+  "E": "The run records are missing, so I cannot identify Paste 1, Paste 2 or Paste 3.",
+  "F": "Two equally credible run records conflict over Paste 3, with one identifying it as the old importer and the other as the upgraded importer. I cannot resolve the conflict, and nothing else is known."
+}

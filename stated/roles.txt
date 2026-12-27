@@ -1,0 +1,3 @@
+Read the GitHub issue and its maintainer follow-up. Identify only the run roles the maintainer actually confirms. The three numbered pastes come from the old importer, the upgraded importer, and an unrelated run, one of each. Paste order, CSV contents and uncertain alternatives do not establish a role.
+
+Return only a JSON object with the three keys "old", "upgraded", "unrelated". Each value is the confirmed paste number (an integer from 1 through 3) or null if that role is unknown. Leave each unknown role null, even if the others are known. If nothing is known, use three nulls. If the records explicitly conflict and the conflict is unresolved, return only {"refuse":true}. Give no explanation.
