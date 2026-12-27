@@ -10,15 +10,23 @@ The [pilot](README.md) checks field transfers for [declarations](frames/README.m
 
 **The bounded pilot works. The general embedding question is open.** All five [original experiments](https://github.com/MavenRain/cubical-inference-pilot/blob/cdda7cf36cf33ae29ec31cd8d4e7f5117d5aa98e/ROADMAP.md#milestones-in-order) have answers. The numbers below measure different tasks on synthetic data. They cannot be combined into a percentage of the goal.
 
-A [saved delivery reading](GUIDE.md#reusing-the-field-action) can put a new row of disclosure settings in role order without another model call. [Tracking can follow a parcel while a receipt stays with its delivery](GUIDE.md#dependent-semantic-fields). This is useful even when the input is a paraphrase. We still supply the frame, identity evidence and rules for each field. The current [Dedekind line](presentation.rzk) displays an already chosen action at the boundary. In [OC08](rebind/README.md#one-spatula) the sentences exchanged sender and courier. Both checkers accepted the transfer under the mistaken reading.
+A [saved delivery reading](GUIDE.md#reusing-the-field-action) can put a new row of disclosure settings in role order without another model call. [Tracking can follow a parcel while a receipt stays with its delivery](GUIDE.md#dependent-semantic-fields). This is useful even when the input is a paraphrase. We still supply the frame, identity evidence and rules for each field. The original [Dedekind line](presentation.rzk) displays an already chosen action at the boundary. In [OC08](rebind/README.md#one-spatula) the sentences exchanged sender and courier. Both checkers accepted the transfer under the mistaken reading.
 
 Two lines of work have run their course for now. [Higher coherence](pentagons/README.md) and [provenance](collectors/README.md) clarified how declared routes and sources interact. Thirteen [delivery reading studies](#delivery-reading-studies) after the fixed circuit located real errors in Qwen's readings. Even perfect delivery readings would leave the next question open. Pause both lines here.
 
 ## Current experiment
 
-**Encode once. Transport something new.** When a GitHub issue resembles an earlier bug report, which parts of the earlier regression test and its evidence can a maintainer reuse?
+**Can two CSV migrations with the same endpoints move a new assertion to different columns?** This is the next integration test of [M3](#milestones-in-order), dependent fields, for the GitHub application. Start with supplied facts. Hold off on model calls until the mechanism works.
 
-Use three synthetic reports about a headerless CSV importer in one repository. Each report links to the same failing CI job in the first case.
+A GitHub issue reports that a CSV importer mishandles two columns with the same header, `tag,tag`. Two versions expose exactly the same pair of column positions. One recorded migration preserves the two columns. Another exchanges them. Freeze the source, destination and a typed witness for each migration before introducing any assertion. Require the two witnesses to have definitionally identical endpoint types and values. Keep migration evidence out of the endpoints.
+
+Attach a regression assertion to the **second source column**. The same operation applied to the first witness should put it on the second destination column. Applied to the other witness it should put it on the first. Two exchanges must restore the original attachment. With missing or contradictory correspondence evidence, withhold it.
+
+**Decision rule.** In Rzk, compute the two distinct results from the witnesses and the new input, reject the swapped answer, and exhibit composition. Use the same facts in a structured permutation baseline. Keep the routes, assertions and independent key separate. If a separate permutation argument, route label or policy branch selects the result, record that dependency. If the new action still factors through endpoints, record the obstruction and stop. No prompt changes or larger ticket study until we know what the witness contributes.
+
+### Why this is next
+
+[Encode once. Transport something new.](tickets/README.md) used these three synthetic reports about one headerless importer.
 
 | Source | Report |
 | --- | --- |
@@ -26,29 +34,9 @@ Use three synthetic reports about a headerless CSV importer in one repository. E
 | B. Possible duplicate | Only the first of two records shows up. Both should be there. Adding a newline at the end fixes it. |
 | C. Maintainer comment | The reader should keep the last record at EOF. Without a trailing newline I can reproduce the missing row. |
 
-**Encode once.** Start with supplied readings. Encode each report separately, preserving its trigger, expected behavior, observed behavior, repository and job evidence. Save typed endpoints and a witness to a common presentation. Freeze the encodings before pairing reports. Keep duplicate labels, partner text and answers out of the encoder.
+Rzk computed a new test input, assertion and log decision on previously frozen views. A retry preserved the first two but could not inherit the log. The path and structured implementations each matched 57/57 supplied and 102/102 fresh field decisions. Qwen matched 20/20 synthetic readings. [Replay the study](tickets/REPLAY.md) or see the [original plan](https://github.com/MavenRain/cubical-inference-pilot/blob/554b8af4650668f2cffe69c56c763123a485dcc5/ROADMAP.md#current-experiment).
 
-**Introduce a new field.** After the freeze, attach a regression test and its evidence to A only. The field's type depends on the role it accompanies.
-
-| Role | New value supplied at A | Required agreement |
-| --- | --- | --- |
-| Trigger | A two-record file containing `a`, a newline and `b` with no final newline | Same import operation, format and input condition |
-| Expected behavior | An assertion that both rows, `a` and `b`, are returned in order | Same trigger and expected behavior |
-| Observed behavior | A log excerpt showing the missing row | Same trigger, expectation and observation, with evidence of the exact same CI job attempt |
-
-Use one generic operation on the saved witnesses and source values. It must compute the destination over the Dedekind interval without raw text, a model call, a supplied destination or code for each pair. Report any steps that need Errand separately. A proof of a separately computed answer is insufficient.
-
-**Test direct transfer from A to C against transfer through B.** Change only B in each control. Direct transfer to C must still carry all three values.
-
-| B's report or evidence | What can travel through B |
-| --- | --- |
-| Original report, same job attempt | All three values, identical to direct transfer |
-| Same failure on a different CI job | Input and assertion. Refuse to attribute A's log to another job. |
-| Same report with no job identity | Input and assertion. Withhold the log because the job is unknown. |
-| “Without a final newline, I expected CSV import to skip the last row, but it kept it.” | Input only |
-| “CSV export leaves off the final newline. All rows are present.” | Nothing |
-
-**Stop and decide.** Freeze cases, rules and independent answers before evaluation. Require all expected transfers and refusals with supplied readings, agreement on every permitted route and rejection of a deliberately corrupted endpoint. If this fails or only Errand computes the result, record the smallest obstruction and stop. Otherwise repeat with frozen Qwen reading each fresh report once. Compare with structured matching given identical readings, evidence and rules. Report correct, missed and false transfers, refusals, abstentions, checker failures and cost separately. A tie supports checked reuse without establishing an accuracy gain.
+**The important limit.** [For this lift](tickets/extent.rzk), any two witnesses with the same endpoints act identically on every new role family. The policy at intermediate tickets explains differences between routes. A larger sample cannot by itself resolve this limitation. The next test holds the endpoints fixed and varies only the justified correspondence.
 
 ## Milestones in order
 

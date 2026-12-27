@@ -2,9 +2,17 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**Planned application.** The [next experiment](ROADMAP.md#current-experiment) asks which parts of a regression test and its failure log can be reused across GitHub issues.
+**GitHub issue triage.** [Encode once. Transport something new.](tickets/README.md) shows how to reuse a regression test across reports while refusing to copy its failure log to another CI attempt. Both the Rzk and structured implementations matched 57/57 supplied and 102/102 fresh decisions. The [proof of a limitation](tickets/extent.rzk) motivates the [next experiment](ROADMAP.md#current-experiment). Two witnesses between the same layouts always act alike in this construction.
 
-This experiment turns a sentence about a loan, a delivery or a hiring decision into a checked change of coordinates. Frozen Qwen proposes who did what. A small circuit outside the model maps the order in which people appear to their roles. A dependent path (`PathP`) carries a field through that change. There is no training or weight editing.
+[Replay the ticket study](tickets/REPLAY.md) with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+
+```text
+langc run ticket-verify.lang verify
+```
+
+## Earlier experiments
+
+The original pilot turns a sentence about a loan, a delivery or a hiring decision into a checked change of coordinates. Frozen Qwen proposes who did what. A small circuit outside the model maps the order in which people appear to their roles. A dependent path (`PathP`) carries a field through that change. There is no training or weight editing.
 
 > Paz received a parcel that Nora sent via courier Theo.
 

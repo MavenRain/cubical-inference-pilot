@@ -1,0 +1,27 @@
+import "ticket-files.lang"
+import "ticket-observe.lang" (contains, normalForms)
+import "checking.lang" (every, objectOf)
+import "frame-route.lang" (project)
+
+def Replay : Type 0 := Prod Text (Prod Text Text)
+def KeepGoing : Type 0 := Unit -> Script ExitCode
+
+def exactBytes : Text -> Nat -> Bytes -> Bytes -> Bool := fun (s : Text) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, bytesEq out (textToBytes s), bytesEq err b""]
+def asString : Bytes -> Text := fun (b : Bytes) => option "" (fun (s : Text) => s) (bytesToText b)
+def accepted : Nat -> Bytes -> Bytes -> Bool := fun (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, textEq (textTrim (asString out)) "Everything is ok!", boolNot (contains "PANIC!" (asString err))]
+def exactRows : Text -> List Text -> Bool := fun (s : Text) (rows : List Text) => boolAnd (boolNot (intEq (natToInt (listLen rows)) 0)) (textEq (textConcat (textJoin "\n" rows) "\n") s)
+def printed : Text -> Nat -> Bytes -> Bytes -> Bool := fun (s : Text) (n : Nat) (out err : Bytes) => boolAnd (accepted n out err) (exactRows s (normalForms (asString err)))
+def rejected : Nat -> Bytes -> Bytes -> Bool := fun (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, contains "Type Error:" (asString out), contains "direct original ticket-A ticket-C" (asString out), contains "both a c" (asString out), contains "Checking #define corrupted-destination" (asString err), boolNot (contains "PANIC!" (asString err))]
+
+def finished : (Nat -> Bytes -> Bytes -> Bool) -> ProcResult -> Bool := fun (p : Nat -> Bytes -> Bytes -> Bool) (r : ProcResult) => fold p (fun (_ : Nat) (_ _ : Bytes) => false) (fun (_ : FsErr) => false) (fun (_ _ : Bytes) => false) false r
+def attempt : Text -> List Bytes -> (Nat -> Bytes -> Bytes -> Bool) -> KeepGoing -> Script ExitCode := fun (name : Text) (args : List Bytes) (p : Nat -> Bytes -> Bytes -> Bool) (k : KeepGoing) => option (fail "command") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (fun (r : ProcResult) => boolIf (finished p r) k (fun (_ : Unit) => fail name) unit)) (cmdSpec args (durationOf 120000000000) 131072 131072)
+def target : Text -> Text -> Text -> Replay := fun (f name output : Text) => pair "ticket-{f}.lang" (pair name "tickets/{output}")
+def rebuild : Replay -> KeepGoing -> KeepGoing := fun (q : Replay) (k : KeepGoing) (_ : Unit) => withText (second (second q)) (fun (s : Text) => attempt (second (second q)) [b"langc", b"run", textToBytes (first q), textToBytes (first (second q))] (exactBytes s) k)
+def artifacts : List Replay := [target "reader" "requests" "requests.json", target "reader" "readings" "fresh.json", target "files" "saveSupplied" "supplied.rzk", target "files" "saveFresh" "fresh.rzk", target "route" "controlPlan" "supplied-plan.rzk", target "route" "freshPlan" "fresh-plan.rzk", target "study" "suppliedPath" "supplied-path.txt", target "study" "suppliedStructured" "supplied-structured.txt", target "study" "freshPath" "fresh-path.txt", target "study" "freshStructured" "fresh-structured.txt", target "study" "scoreSuppliedPath" "supplied-path.json", target "study" "scoreSuppliedStructured" "supplied-structured.json", target "study" "scoreFreshPath" "fresh-path.json", target "study" "scoreFreshStructured" "fresh-structured.json"]
+
+def check : Text -> Text -> List Bytes -> (Nat -> Bytes -> Bytes -> Bool) -> KeepGoing -> KeepGoing := fun (mode label : Text) (files : List Bytes) (p : Nat -> Bytes -> Bytes -> Bool) (k : KeepGoing) (_ : Unit) => attempt "{mode} {label}" (listAppend [b"rzk", b"typecheck", b"--checker", textToBytes mode, b"tickets/view.rzk"] files) p k
+def proofFiles : List Bytes := [b"tickets/supplied.rzk", b"tickets/lift.rzk", b"tickets/transfer.rzk"]
+def proofs : Text -> KeepGoing -> KeepGoing := fun (mode : Text) (k : KeepGoing) => check mode "field laws" [b"tickets/view-laws.rzk", b"tickets/lift.rzk", b"tickets/lift-laws.rzk", b"tickets/extent.rzk"] accepted (check mode "ticket laws" (listAppend proofFiles [b"tickets/transfer-laws.rzk"]) accepted (check mode "incorrect assertion" (listAppend proofFiles [b"tickets/corrupt.rzk.fail"]) rejected k))
+def classic : Text -> KeepGoing -> KeepGoing := fun (batch : Text) (k : KeepGoing) (_ : Unit) => withText "tickets/{batch}-path.txt" (fun (s : Text) => check "classic" batch [textToBytes "tickets/{batch}.rzk", b"tickets/lift.rzk", b"tickets/transfer.rzk", textToBytes "tickets/{batch}-plan.rzk"] (printed s) k unit)
+def done : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "reproduced" (jsonInt (natToInt (listLen artifacts))), pair "classicPlans" (jsonInt 2), pair "proofRuns" (jsonInt 4), pair "corruptionsRejected" (jsonInt 2)])
+def verify : Entry := entryOf 7340032 0 (fold rebuild (proofs "nbe" (proofs "classic" (classic "supplied" (classic "fresh" done)))) artifacts unit) cancel
