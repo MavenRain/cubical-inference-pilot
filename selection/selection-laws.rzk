@@ -1,0 +1,32 @@
+#lang rzk-1
+
+#define follow-reference (c : Catalog) (p : PairRef)
+  : selected-rows c (cited p) =_{Reading} c p := refl
+#define invalid-holds (c : Catalog)
+  : infer (selected-rows c unreadable) =_{Checked Migration} held Migration := refl
+#define abstaining-holds (c : Catalog)
+  : infer (selected-rows c declined) =_{Checked Migration} held Migration := refl
+
+-- A hold does not reveal whether the reader actually abstained.
+#data Empty
+#data UnitProof := witness
+#define recognizes-abstention : Selection -> U :=
+  rec-Selection U Empty UnitProof (\ _ -> Empty)
+#define separate-failures (e : declined =_{Selection} unreadable) : Empty :=
+  idJ(Selection , declined , \ s _ -> recognizes-abstention s , witness , unreadable , e)
+
+#define at13 : PairRef -> U :=
+  rec-PairRef U Empty UnitProof Empty Empty Empty Empty
+#define different-directions (e : pair13 =_{PairRef} pair31) : Empty :=
+  idJ(PairRef , pair13 , \ p _ -> at13 p , witness , pair31 , e)
+
+#define cannot-recover (c : Catalog)
+  (e : infer (c pair13) =_{Checked Migration} infer (c pair31))
+  (read : Checked Migration -> PairRef)
+  (a : read (infer (c pair13)) =_{PairRef} pair13)
+  (b : read (infer (c pair31)) =_{PairRef} pair31) : Empty :=
+  different-directions
+    (append PairRef pair13 (read (infer (c pair13))) pair31
+      (invert PairRef (read (infer (c pair13))) pair13 a)
+      (append PairRef (read (infer (c pair13))) (read (infer (c pair31))) pair31
+        (apply (Checked Migration) PairRef read (infer (c pair13)) (infer (c pair31)) e) b))

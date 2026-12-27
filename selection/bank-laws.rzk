@@ -1,0 +1,13 @@
+#lang rzk-1
+
+-- Alternative pairs from one catalog can both pass the cell checks.
+#define first-two-fit : choice (runs pair12) =_{Checked Order} ready Order exchange := refl
+#define third-then-first-fit : choice (runs pair31) =_{Checked Order} ready Order preserve := refl
+#define reversed-pair-agrees : infer (runs pair13) =_{Checked Migration} infer (runs pair31) := refl
+
+-- Even perfect knowledge of the migration cannot recover which report
+-- was assigned to the old importer for both of these pairs.
+#define no-reconstruction (read : Checked Migration -> PairRef)
+  (a : read (infer (runs pair13)) =_{PairRef} pair13)
+  (b : read (infer (runs pair31)) =_{PairRef} pair31) : Empty :=
+  cannot-recover runs reversed-pair-agrees read a b

@@ -1,0 +1,17 @@
+import "select-evidence.lang"
+import "select-catalog-laws.lang" (expected, firstPaste, secondPaste, thirdPaste)
+import "select-pair.lang"
+import "probe-source.lang" (Observation)
+import "ticket-reader.lang" (Transcript)
+import "frame-route.lang" (project)
+
+def references : Path (List Observation) (project PairId Observation (readings expected) pairs) [pair firstPaste secondPaste, pair firstPaste thirdPaste, pair secondPaste firstPaste, pair secondPaste thirdPaste, pair thirdPaste firstPaste, pair thirdPaste secondPaste] := refl
+def multiple : Transcript := [pair "A" "\{\"pair\":[3,1]}", pair "B" "\{\"pair\":[]}", pair "C" "bad"]
+def control : Run := [pair "A" (choose p12), pair "B" (choose p12), pair "C" (choose p12)]
+def reported : Run := [pair "A" (choose p31), pair "B" abstain, pair "C" invalid]
+def isolation : Path (Prod Study (List Text)) (pair (select multiple) names) (pair (pair control reported) ["fixed-A", "fixed-B", "fixed-C", "qwen-A", "qwen-B", "qwen-C"]) := refl
+def directions : Path (List Text) (project PairId Text term pairs) ["pair12", "pair13", "pair21", "pair23", "pair31", "pair32"] := refl
+def dispositions : Path (List Text) (project Proposal Text pickTerm [invalid, abstain, choose p23]) ["unreadable", "declined", "cited pair23"] := refl
+def archive : Text := "\{\"id\":\"A\",\"reply\":\"bad\"}\n\{\"error\":\"request-timeout\",\"id\":\"B\"}\n\{\"id\":\"C\",\"reply\":\"bad\"}\n"
+def unavailable : Run := [pair "A" invalid, pair "B" invalid, pair "C" invalid]
+def incomplete : Path (List (Option Study)) [replay archive, replay "", replay (textReplace "A" "B" archive), replay "{archive}{archive}"] [some (pair control unavailable), none, none, none] := refl

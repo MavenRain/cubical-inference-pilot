@@ -1,0 +1,10 @@
+#lang rzk-1
+
+-- A reference always names two distinct pastes in chronological order
+-- as proposed by a reader. It carries no proof of that chronology.
+#data PairRef := pair12 | pair13 | pair21 | pair23 | pair31 | pair32
+#data Selection := unreadable | declined | cited (ref : PairRef)
+#define Catalog : U := PairRef -> Reading
+
+#define selected-rows (c : Catalog) : Selection -> Reading :=
+  rec-Selection Reading refused refused c

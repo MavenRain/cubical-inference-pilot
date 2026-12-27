@@ -1,0 +1,8 @@
+#lang rzk-1
+
+#compute-nf choice cells-fixed-A
+#compute-nf choice cells-fixed-B
+#compute-nf choice cells-fixed-C
+#compute-nf choice cells-qwen-A
+#compute-nf choice cells-qwen-B
+#compute-nf choice cells-qwen-C
