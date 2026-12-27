@@ -1,0 +1,8 @@
+#lang rzk-1
+
+#define cells-run-pair12 : Reading := runs pair12
+#define cells-run-pair13 : Reading := runs pair13
+#define cells-run-pair21 : Reading := runs pair21
+#define cells-run-pair23 : Reading := runs pair23
+#define cells-run-pair31 : Reading := runs pair31
+#define cells-run-pair32 : Reading := runs pair32

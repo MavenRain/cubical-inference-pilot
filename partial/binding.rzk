@@ -1,0 +1,72 @@
+#lang rzk-1
+
+#define checked-run-pair12 : run-pair12 =_{Checked Migration} infer cells-run-pair12 := refl
+#define checked-run-pair13 : run-pair13 =_{Checked Migration} infer cells-run-pair13 := refl
+#define checked-run-pair21 : run-pair21 =_{Checked Migration} infer cells-run-pair21 := refl
+#define checked-run-pair23 : run-pair23 =_{Checked Migration} infer cells-run-pair23 := refl
+#define checked-run-pair31 : run-pair31 =_{Checked Migration} infer cells-run-pair31 := refl
+#define checked-run-pair32 : run-pair32 =_{Checked Migration} infer cells-run-pair32 := refl
+#define roles-000 : set-000 =_{Mask} enumerate unknown unknown unknown := refl
+#define roles-001 : set-001 =_{Mask} enumerate unknown unknown (assigned paste1) := refl
+#define roles-002 : set-002 =_{Mask} enumerate unknown unknown (assigned paste2) := refl
+#define roles-003 : set-003 =_{Mask} enumerate unknown unknown (assigned paste3) := refl
+#define roles-010 : set-010 =_{Mask} enumerate unknown (assigned paste1) unknown := refl
+#define roles-011 : set-011 =_{Mask} enumerate unknown (assigned paste1) (assigned paste1) := refl
+#define roles-012 : set-012 =_{Mask} enumerate unknown (assigned paste1) (assigned paste2) := refl
+#define roles-013 : set-013 =_{Mask} enumerate unknown (assigned paste1) (assigned paste3) := refl
+#define roles-020 : set-020 =_{Mask} enumerate unknown (assigned paste2) unknown := refl
+#define roles-021 : set-021 =_{Mask} enumerate unknown (assigned paste2) (assigned paste1) := refl
+#define roles-022 : set-022 =_{Mask} enumerate unknown (assigned paste2) (assigned paste2) := refl
+#define roles-023 : set-023 =_{Mask} enumerate unknown (assigned paste2) (assigned paste3) := refl
+#define roles-030 : set-030 =_{Mask} enumerate unknown (assigned paste3) unknown := refl
+#define roles-031 : set-031 =_{Mask} enumerate unknown (assigned paste3) (assigned paste1) := refl
+#define roles-032 : set-032 =_{Mask} enumerate unknown (assigned paste3) (assigned paste2) := refl
+#define roles-033 : set-033 =_{Mask} enumerate unknown (assigned paste3) (assigned paste3) := refl
+#define roles-100 : set-100 =_{Mask} enumerate (assigned paste1) unknown unknown := refl
+#define roles-101 : set-101 =_{Mask} enumerate (assigned paste1) unknown (assigned paste1) := refl
+#define roles-102 : set-102 =_{Mask} enumerate (assigned paste1) unknown (assigned paste2) := refl
+#define roles-103 : set-103 =_{Mask} enumerate (assigned paste1) unknown (assigned paste3) := refl
+#define roles-110 : set-110 =_{Mask} enumerate (assigned paste1) (assigned paste1) unknown := refl
+#define roles-111 : set-111 =_{Mask} enumerate (assigned paste1) (assigned paste1) (assigned paste1) := refl
+#define roles-112 : set-112 =_{Mask} enumerate (assigned paste1) (assigned paste1) (assigned paste2) := refl
+#define roles-113 : set-113 =_{Mask} enumerate (assigned paste1) (assigned paste1) (assigned paste3) := refl
+#define roles-120 : set-120 =_{Mask} enumerate (assigned paste1) (assigned paste2) unknown := refl
+#define roles-121 : set-121 =_{Mask} enumerate (assigned paste1) (assigned paste2) (assigned paste1) := refl
+#define roles-122 : set-122 =_{Mask} enumerate (assigned paste1) (assigned paste2) (assigned paste2) := refl
+#define roles-123 : set-123 =_{Mask} enumerate (assigned paste1) (assigned paste2) (assigned paste3) := refl
+#define roles-130 : set-130 =_{Mask} enumerate (assigned paste1) (assigned paste3) unknown := refl
+#define roles-131 : set-131 =_{Mask} enumerate (assigned paste1) (assigned paste3) (assigned paste1) := refl
+#define roles-132 : set-132 =_{Mask} enumerate (assigned paste1) (assigned paste3) (assigned paste2) := refl
+#define roles-133 : set-133 =_{Mask} enumerate (assigned paste1) (assigned paste3) (assigned paste3) := refl
+#define roles-200 : set-200 =_{Mask} enumerate (assigned paste2) unknown unknown := refl
+#define roles-201 : set-201 =_{Mask} enumerate (assigned paste2) unknown (assigned paste1) := refl
+#define roles-202 : set-202 =_{Mask} enumerate (assigned paste2) unknown (assigned paste2) := refl
+#define roles-203 : set-203 =_{Mask} enumerate (assigned paste2) unknown (assigned paste3) := refl
+#define roles-210 : set-210 =_{Mask} enumerate (assigned paste2) (assigned paste1) unknown := refl
+#define roles-211 : set-211 =_{Mask} enumerate (assigned paste2) (assigned paste1) (assigned paste1) := refl
+#define roles-212 : set-212 =_{Mask} enumerate (assigned paste2) (assigned paste1) (assigned paste2) := refl
+#define roles-213 : set-213 =_{Mask} enumerate (assigned paste2) (assigned paste1) (assigned paste3) := refl
+#define roles-220 : set-220 =_{Mask} enumerate (assigned paste2) (assigned paste2) unknown := refl
+#define roles-221 : set-221 =_{Mask} enumerate (assigned paste2) (assigned paste2) (assigned paste1) := refl
+#define roles-222 : set-222 =_{Mask} enumerate (assigned paste2) (assigned paste2) (assigned paste2) := refl
+#define roles-223 : set-223 =_{Mask} enumerate (assigned paste2) (assigned paste2) (assigned paste3) := refl
+#define roles-230 : set-230 =_{Mask} enumerate (assigned paste2) (assigned paste3) unknown := refl
+#define roles-231 : set-231 =_{Mask} enumerate (assigned paste2) (assigned paste3) (assigned paste1) := refl
+#define roles-232 : set-232 =_{Mask} enumerate (assigned paste2) (assigned paste3) (assigned paste2) := refl
+#define roles-233 : set-233 =_{Mask} enumerate (assigned paste2) (assigned paste3) (assigned paste3) := refl
+#define roles-300 : set-300 =_{Mask} enumerate (assigned paste3) unknown unknown := refl
+#define roles-301 : set-301 =_{Mask} enumerate (assigned paste3) unknown (assigned paste1) := refl
+#define roles-302 : set-302 =_{Mask} enumerate (assigned paste3) unknown (assigned paste2) := refl
+#define roles-303 : set-303 =_{Mask} enumerate (assigned paste3) unknown (assigned paste3) := refl
+#define roles-310 : set-310 =_{Mask} enumerate (assigned paste3) (assigned paste1) unknown := refl
+#define roles-311 : set-311 =_{Mask} enumerate (assigned paste3) (assigned paste1) (assigned paste1) := refl
+#define roles-312 : set-312 =_{Mask} enumerate (assigned paste3) (assigned paste1) (assigned paste2) := refl
+#define roles-313 : set-313 =_{Mask} enumerate (assigned paste3) (assigned paste1) (assigned paste3) := refl
+#define roles-320 : set-320 =_{Mask} enumerate (assigned paste3) (assigned paste2) unknown := refl
+#define roles-321 : set-321 =_{Mask} enumerate (assigned paste3) (assigned paste2) (assigned paste1) := refl
+#define roles-322 : set-322 =_{Mask} enumerate (assigned paste3) (assigned paste2) (assigned paste2) := refl
+#define roles-323 : set-323 =_{Mask} enumerate (assigned paste3) (assigned paste2) (assigned paste3) := refl
+#define roles-330 : set-330 =_{Mask} enumerate (assigned paste3) (assigned paste3) unknown := refl
+#define roles-331 : set-331 =_{Mask} enumerate (assigned paste3) (assigned paste3) (assigned paste1) := refl
+#define roles-332 : set-332 =_{Mask} enumerate (assigned paste3) (assigned paste3) (assigned paste2) := refl
+#define roles-333 : set-333 =_{Mask} enumerate (assigned paste3) (assigned paste3) (assigned paste3) := refl

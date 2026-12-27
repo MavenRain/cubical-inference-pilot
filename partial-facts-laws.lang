@@ -1,0 +1,7 @@
+import "partial-facts.lang"
+import "select-pair.lang" (one, two, three, pairs, p12, p13, p21, p23, p31, p32)
+import "frame-route.lang" (project)
+
+def supplied : Cases := [facts none none none, facts (some two) none none, facts (some one) none none, facts none (some one) none, facts none none (some two), facts (some three) (some one) none, facts (some one) (some one) none, facts (some one) none (some one), facts none (some three) (some three), facts (some one) (some two) (some three), facts (some one) (some two) (some two)]
+def allCases : Path (Prod (List Text) (List Alternatives)) (pair (project Facts Text key supplied) (project Facts Alternatives possible supplied)) (pair ["000", "200", "100", "010", "002", "310", "110", "101", "033", "123", "122"] [pairs, [p21, p23], [p12, p13], [p21, p31], [p13, p31], [p31], nil, nil, nil, [p12], nil]) := refl
+def coverage : Path (Prod Nat (Prod (Option Facts) (Option Facts))) (pair (listLen grid) (pair (listGet grid 6) (listGet grid 63))) (pair 64 (pair (some (facts none (some one) (some two))) (some (facts (some three) (some three) (some three))))) := refl

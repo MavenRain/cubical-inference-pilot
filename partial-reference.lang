@@ -1,0 +1,44 @@
+import "partial-facts.lang" (Known, Facts, grid, key)
+import "select-pair.lang" (Block, one, two, three, number)
+import "select-catalog.lang" (Catalog, withCatalog)
+import "probe-source.lang" (Paste)
+import "migration-baseline.lang" (Position, leftSlot, rightSlot, destination)
+import "checking.lang" (every, objectOf)
+import "frame-route.lang" (project, unique)
+import "ticket-files.lang" (publishJSON, fail, cancel)
+
+def Assignment : Type 0 := Prod Block (Prod Block Block)
+def Completions : Type 0 := List Assignment
+def Column : Type 0 := Prod Text Text
+def Placement : Type 0 := Option Position
+def Citation : Type 0 := Option Block
+def Advice : Type 0 := Prod Placement Citation
+
+-- Fill each unknown role independently and retain the bijections.
+def choices : Known -> List Block := option [one, two, three] (fun (b : Block) => cons b nil)
+def extend : Known -> (Block -> Completions) -> Completions := fun (k : Known) (step : Block -> Completions) => fold (fun (b : Block) (rest : Completions) => listAppend (step b) rest) nil (choices k)
+def distinctIds : Assignment -> Bool := fun (r : Assignment) => unique [intToText (number (first r)), intToText (number (first (second r))), intToText (number (second (second r)))]
+def completeFacts : Facts -> Completions := fun (f : Facts) => filter distinctIds (extend (first f) (fun (a : Block) => extend (first (second f)) (fun (b : Block) => project Block Assignment (fun (c : Block) => pair a (pair b c)) (choices (second (second f))))))
+
+-- Read literal columns vertically. Neither the symbol table nor a saved
+-- permutation is an input to this calculation.
+def leftColumn : Paste -> Column := fun (p : Paste) => pair (first (second (first p))) (first (second (second p)))
+def rightColumn : Paste -> Column := fun (p : Paste) => pair (second (second (first p))) (second (second (second p)))
+def columnEq : Column -> Column -> Bool := fun (a b : Column) => boolAnd (textEq (first a) (first b)) (textEq (second a) (second b))
+def informative : Column -> Column -> Bool := fun (a b : Column) => boolAnd (boolNot (textEq (first a) (second a))) (columnEq a (pair (second b) (first b)))
+def literalOrder : Column -> Column -> Column -> Column -> Placement := fun (a b c d : Column) => boolIf (informative a b) (boolIf (boolAnd (columnEq b c) (columnEq a d)) (some leftSlot) (boolIf (boolAnd (columnEq b d) (columnEq a c)) (some rightSlot) none)) none
+def locateSecond : Paste -> Paste -> Placement := fun (a b : Paste) => literalOrder (leftColumn a) (rightColumn a) (leftColumn b) (rightColumn b)
+def lookupPaste : Catalog -> Block -> Paste := fun (c : Catalog) => either (fun (_ : Unit) => first c) (either (fun (_ : Unit) => first (second c)) (fun (_ : Unit) => second (second c)))
+def moveFor : Catalog -> Assignment -> Placement := fun (c : Catalog) (r : Assignment) => locateSecond (lookupPaste c (first r)) (lookupPaste c (first (second r)))
+def sameMove : Catalog -> Placement -> Assignment -> Bool := fun (c : Catalog) (p : Placement) (r : Assignment) => textEq (destination p) (destination (moveFor c r))
+def cites : Block -> Assignment -> Bool := fun (b : Block) (r : Assignment) => intEq (number b) (number (first (second r)))
+def across : Catalog -> Completions -> Advice := fun (c : Catalog) (xs : Completions) => option (pair none none) (fun (r : Assignment) => pair (boolIf (every (project Assignment Bool (sameMove c (moveFor c r)) xs)) (moveFor c r) none) (boolIf (every (project Assignment Bool (cites (first (second r))) xs)) (some (first (second r))) none)) (listGet xs 0)
+def predict : Catalog -> Facts -> Advice := fun (c : Catalog) (f : Facts) => across c (completeFacts f)
+
+def orderedIds : Assignment -> Json := fun (r : Assignment) => jsonArray [jsonInt (number (first r)), jsonInt (number (first (second r)))]
+def citation : Citation -> Json := option jsonNull (fun (b : Block) => jsonInt (number b))
+def advice : Advice -> Json := fun (a : Advice) => objectOf [pair "column" (jsonText (destination (first a))), pair "citation" (citation (second a))]
+def referenceRow : Catalog -> Facts -> Prod Text Json := fun (c : Catalog) (f : Facts) => pair (key f) (objectOf [pair "pairs" (jsonArray (project Assignment Json orderedIds (completeFacts f))), pair "expected" (advice (predict c f))])
+def oracle : Catalog -> Json := fun (c : Catalog) => objectOf (project Facts (Prod Text Json) (referenceRow c) grid)
+def exhaustive : Bool := boolAnd (intEq (natToInt (listLen grid)) 64) (unique (project Facts Text key grid))
+def reference : Entry := entryOf 524288 0 (boolIf exhaustive (withCatalog (fun (c : Catalog) => publishJSON (oracle c))) (fail "not 64 distinct role assignments")) cancel

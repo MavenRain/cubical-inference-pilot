@@ -1,0 +1,8 @@
+#lang rzk-1
+
+#compute-nf choice cells-run-pair12
+#compute-nf choice cells-run-pair13
+#compute-nf choice cells-run-pair21
+#compute-nf choice cells-run-pair23
+#compute-nf choice cells-run-pair31
+#compute-nf choice cells-run-pair32

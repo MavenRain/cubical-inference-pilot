@@ -1,0 +1,18 @@
+#lang rzk-1
+
+#define unrestricted : enumerate unknown unknown unknown
+  =_{Mask} mask keep keep keep keep keep keep := refl
+#define ambiguous : enumerate (assigned paste2) unknown unknown
+  =_{Mask} mask omit omit keep keep omit omit := refl
+#define fixed-upgrade : enumerate unknown (assigned paste1) unknown
+  =_{Mask} mask omit omit keep omit keep omit := refl
+#define only-unrelated : enumerate unknown unknown (assigned paste2)
+  =_{Mask} mask omit keep omit omit keep omit := refl
+#define inconsistent : enumerate (assigned paste1) (assigned paste1) unknown
+  =_{Mask} mask omit omit omit omit omit omit := refl
+#define all-roles : enumerate (assigned paste3) (assigned paste1) (assigned paste2)
+  =_{Mask} mask omit omit omit omit keep omit := refl
+
+-- A failed reading is present in the family. An excluded pair is absent.
+#define keep-failure : include keep (held Migration) =_{Candidate} retained (held Migration) := refl
+#define omit-route (m : Checked Migration) : include omit m =_{Candidate} excluded := refl

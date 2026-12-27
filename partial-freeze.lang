@@ -1,0 +1,31 @@
+import "partial-facts.lang" (Facts, Known, grid, key, compatible)
+import "select-pair.lang" (PairId, Block, pairs, number)
+import "select-evidence.lang" (term)
+import "probe-freeze.lang" (Archive, Request, Check, core, program, run, ask, orders, saved, certificate)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (inputLines, output)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "ticket-files.lang" (cancel, withText, fail)
+import "frame-route.lang" (project)
+
+def runName : PairId -> Text := fun (p : PairId) => "run-{term p}"
+def names : List Text := project PairId Text runName pairs
+def cellDef : PairId -> Text := fun (p : PairId) => "#define cells-{runName p} : Reading := runs {term p}"
+def inclusion : Facts -> PairId -> Text := fun (f : Facts) (p : PairId) => boolIf (compatible f p) "keep" "omit"
+def maskArgs : Facts -> Text := fun (f : Facts) => textJoin " " (project PairId Text (inclusion f) pairs)
+def setDef : Facts -> Text := fun (f : Facts) => "#define set-{key f} : Mask := mask {maskArgs f}"
+def roleTerm : Known -> Text := option "unknown" (fun (p : Block) => "(assigned paste{intToText (number p)})")
+def justification : Facts -> Text := fun (f : Facts) => "#define roles-{key f} : set-{key f} =_\{Mask} enumerate {roleTerm (first f)} {roleTerm (first (second f))} {roleTerm (second (second f))} := refl"
+
+def planned : Request -> List Text -> Text -> Bool := fun (request : Request) (ids : List Text) (s : Text) => textEq s (program request ids)
+def compute : Request -> List Text -> Text -> List Bytes -> Check -> Mode -> Script ExitCode := fun (request : Request) (ids : List Text) (file : Text) (args : List Bytes) (ok : Check) (mode : Mode) => withText file (fun (s : Text) => boolIf (planned request ids s) (fun (_ : Unit) => run ok mode (listAppend args [textToBytes file])) (fun (_ : Unit) => fail "partial evidence plan mismatch") unit)
+def sources : List Bytes := listAppend core [b"probes/inference.rzk", b"selection/selection.rzk", b"selection/bank.rzk", b"partial/readings.rzk"]
+def traceOK : Check := fun (xs : List Text) => option false (fun (_ : Archive) => true) (orders names xs)
+def derive : Mode -> Script ExitCode := compute ask names "partial/plan.rzk" sources traceOK
+def readings : Entry := entryOf 131072 0 (output (asRzk (project PairId Text cellDef pairs))) cancel
+def masks : Entry := entryOf 262144 0 (output (asRzk (project Facts Text setDef grid))) cancel
+def plan : Entry := entryOf 131072 0 (output (program ask names)) cancel
+def nbe : Entry := entryOf 2097152 0 (derive defaultMode) cancel
+def classic : Entry := entryOf 2097152 0 (derive classicMode) cancel
+def save : Entry := entryOf 131072 0 (withText "partial/orders.txt" (fun (s : Text) => option (fail "partial order trace") (fun (xs : Archive) => output (saved xs)) (orders names (inputLines s)))) cancel
+def certify : Entry := entryOf 262144 0 (output (asRzk (listAppend (project Text Text certificate names) (project Facts Text justification grid)))) cancel

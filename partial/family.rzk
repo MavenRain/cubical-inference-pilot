@@ -1,0 +1,15 @@
+#lang rzk-1
+
+#data Paste := paste1 | paste2 | paste3
+#data Inclusion := omit | keep
+-- Slot order is old then upgraded. Equal contents never collapse two IDs.
+#data Mask := mask (i12 i13 i21 i23 i31 i32 : Inclusion)
+#data Candidate := excluded | retained (migration : Checked Migration)
+#data Family := family (p12 p13 p21 p23 p31 p32 : Candidate)
+
+#define include (i : Inclusion) (m : Checked Migration) : Candidate :=
+  rec-Inclusion Candidate excluded (retained m) i
+#define assemble (a b c d e f : Checked Migration) : Mask -> Family :=
+  rec-Mask Family (\ u v w x y z ->
+    family (include u a) (include v b) (include w c)
+           (include x d) (include y e) (include z f))

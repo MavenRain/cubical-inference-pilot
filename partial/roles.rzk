@@ -1,0 +1,24 @@
+#lang rzk-1
+
+#data Fact := unknown | assigned (run : Paste)
+
+#define same-paste : Paste -> Paste -> Inclusion :=
+  rec-Paste (Paste -> Inclusion)
+    (rec-Paste Inclusion keep omit omit)
+    (rec-Paste Inclusion omit keep omit)
+    (rec-Paste Inclusion omit omit keep)
+#define allows (f : Fact) (p : Paste) : Inclusion :=
+  rec-Fact Inclusion keep (same-paste p) f
+#define joint (i j : Inclusion) : Inclusion :=
+  rec-Inclusion Inclusion omit j i
+#define accepts (a b c : Fact) (x y z : Paste) : Inclusion :=
+  joint (allows a x) (joint (allows b y) (allows c z))
+
+-- The third coordinate is the remaining paste in each bijection.
+#define enumerate (a b c : Fact) : Mask :=
+  mask (accepts a b c paste1 paste2 paste3)
+       (accepts a b c paste1 paste3 paste2)
+       (accepts a b c paste2 paste1 paste3)
+       (accepts a b c paste2 paste3 paste1)
+       (accepts a b c paste3 paste1 paste2)
+       (accepts a b c paste3 paste2 paste1)

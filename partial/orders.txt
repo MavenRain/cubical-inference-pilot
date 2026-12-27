@@ -1,0 +1,12 @@
+Computing NF for choice cells-run-pair12
+ready Order exchange
+Computing NF for choice cells-run-pair13
+ready Order preserve
+Computing NF for choice cells-run-pair21
+ready Order exchange
+Computing NF for choice cells-run-pair23
+ready Order exchange
+Computing NF for choice cells-run-pair31
+ready Order preserve
+Computing NF for choice cells-run-pair32
+ready Order exchange
