@@ -1,0 +1,15 @@
+import "probe-source.lang"
+import "frame-route.lang" (project)
+
+def snippet : Text := "After\n```csv\ntag,tag\nxy,a\na,\n```\n\nImported.\nBefore\n```csv\ntag,tag\na,xy\nxy,a\n```"
+def old : Paste := pair (pair 12 (pair "a" "xy")) (pair 13 (pair "xy" "a"))
+def newRows : Paste := pair (pair 4 (pair "xy" "a")) (pair 5 (pair "a" ""))
+def pasted : Observation := pair old newRows
+def raw : Text := "\{\"before\":[[12,\"a\",\"xy\"],[13,\"xy\",\"a\"]],\"after\":[[4,\"xy\",\"a\"],[5,\"a\",\"\"]]}"
+def parserLaw : Path (Prod Reading Reading) (pair (direct snippet) (decode raw)) (pair (some pasted) (some pasted)) := refl
+def boundaries : Path (List Citation) (citations pasted) [pair (pair 12 (pair 0 1)) "a", pair (pair 12 (pair 2 4)) "xy", pair (pair 13 (pair 0 2)) "xy", pair (pair 13 (pair 3 4)) "a", pair (pair 4 (pair 0 2)) "xy", pair (pair 4 (pair 3 4)) "a", pair (pair 5 (pair 0 1)) "a", pair (pair 5 (pair 2 2)) ""] := refl
+def badPaste : Paste := pair (pair 4 (pair "x" "ya")) (pair 5 (pair "a" ""))
+def moved : Paste := pair (pair 13 (pair "xy" "a")) (second newRows)
+def guardLaw : Path (List Reading) (project Reading Reading (ground snippet) [some pasted, some (pair old badPaste), some (pair old moved), some (pair (pair (first old) (first newRows)) newRows), some (pair newRows old), some (pair old old), some (pair old (pair (first newRows) (first newRows))), none]) [some pasted, none, none, none, none, none, none, none] := refl
+def malformed : Path (List Reading) (project Text Reading direct ["Before\n{snippet}", "{snippet}\n```", textReplace "tag,tag" "tag,note" snippet, textReplace "xy,a" "xy,a,x" snippet, textReplace "xy,a" "xy, a" snippet, "Before", textReplace "Before" "After" snippet, textReplace "```csv" "```" snippet, textReplace "a,\n" "a\n" snippet]) [none, none, none, none, none, none, none, none, none] := refl
+def shape : Path (List Reading) (project Text Reading decode ["bad", textReplace "[12," "[\"12\"," raw, textReplace "[12," "[12,0," raw, textReplace ",\"\"]" ",null]" raw, textReplace "\"after\":" "\"other\":5,\"after\":" raw, textReplace "[5,\"a\",\"\"]" "[]" raw]) [none, none, none, none, none, none] := refl

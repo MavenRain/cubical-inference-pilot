@@ -1,0 +1,50 @@
+import "probe-source.lang"
+import "probe-reader.lang" (reports, transcript)
+import "ticket-reader.lang" (Record, Transcript)
+import "ticket-files.lang" (fieldsOnly, withText, withJson, publishJSON, cancel, fail)
+import "migration-input.lang" (output)
+import "checking.lang" (objectOf, strField, every)
+import "frame-route.lang" (project, unique)
+
+def Arm : Type 0 := Sum Unit Unit
+def parsed : Arm := inl unit
+def prompted : Arm := inr unit
+def Attempt : Type 0 := Prod Reading Reading
+def Case : Type 0 := Prod Text Attempt
+def Batch : Type 0 := List Case
+def Study : Type 0 := Prod Batch Batch
+
+def judge : Text -> Reading -> Attempt := fun (s : Text) (r : Reading) => pair r (ground s r)
+def readDirect : Json -> Text -> Attempt := fun (texts : Json) (id : Text) => judge (strField texts id) (direct (strField texts id))
+def readModel : Json -> Record -> Attempt := fun (texts : Json) (r : Record) => judge (strField texts (first r)) (decode (second r))
+def study : List Text -> Json -> Transcript -> Study := fun (ids : List Text) (j : Json) (rs : Transcript) => pair (project Text Case (fun (id : Text) => pair id (readDirect j id)) ids) (project Record Case (fun (r : Record) => pair (first r) (readModel j r)) rs)
+def assemble : List Text -> Json -> Text -> Option Study := fun (ids : List Text) (j : Json) (s : Text) => boolIf (boolAnd (unique ids) (fieldsOnly ids j)) (bind (transcript ids s) (fun (rs : Transcript) => some (study ids j rs))) none
+def withStudy : (Study -> Script ExitCode) -> Script ExitCode := fun (k : Study -> Script ExitCode) => withJson "probes/reports.json" (fun (j : Json) => withText "probes/replies.jsonl" (fun (s : Text) => option (fail "incomplete probe archive") k (assemble reports j s)))
+
+def armName : Arm -> Text := either (fun (_ : Unit) => "parser") (fun (_ : Unit) => "qwen")
+def label : Arm -> Text -> Text := fun (arm : Arm) (id : Text) => "{armName arm}-{id}"
+def names : List Text := listAppend (project Text Text (label parsed) reports) (project Text Text (label prompted) reports)
+def asRzk : List Text -> Text := fun (ls : List Text) => textConcat "#lang rzk-1\n\n" (textConcat (textJoin "\n" ls) "\n")
+
+-- Intern by first occurrence within the eight cited values. A repeated
+-- value always receives the same symbol. No label encodes a permutation.
+def firstIndex : Text -> List Text -> Int := fun (s : Text) (xs : List Text) => fold (fun (v : Text) (i : Int) => boolIf (textEq s v) 0 (intAdd i 1)) 0 xs
+def symbol : List Text -> Text -> Text := fun (xs : List Text) (s : Text) => boolIf (every [boolNot (textEq s ""), intLt (firstIndex s xs) (natToInt (listLen xs)), intLt (firstIndex s xs) 8]) "v{intToText (firstIndex s xs)}" "gap"
+def gridTerm : List Text -> Paste -> Text := fun (xs : List Text) (p : Paste) => textConcat "(grid " (textConcat (textJoin " " (project Citation Text (fun (c : Citation) => symbol xs (second c)) (pasteSpans p))) ")")
+def pairTerm : List Text -> Observation -> Text := fun (xs : List Text) (o : Observation) => "(observed {gridTerm xs (first o)} {gridTerm xs (second o)})"
+def observedTerm : Observation -> Text := fun (o : Observation) => pairTerm (project Citation Text (fun (c : Citation) => second c) (citations o)) o
+def readingTerm : Reading -> Text := option "refused" observedTerm
+def declaration : Arm -> Case -> Text := fun (arm : Arm) (c : Case) => "#define cells-{label arm (first c)} : Reading := {readingTerm (second (second c))}"
+def evidence : Study -> Text := fun (xs : Study) => asRzk (listAppend (project Case Text (declaration parsed) (first xs)) (project Case Text (declaration prompted) (second xs)))
+def encode : Entry := entryOf 524288 0 (withStudy (fun (xs : Study) => output (evidence xs))) cancel
+
+def rowJson : DataRow -> Json := fun (r : DataRow) => jsonArray [jsonInt (first r), jsonText (first (second r)), jsonText (second (second r))]
+def pasteJson : Paste -> Json := fun (p : Paste) => jsonArray [rowJson (first p), rowJson (second p)]
+def observationJson : Observation -> Json := fun (o : Observation) => objectOf [pair "before" (pasteJson (first o)), pair "after" (pasteJson (second o))]
+def rawJson : Attempt -> Json := fun (a : Attempt) => option jsonNull observationJson (first a)
+def spanJson : Citation -> Json := fun (c : Citation) => objectOf [pair "line" (jsonInt (first (first c))), pair "start" (jsonInt (first (second (first c)))), pair "end" (jsonInt (second (second (first c)))), pair "value" (jsonText (second c))]
+def groundedJson : Attempt -> Json := fun (a : Attempt) => option jsonNull (fun (o : Observation) => jsonArray (project Citation Json spanJson (citations o))) (second a)
+def resultJson : Case -> Prod Text Json := fun (c : Case) => pair (first c) (objectOf [pair "raw" (rawJson (second c)), pair "spans" (groundedJson (second c))])
+def batchJson : Batch -> Json := fun (xs : Batch) => objectOf (project Case (Prod Text Json) resultJson xs)
+def observations : Study -> Json := fun (xs : Study) => objectOf [pair "parser" (batchJson (first xs)), pair "qwen" (batchJson (second xs))]
+def audit : Entry := entryOf 524288 0 (withStudy (fun (xs : Study) => publishJSON (observations xs))) cancel

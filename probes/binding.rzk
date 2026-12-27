@@ -1,0 +1,18 @@
+#lang rzk-1
+
+#define checked-parser-P01 : parser-P01 =_{Checked Migration} infer cells-parser-P01 := refl
+#define checked-parser-P02 : parser-P02 =_{Checked Migration} infer cells-parser-P02 := refl
+#define checked-parser-P03 : parser-P03 =_{Checked Migration} infer cells-parser-P03 := refl
+#define checked-parser-P04 : parser-P04 =_{Checked Migration} infer cells-parser-P04 := refl
+#define checked-parser-P05 : parser-P05 =_{Checked Migration} infer cells-parser-P05 := refl
+#define checked-parser-P06 : parser-P06 =_{Checked Migration} infer cells-parser-P06 := refl
+#define checked-parser-P07 : parser-P07 =_{Checked Migration} infer cells-parser-P07 := refl
+#define checked-parser-P08 : parser-P08 =_{Checked Migration} infer cells-parser-P08 := refl
+#define checked-qwen-P01 : qwen-P01 =_{Checked Migration} infer cells-qwen-P01 := refl
+#define checked-qwen-P02 : qwen-P02 =_{Checked Migration} infer cells-qwen-P02 := refl
+#define checked-qwen-P03 : qwen-P03 =_{Checked Migration} infer cells-qwen-P03 := refl
+#define checked-qwen-P04 : qwen-P04 =_{Checked Migration} infer cells-qwen-P04 := refl
+#define checked-qwen-P05 : qwen-P05 =_{Checked Migration} infer cells-qwen-P05 := refl
+#define checked-qwen-P06 : qwen-P06 =_{Checked Migration} infer cells-qwen-P06 := refl
+#define checked-qwen-P07 : qwen-P07 =_{Checked Migration} infer cells-qwen-P07 := refl
+#define checked-qwen-P08 : qwen-P08 =_{Checked Migration} infer cells-qwen-P08 := refl

@@ -1,0 +1,21 @@
+import "probe-encode.lang"
+import "probe-source.lang"
+import "probe-source-laws.lang" (snippet, old, pasted, raw)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+
+def example : Json := objectOf [pair "A" (jsonText snippet)]
+def good : Attempt := pair (some pasted) (some pasted)
+def wrong : Observation := pair old old
+def candidate : Text := "\{\"before\":[[12,\"a\",\"xy\"],[13,\"xy\",\"a\"]],\"after\":[[12,\"a\",\"xy\"],[13,\"xy\",\"a\"]]}"
+def noFallback : Path (List Attempt) [readDirect example "A", readModel example (pair "A" raw), readModel example (pair "A" candidate), readModel example (pair "A" "bad")] [good, good, pair (some wrong) none, pair none none] := refl
+def tokens : List Text := ["ivy", "ash", "ash", "ivy", "x", "y", "z", "w"]
+def localNames : Path (List Text) (project Text Text (symbol tokens) ["", "ash", "ivy", "x", "y", "z", "w", "other"]) ["gap", "v1", "v0", "v4", "v5", "v6", "v7", "gap"] := refl
+def encoded : Path (Prod Text Text) (pair (readingTerm (some pasted)) (readingTerm none)) (pair "(observed (grid v0 v1 v1 v0) (grid v1 v0 v0 gap))" "refused") := refl
+def separation : Path Text (evidence (pair [pair "A" good] [pair "A" (pair (some wrong) none)])) "#lang rzk-1\n\n#define cells-parser-A : Reading := (observed (grid v0 v1 v1 v0) (grid v1 v0 v0 gap))\n#define cells-qwen-A : Reading := refused\n" := refl
+def fromCards : Path (List (Option Study)) [assemble ["A"] example "\{\"id\":\"A\",\"reply\":\"bad\"}\n", assemble ["B"] example "\{\"id\":\"A\",\"reply\":\"bad\"}\n", assemble ["A"] example ""] [some (pair [pair "A" good] [pair "A" (pair none none)]), none, none] := refl
+
+def spansLaw : Path (Prod Text Text) (pair (jsonPrint (spanJson (pair (pair 7 (pair 4 4)) ""))) (jsonPrint (groundedJson (pair (some wrong) none)))) (pair "\{\"end\":4,\"line\":7,\"start\":4,\"value\":\"\"}" "null") := refl
+def rawLaw : Path (List Reading) [observation (rawJson good), observation (rawJson (pair (some wrong) none)), observation (rawJson (pair none none))] [some pasted, some wrong, none] := refl
+
+def firstPosition : Path (List Int) [firstIndex "ivy" tokens, firstIndex "ash" tokens, firstIndex "w" tokens, firstIndex "missing" tokens, firstIndex "absent" nil] [0, 1, 7, 8, 0] := refl

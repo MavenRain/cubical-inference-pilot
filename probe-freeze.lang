@@ -1,0 +1,52 @@
+import "probe-encode.lang" (names, asRzk)
+import "ticket-files.lang" (collect, withText, cancel, fail)
+import "ticket-verify.lang" (accepted, asString)
+import "migration-input.lang" (inputLines, output)
+import "migration-run.lang" (Mode, defaultMode, classicMode, modeName)
+import "migration-observe.lang" (cell, event, transcript)
+import "frame-route.lang" (project)
+
+def Event : Type 0 := Prod Text Text
+def Trace : Type 0 := List Event
+def Cursor : Type 0 := Int -> Option Trace
+def Request : Type 0 := Text -> Text
+def Permutation : Type 0 := Sum Unit Unit
+def preserve : Permutation := inl unit
+def exchange : Permutation := inr unit
+def Decision : Type 0 := Option Permutation
+def Frozen : Type 0 := Prod Text Decision
+def Archive : Type 0 := List Frozen
+
+-- Decode an exact, ordered sequence of requests and normal forms.
+def program : Request -> List Text -> Text := fun (ask : Request) (ids : List Text) => asRzk (project Text Text (fun (id : Text) => "#compute-nf {ask id}") ids)
+def nextEvent : Request -> List Text -> Text -> Cursor -> Cursor := fun (request : Request) (xs : List Text) (id : Text) (rest : Cursor) (i : Int) => bind (cell xs i) (fun (line : Text) => boolIf (textEq line "Computing NF for {request id}") (bind (cell xs (intAdd i 1)) (fun (s : Text) => bind (rest (intAdd i 2)) (fun (rs : Trace) => some (cons (pair id s) rs)))) none)
+def endTrace : List Text -> Cursor := fun (xs : List Text) (i : Int) => boolIf (intEq i (natToInt (listLen xs))) (some nil) none
+def trace : Request -> List Text -> List Text -> Option Trace := fun (request : Request) (ids xs : List Text) => fold (nextEvent request xs) (endTrace xs) ids 0
+
+def ask : Request := fun (id : Text) => "choice cells-{id}"
+def decision : Text -> Option Decision := fun (s : Text) => boolIf (textEq s "held Order") (some none) (boolIf (textEq s "ready Order preserve") (some (some preserve)) (boolIf (textEq s "ready Order exchange") (some (some exchange)) none))
+def decode : Event -> Option Frozen := fun (e : Event) => bind (decision (second e)) (fun (d : Decision) => some (pair (first e) d))
+def orders : List Text -> List Text -> Option Archive := fun (ids xs : List Text) => bind (trace ask ids xs) (collect Event Frozen decode)
+def permutationLog : Permutation -> Text := either (fun (_ : Unit) => "(row (says ivy) (says ash))") (fun (_ : Unit) => "(row (says ash) (says ivy))")
+def materialize : Permutation -> Text := fun (p : Permutation) => "ready Migration (record {permutationLog preserve} {permutationLog p})"
+def term : Decision -> Text := option "held Migration" materialize
+def freeze : Frozen -> Text := fun (v : Frozen) => "#define {first v} : Checked Migration := {term (second v)}"
+def saved : Archive -> Text := fun (xs : Archive) => asRzk (project Frozen Text freeze xs)
+def certificate : Text -> Text := fun (id : Text) => "#define checked-{id} : {id} =_\{Checked Migration} infer cells-{id} := refl"
+def plan : Entry := entryOf 131072 0 (output (program ask names)) cancel
+def save : Entry := entryOf 131072 0 (withText "probes/orders.txt" (fun (s : Text) => option (fail "bad order trace") (fun (xs : Archive) => output (saved xs)) (orders names (inputLines s)))) cancel
+def certify : Entry := entryOf 131072 0 (output (asRzk (project Text Text certificate names))) cancel
+
+def Check : Type 0 := List Text -> Bool
+def keep : Text -> List Text -> List Text := fun (s : Text) (rest : List Text) => boolIf (textStartsWith "Computing NF for " s) (cons s rest) (event s rest)
+def observed : Check -> List Text -> Option Text := fun (ok : Check) (xs : List Text) => boolIf (ok xs) (some (transcript xs)) none
+def validated : Check -> Nat -> Bytes -> Bytes -> Option Text := fun (ok : Check) (n : Nat) (out err : Bytes) => boolIf (accepted n out err) (observed ok (fold keep nil (textSplit "\n" (asString err)))) none
+def handle : Check -> ProcResult -> Script ExitCode := fun (ok : Check) (r : ProcResult) => fold (fun (n : Nat) (out err : Bytes) => option (fail "invalid computation trace") output (validated ok n out err)) (fun (_ : Nat) (_ _ : Bytes) => fail "interrupted checker") (fun (_ : FsErr) => fail "checker unavailable") (fun (_ _ : Bytes) => fail "checker timeout") (fail "checker output over limit") r
+def run : Check -> Mode -> List Bytes -> Script ExitCode := fun (ok : Check) (m : Mode) (args : List Bytes) => option (fail "invalid checker command") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (handle ok)) (cmdSpec (listAppend [b"rzk", b"typecheck", b"--checker", modeName m] args) (durationOf 120000000000) 131072 131072)
+def compute : Request -> Text -> List Bytes -> Check -> Mode -> Script ExitCode := fun (request : Request) (file : Text) (args : List Bytes) (ok : Check) (m : Mode) => withText file (fun (s : Text) => boolIf (textEq s (program request names)) (fun (_ : Unit) => run ok m (listAppend args [textToBytes file])) (fun (_ : Unit) => fail "changed query plan") unit)
+def core : List Bytes := [b"migrations/view.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk"]
+def inference : List Bytes := listAppend core [b"probes/inference.rzk", b"probes/evidence.rzk"]
+def allOrders : Check := fun (xs : List Text) => option false (fun (_ : Archive) => true) (orders names xs)
+def derive : Mode -> Script ExitCode := compute ask "probes/plan.rzk" inference allOrders
+def nbe : Entry := entryOf 2097152 0 (derive defaultMode) cancel
+def classic : Entry := entryOf 2097152 0 (derive classicMode) cancel

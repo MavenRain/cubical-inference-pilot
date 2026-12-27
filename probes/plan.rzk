@@ -1,0 +1,18 @@
+#lang rzk-1
+
+#compute-nf choice cells-parser-P01
+#compute-nf choice cells-parser-P02
+#compute-nf choice cells-parser-P03
+#compute-nf choice cells-parser-P04
+#compute-nf choice cells-parser-P05
+#compute-nf choice cells-parser-P06
+#compute-nf choice cells-parser-P07
+#compute-nf choice cells-parser-P08
+#compute-nf choice cells-qwen-P01
+#compute-nf choice cells-qwen-P02
+#compute-nf choice cells-qwen-P03
+#compute-nf choice cells-qwen-P04
+#compute-nf choice cells-qwen-P05
+#compute-nf choice cells-qwen-P06
+#compute-nf choice cells-qwen-P07
+#compute-nf choice cells-qwen-P08

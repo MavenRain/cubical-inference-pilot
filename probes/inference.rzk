@@ -1,0 +1,110 @@
+#lang rzk-1
+
+-- Names are local to the eight cells of one reading. Omission is separate.
+#data Cell := gap | v0 | v1 | v2 | v3 | v4 | v5 | v6 | v7
+#data Grid := grid (a b c d : Cell)
+#data Reading := refused | observed (source target : Grid)
+#data Order := preserve | exchange
+#data Test := fails | passes
+
+#define both : Test -> Test -> Test :=
+  rec-Test (Test -> Test) (\ _ -> fails) (\ t -> t)
+#define opposite : Test -> Test := rec-Test Test passes fails
+
+-- A gap never agrees, even with another gap. This is evidence of
+-- a shared, present literal, not reflexive equality on optional data.
+#define agrees : Cell -> Cell -> Test :=
+  rec-Cell (Cell -> Test)
+    (\ _ -> fails)
+    (rec-Cell Test fails passes fails fails fails fails fails fails fails)
+    (rec-Cell Test fails fails passes fails fails fails fails fails fails)
+    (rec-Cell Test fails fails fails passes fails fails fails fails fails)
+    (rec-Cell Test fails fails fails fails passes fails fails fails fails)
+    (rec-Cell Test fails fails fails fails fails passes fails fails fails)
+    (rec-Cell Test fails fails fails fails fails fails passes fails fails)
+    (rec-Cell Test fails fails fails fails fails fails fails passes fails)
+    (rec-Cell Test fails fails fails fails fails fails fails fails passes)
+
+#define probes : Grid -> Test :=
+  rec-Grid Test (\ a b c d ->
+    both (opposite (agrees a b)) (both (agrees a d) (agrees b c)))
+
+#define equal-grid : Grid -> Grid -> Test :=
+  rec-Grid (Grid -> Test) (\ a b c d ->
+    rec-Grid Test (\ w x y z ->
+      both (both (agrees a w) (agrees b x)) (both (agrees c y) (agrees d z))))
+
+#define predict (o : Order) : Grid -> Grid :=
+  rec-Order (Grid -> Grid) (\ g -> g)
+    (rec-Grid Grid (\ a b c d -> grid b a d c)) o
+
+#define fits (o : Order) : Reading -> Test :=
+  rec-Reading Test fails (\ s t -> both (probes s) (equal-grid (predict o s) t))
+
+-- Both judgments must be witnessed. In particular, choosing a
+-- plausible permutation does not establish that the other failed.
+#define Verdict (a b : Test) (o : Order) : U :=
+  Σ (_ : rec-Order Test a b o =_{Test} passes) ,
+    rec-Order Test b a o =_{Test} fails
+#define Unique (a b : Test) : U := Σ (o : Order) , Verdict a b o
+
+#define decide : (a b : Test) -> Checked (Unique a b) :=
+  ind-Test (\ a -> (b : Test) -> Checked (Unique a b))
+    (ind-Test (\ b -> Checked (Unique fails b))
+      (held (Unique fails fails))
+      (ready (Unique fails passes) (exchange , (refl , refl))))
+    (ind-Test (\ b -> Checked (Unique passes b))
+      (ready (Unique passes fails) (preserve , (refl , refl)))
+      (held (Unique passes passes)))
+
+-- The two stamps are fresh local names for the source positions.
+-- They are introduced here, after reading, and never looked up in text.
+#define route (o : Order) : Migration :=
+  record (row (says ivy) (says ash))
+    (rec-Order Log (row (says ivy) (says ash)) (row (says ash) (says ivy)) o)
+
+#define Support (r : Reading) : U := Unique (fits preserve r) (fits exchange r)
+#define Witness (r : Reading) : U :=
+  Σ (p : Migration) , Σ (u : Support r) , p =_{Migration} route (first u)
+
+#define synthesize (r : Reading) : Checked (Witness r) :=
+  bind (Support r) (Witness r) (decide (fits preserve r) (fits exchange r))
+    (\ u -> ready (Witness r) (route (first u) , (u , refl)))
+
+#define infer (r : Reading) : Checked Migration :=
+  bind (Witness r) Migration (synthesize r) (\ w -> ready Migration (first w))
+
+#define route-evidence : (o : Order) -> Evidence (route o) :=
+  ind-Order (\ o -> Evidence (route o)) (ivy-first , ivy-first) (ivy-first , ash-first)
+
+#define certified (r : Reading) (w : Witness r) : Evidence (first w) :=
+  idJ(Migration , route (first (first (second w))) ,
+    \ p _ -> Evidence p , route-evidence (first (first (second w))) ,
+    first w ,
+    invert Migration (first w) (route (first (first (second w)))) (second (second w)))
+
+-- Under a Verdict, knowing the first test already determines the order.
+-- The second test remains necessary to construct that Verdict.
+#define selected : Test -> Order := rec-Test Order exchange preserve
+#define forced (a b : Test) : (o : Order) -> Verdict a b o -> o =_{Order} selected a :=
+  ind-Order (\ o -> Verdict a b o -> o =_{Order} selected a)
+    (\ e -> invert Order (selected a) preserve (apply Test Order selected a passes (first e)))
+    (\ e -> invert Order (selected a) exchange (apply Test Order selected a fails (second e)))
+
+#define target (r : Reading) : Migration := route (selected (fits preserve r))
+#define fixed (r : Reading) (w : Witness r) : first w =_{Migration} target r :=
+  append Migration (first w) (route (first (first (second w)))) (target r)
+    (second (second w))
+    (apply Order Migration route (first (first (second w))) (selected (fits preserve r))
+      (forced (fits preserve r) (fits exchange r)
+        (first (first (second w))) (second (first (second w)))))
+
+#define determined (r : Reading) (u v : Witness r)
+  : first u =_{Migration} first v :=
+  append Migration (first u) (target r) (first v) (fixed r u)
+    (invert Migration (first v) (target r) (fixed r v))
+
+-- Export only the order from a successful dependent witness for storage.
+-- Each materialized migration must then check equal to infer on the input.
+#define choice (r : Reading) : Checked Order :=
+  bind (Witness r) Order (synthesize r) (\ w -> ready Order (first (first (second w))))
