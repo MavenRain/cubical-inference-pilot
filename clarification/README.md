@@ -123,4 +123,4 @@ replies. We stopped after this comparison.
 
 [Measured results](results.json) · [First issue details](disputes-details.json) ·
 [Second issue details](grounding-details.json) · [Offline replay](REPLAY.md) ·
-[Current experiment](../ROADMAP.md#current-experiment)
+[Follow-up](../grouped/README.md) · [Current experiment](../ROADMAP.md#current-experiment)
