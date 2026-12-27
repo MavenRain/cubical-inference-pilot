@@ -1,0 +1,30 @@
+import "dispute-reader.lang" (valid, Query, name, request, firstOnly, secondOnly)
+import "ticket-reader.lang" (enabled, Stop, afterWrite)
+import "probe-reader.lang" (reserve, untried)
+import "select-reader.lang" (nonempty, ask)
+import "local-model.lang" (Reply, availableHost)
+import "ticket-files.lang" (withText, withJson, fail, publishJSON, say, cancel)
+import "checking.lang" (objectOf, every)
+import "frame-route.lang" (project)
+
+def versions : List Text := ["A", "B", "C", "D", "E", "F", "G", "H"]
+def cards : List Text := ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P"]
+
+-- The model sees one comment. No branch requests a second reading.
+def queries : List Text -> List Query := fun (ids : List Text) => fold (fun (id : Text) (rest : List Query) => cons (pair id firstOnly) (cons (pair id secondOnly) rest)) nil ids
+def names : List Text := project Query Text name (queries versions)
+def requestsFor : Text -> Text -> Json -> Json -> List Text -> Json := fun (p post : Text) (refs texts : Json) (ids : List Text) => objectOf (project Query (Prod Text Json) (request p post refs texts) (queries ids))
+def prepare : (Json -> Script ExitCode) -> Text -> Text -> Json -> Json -> Script ExitCode := fun (k : Json -> Script ExitCode) (p post : Text) (refs texts : Json) => boolIf (every [nonempty p, nonempty post, valid versions cards refs texts]) k (fun (_ : Json) => fail "invalid comment pairing") (requestsFor p post refs texts versions)
+def withRequests : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => withText "stated/roles.txt" (fun (p : Text) => withText "grounding/thread.md" (fun (post : Text) => withJson "grounding/pairing.json" (fun (refs : Json) => withJson "grounding/comments.json" (prepare k p post refs))))
+def requests : Entry := entryOf 262144 0 (withRequests publishJSON) cancel
+
+-- A reserved request stays consumed if generation is interrupted.
+def reserveOne : Json -> Text -> Stop -> Text -> Script ExitCode := fun (j : Json) (id : Text) (next : Stop) (_ : Text) => reserve "grounding/.attempt-{id}" (ask j id next)
+def dispatch : Json -> Text -> Stop -> Stop := fun (j : Json) (id : Text) (next : Stop) (_ : Unit) => scriptBind Reply ExitCode availableHost (resultCase Text Text (Script ExitCode) fail (reserveOne j id next))
+def send : Json -> List Text -> Stop := fun (j : Json) (ids : List Text) => fold (dispatch j) (fun (_ : Unit) => scriptPure ExitCode (exitCodeOf 0)) ids
+def start : Json -> Script ExitCode := fun (j : Json) => send j names unit
+def restart : Json -> Script ExitCode := fun (j : Json) => withText "grounding/.prefix.jsonl" (fun (s : Text) => option (fail "invalid grounding prefix") (fun (ids : List Text) => scriptBind ExitCode ExitCode (say s (exitCodeOf 0)) (afterWrite (send j ids))) (untried names s))
+def frozen : (Json -> Script ExitCode) -> Json -> Script ExitCode := fun (k : Json -> Script ExitCode) (j : Json) => withText "grounding/requests.json" (fun (s : Text) => boolIf (textEq s "{jsonPrint j}\n") k (fun (_ : Json) => fail "changed request") j)
+def live : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (enabled args) (fun (_ : Unit) => withRequests (frozen k)) (fun (_ : Unit) => fail "expected live") unit)
+def capture : Entry := entryOf 16777216 0 (live start) cancel
+def resume : Entry := entryOf 16777216 0 (live restart) cancel

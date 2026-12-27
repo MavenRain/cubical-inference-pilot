@@ -1,0 +1,58 @@
+import "ground-reader.lang" (versions, cards, queries)
+import "ground-filter.lang" (Annotated, Supports, Kept, annotate, projectReport, audit)
+import "ground-spans.lang" (Span)
+import "dispute-reader.lang" (Query, Comments, indices, name, valid, firstOnly, secondOnly)
+import "dispute-archive.lang" (lookup, stateJson)
+import "dispute-compose.lang" (combine)
+import "select-pair.lang" (Block)
+import "stated-claims.lang" (Report)
+import "stated-archive.lang" (claimTerm)
+import "update-state.lang" (History, printed)
+import "probe-log.lang" (Log, usable, readLog, render)
+import "probe-encode.lang" (asRzk)
+import "ticket-reader.lang" (Transcript, ordered)
+import "ticket-files.lang" (withText, withJson, collect, publishJSON, fail, cancel)
+import "checking.lang" (objectOf, strField)
+import "migration-input.lang" (output)
+import "frame-route.lang" (project)
+
+def Arm : Type 0 := Sum Unit Unit
+def raw : Arm := inl unit
+def grounded : Arm := inr unit
+def arms : List Arm := [raw, grounded]
+def Card : Type 0 := Prod Text (Prod Report Annotated)
+def Case : Type 0 := Prod Text (Prod Card Card)
+def Batch : Type 0 := List Case
+
+def attach : Json -> Text -> Report -> Card := fun (texts : Json) (id : Text) (r : Report) => pair id (pair r (annotate (strField texts id) r))
+def pairCards : Json -> Comments -> Text -> Report -> Report -> Case := fun (texts : Json) (keys : Comments) (id : Text) (a b : Report) => pair id (pair (attach texts (first keys) a) (attach texts (second keys) b))
+def readCase : Json -> Json -> Transcript -> Text -> Option Case := fun (refs texts : Json) (rs : Transcript) (id : Text) => bind (lookup rs (pair id firstOnly)) (fun (a : Report) => bind (lookup rs (pair id secondOnly)) (fun (b : Report) => some (pairCards texts (indices refs id) id a b)))
+def decodeLog : Json -> Json -> List Text -> Text -> Option Batch := fun (refs texts : Json) (ids : List Text) (s : Text) => bind (readLog s) (fun (xs : Log) => boolIf (boolAnd (ordered (project Query Text name (queries ids)) (usable xs)) (textEq s (render xs))) (collect Text Case (readCase refs texts (usable xs)) ids) none)
+def restore : (Batch -> Script ExitCode) -> Json -> Json -> Text -> Script ExitCode := fun (k : Batch -> Script ExitCode) (refs texts : Json) (s : Text) => option (fail "invalid grounding archive") k (boolIf (valid versions cards refs texts) (decodeLog refs texts versions s) none)
+def withBatch : (Batch -> Script ExitCode) -> Script ExitCode := fun (k : Batch -> Script ExitCode) => withJson "grounding/pairing.json" (fun (refs : Json) => withJson "grounding/comments.json" (fun (texts : Json) => withText "grounding/replies.jsonl" (restore k refs texts)))
+
+def method : Arm -> Text := either (fun (_ : Unit) => "raw") (fun (_ : Unit) => "grounded")
+def label : Arm -> Text -> Text := fun (a : Arm) (id : Text) => "{method a}-{id}"
+def earlier : Case -> Card := fun (c : Case) => first (second c)
+def later : Case -> Card := fun (c : Case) => second (second c)
+def proposed : Card -> Report := fun (v : Card) => first (second v)
+def admitted : Card -> Annotated := fun (v : Card) => second (second v)
+def view : Arm -> Card -> Report := either (fun (_ : Unit) => proposed) (fun (_ : Unit) (v : Card) => projectReport (admitted v))
+def history : Arm -> Case -> History := fun (a : Arm) (c : Case) => combine (view a (earlier c)) (view a (later c))
+def record : Card -> Json := fun (v : Card) => objectOf [pair "card" (jsonText (first v)), pair "claims" (audit (proposed v) (admitted v))]
+def summary : Case -> Prod Text Json := fun (c : Case) => pair (first c) (objectOf [pair "first" (record (earlier c)), pair "second" (record (later c)), pair "raw" (stateJson (history raw c)), pair "grounded" (stateJson (history grounded c))])
+def inspect : Entry := entryOf 1048576 0 (withBatch (fun (xs : Batch) => publishJSON (objectOf (project Case (Prod Text Json) summary xs)))) cancel
+
+def stored : Arm -> Case -> Text := fun (a : Arm) (c : Case) => "#define initial-{label a (first c)} : History := {printed (history a c)}"
+def save : Case -> Text := fun (c : Case) => "{stored raw c}\n{stored grounded c}"
+def bit : Kept -> Text := option "omit" (fun (_ : Prod Block Span) => "keep")
+def mask : Supports -> Text := fun (v : Supports) => "decisions {bit (first v)} {bit (first (second v))} {bit (second (second v))}"
+def decisions : Card -> Text := fun (v : Card) => option "decisions omit omit omit" (option "decisions omit omit omit" mask) (admitted v)
+def claims : Text -> Card -> Text := fun (id : Text) (v : Card) => "#define raw-{id} : Claims := {claimTerm (proposed v)}\n#define grounded-{id} : Claims := {claimTerm (view grounded v)}\n#define bound-{id} : grounded-{id} =_\{Claims} screen ({decisions v}) raw-{id} := refl"
+def certificate : Arm -> Text -> Text := fun (a : Arm) (id : Text) => "#define bound-{label a id} : initial-{label a id} =_\{History} read-both {method a}-first-{id} {method a}-second-{id} := refl"
+def firstName : Case -> Text := fun (c : Case) => "first-{first c}"
+def secondName : Case -> Text := fun (c : Case) => "second-{first c}"
+def certifyCase : Case -> Text := fun (c : Case) => "{claims (firstName c) (earlier c)}\n{claims (secondName c) (later c)}\n{certificate raw (first c)}\n{certificate grounded (first c)}"
+def writeDefs : (Case -> Text) -> Batch -> Script ExitCode := fun (f : Case -> Text) (xs : Batch) => output (asRzk (project Case Text f xs))
+def freeze : Entry := entryOf 524288 0 (withBatch (writeDefs save)) cancel
+def certify : Entry := entryOf 524288 0 (withBatch (writeDefs certifyCase)) cancel

@@ -1,0 +1,25 @@
+import "ground-archive.lang"
+import "ground-filter.lang" (annotate)
+import "partial-facts.lang" (facts)
+import "select-pair.lang" (three, pairs, p31, p32)
+import "stated-claims.lang" (Report, stated)
+import "update-state.lang" (History, disputed, invalid, opened)
+import "checking.lang" (objectOf)
+
+def b : Text := "\{\"id\":\"first-Q\",\"reply\":\"\{\\\"old\\\":3,\\\"upgraded\\\":null,\\\"unrelated\\\":null}\"}\n"
+def c : Text := "\{\"id\":\"second-Q\",\"reply\":\"\{\\\"old\\\":null,\\\"upgraded\\\":3,\\\"unrelated\\\":null}\"}\n"
+def lost : Text := "\{\"error\":\"request-timeout\",\"id\":\"second-Q\"}\n"
+def refs : Json := objectOf [pair "Q" (objectOf [pair "first" (jsonText "L"), pair "second" (jsonText "R")])]
+def note : Text := "Paste 3 is old."
+def text : Json := objectOf [pair "L" (jsonText note), pair "R" (jsonText "Lost the records.")]
+def prior : Report := stated (facts (some three) none none)
+def future : Report := stated (facts none (some three) none)
+def lhs : Card := pair "L" (pair prior (annotate note prior))
+def rhs : Card := pair "R" (pair future (annotate "Lost the records." future))
+def ok : Case := pair "Q" (pair lhs rhs)
+def failed : Case := pair "Q" (pair lhs (pair "R" (pair none none)))
+def parse : Text -> Option Batch := decodeLog refs text ["Q"]
+def archiveLaw : Path (List (Option Batch)) [parse "{b}{c}", parse "{b}{lost}", parse "{b}", parse "{b}{b}", parse "{c}{b}", parse "{b}{c}\n"] [some [ok], some [failed], none, none, none, none] := refl
+def separateInputs : Path (List History) [history raw ok, history grounded ok, history raw failed, history grounded failed] [disputed three pairs, opened [p31, p32], invalid, invalid] := refl
+def noBorrowing : Path (List Report) [view grounded lhs, view grounded rhs, view raw rhs, view grounded (attach text "R" prior)] [prior, stated (facts none none none), future, stated (facts none none none)] := refl
+def masks : Path (List Text) [decisions lhs, decisions rhs] ["decisions keep omit omit", "decisions omit omit omit"] := refl
