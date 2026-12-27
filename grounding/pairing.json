@@ -1,0 +1,10 @@
+{
+  "A": {"first":"D","second":"O"},
+  "B": {"first":"L","second":"F"},
+  "C": {"first":"B","second":"I"},
+  "D": {"first":"J","second":"G"},
+  "E": {"first":"H","second":"P"},
+  "F": {"first":"K","second":"C"},
+  "G": {"first":"E","second":"N"},
+  "H": {"first":"M","second":"A"}
+}

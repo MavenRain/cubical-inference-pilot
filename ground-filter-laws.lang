@@ -1,0 +1,19 @@
+import "ground-filter.lang"
+import "ground-spans.lang" (located)
+import "select-pair.lang" (one, two, three)
+import "stated-claims.lang" (Report, invalid, declined, stated)
+import "partial-facts.lang" (facts)
+import "frame-route.lang" (project)
+import "checking.lang" (fieldAt)
+
+def confirmed : Text := "Paste 1 was unrelated."
+def proposal : Report := stated (facts (some two) (some three) (some one))
+def blank : Report := stated (facts none none none)
+def onlyOne : Report := stated (facts none none (some one))
+def unsupported : Report := stated (facts (some one) (some three) none)
+def removeOnly : Path (List Report) (project Report Report (screen confirmed) [proposal, unsupported, blank, declined, invalid, onlyOne]) [onlyOne, blank, blank, declined, invalid, onlyOne] := refl
+def cited : Path Annotated (annotate confirmed proposal) (some (some (pair none (pair none (some (pair one (located 0 "Paste 1 was unrelated"))))))) := refl
+def unchanged : Text := "Paste 2 came from the old importer. The upgraded importer produced Paste 3."
+def separate : Path (List Report) [screen unchanged proposal, screen "Paste 1 was not unrelated." proposal, screen "Paste 3 was the old run. Paste 2 was the upgraded run." proposal] [stated (facts (some two) (some three) none), blank, blank] := refl
+def saved : Json := fieldAt (evidence (annotate "é. Paste 1 was unrelated." proposal)) "unrelated"
+def offsets : Path (List Json) [fieldAt saved "startByte", fieldAt saved "endByte", fieldAt saved "quote"] [jsonInt 4, jsonInt 25, jsonText "Paste 1 was unrelated"] := refl

@@ -1,0 +1,6 @@
+import "ground-spans.lang"
+import "frame-route.lang" (project)
+
+def pieces : Path (List Fragments) [clauses "é.  One, two and three.", clauses " a..b. a ", clauses "  ", clauses "x\ny\nz"] [[pair (pair 0 2) "é", pair (pair 5 8) "One", pair (pair 10 13) "two", pair (pair 18 23) "three"], [located 1 "a", located 4 "b", located 7 "a"], nil, [located 0 "x", located 2 "y", located 4 "z"]] := refl
+def polarity : Path (List Bool) (project Text Bool affirmative ["Paste 1 is old", "That was NOT Paste 2", "It isn't clear", "We can’t confirm", "Was Paste 3 upgraded?", "Possibly the old run", "No record", "If the new one is Paste 1", "Paste 3 is unrelated", "The earlier claim was wrong", "I deny that Paste 2 was upgraded"]) [true, false, false, false, false, false, false, false, true, false, false] := refl
+def scope : Path (List Fragments) [clauses "not X and Y. Z", clauses "Maybe X, Y", clauses "X but Y", clauses "X. X."] [[located 13 "Z"], nil, [located 0 "X", located 6 "Y"], [located 0 "X", located 3 "X"]] := refl
