@@ -1,0 +1,35 @@
+import "stated-verify.lang" (Fault, mismatch, reason)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-verify.lang" (checkFiles)
+import "migration-run.lang" (Mode, defaultMode, classicMode, modeName)
+import "ticket-files.lang" (publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def invented : Fault := pair "invented-dispute" (pair (pair "saved-separate-A-before" "oldAndUpgraded paste2 unrestricted") (pair "openRuns" "oldAndUpgraded paste2"))
+def flatten : Fault := pair "erased-dispute" (pair (pair "saved-separate-C-label" "saved-separate-A-label") (pair "oldAndUpgraded paste2" "openRuns"))
+def unrelated : Fault := pair "wrong-target" (pair (pair "saved-separate-E-corrected" "saved-separate-C-corrected") (pair "oldAndUpgraded paste1" "openRuns"))
+def narrow : Fault := pair "lost-constraint" (pair (pair "permitted-runs saved-separate-C-corrected" "permitted-runs saved-separate-A-corrected") (pair "omit" "keep"))
+def overlap : Fault := pair "unsupported-overlap" (pair (pair "saved-separate-D-before" "openRuns unrestricted") (pair "invalidHistory" "openRuns unrestricted"))
+def premature : Fault := pair "premature-citation" (pair (pair "π₂ (ask saved-separate-C-label)" "ready Paste paste2") (pair "held" "ready Paste"))
+def misattributed : Fault := pair "wrong-citation" (pair (pair "π₂ (ask saved-separate-C-corrected)" "ready Paste paste3") (pair "paste2" "paste3"))
+def misplaced : Fault := pair "wrong-column" (pair (pair "π₁ (ask saved-separate-C-corrected)" "ready (Attachment Assertion) (rightSlot, retain AlderV9)") (pair "leftSlot" "rightSlot"))
+def lowered : Fault := pair "wrong-literal" (pair (pair "π₁ (ask saved-separate-A-label)" "ready (Attachment Assertion) (leftSlot, retain alderv9)") (pair "AlderV9" "alderv9"))
+def faults : List Fault := [invented, flatten, unrelated, narrow, overlap, premature, misattributed, misplaced, lowered]
+
+def conflict : Mode -> Fault -> Text -> Bool := fun (mode : Mode) (bad : Fault) (s : Text) => every [contains "Type Error:" s, contains (reason (mismatch mode bad)) s, contains "disputes/{first bad}.rzk.fail (line " s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (mode : Mode) (bad : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict mode bad (asString out), contains "Checking #define {first bad}\n" (asString err), boolNot (contains "PANIC!" (asString err))]
+def proofFiles : List Bytes := [b"migrations/view.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk", b"probes/inference.rzk", b"selection/selection.rzk", b"disputes/bank.rzk", b"partial/readings.rzk", b"disputes/saved.rzk", b"disputes/routes-laws.rzk", b"partial/family.rzk", b"stated/plan.rzk", b"updates/history.rzk", b"partial/roles.rzk", b"stated/claims.rzk", b"disputes/compose.rzk", b"disputes/compose-laws.rzk", b"disputes/histories.rzk", b"disputes/binding.rzk", b"disputes/unrestricted.rzk", b"updates/change.rzk", b"disputes/events.rzk", b"disputes/states.rzk", b"disputes/steps-binding.rzk", b"partial/agreement.rzk", b"partial/transport.rzk", b"disputes/assertion.rzk", b"disputes/assertion-laws.rzk"]
+def negative : Mode -> Fault -> KeepGoing -> KeepGoing := fun (mode : Mode) (bad : Fault) => checkFiles (asString (modeName mode)) (first bad) (listAppend proofFiles [textToBytes "disputes/{first bad}.rzk.fail"]) (rejected mode bad)
+def proofs : Mode -> KeepGoing -> KeepGoing := fun (mode : Mode) (k : KeepGoing) => checkFiles (asString (modeName mode)) "dispute recognition" proofFiles accepted (fold (negative mode) k faults)
+def modes : List Mode := [defaultMode, classicMode]
+
+-- Only the frozen transcript is read. No replay entry can send requests.
+def artifact : Text -> Text -> Text -> Replay := fun (file name target : Text) => pair "dispute-{file}.lang" (pair name "disputes/{target}")
+def inputs : List Replay := [artifact "source" "catalog" "catalog.json", artifact "source" "bank" "bank.rzk", artifact "source" "certify" "routes-laws.rzk", artifact "source" "nbe" "orders.txt", artifact "source" "classic" "orders.txt", artifact "source" "save" "saved.rzk", artifact "reader" "requests" "requests.json"]
+def readings : List Replay := [artifact "archive" "audit" "audit.json", artifact "archive" "freeze" "histories.rzk", artifact "archive" "certify" "binding.rzk"]
+def snapshots : List Replay := [artifact "freeze" "plan" "steps.rzk", artifact "freeze" "nbe" "steps.txt", artifact "freeze" "classic" "steps.txt", artifact "freeze" "save" "states.rzk", artifact "freeze" "certify" "steps-binding.rzk"]
+def transfers : List Replay := [artifact "transfer" "plan" "queries.rzk", artifact "transfer" "nbe" "answers.txt", artifact "transfer" "classic" "answers.txt", artifact "score" "score" "results.json"]
+def comparisons : List Replay := listAppend inputs (listAppend readings (listAppend snapshots transfers))
+def done : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen comparisons))), pair "proofRuns" (jsonInt (natToInt (listLen modes))), pair "corruptionsRejected" (jsonInt (intMul (natToInt (listLen modes)) (natToInt (listLen faults))))])
+def verify : Entry := entryOf 16777216 0 (fold rebuild (fold proofs done modes) comparisons unit) cancel

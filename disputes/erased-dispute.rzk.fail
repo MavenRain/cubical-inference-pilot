@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The ordinary label preserves the dispute on Paste 2.
+#define erased-dispute : saved-separate-C-label
+  =_{History} saved-separate-A-label := refl

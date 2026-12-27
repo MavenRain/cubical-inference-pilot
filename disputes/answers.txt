@@ -1,0 +1,72 @@
+Computing NF for ask saved-together-A-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-together-A-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-together-A-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-together-B-before
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-together-B-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-together-B-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-together-C-before
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-together-C-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-together-C-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-together-D-before
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste3)
+Computing NF for ask saved-together-D-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-together-D-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-together-E-before
+(held (Σ (slot : Slot), Assertion), ready Paste paste1)
+Computing NF for ask saved-together-E-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-together-E-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-together-F-before
+(ready (Σ (slot : Slot), Assertion) (rightSlot, retain AlderV9), ready Paste paste3)
+Computing NF for ask saved-together-F-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-together-F-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-A-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-A-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-separate-A-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-separate-B-before
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-separate-B-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-separate-B-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-separate-C-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-C-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-C-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain AlderV9), ready Paste paste2)
+Computing NF for ask saved-separate-D-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-D-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-D-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-E-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-E-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-E-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-F-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-F-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask saved-separate-F-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)

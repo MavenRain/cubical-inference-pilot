@@ -1,0 +1,73 @@
+import "dispute-source.lang" (withCatalog)
+import "dispute-archive.lang" (Arm, Case, Batch, arms, method, history, stateJson, withBatch)
+import "dispute-reference.lang" (Gold, Expected, Key, target, known, named, compliant, correctHistory, namesTarget, falseAlarm, errors, withKey)
+import "dispute-grade.lang" (Grade, Review, Criterion, review, wanted, saved, comparison, difference, sameState, sameBasis, samePairs, rightFields, exact, count, losses, extras, outcomes)
+import "dispute-freeze.lang" (trialId, withStates, stages)
+import "dispute-reader.lang" (versions)
+import "dispute-transfer.lang" (freshTag, parseTrace)
+import "update-freeze.lang" (Archive)
+import "update-reference.lang" (targetJson, assignments)
+import "select-catalog.lang" (Catalog)
+import "stated-metrics.lang" (RoleCounts, plus)
+import "stated-claims.lang" (idJson)
+import "partial-transfer.lang" (Findings)
+import "partial-facts.lang" (references)
+import "partial-reference.lang" (advice)
+import "partial-metrics.lang" (summary)
+import "ticket-verify.lang" (KeepGoing)
+import "ticket-observe.lang" (contains)
+import "ticket-files.lang" (fail, collect, withText, publishJSON, cancel)
+import "update-sequence.lang" (Stage)
+import "probe-metrics.lang" (point)
+import "frame-route.lang" (project)
+import "checking.lang" (every, objectOf)
+
+def Reading : Type 0 := Prod Arm (Prod Gold Case)
+def Assessment : Type 0 := Prod Reading Review
+def Series : Type 0 := List Assessment
+def Run : Type 0 := Prod Arm Series
+def Study : Type 0 := List Run
+def Check : Type 0 := Reading -> Bool
+
+def fresh : Text -> Bool := fun (s : Text) => boolNot (contains (textLower freshTag) (textLower s))
+def prior : List Text := ["disputes/PROTOCOL.md", "disputes/key.json", "disputes/comments.json", "disputes/facts.txt", "disputes/pairing.json", "disputes/thread.md", "disputes/catalog.json", "disputes/bank.rzk", "disputes/routes-laws.rzk", "disputes/orders.txt", "disputes/saved.rzk", "disputes/requests.json", "disputes/compose.rzk", "disputes/compose-laws.rzk", "disputes/replies.jsonl", "disputes/audit.json", "disputes/histories.rzk", "disputes/binding.rzk", "disputes/unrestricted.rzk", "disputes/events.rzk", "disputes/steps.rzk", "disputes/steps.txt", "disputes/states.rzk", "disputes/steps-binding.rzk", "updates/change.rzk", "updates/history.rzk", "stated/roles.txt"]
+def checkFresh : Text -> KeepGoing -> KeepGoing := fun (path : Text) (k : KeepGoing) (_ : Unit) => withText path (fun (s : Text) => boolIf (fresh s) k (fun (_ : Unit) => fail "assertion present in {path}") unit)
+
+def goldFor : Reading -> Gold := fun (r : Reading) => first (second r)
+def sample : Reading -> Case := fun (r : Reading) => second (second r)
+def identity : Reading -> Text := fun (r : Reading) => first (sample r)
+def native : Check := fun (r : Reading) => compliant (first r) (goldFor r) (sample r)
+def contested : Check := fun (r : Reading) => known (target (goldFor r))
+def identified : Check := fun (r : Reading) => namesTarget (goldFor r) (history (first r) (sample r))
+def spurious : Check := fun (r : Reading) => falseAlarm (goldFor r) (history (first r) (sample r))
+def faithful : Check := fun (r : Reading) => correctHistory (first r) (goldFor r) (sample r)
+def mistakes : Reading -> RoleCounts := fun (r : Reading) => errors (first r) (goldFor r) (sample r)
+def goodReading : Check := fun (r : Reading) => every [faithful r, boolNot (spurious r), boolIf (contested r) (identified r) true, intEq (first (mistakes r)) 0]
+def tally : Check -> Series -> Int := fun (ok : Check) (xs : Series) => fold (fun (x : Assessment) (n : Int) => intAdd (point (ok (first x))) n) 0 xs
+def roleTotals : Series -> RoleCounts := fun (xs : Series) => fold (fun (x : Assessment) (n : RoleCounts) => plus (mistakes (first x)) n) (pair 0 0) xs
+def steps : Series -> Review := fun (xs : Series) => fold (fun (x : Assessment) (gs : Review) => listAppend (second x) gs) nil xs
+def firstStep : Criterion -> Review -> Option Text := fun (ok : Criterion) (gs : Review) => fold (fun (g : Grade) (rest : Option Text) => boolIf (ok g) rest (some (trialId (first g)))) none gs
+def failure : Assessment -> Option Text := fun (x : Assessment) => boolIf (goodReading (first x)) (firstStep exact (second x)) (some "{identity (first x)}-reading")
+def firstFailure : Series -> Option Text := fun (xs : Series) => fold (fun (x : Assessment) (rest : Option Text) => option rest (fun (s : Text) => some s) (failure x)) none xs
+-- Check the ordered identities as well as the scores. Repeating one
+-- successful stage must never conceal a missing observation.
+def sameIds : List Text -> List Text -> Bool := fun (a b : List Text) => textEq (jsonPrint (jsonArray (project Text Json jsonText a))) (jsonPrint (jsonArray (project Text Json jsonText b)))
+def scheduled : Arm -> Assessment -> Bool := fun (a : Arm) (x : Assessment) => boolAnd (textEq (method a) (method (first (first x)))) (sameIds (project Stage Text (fun (s : Stage) => trialId (pair a (pair (identity (first x)) s))) stages) (project Grade Text (fun (g : Grade) => trialId (first g)) (second x)))
+def uniform : Series -> Bool := fun (xs : Series) => option false (fun (x : Assessment) => every (project Assessment Bool (scheduled (first (first x))) xs)) (listGet xs 0)
+def passed : Series -> Bool := fun (xs : Series) => every [sameIds versions (project Assessment Text (fun (x : Assessment) => identity (first x)) xs), uniform xs, option true (fun (_ : Text) => false) (firstFailure xs)]
+def display : Option Text -> Json := option jsonNull jsonText
+def Entries : Type 0 := List (Prod Text Json)
+def readingTotals : Series -> RoleCounts -> Entries := fun (xs : Series) (n : RoleCounts) => ([pair "cases" (jsonInt (natToInt (listLen xs))), pair "promptMatches" (jsonInt (tally native xs)), pair "disputes" (jsonInt (tally contested xs)), pair "identified" (jsonInt (tally identified xs)), pair "falseDisputes" (jsonInt (tally spurious xs)), pair "invented" (jsonInt (first n)), pair "omitted" (jsonInt (second n)), pair "exactHistories" (jsonInt (tally faithful xs)), pair "firstFailure" (display (firstFailure xs)), pair "passed" (jsonBool (passed xs))])
+def stepTotals : Review -> Entries := fun (gs : Review) => ([pair "steps" (jsonInt (natToInt (listLen gs))), pair "exactStates" (jsonInt (count sameState gs)), pair "exactBases" (jsonInt (count sameBasis gs)), pair "exactSets" (jsonInt (count samePairs gs)), pair "correctFields" (jsonInt (count rightFields gs)), pair "exactSteps" (jsonInt (count exact gs)), pair "lostPairs" (jsonInt (losses gs)), pair "extraPairs" (jsonInt (extras gs)), pair "fields" (summary (outcomes gs)), pair "firstStepFailure" (display (firstStep exact gs)), pair "firstFieldFailure" (display (firstStep rightFields gs))])
+def totals : Series -> Json := fun (xs : Series) => objectOf (listAppend (readingTotals xs (roleTotals xs)) (stepTotals (steps xs)))
+def row : Grade -> Prod Text Json := fun (g : Grade) => pair (trialId (first g)) (objectOf [pair "expected" (targetJson (wanted g)), pair "expectedBasis" (assignments (second (first (second g)))), pair "observed" (stateJson (saved g)), pair "answers" (advice (second (comparison g))), pair "exactState" (jsonBool (sameState g)), pair "exactBasis" (jsonBool (sameBasis g)), pair "exactSet" (jsonBool (samePairs g)), pair "correctFields" (jsonBool (rightFields g)), pair "lost" (assignments (first (difference g))), pair "extra" (references (second (difference g)))])
+def reading : Reading -> Prod Text Json := fun (r : Reading) => pair (identity r) (objectOf [pair "expectedPaste" (idJson (target (goldFor r))), pair "identifiedPaste" (idJson (named (history (first r) (sample r)))), pair "promptMatch" (jsonBool (native r)), pair "exactHistory" (jsonBool (faithful r)), pair "invented" (jsonInt (first (mistakes r))), pair "omitted" (jsonInt (second (mistakes r))), pair "passed" (jsonBool (goodReading r))])
+def byArm : Run -> Prod Text Json := fun (r : Run) => pair (method (first r)) (objectOf [pair "totals" (totals (second r)), pair "readings" (objectOf (project Assessment (Prod Text Json) (fun (x : Assessment) => reading (first x)) (second r))), pair "steps" (objectOf (project Grade (Prod Text Json) row (steps (second r))))])
+def results : Study -> Json := fun (rs : Study) => objectOf (cons (pair "tag" (jsonText freshTag)) (project Run (Prod Text Json) byArm rs))
+
+def lookup : Batch -> Text -> Option Case := fun (b : Batch) (id : Text) => fold (fun (c : Case) (rest : Option Case) => boolIf (textEq id (first c)) (some c) rest) none b
+def assess : Catalog -> Batch -> Archive -> Findings -> Arm -> Expected -> Option Assessment := fun (c : Catalog) (b : Batch) (rs : Archive) (xs : Findings) (a : Arm) (e : Expected) => bind (lookup b (first e)) (fun (v : Case) => bind (review c (second e) rs xs a (first e)) (fun (gs : Review) => some (pair (pair a (pair (second e) v)) gs)))
+def run : Catalog -> Batch -> Key -> Archive -> Findings -> Arm -> Option Run := fun (c : Catalog) (b : Batch) (k : Key) (rs : Archive) (xs : Findings) (a : Arm) => bind (collect Expected Assessment (assess c b rs xs a) k) (fun (ys : Series) => some (pair a ys))
+def evaluate : Catalog -> Batch -> Key -> Archive -> Text -> Script ExitCode := fun (c : Catalog) (b : Batch) (k : Key) (rs : Archive) (s : Text) => option (fail "incomplete dispute results") (fun (study : Study) => publishJSON (results study)) (bind (parseTrace s) (fun (xs : Findings) => collect Arm Run (run c b k rs xs) arms))
+def checked : KeepGoing := fun (_ : Unit) => withCatalog (fun (c : Catalog) => withBatch (fun (b : Batch) => withKey (fun (k : Key) => withStates (fun (rs : Archive) => withText "disputes/answers.txt" (evaluate c b k rs)))))
+def score : Entry := entryOf 8388608 0 (fold checkFresh checked prior unit) cancel

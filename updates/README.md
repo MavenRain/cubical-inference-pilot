@@ -96,5 +96,8 @@ record. The result depends on that rule. It does not establish that
 a model can recognize a dispute or a correction in unfamiliar text.
 No model ran and no original issue text was needed for this replay.
 
+The [dispute recognition study](../disputes/README.md) tests whether
+separate readings can recover the target from the comments themselves.
+
 [Results by step](results.json) · [Offline replay](REPLAY.md) ·
-[Next test](../ROADMAP.md#current-experiment)
+[Current experiment](../ROADMAP.md#current-experiment)

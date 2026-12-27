@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- Only Paste 2 is confirmed as upgraded.
+#define wrong-citation : second (ask saved-separate-C-corrected)
+  =_{Checked Paste} ready Paste paste3 := refl

@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The independent claims in D cannot be reconciled.
+#define unsupported-overlap : saved-separate-D-before
+  =_{History} openRuns unrestricted := refl

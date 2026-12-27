@@ -1,0 +1,50 @@
+import "dispute-score.lang"
+import "dispute-grade.lang" (Grade, Reference, rightFields)
+import "dispute-freeze.lang" (stages)
+import "dispute-reader.lang" (versions)
+import "update-sequence.lang" (Stage, label, corrected)
+import "update-state.lang" (opened)
+import "select-pair.lang" (three, p12)
+import "migration-baseline.lang" (leftSlot)
+import "dispute-reference.lang" (Gold, gold, noFacts, old, upgrade, aside)
+import "dispute-archive.lang" (joint, separate, Case)
+import "dispute-grade-laws.lang" (trueHold, premature, discarded)
+import "stated-claims.lang" (stated, declined)
+import "stated-metrics.lang" (RoleCounts)
+import "select-pair.lang" (one, two)
+import "partial-facts.lang" (facts)
+import "checking.lang" (fieldAt)
+import "frame-route.lang" (project)
+
+def key : Gold := gold (facts (some two) none (some one)) (upgrade two) (some two) aside
+def replies : Case := pair "C" (pair declined (pair (stated (first (first key))) (stated (upgrade two))))
+def together : Reading := pair joint (pair key replies)
+def split : Reading := pair separate (pair key replies)
+def unsupported : Case := pair "B" (pair (stated noFacts) (pair (stated (old one)) (stated (upgrade one))))
+def alarm : Reading := pair separate (pair (gold noFacts noFacts none noFacts) unsupported)
+def nativeAndDecision : Path (List Bool) [native together, native split, identified together, identified split, goodReading together, goodReading split, spurious alarm, goodReading alarm] [true, true, false, true, false, true, true, false] := refl
+def sequence : Series := [pair together [trueHold], pair alarm [premature], pair split [discarded]]
+def errorsCounted : Path (Prod RoleCounts (List Int)) (pair (roleTotals sequence) [tally identified sequence, tally spurious sequence, tally native sequence]) (pair (pair 2 3) [1, 1, 2]) := refl
+def order : Path (List (Option Text)) [firstFailure sequence, firstFailure [pair split [discarded]], firstFailure [pair split [trueHold]], firstStep rightFields [trueHold, discarded, premature]] [some "C-reading", some "separate-C-label", none, some "separate-C-label"] := refl
+def observed : Json := totals sequence
+def measures : Path (List Json) [fieldAt observed "identified", fieldAt observed "falseDisputes", fieldAt observed "invented", fieldAt observed "omitted", fieldAt observed "exactSteps", fieldAt observed "passed"] [jsonInt 1, jsonInt 1, jsonInt 2, jsonInt 3, jsonInt 1, jsonBool false] := refl
+def freshness : Path (List Bool) [fresh "unrelated", fresh "AlderV9", fresh "value alderv9"] [true, false, false] := refl
+
+-- A true joint conclusion can still depend on an invented claim.
+-- Each separate response is scored against the comment it saw.
+def actual : Gold := gold (old one) (upgrade two) none (facts (some one) (some two) none)
+def filled : Case := pair "B" (pair declined (pair (stated (facts (some one) (some two) none)) (stated (upgrade two))))
+def cross : Reading := pair separate (pair actual filled)
+def noCreditForGuessing : Path (Prod RoleCounts (Prod Bool Bool)) (pair (mistakes cross) (pair (faithful cross) (goodReading cross))) (pair (pair 1 0) (pair true false)) := refl
+
+-- Repeat a compatible fixture across the schedule to exercise a
+-- positive decision and detect a duplicated case or missing stage.
+def correctPair : Reference := pair (pair none (pair [pair one (pair two three)] (pair (some leftSlot) (some two)))) [pair one (pair two three)]
+def successful : Text -> Stage -> Grade := fun (id : Text) (s : Stage) => pair (pair separate (pair id s)) (pair correctPair (pair (opened [p12]) (pair (some leftSlot) (some two))))
+def good : Text -> Assessment := fun (id : Text) => pair (pair separate (pair actual (pair id (pair declined (pair (stated (old one)) (stated (upgrade two))))))) (project Stage Grade (successful id) stages)
+def perfect : Series := project Text Assessment good versions
+def rest : Series := project Text Assessment good ["B", "C", "D", "E", "F"]
+def missing : Assessment := pair (first (good "A")) (project Stage Grade (successful "A") [label, corrected])
+def repeated : Assessment := pair (first (good "A")) (project Stage Grade (successful "A") [label, label, corrected])
+def shortcut : Assessment := pair cross (second (good "B"))
+def decision : Path (List Bool) [passed perfect, passed rest, passed (cons missing rest), passed (cons repeated rest), passed (cons (good "B") rest), passed (cons (good "A") (cons shortcut (project Text Assessment good ["C", "D", "E", "F"])))] [true, false, false, false, false, false] := refl
