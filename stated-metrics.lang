@@ -1,0 +1,34 @@
+import "stated-reader.lang" (Reader)
+import "stated-claims.lang" (Report, alternatives, reportJson, idJson)
+import "stated-reference.lang" (pairAnswer, completions)
+import "partial-reference.lang" (Assignment, orderedIds)
+import "partial-facts.lang" (Facts, Known, facts)
+import "select-pair.lang" (Block, PairId, idArray)
+import "probe-metrics.lang" (point)
+import "frame-route.lang" (project)
+import "checking.lang" (every)
+
+def Judgment : Type 0 := Prod (Option Facts) Report
+def RoleCounts : Type 0 := Prod Int Int
+def PairLoss : Type 0 := Prod (List Assignment) (List PairId)
+
+def known : Known -> Bool := option false (fun (_ : Block) => true)
+def asserted : Option Facts -> Facts := option (facts none none none) (fun (f : Facts) => f)
+def reported : Report -> Facts := option (facts none none none) asserted
+def oneRole : Known -> Known -> RoleCounts := fun (want got : Known) => boolIf (textEq (jsonPrint (idJson want)) (jsonPrint (idJson got))) (pair 0 0) (pair (point (known got)) (point (known want)))
+def plus : RoleCounts -> RoleCounts -> RoleCounts := fun (a b : RoleCounts) => pair (intAdd (first a) (first b)) (intAdd (second a) (second b))
+def differences : Facts -> Facts -> RoleCounts := fun (f g : Facts) => plus (oneRole (first f) (first g)) (plus (oneRole (first (second f)) (first (second g))) (oneRole (second (second f)) (second (second g))))
+def roles : Judgment -> RoleCounts := fun (j : Judgment) => differences (asserted (first j)) (reported (second j))
+def sameReport : Report -> Report -> Bool := fun (r s : Report) => textEq (jsonPrint (reportJson r)) (jsonPrint (reportJson s))
+def exactClaims : Judgment -> Bool := fun (j : Judgment) => sameReport (some (first j)) (second j)
+def nativeMatch : Reader -> Judgment -> Bool := either (fun (_ : Unit) (j : Judgment) => sameReport (pairAnswer (first j)) (second j)) (fun (_ : Unit) => exactClaims)
+
+-- Compare the reference bijections with the independently filtered pairs.
+def different : Assignment -> PairId -> Bool := fun (a : Assignment) (p : PairId) => boolNot (textEq (jsonPrint (orderedIds a)) (jsonPrint (idArray p)))
+def excluded : List PairId -> Assignment -> Bool := fun (ps : List PairId) (a : Assignment) => every (project PairId Bool (different a) ps)
+def added : List Assignment -> PairId -> Bool := fun (xs : List Assignment) (p : PairId) => every (project Assignment Bool (fun (a : Assignment) => different a p) xs)
+def delta : List Assignment -> List PairId -> PairLoss := fun (xs : List Assignment) (ps : List PairId) => pair (filter (excluded ps) xs) (filter (added xs) ps)
+def pairLoss : Judgment -> PairLoss := fun (j : Judgment) => delta (completions (first j)) (alternatives (second j))
+def valid : Report -> Bool := option false (fun (_ : Option Facts) => true)
+def noLoss : PairLoss -> Bool := fun (d : PairLoss) => boolAnd (intEq (natToInt (listLen (first d))) 0) (intEq (natToInt (listLen (second d))) 0)
+def exactSet : Judgment -> Bool := fun (j : Judgment) => boolAnd (valid (second j)) (noLoss (pairLoss j))

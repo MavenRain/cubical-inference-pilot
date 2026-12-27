@@ -1,0 +1,7 @@
+import "stated-source.lang"
+import "select-catalog.lang" (Catalog, table)
+import "select-catalog-laws.lang" (issue, expected, swap)
+import "probe-freeze.lang" (core)
+
+def provenance : Path (List (Option Catalog)) [grounded issue (table expected), grounded issue (table swap), grounded (textReplace "a,b" "a,c" issue) (table expected)] [some expected, none, none] := refl
+def currentBank : Path (List Bytes) inference (listAppend core [b"probes/inference.rzk", b"selection/selection.rzk", b"stated/bank.rzk", b"partial/readings.rzk"]) := refl

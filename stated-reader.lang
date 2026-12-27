@@ -1,0 +1,37 @@
+import "ticket-reader.lang" (enabled, Stop, afterWrite)
+import "probe-reader.lang" (reserve, untried)
+import "select-reader.lang" (question, nonempty, ask)
+import "local-model.lang" (Reply, availableHost)
+import "ticket-files.lang" (fieldsOnly, withText, withJson, fail, publishJSON, say, cancel)
+import "checking.lang" (objectOf, every, strField)
+import "frame-route.lang" (project, unique)
+
+def Reader : Type 0 := Sum Unit Unit
+def pairReader : Reader := inl unit
+def rolesReader : Reader := inr unit
+def Query : Type 0 := Prod Reader Text
+def versions : List Text := ["A", "B", "C", "D", "E", "F"]
+
+def tag : Reader -> Text := either (fun (_ : Unit) => "pair") (fun (_ : Unit) => "roles")
+def label : Reader -> Text -> Text := fun (r : Reader) (id : Text) => "{tag r}-{id}"
+def nameOf : Query -> Text := fun (q : Query) => label (first q) (second q)
+def queries : List Query := fold (fun (id : Text) (rest : List Query) => cons (pair pairReader id) (cons (pair rolesReader id) rest)) nil versions
+def names : List Text := project Query Text nameOf queries
+def promptFor : Text -> Text -> Reader -> Text := fun (p r : Text) => either (fun (_ : Unit) => p) (fun (_ : Unit) => r)
+def makeRequest : Text -> Text -> Text -> Json -> Query -> Prod Text Json := fun (p r post : Text) (j : Json) (q : Query) => pair (nameOf q) (second (question (promptFor p r (first q)) post j (second q)))
+def requestsFor : Text -> Text -> Text -> Json -> Json := fun (p r post : Text) (j : Json) => objectOf (project Query (Prod Text Json) (makeRequest p r post j) queries)
+def valid : Text -> Text -> Text -> Json -> Bool := fun (p r post : Text) (j : Json) => every [nonempty p, nonempty r, boolNot (textEq p r), nonempty post, fieldsOnly versions j, unique (project Text Text (strField j) versions), every (project Text Bool nonempty (project Text Text (strField j) versions))]
+def prepare : (Json -> Script ExitCode) -> Text -> Text -> Text -> Json -> Script ExitCode := fun (k : Json -> Script ExitCode) (p r post : Text) (j : Json) => boolIf (valid p r post j) k (fun (_ : Json) => fail "role study inputs") (requestsFor p r post j)
+def withRequests : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => withText "selection/prompt.txt" (fun (p : Text) => withText "stated/roles.txt" (fun (r : Text) => withText "stated/thread.md" (fun (post : Text) => withJson "stated/comments.json" (prepare k p r post))))
+def requests : Entry := entryOf 262144 0 (withRequests publishJSON) cancel
+
+-- A reserved request stays consumed if generation is interrupted.
+def reserveOne : Json -> Text -> Stop -> Text -> Script ExitCode := fun (j : Json) (id : Text) (next : Stop) (_ : Text) => reserve "stated/.attempt-{id}" (ask j id next)
+def dispatch : Json -> Text -> Stop -> Stop := fun (j : Json) (id : Text) (next : Stop) (_ : Unit) => scriptBind Reply ExitCode availableHost (resultCase Text Text (Script ExitCode) fail (reserveOne j id next))
+def send : Json -> List Text -> Stop := fun (j : Json) (ids : List Text) => fold (dispatch j) (fun (_ : Unit) => scriptPure ExitCode (exitCodeOf 0)) ids
+def start : Json -> Script ExitCode := fun (j : Json) => send j names unit
+def restart : Json -> Script ExitCode := fun (j : Json) => withText "stated/.prefix.jsonl" (fun (s : Text) => option (fail "invalid role prefix") (fun (ids : List Text) => scriptBind ExitCode ExitCode (say s (exitCodeOf 0)) (afterWrite (send j ids))) (untried names s))
+def frozen : (Json -> Script ExitCode) -> Json -> Script ExitCode := fun (k : Json -> Script ExitCode) (j : Json) => withText "stated/requests.json" (fun (s : Text) => boolIf (textEq s "{jsonPrint j}\n") k (fun (_ : Json) => fail "changed request") j)
+def live : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (enabled args) (fun (_ : Unit) => withRequests (frozen k)) (fun (_ : Unit) => fail "expected live") unit)
+def capture : Entry := entryOf 16777216 0 (live start) cancel
+def resume : Entry := entryOf 16777216 0 (live restart) cancel

@@ -1,0 +1,11 @@
+import "stated-reader.lang"
+import "probe-reader.lang" (untried)
+import "checking.lang" (objectOf, strField, fieldAt, intField)
+
+def comments : Json := objectOf [pair "A" (jsonText "a"), pair "B" (jsonText "b"), pair "C" (jsonText "c"), pair "D" (jsonText "d"), pair "E" (jsonText "e"), pair "F" (jsonText "f")]
+def orderLaw : Path (List Text) names ["pair-A", "roles-A", "pair-B", "roles-B", "pair-C", "roles-C", "pair-D", "roles-D", "pair-E", "roles-E", "pair-F", "roles-F"] := refl
+def sample : Json := requestsFor "pair\n" "facts\n" "issue\n" comments
+def prompts : Path (Prod Text (Prod Text Int)) (pair (strField (fieldAt sample "pair-A") "prompt") (pair (strField (fieldAt sample "roles-F") "prompt") (intField (fieldAt (fieldAt sample "roles-C") "options") "seed"))) (pair "pair\n\nissue\n\n### Maintainer follow-up\n\na\n" (pair "facts\n\nissue\n\n### Maintainer follow-up\n\nf\n" 11)) := refl
+def admissible : Path (List Bool) [valid "p" "r" "post" comments, valid "p" "p" "post" comments, valid "" "r" "post" comments, valid "p" "" "post" comments, valid "p" "r" "" comments, valid "p" "r" "post" (objectOf nil)] [true, false, false, false, false, false] := refl
+def expired : Text := "\{\"error\":\"request-timeout\",\"id\":\"pair-A\"}\n"
+def noRepeat : Path (List (Option (List Text))) [untried ["pair-A", "roles-A"] expired, untried ["pair-A", "roles-A"] (textConcat expired expired), untried ["roles-A", "pair-A"] expired] [some ["roles-A"], none, none] := refl
