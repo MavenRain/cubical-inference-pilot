@@ -1,0 +1,11 @@
+#lang rzk-1
+
+-- Independently observe a specific disagreement in the substituted route.
+#define left-log (q : Checked Migration) : Checked Claim :=
+  bind Migration Claim q (\ p -> ready Claim (after p leftSlot))
+
+#define substituted-log : left-log (ready Migration (route preserve))
+  =_{Checked Claim} ready Claim (says ivy) := refl
+
+#define wrong-log : left-log (infer (observed ab ba))
+  =_{Checked Claim} ready Claim (says ivy) := refl

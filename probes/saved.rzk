@@ -1,0 +1,18 @@
+#lang rzk-1
+
+#define parser-P01 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
+#define parser-P02 : Checked Migration := held Migration
+#define parser-P03 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ivy) (says ash)))
+#define parser-P04 : Checked Migration := held Migration
+#define parser-P05 : Checked Migration := held Migration
+#define parser-P06 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
+#define parser-P07 : Checked Migration := held Migration
+#define parser-P08 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ivy) (says ash)))
+#define qwen-P01 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
+#define qwen-P02 : Checked Migration := held Migration
+#define qwen-P03 : Checked Migration := held Migration
+#define qwen-P04 : Checked Migration := held Migration
+#define qwen-P05 : Checked Migration := held Migration
+#define qwen-P06 : Checked Migration := held Migration
+#define qwen-P07 : Checked Migration := held Migration
+#define qwen-P08 : Checked Migration := held Migration

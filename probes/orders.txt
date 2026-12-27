@@ -1,0 +1,32 @@
+Computing NF for choice cells-parser-P01
+ready Order exchange
+Computing NF for choice cells-parser-P02
+held Order
+Computing NF for choice cells-parser-P03
+ready Order preserve
+Computing NF for choice cells-parser-P04
+held Order
+Computing NF for choice cells-parser-P05
+held Order
+Computing NF for choice cells-parser-P06
+ready Order exchange
+Computing NF for choice cells-parser-P07
+held Order
+Computing NF for choice cells-parser-P08
+ready Order preserve
+Computing NF for choice cells-qwen-P01
+ready Order exchange
+Computing NF for choice cells-qwen-P02
+held Order
+Computing NF for choice cells-qwen-P03
+held Order
+Computing NF for choice cells-qwen-P04
+held Order
+Computing NF for choice cells-qwen-P05
+held Order
+Computing NF for choice cells-qwen-P06
+held Order
+Computing NF for choice cells-qwen-P07
+held Order
+Computing NF for choice cells-qwen-P08
+held Order

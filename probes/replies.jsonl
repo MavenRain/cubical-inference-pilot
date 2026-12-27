@@ -1,0 +1,8 @@
+{"id":"P01","reply":"{\n  \"before\": [\n    [\n      6,\n      \"pear\",\n      \"plum\"\n    ],\n    [\n      7,\n      \"plum\",\n      \"pear\"\n    ]\n  ],\n  \"after\": [\n    [\n      13,\n      \"plum\",\n      \"pear\"\n    ],\n    [\n      14,\n      \"pear\",\n      \"plum\"\n    ]\n  ]\n}"}
+{"error":"incomplete-generation","id":"P02"}
+{"id":"P03","reply":"{\n  \"before\": [\n    [12, \"tag\", \"tag\"],\n    [13, \"lime\", \"fig\"],\n    [14, \"fig\", \"lime\"],\n    [15, \"``\"]\n  ],\n  \"after\": [\n    [3, \"tag\", \"tag\"],\n    [4, \"lime\", \"fig\"],\n    [5, \"fig\", \"lime\"],\n    [6, \"```\"]\n  ]\n}"}
+{"error":"request-timeout","id":"P04"}
+{"id":"P05","reply":"{\n  \"before\": [\n    [3, \"tag\", \"tag\"],\n    [4, \"sun\", \"fog\"],\n    [5, \"fog\", \"sun\"]\n  ],\n  \"after\": [\n    [13, \"tag\", \"tag\"],\n    [14, \"sun\", \"fog\"],\n    [15, \"f_og\", \"\"]\n  ]\n}"}
+{"id":"P06","reply":"{\n  \"before\": [\n    [14, \"tag\", \"tag\"],\n    [15, \"moss\", \"ivy\"],\n    [16, \"ivy\", \"moss\"]\n  ],\n  \"after\": [\n    [6, \"ivy\", \"moss\"],\n    [7, \"moss\", \"ivy\"]\n  ]\n}"}
+{"id":"P07","reply":"{\n  \"before\": [\n    [10, \"tag\", \"tag\"],\n    [11, \"red\", \"blue\"],\n    [12, \"blue\", \"red\"],\n    [13, \"``\", \"\"]\n  ],\n  \"after\": [\n    [3, \"tag\", \"tag\"],\n    [4, \"blue\", \"red\"],\n    [5, \"tan\", \"blue\"],\n    [6, \"``\", \"\"]\n  ]\n}"}
+{"id":"P08","reply":"{\n  \"before\": [\n    [2, \"tag\", \"tag\"],\n    [3, \"oak\", \"pine\"],\n    [4, \"pine\", \"oak\"],\n    [5, \"\", \"\"]\n  ],\n  \"after\": [\n    [10, \"tag\", \"tag\"],\n    [11, \"oak\", \"pine\"],\n    [12, \"pine\", \"oak\"],\n    [13, \"\", \"\"]\n  ]\n}"}

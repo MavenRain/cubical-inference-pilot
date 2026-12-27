@@ -1,0 +1,27 @@
+import "probe-source.lang" (SourceSpan, Citation, Reading, Observation, citations)
+import "probe-encode.lang" (Attempt)
+import "migration-score.lang" (Decision, Review, correctMove, correctHold, misplaced, missed, invented, tally)
+import "checking.lang" (every, objectOf)
+import "frame-route.lang" (project)
+
+def Matches : Type 0 := Prod Int Int
+def Extraction : Type 0 := Prod Matches Bool
+def PlacementCounts : Type 0 := Prod (Prod Int Int) (Prod Int Int)
+def Measurement : Type 0 := Prod Extraction Decision
+
+def point : Bool -> Int := fun (b : Bool) => boolIf b 1 0
+def sameSpan : SourceSpan -> SourceSpan -> Bool := fun (x y : SourceSpan) => every [intEq (first x) (first y), intEq (first (second x)) (first (second y)), intEq (second (second x)) (second (second y))]
+def match : Citation -> Citation -> Matches := fun (x y : Citation) => pair (point (textEq (second x) (second y))) (point (sameSpan (first x) (first y)))
+def plus : Matches -> Matches -> Matches := fun (a b : Matches) => pair (intAdd (first a) (first b)) (intAdd (second a) (second b))
+def zero : Matches := pair 0 0
+def addCitation : List Citation -> Citation -> (Int -> Matches) -> Int -> Matches := fun (expected : List Citation) (x : Citation) (rest : Int -> Matches) (i : Int) => plus (option zero (match x) (bind (intToNat i) (fun (k : Nat) => listGet expected k))) (rest (intAdd i 1))
+def matchedCells : Observation -> Observation -> Matches := fun (expected actual : Observation) => fold (addCitation (citations expected)) (fun (_ : Int) => zero) (citations actual) 0
+def extraction : Observation -> Attempt -> Extraction := fun (expected : Observation) (x : Attempt) => pair (option zero (matchedCells expected) (first x)) (option false (fun (_ : Observation) => true) (second x))
+
+def Totals : Type 0 := Prod Matches (Prod Matches Int)
+def whole : Matches -> Matches := fun (m : Matches) => pair (point (intEq (first m) 8)) (point (intEq (second m) 8))
+def add : Extraction -> Totals -> Totals := fun (x : Extraction) (s : Totals) => pair (plus (first x) (first s)) (pair (plus (whole (first x)) (first (second s))) (intAdd (point (second x)) (second (second s))))
+def extractionTotals : List Extraction -> Totals := fun (xs : List Extraction) => fold add (pair zero (pair zero 0)) xs
+
+-- A wrong column misses the required placement and emits a false one.
+def placements : Review -> PlacementCounts := fun (xs : Review) => pair (pair (tally xs correctMove) (tally xs correctHold)) (pair (intAdd (tally xs missed) (tally xs misplaced)) (intAdd (tally xs invented) (tally xs misplaced)))

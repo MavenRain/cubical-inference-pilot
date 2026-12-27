@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The test result is correct, but the stored migration was substituted.
+#define wrong-witness : Witness (observed ab ba) :=
+  (route preserve , ((exchange , (refl , refl)) , refl))

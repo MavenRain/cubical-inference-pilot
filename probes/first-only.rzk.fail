@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- Row one exchanges. Row two stays put. No fixed order fits both.
+#define first-only : Witness (observed ab (grid v1 v0 v1 v0)) :=
+  (route exchange , ((exchange , (refl , refl)) , refl))
