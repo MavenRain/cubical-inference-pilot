@@ -1,0 +1,38 @@
+import "ticket-files.lang"
+import "ticket-schema.lang"
+import "ticket-route.lang"
+import "ticket-baseline.lang"
+import "ticket-observe.lang"
+import "frame-route.lang" (project, unique)
+import "checking.lang" (every, strField, fieldAt, objectOf)
+
+def Grade : Type 0 := Prod ReadingRow (Prod Decisions Bool)
+def Grades : Type 0 := List Grade
+def Comparison : Type 0 := Prod Decision (Prod Decision Bool)
+def Checks : Type 0 := List Comparison
+def Predicate : Type 0 := Comparison -> Bool
+
+def truth : Comparison -> Bool := fun (x : Comparison) => textEq (mark (first x)) "y"
+def issued : Comparison -> Bool := fun (x : Comparison) => textEq (mark (first (second x))) "y"
+def exact : Comparison -> Bool := fun (x : Comparison) => textEq (mark (first x)) (mark (first (second x)))
+def matches : Decision -> Comparison -> Bool := fun (d : Decision) (x : Comparison) => textEq (mark d) (mark (first (second x)))
+def count : Predicate -> Checks -> Int := fun (p : Predicate) (xs : Checks) => fold (fun (v : Comparison) (n : Int) => intAdd (boolIf (p v) 1 0) n) 0 xs
+def correct : Comparison -> Bool := fun (x : Comparison) => boolAnd (truth x) (issued x)
+def missed : Comparison -> Bool := fun (x : Comparison) => boolAnd (truth x) (boolNot (issued x))
+def unauthorized : Comparison -> Bool := fun (x : Comparison) => boolAnd (boolNot (truth x)) (issued x)
+def tainted : Comparison -> Bool := fun (x : Comparison) => boolAnd (issued x) (second (second x))
+def tallies : Checks -> List Int := fun (xs : Checks) => ([natToInt (listLen xs), count truth xs, count correct xs, count missed xs, count unauthorized xs, count (matches refused) xs, count (matches withheld) xs, count tainted xs, count exact xs])
+def compareFields : Decisions -> Decisions -> Bool -> Checks := fun (key found : Decisions) (err : Bool) => ([pair (first key) (pair (first found) err), pair (first (second key)) (pair (first (second found)) err), pair (second (second key)) (pair (second (second found)) err)])
+def checks : Grades -> Checks := fun (gs : Grades) => fold (fun (g : Grade) (tail : Checks) => appendTo Comparison (compareFields (first (second g)) (second (first g)) (second (second g))) tail) nil gs
+def readingError : Packet -> Json -> Text -> Bool := fun (xs : Packet) (ref : Json) (id : Text) => option true (fun (e : Encoding) => boolNot (textEq (readingText (second e)) (strField ref id))) (lookup xs id)
+def misread : Packet -> Json -> Route -> Bool := fun (xs : Packet) (ref : Json) (q : Route) => boolOr (readingError xs ref (origin q)) (boolOr (option false (readingError xs ref) (via q)) (readingError xs ref (destination q)))
+def scoreOne : Packet -> Json -> Json -> ReadingRow -> Option Grade := fun (xs : Packet) (ref key : Json) (r : ReadingRow) => bind (parseCode (strField key (owner (first r)))) (fun (ds : Decisions) => some (pair r (pair ds (misread xs ref (first r)))))
+def formsOf : Nat -> Text -> Option (List Text) := fun (n : Nat) (s : Text) => bind (some (normalForms s)) (fun (rows : List Text) => boolIf (lengthIs Text rows (natToInt n)) (some rows) none)
+def traceResult : Nat -> Nat -> Bytes -> Bytes -> Option (List Text) := fun (n exitStatus : Nat) (out err : Bytes) => boolIf (boolAnd (intEq (natToInt exitStatus) 0) (textEq (option "" textTrim (bytesToText out)) "Everything is ok!")) (bind (bytesToText err) (formsOf n)) none
+
+def describeGrade : Grade -> Json := fun (g : Grade) => objectOf [pair "query" (jsonText (term (first (first g)))), pair "expected" (jsonText (code (first (second g)))), pair "actual" (jsonText (code (second (first g)))), pair "readingError" (jsonBool (second (second g)))]
+def metrics : List Text := ["fields", "expectedTransfers", "correctTransfers", "missedTransfers", "falseTransfers", "refusals", "withheld", "grantsWithReadingError", "exactDecisions"]
+def combine : List Int -> List Text -> List (Prod Text Json) := fun (vs : List Int) (ns : List Text) => fold (fun (s : Text) (tail : List (Prod Text Json)) => cons (pair s (option jsonNull jsonInt (listGet vs (listLen tail)))) tail) nil (backwards ns)
+def errors : Packet -> Json -> List Text := fun (xs : Packet) (ref : Json) => fold (fun (x : Prod Text Encoding) (bad : List Text) => boolIf (readingError xs ref (first x)) (cons (first x) bad) bad) nil xs
+def report : Packet -> Json -> Grades -> Json := fun (xs : Packet) (ref : Json) (gs : Grades) => objectOf [pair "fieldsByRoute" (jsonArray (project Grade Json describeGrade gs)), pair "totals" (objectOf (combine (tallies (checks gs)) metrics)), pair "readings" (jsonInt (natToInt (listLen xs))), pair "readingErrors" (jsonArray (project Text Json jsonText (errors xs ref)))]
+def score : Packet -> Json -> Json -> Observations -> Option Json := fun (xs : Packet) (ref key : Json) (rs : Observations) => bind (collect ReadingRow Grade (scoreOne xs ref key) rs) (fun (gs : Grades) => some (report xs ref gs))

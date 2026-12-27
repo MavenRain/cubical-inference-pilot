@@ -1,0 +1,36 @@
+import "ticket-files.lang"
+import "ticket-schema.lang"
+import "ticket-route.lang"
+import "ticket-baseline.lang"
+import "checking.lang" (every, fieldAt, strField, objectOf)
+import "frame-route.lang" (project, has)
+
+def ReadingRow : Type 0 := Prod Route Decisions
+def Observations : Type 0 := List ReadingRow
+
+def fixture : Text := "Fixture (csv a lf b)"
+def assertion : Text := "Assertion (both a b)"
+
+def excerpt : Package -> Text := either (fun (_ : Unit) => "Excerpt (seen alpha initial a)") (fun (_ : Unit) => "Excerpt (seen beta retry a)")
+def mark : Decision -> Text := either (fun (_ : Unit) => "y") (either (fun (_ : Unit) => "n") (fun (_ : Unit) => "u"))
+def code : Decisions -> Text := fun (ds : Decisions) => "{mark (first ds)}{mark (first (second ds))}{mark (second (second ds))}"
+def parseCode : Text -> Option Decisions := fun (t : Text) => fold (fun (ds : Decisions) (yes : Option Decisions) => boolIf (textEq (code ds) t) (some ds) yes) none [full, both, holdLog, fixtureOnly, denied]
+def token : Text -> Text -> Decision -> Text := fun (name value : Text) => either (fun (_ : Unit) => "grant {value}") (either (fun (_ : Unit) => "deny {name}") (fun (_ : Unit) => "missing {name}"))
+def tuple : Text -> Text -> Text -> Text := fun (x y z : Text) => "({x}, ({y}, {z}))"
+def inOrder : Order -> Text -> Text -> Text -> Text := fun (o : Order) (t e a : Text) => either (fun (_ : Unit) => either (fun (_ : Unit) => tuple t e a) (fun (_ : Unit) => tuple t a e) (second o)) (either (fun (_ : Unit) => either (fun (_ : Unit) => tuple e t a) (fun (_ : Unit) => tuple e a t) (second o)) (fun (_ : Unit) => either (fun (_ : Unit) => tuple a t e) (fun (_ : Unit) => tuple a e t) (second o))) (first o)
+def rowText : Package -> Order -> Decisions -> Text := fun (p : Package) (o : Order) (ds : Decisions) => inOrder o (token "Fixture" fixture (first ds)) (token "Assertion" assertion (first (second ds))) (token "Excerpt" (excerpt p) (second (second ds)))
+
+def contains : Text -> Text -> Bool := fun (part s : Text) => boolNot (textEq (textReplace part "" s) s)
+def infer : Text -> Text -> Decision := fun (what s : Text) => boolIf (contains "grant {what}" s) granted (boolIf (contains "deny {what}" s) refused withheld)
+def checkBytes : Package -> Order -> Text -> Decisions -> Option Decisions := fun (p : Package) (o : Order) (s : Text) (ds : Decisions) => boolIf (textEq (rowText p o ds) s) (some ds) none
+def decode : Package -> Order -> Text -> Option Decisions := fun (p : Package) (o : Order) (s : Text) => checkBytes p o s (outcomes (infer "Fixture" s) (infer "Assertion" s) (infer "Excerpt" s))
+def resultLine : Text -> Text := fun (line : Text) => boolIf (textStartsWith "  (" line) (textTrim line) (element (textSplit "]  " line) 1)
+def keepRow : Text -> List Text -> List Text := fun (s : Text) (tail : List Text) => boolIf (textStartsWith "(" s) (cons s tail) tail
+def normalForms : Text -> List Text := fun (s : Text) => fold (fun (line : Text) (tail : List Text) => keepRow (resultLine line) tail) nil (textSplit "\n" s)
+
+def rowOrder : Packet -> Route -> Option Order := fun (xs : Packet) (q : Route) => bind (lookup xs (destination q)) (fun (v : Encoding) => some (view v))
+def parseRow : Packet -> Route -> Text -> Option ReadingRow := fun (xs : Packet) (q : Route) (s : Text) => bind (rowOrder xs q) (fun (o : Order) => bind (decode (second (first q)) o s) (fun (ds : Decisions) => some (pair q ds)))
+def backwards : List Text -> List Text := fun (xs : List Text) => fold (fun (x : Text) (k : List Text -> List Text) (tail : List Text) => k (cons x tail)) (fun (tail : List Text) => tail) xs nil
+def decodeFromEnd : Packet -> Plan -> List Text -> Option Observations := fun (xs : Packet) (ps : Plan) (ts : List Text) => boolIf (intEq (natToInt (listLen ps)) (natToInt (listLen ts))) (fold (fun (q : Route) (tail : Option Observations) => bind tail (fun (rows : Observations) => bind (parseRow xs q (element ts (listLen rows))) (fun (r : ReadingRow) => some (cons r rows)))) (some nil) ps) none
+def decodeTrace : Packet -> Plan -> List Text -> Option Observations := fun (xs : Packet) (ps : Plan) (ts : List Text) => decodeFromEnd xs ps (backwards ts)
+def baseline : Packet -> Plan -> Option Observations := fun (xs : Packet) => collect Route ReadingRow (fun (q : Route) => bind (replay xs q) (fun (ds : Decisions) => some (pair q ds)))

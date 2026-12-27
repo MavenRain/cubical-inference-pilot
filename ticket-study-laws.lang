@@ -1,0 +1,11 @@
+import "ticket-study.lang"
+import "ticket-files.lang"
+import "ticket-schema.lang"
+import "ticket-route.lang"
+import "ticket-baseline.lang"
+
+def row : Route := path start none "A"
+def expected : Text := "(grant Fixture (csv a lf b), (grant Excerpt (seen alpha initial a), grant Assertion (both a b)))"
+def sameMaterial : Path (Prod (Option (List Text)) (Option (List Text))) (pair (structuredRows [pair "A" example] [row]) (structuredRows nil [row])) (pair (some [expected]) none) := refl
+def paths : Path (List Text) [traceFile controls pathArm, traceFile controls plainArm, traceFile heldOut pathArm, traceFile heldOut plainArm] ["tickets/supplied-path.txt", "tickets/supplied-structured.txt", "tickets/fresh-path.txt", "tickets/fresh-structured.txt"] := refl
+def planBinding : Path (Prod Bool Bool) (pair (planMatches [row] "#lang rzk-1\n\n#compute-nf direct original ticket-A ticket-A\n") (planMatches [row] "#lang rzk-1\n\n#compute-nf direct original ticket-A ticket-B\n")) (pair true false) := refl

@@ -1,0 +1,69 @@
+#lang rzk-1
+
+#define Three (A B C : U) : U := Σ (a : A) , Σ (b : B) , C
+
+-- The physical row type changes with the order, even when no two
+-- materials share a type. These six cases describe views, never pairs.
+#define Row (F : Role -> U) : Layout -> U
+  := rec-Layout U
+       (Three (F trigger) (F expectation) (F observation))
+       (Three (F trigger) (F observation) (F expectation))
+       (Three (F expectation) (F trigger) (F observation))
+       (Three (F expectation) (F observation) (F trigger))
+       (Three (F observation) (F trigger) (F expectation))
+       (Three (F observation) (F expectation) (F trigger))
+
+#define display (F : Role -> U) : (l : Layout) -> Row F teo -> Row F l
+  := ind-Layout (\ l -> Row F teo -> Row F l)
+       (\ x -> x)
+       (\ x -> (first x , (second (second x) , first (second x))))
+       (\ x -> (first (second x) , (first x , second (second x))))
+       (\ x -> (first (second x) , (second (second x) , first x)))
+       (\ x -> (second (second x) , (first x , first (second x))))
+       (\ x -> (second (second x) , (first (second x) , first x)))
+
+#define unpack (F : Role -> U) : (l : Layout) -> Row F l -> Row F teo
+  := ind-Layout (\ l -> Row F l -> Row F teo)
+       (\ x -> x)
+       (\ x -> (first x , (second (second x) , first (second x))))
+       (\ x -> (first (second x) , (first x , second (second x))))
+       (\ x -> (second (second x) , (first x , first (second x))))
+       (\ x -> (first (second x) , (second (second x) , first x)))
+       (\ x -> (second (second x) , (first (second x) , first x)))
+
+#define Layer (F : Role -> U) (i : II) (v : View i)
+  : U
+  := (k : II | (k === 0_I) \/ ((k === 1_I) /\ ((i === 0_I) \/ (i === 1_I))))
+       -> Row F (v k)
+
+#define section (F : Role -> U) (i : II) (v : View i) (x : Row F teo)
+  : Layer F i v
+  := \ k -> display F (v k) x
+
+-- No destination argument. Pull the input row back to its roles once,
+-- then specialize that section at every port on the saved line.
+#define lift (F : Role -> U) (p : (i : II) -> View i)
+  (x : Row F (p 0_I 1_I))
+  : PathP (\ i -> Layer F i (p i))
+      (section F 0_I (p 0_I) (unpack F (p 0_I 1_I) x))
+      (section F 1_I (p 1_I) (unpack F (p 0_I 1_I) x))
+  := \ i -> section F i (p i) (unpack F (p 0_I 1_I) x)
+
+#define cross (F : Role -> U) (p : (i : II) -> View i)
+  (x : Row F (p 0_I 1_I))
+  : Row F (p 1_I 1_I)
+  := lift F p x 1_I 1_I
+
+#define local-row (F : Role -> U) (r : Encoding) : U := Row F (first (second r))
+#define read-back (F : Role -> U) (r : Encoding)
+  : local-row F r -> Row F teo
+  := cross F (first (second (second r)))
+#define present (F : Role -> U) (r : Encoding)
+  : Row F teo -> local-row F r
+  := cross F (second (second (second r)))
+
+-- A change to the permitted evidence acts between the two lifts.
+#define handoff (F : Role -> U) (gate : Reading -> Row F teo -> Row F teo)
+  (a b : Encoding) (x : local-row F a)
+  : local-row F b
+  := present F b (gate (first b) (read-back F a x))

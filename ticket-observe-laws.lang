@@ -1,0 +1,17 @@
+import "ticket-observe.lang"
+import "ticket-schema.lang"
+import "ticket-route.lang"
+import "ticket-baseline.lang"
+import "frame-route.lang" (project)
+
+def nf : Text := "(grant Fixture (csv a lf b), (grant Excerpt (seen alpha initial a), grant Assertion (both a b)))"
+def retryNF : Text := "(grant Fixture (csv a lf b), (grant Excerpt (seen beta retry a), grant Assertion (both a b)))"
+def noJobNF : Text := "(grant Fixture (csv a lf b), (missing Excerpt, grant Assertion (both a b)))"
+def rejectNF : Text := "(deny Fixture, (deny Excerpt, deny Assertion))"
+def forged : Text := "(grant Fixture (csv a lf b), (grant Excerpt (seen alpha initial a), grant Assertion (both a c)))"
+def results : Path (List (Option Decisions)) (project Text (Option Decisions) (decode original toe) [nf, noJobNF, rejectNF, retryNF, forged, ""]) [some full, some holdLog, some denied, none, none, none] := refl
+def orderMatters : Path (Prod (Option Decisions) (Option Decisions)) (pair (decode repeated toe retryNF) (decode original (pair (inl unit) (inl unit)) nf)) (pair (some full) none) := refl
+def outputs : Path (List Text) (normalForms "Checking\n[ 1 out of 2 ] Computing NF for direct original ticket-A ticket-C\n[ 1 out of 2 ]  {nf}\n[ 2 out of 2 ] Computing NF for something\n  {noJobNF}\n") [nf, noJobNF] := refl
+def oneQ : Route := path start none "A"
+def alignment : Path (List (Option Observations)) (project (List Text) (Option Observations) (decodeTrace [pair "A" example] [oneQ]) [[nf], nil, [nf, nf], [forged]]) [some [pair oneQ full], none, none, none] := refl
+def reference : Path (List (Option Decisions)) (project Text (Option Decisions) parseCode ["yyy", "yyn", "yyu", "ynn", "nnn", "n", "ynz"]) [some full, some both, some holdLog, some fixtureOnly, some denied, none, none] := refl

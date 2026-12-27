@@ -1,0 +1,15 @@
+import "ticket-baseline.lang"
+import "ticket-route.lang"
+import "ticket-schema.lang"
+import "frame-route.lang" (project)
+
+def alternate : Evidence := some (pair secondJob rerun)
+def input : Project -> Evidence -> Reading -> Encoding := fun (repo : Project) (job : Evidence) (r : Reading) => pair (pair repo (pair job toe)) r
+def here : Evidence -> Reading -> Encoding := input mainProject
+def given : Reading -> Encoding := here firstVisit
+def cases : List Encoding := [example, here none failure, here alternate failure, here (some (pair firstJob rerun)) failure, here (some (pair secondJob firstAttempt)) failure, input otherProject firstVisit failure, given (pair plainCsv (pair skipLast keepLast)), given (pair onExport (pair finalLF bareEnd)), given (pair withHeader (pair keepLast skipLast)), given (pair plainCsv (pair keepLast keepLast)), given unread, given (pair plainCsv (pair none keepLast)), given (pair plainCsv (pair keepLast none))]
+def policy : Path (List Decisions) (project Encoding Decisions (structured original) cases) [full, holdLog, both, both, both, denied, fixtureOnly, denied, denied, both, noEvidence, outcomes granted withheld withheld, holdLog] := refl
+def otherPackage : Path (List Decisions) (project Encoding Decisions (structured repeated) [example, here alternate failure, here none failure]) [both, full, holdLog] := refl
+def history : Path (List Decisions) (project Decisions Decisions (fun (r : Decisions) => retain r full) [full, denied, noEvidence, both, holdLog, fixtureOnly]) [full, denied, noEvidence, both, holdLog, fixtureOnly] := refl
+def priority : Path (List Decisions) [retain full fixtureOnly, retain fixtureOnly noEvidence, retain holdLog denied, retain denied full] [fixtureOnly, outcomes withheld refused refused, outcomes refused refused withheld, denied] := refl
+def pathCase : Path (Prod (Option Decisions) (Option Decisions)) (pair (replay [pair "A" example, pair "B" (here none failure), pair "C" example] (path start (some "B") "C")) (replay [pair "A" example, pair "C" example] (path start (some "B") "C"))) (pair (some holdLog) none) := refl

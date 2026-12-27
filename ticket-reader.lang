@@ -1,0 +1,37 @@
+import "ticket-files.lang"
+import "ticket-schema.lang"
+import "frame-route.lang" (project, unique)
+import "local-model.lang" (allowedModel, Reply, localCall)
+import "checking.lang" (objectOf, fieldAt, strField, every)
+
+def Record : Type 0 := Prod Text Text
+def Transcript : Type 0 := List Record
+def Stop : Type 0 := Unit -> Script ExitCode
+
+def readReply : Json -> Reading := fun (j : Json) => boolIf (fieldsOnly ["trigger", "expected", "observed"] j) (option unread (fun (r : Reading) => r) (parseParts (strField j "trigger") (strField j "expected") (strField j "observed"))) unread
+def interpretation : Text -> Reading := fun (s : Text) => option unread readReply (jsonDecode s)
+def options : Json := objectOf [pair "temperature" (jsonInt 0), pair "seed" (jsonInt 11), pair "num_ctx" (jsonInt 4096), pair "num_predict" (jsonInt 128)]
+def body : Text -> Json := fun (text : Text) => objectOf [pair "model" (jsonText allowedModel), pair "prompt" (jsonText text), pair "options" options, pair "format" (jsonText "json"), pair "stream" (jsonBool false), pair "keep_alive" (jsonText "60s")]
+def questions : Text -> Json -> List Text -> Json := fun (prompt : Text) (reports : Json) (names : List Text) => objectOf (project Text (Prod Text Json) (fun (id : Text) => pair id (body (textConcat prompt (strField reports id)))) names)
+def validReport : Json -> Text -> Bool := fun (j : Json) (s : Text) => boolNot (textEq (textTrim (strField j s)) "")
+def prepare : Text -> Json -> (Json -> Script ExitCode) -> Script ExitCode := fun (prompt : Text) (reports : Json) (k : Json -> Script ExitCode) => boolIf (every [fieldsOnly fresh reports, every (project Text Bool (validReport reports) fresh), boolNot (textEq (textTrim prompt) "")]) k (fun (_ : Json) => fail "reports") (questions prompt reports fresh)
+def withRequests : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => withText "tickets/prompt.txt" (fun (s : Text) => withJson "tickets/reports.json" (fun (j : Json) => prepare s j k))
+def requests : Entry := entryOf 131072 0 (withRequests publishJSON) cancel
+
+def line : Record -> Text := fun (v : Record) => jsonPrint (objectOf [pair "id" (jsonText (first v)), pair "reply" (jsonText (second v))])
+def parseLine : Text -> Option Record := fun (s : Text) => bind (jsonDecode s) (fun (j : Json) => boolIf (fieldsOnly ["id", "reply"] j) (bind (jsonAsText (fieldAt j "id")) (fun (id : Text) => bind (jsonAsText (fieldAt j "reply")) (fun (r : Text) => some (pair id r)))) none)
+def ordered : List Text -> Transcript -> Bool := fun (ids0 : List Text) (xs : Transcript) => textEq (jsonPrint (jsonArray (project Text Json jsonText ids0))) (jsonPrint (jsonArray (project Record Json (fun (r : Record) => jsonText (first r)) xs)))
+def normalized : Transcript -> Json := fun (xs : Transcript) => objectOf (project Record (Prod Text Json) (fun (r : Record) => pair (first r) (jsonText (readingText (interpretation (second r))))) xs)
+def replayAll : Transcript -> Script ExitCode := fun (xs : Transcript) => boolIf (ordered fresh xs) publishJSON (fun (_ : Json) => fail "reply order") (normalized xs)
+def readings : Entry := entryOf 65536 0 (withText "tickets/replies.jsonl" (fun (s : Text) => option (fail "reply archive") replayAll (collect Text Record parseLine (textSplit "\n" (textTrim s))))) cancel
+
+-- A successful write is required before advancing to the next single report.
+def afterWrite : Stop -> ExitCode -> Script ExitCode := fun (next : Stop) (rc : ExitCode) => boolIf (intEq (natToInt (exitCodeNat rc)) 0) next (fun (_ : Unit) => scriptPure ExitCode rc) unit
+def logReply : Text -> Stop -> Text -> Script ExitCode := fun (id : Text) (next : Stop) (raw : Text) => scriptBind ExitCode ExitCode (say "{line (pair id raw)}\n" (exitCodeOf 0)) (afterWrite next)
+def oneReport : Json -> Text -> Stop -> Stop := fun (j : Json) (id : Text) (next : Stop) (_ : Unit) => scriptBind Reply ExitCode (localCall (textToBytes (jsonPrint (fieldAt j id)))) (resultCase Text Text (Script ExitCode) fail (logReply id next))
+def send : Json -> Script ExitCode := fun (j : Json) => fold (oneReport j) (fun (_ : Unit) => scriptPure ExitCode (exitCodeOf 0)) fresh unit
+def enabled : List Bytes -> Bool := fun (args : List Bytes) => boolAnd (lengthIs Bytes args 1) (option false (fun (s : Bytes) => bytesEq s b"live") (listGet args 0))
+def acquired : ProcResult -> Bool := fun (r : ProcResult) => fold (fun (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, bytesEq out b"", bytesEq err b""]) (fun (_ : Nat) (_ _ : Bytes) => false) (fun (_ : FsErr) => false) (fun (_ _ : Bytes) => false) false r
+def reserve : Json -> Script ExitCode := fun (j : Json) => option (fail "bad reservation") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (fun (r : ProcResult) => boolIf (acquired r) send (fun (_ : Json) => fail "capture already reserved or unavailable") j)) (cmdSpec [b"/bin/mkdir", b"tickets/.reader-attempt"] (durationOf 10000000000) 128 1024)
+def frozen : Json -> Script ExitCode := fun (j : Json) => withJson "tickets/requests.json" (fun (expected : Json) => boolIf (textEq (jsonPrint expected) (jsonPrint j)) reserve (fun (_ : Json) => fail "changed request") j)
+def capture : Entry := entryOf 4194304 0 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (enabled args) (fun (_ : Unit) => withRequests frozen) (fun (_ : Unit) => fail "expected live") unit)) cancel

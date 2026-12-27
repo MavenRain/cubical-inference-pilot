@@ -1,0 +1,35 @@
+import "ticket-schema.lang"
+import "ticket-files.lang"
+import "checking.lang" (every, fieldAt, strField)
+import "frame-route.lang" (has, unique, project)
+
+def Package : Type 0 := Sum Unit Unit
+def original : Package := inl unit
+def repeated : Package := inr unit
+def Source : Type 0 := Prod Text Package
+def Route : Type 0 := Prod Source (Prod (Option Text) Text)
+def Plan : Type 0 := List Route
+def Panel : Type 0 := Prod Source (Prod Text (List Text))
+def start : Source := pair "A" original
+
+def path : Source -> Option Text -> Text -> Route := fun (s : Source) (b : Option Text) (c : Text) => pair s (pair b c)
+def origin : Route -> Text := fun (q : Route) => first (first q)
+def via : Route -> Option Text := fun (q : Route) => first (second q)
+def destination : Route -> Text := fun (q : Route) => second (second q)
+def owner : Route -> Text := fun (q : Route) => option (destination q) (fun (b : Text) => b) (via q)
+def expand : Panel -> Plan := fun (p : Panel) => cons (path (first p) none (first (second p))) (fold (fun (b : Text) (tail : Plan) => cons (path (first p) none b) (cons (path (first p) (some b) (first (second p))) tail)) nil (second (second p)))
+def packageName : Package -> Text := either (fun (_ : Unit) => "original") (fun (_ : Unit) => "repeated")
+def term : Route -> Text := fun (q : Route) => option "#compute-nf direct {packageName (second (first q))} ticket-{origin q} ticket-{destination q}" (fun (b : Text) => "#compute-nf via {packageName (second (first q))} ticket-{origin q} ticket-{b} ticket-{destination q}") (via q)
+def terms : Plan -> Text := fun (xs : Plan) => textConcat "#lang rzk-1\n\n" (textConcat (textJoin "\n" (project Route Text term xs)) "\n")
+
+def makePanel : Json -> Text -> Text -> List Text -> Option Panel := fun (s : Json) (a c : Text) (bs : List Text) => boolIf (every [has (strField s a) ["original", "repeated"], unique (cons a (cons c bs)), every (project Text Bool allowed (cons a (cons c bs))), boolNot (lengthIs Text bs 0)]) (some (pair (pair a (boolIf (textEq (strField s a) "original") original repeated)) (pair c bs))) none
+def decodePanel : Json -> List Json -> Option Panel := fun (s : Json) (js : List Json) => boolIf (lengthIs Json js 3) (makePanel s (option "" asText (listGet js 0)) (option "" asText (listGet js 1)) (option nil cells (listGet js 2))) none
+def appendTo : (X : Type 0) -> List X -> List X -> List X := fun (X : Type 0) (xs ys : List X) => fold (fun (x : X) (tail : List X) => cons x tail) ys xs
+def names : List Panel -> List Text := fun (ps : List Panel) => fold (fun (p : Panel) (tail : List Text) => cons (first (first p)) (cons (first (second p)) (appendTo Text (second (second p)) tail))) nil ps
+def spans : List Text -> List Panel -> Bool := fun (xs : List Text) (ps : List Panel) => every [unique (names ps), intEq (natToInt (listLen xs)) (natToInt (listLen (names ps))), every (project Text Bool (fun (s : Text) => has s xs) (names ps))]
+def allRoutes : Batch -> List Panel -> Option Plan := fun (b : Batch) (ps : List Panel) => boolIf (spans (ids b) ps) (some (fold (fun (p : Panel) (tail : Plan) => appendTo Route (expand p) tail) nil ps)) none
+def parsePlan : Batch -> Json -> Json -> Option Plan := fun (b : Batch) (s j : Json) => bind (jsonAsArray (fieldAt j (tagOf b))) (fun (xs : List Json) => bind (collect Json Panel (fun (x : Json) => bind (jsonAsArray x) (decodePanel s)) xs) (allRoutes b))
+def withRoutes : Batch -> (Plan -> Script ExitCode) -> Script ExitCode := fun (b : Batch) (k : Plan -> Script ExitCode) => withJson "tickets/cases.json" (fun (j : Json) => withJson "tickets/sources.json" (fun (s : Json) => option (fail "route plan") k (parsePlan b s j)))
+def emitPlan : Batch -> Script ExitCode := fun (b : Batch) => withRoutes b (fun (ps : Plan) => say (terms ps) (exitCodeOf 0))
+def controlPlan : Entry := entryOf 131072 0 (emitPlan controls) cancel
+def freshPlan : Entry := entryOf 131072 0 (emitPlan heldOut) cancel

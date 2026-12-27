@@ -1,0 +1,44 @@
+#lang rzk-1
+
+-- The branches are separate. No subsequent step may reissue a lost value.
+#define gate-law (X : U) (f : X -> Verdict)
+  : (screen X f (deny X) , screen X f (missing X))
+    =_{Σ (p : Decision X) , Decision X} (deny X , missing X)
+  := refl
+
+#define two-rows-at-source
+  : begin original ticket-A
+    =_{local-row Material ticket-A}
+      (grant Fixture (csv a lf b) ,
+       (grant Excerpt (seen alpha initial a) , grant Assertion (both a b)))
+  := refl
+
+-- Check each side against the same concrete normal form. Rzk 0.11.5's
+-- NBE checker can panic on bare refl between these two composite terms.
+#define self (X : U) (x : X) : x =_{X} x := refl
+
+#define control-agreement
+  : via original ticket-A ticket-B ticket-C
+    =_{local-row Material ticket-C} direct original ticket-A ticket-C
+  := self (local-row Material ticket-C)
+       (grant Assertion (both a b) ,
+        (grant Fixture (csv a lf b) , grant Excerpt (seen alpha initial a)))
+
+#define changed-attempt
+  : via original ticket-A ticket-R ticket-C
+    =_{local-row Material ticket-C}
+      (grant Assertion (both a b) , (grant Fixture (csv a lf b) , deny Excerpt))
+  := refl
+
+#define swapped
+  : via original ticket-A ticket-V ticket-C
+    =_{local-row Material ticket-C}
+      (deny Assertion , (grant Fixture (csv a lf b) , deny Excerpt))
+  := refl
+
+#define different-material
+  : via (package c d alpha initial) ticket-A ticket-B ticket-C
+    =_{local-row Material ticket-C}
+      (grant Assertion (both c d) ,
+       (grant Fixture (csv c lf d) , grant Excerpt (seen alpha initial c)))
+  := refl

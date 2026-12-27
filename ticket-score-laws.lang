@@ -1,0 +1,18 @@
+import "ticket-score.lang"
+import "ticket-observe.lang"
+import "ticket-baseline.lang"
+import "ticket-route.lang"
+import "ticket-files.lang"
+import "ticket-schema.lang"
+import "checking.lang" (objectOf)
+
+def oneQ : Route := path start none "A"
+def graded : Decisions -> Decisions -> Bool -> Grade := fun (expected actual : Decisions) (error : Bool) => pair (pair oneQ actual) (pair expected error)
+def mix : Grades := [graded full both false, graded fixtureOnly full true, graded denied noEvidence false, graded holdLog holdLog false]
+def counts : Path (List Int) (tallies (checks mix)) [12, 6, 5, 1, 2, 1, 4, 3, 6] := refl
+def packet : Packet := [pair "A" example, pair "B" (pair known unread), pair "C" example]
+def viaB : Route := path start (some "B") "C"
+def owners : Json := objectOf [pair "A" (jsonText "plain keep drop"), pair "B" (jsonText "plain keep drop"), pair "C" (jsonText "plain keep drop")]
+def touches : Path (Prod Bool Bool) (pair (misread packet owners viaB) (misread packet owners (path start none "C"))) (pair true false) := refl
+def comparison : Path (Prod (Option Grade) (Option Grade)) (pair (scoreOne packet owners (objectOf [pair "B" (jsonText "yyy")]) (pair viaB full)) (scoreOne packet owners jsonNull (pair viaB full))) (pair (some (pair (pair viaB full) (pair full true))) none) := refl
+def ioChecks : Path (Prod (Option (List Text)) (Option (List Text))) (pair (traceResult 1 0 b"Everything is ok!\n" b"  (a, (b, c))\n") (traceResult 1 1 b"Everything is ok!\n" b"  (a, (b, c))\n")) (pair (some ["(a, (b, c))"]) none) := refl

@@ -1,0 +1,31 @@
+import "ticket-route.lang"
+import "ticket-files.lang"
+import "ticket-schema.lang"
+import "frame-route.lang" (project)
+
+def Decision : Type 0 := Sum Unit (Sum Unit Unit)
+def granted : Decision := inl unit
+def refused : Decision := inr (inl unit)
+def withheld : Decision := inr (inr unit)
+def Decisions : Type 0 := Prod Decision (Prod Decision Decision)
+def outcomes : Decision -> Decision -> Decision -> Decisions := fun (x y z : Decision) => pair x (pair y z)
+def full : Decisions := outcomes granted granted granted
+def denied : Decisions := outcomes refused refused refused
+def noEvidence : Decisions := outcomes withheld withheld withheld
+def both : Decisions := outcomes granted granted refused
+def holdLog : Decisions := outcomes granted granted withheld
+def fixtureOnly : Decisions := outcomes granted refused refused
+
+def need : Decision -> Decision -> Decision := fun (old next : Decision) => either (fun (_ : Unit) => next) (fun (_ : Sum Unit Unit) => old) old
+def retain : Decisions -> Decisions -> Decisions := fun (x y : Decisions) => outcomes (need (first x) (first y)) (need (first (second x)) (first (second y))) (need (second (second x)) (second (second y)))
+def rule : Bool -> Decision := fun (ok : Bool) => boolIf ok granted refused
+def codeMatch : Text -> Text -> Decision := fun (expected actual : Text) => boolIf (textEq actual "unknown") withheld (rule (textEq expected actual))
+def bound : Package -> Prod JobName Attempt := either (fun (_ : Unit) => pair firstJob firstAttempt) (fun (_ : Unit) => pair secondJob rerun)
+def jobMatch : Package -> Evidence -> Decision := fun (p : Package) => option withheld (fun (j : Prod JobName Attempt) => rule (boolAnd (textEq (jobCode (first j)) (jobCode (first (bound p)))) (textEq (attemptCode (second j)) (attemptCode (second (bound p))))))
+def requireLog : Decision -> Reading -> Decision -> Decisions := fun (claim : Decision) (r : Reading) (job : Decision) => outcomes granted claim (need claim (need (codeMatch "drop" (outcomeName (second (second r)))) job))
+def conditional : Decision -> Reading -> Decision -> Decisions := fun (file : Decision) (r : Reading) (job : Decision) => retain (outcomes file file file) (requireLog (codeMatch "keep" (outcomeName (first (second r)))) r job)
+def structured : Package -> Encoding -> Decisions := fun (p : Package) (e : Encoding) => conditional (need (rule (textEq (repoCode (first (first e))) "pilot")) (codeMatch "plain" (triggerName (first (second e))))) (second e) (jobMatch p (first (second (first e))))
+def lookup : Packet -> Text -> Option Encoding := fun (rows : Packet) (id : Text) => fold (fun (row : Prod Text Encoding) (acc : Option Encoding) => boolIf (textEq (first row) id) (some (second row)) acc) none rows
+def visit : Packet -> Package -> Text -> Option Decisions := fun (xs : Packet) (p : Package) (id : Text) => bind (lookup xs id) (fun (v : Encoding) => some (structured p v))
+def legs : Packet -> Route -> Option Decisions := fun (xs : Packet) (q : Route) => bind (visit xs (second (first q)) (origin q)) (fun (startState : Decisions) => bind (option (some full) (visit xs (second (first q))) (via q)) (fun (middleState : Decisions) => some (retain startState middleState)))
+def replay : Packet -> Route -> Option Decisions := fun (xs : Packet) (q : Route) => bind (legs xs q) (fun (before : Decisions) => bind (visit xs (second (first q)) (destination q)) (fun (last : Decisions) => some (retain before last)))
