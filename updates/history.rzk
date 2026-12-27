@@ -1,0 +1,14 @@
+#lang rzk-1
+
+-- The mask in a dispute contains only constraints independent of the
+-- contested run label. It is not permission to use those migrations.
+#data History :=
+    invalidHistory
+  | declinedRuns
+  | openRuns (choices : Mask)
+  | oldAndUpgraded (run : Paste) (independent : Mask)
+
+#define read-plan : Plan -> History :=
+  rec-Plan History invalidHistory declinedRuns openRuns
+#define permitted-runs : History -> Mask :=
+  rec-History Mask none-kept none-kept (\ m -> m) (\ _ _ -> none-kept)

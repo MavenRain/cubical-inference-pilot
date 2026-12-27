@@ -1,0 +1,8 @@
+{
+  "E-before": {"state":"open","pairs":[[1,2],[1,3],[2,1],[2,3],[3,1],[3,2]],"column":"hold","citation":null},
+  "E-label": {"state":"open","pairs":[[1,3],[2,3]],"column":"left","citation":3},
+  "E-corrected": {"state":"open","pairs":[[1,3],[2,3]],"column":"left","citation":3},
+  "F-before": {"state":{"disputedPaste":3},"pairs":[],"column":"hold","citation":null},
+  "F-label": {"state":{"disputedPaste":3},"pairs":[],"column":"hold","citation":null},
+  "F-corrected": {"state":"open","pairs":[[1,3],[2,3]],"column":"left","citation":3}
+}

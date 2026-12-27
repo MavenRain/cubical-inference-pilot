@@ -1,0 +1,13 @@
+#lang rzk-1
+
+#define pair-collision : initial-pair-E =_{History} initial-pair-F := refl
+#define role-collision : initial-roles-E =_{History} initial-roles-F := refl
+#define missing-preserved : initial-roles-E =_{History} initial-control-E := refl
+#define all-possible : permitted-runs initial-control-E
+  =_{Mask} mask keep keep keep keep keep keep := refl
+#define dispute-withholds (p : Paste) (m : Mask)
+  : permitted-runs (oldAndUpgraded p m) =_{Mask} none-kept := refl
+#define invalid-withholds : permitted-runs (read-plan invalidPlan) =_{Mask} none-kept := refl
+#define declined-withholds : permitted-runs initial-pair-E =_{Mask} none-kept := refl
+#define label-is-open (m : Mask)
+  : permitted-runs (read-plan (keepPlan m)) =_{Mask} m := refl
