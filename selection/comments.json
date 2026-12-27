@@ -1,0 +1,5 @@
+{
+  "A": "The run records show that Paste 1 came from the old importer, Paste 2 from the upgraded importer, and Paste 3 from an unrelated run.",
+  "B": "The run records show that Paste 1 came from the upgraded importer, Paste 2 from an unrelated run, and Paste 3 from the old importer.",
+  "C": "There was one run of each importer and one unrelated run, but the records are missing, so I can't tell which paste came from which run."
+}
