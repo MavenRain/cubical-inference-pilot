@@ -13,3 +13,8 @@ def runLaw : Path (List Placements) (predict replayLogs [single "m01", single "m
 def renderingLaw : Path Text (results [pair (single "m01") stationary, pair (chain "m02" "m03") crossed, pair (single "m05") withheld]) "m01 right left\nm02+m03 left right\nm05 hold hold\n" := refl
 
 def fieldLaw : Path (List (Option (Attachment Assertion))) [deliver Assertion replayLogs (single "m01") primary, deliver Assertion replayLogs (single "m02") primary, deliver Assertion replayLogs (single "m02") control, deliver Assertion replayLogs (chain "m02" "m04") primary, deliver Assertion replayLogs (chain "m02" "m02") primary, deliver Assertion replayLogs (single "m05") control] [some primary, some (pair leftSlot paddedGreen), some (pair rightSlot mixedBlue), some primary, none, none] := refl
+
+-- The classifier admits only complete orders. Also check its equality test
+-- in isolation, where the two arguments may disagree in just one slot.
+def orderedPair : Order := pair ivy ash
+def agreesLaw : Path (List Bool) [agrees orderedPair orderedPair, agrees orderedPair (pair ivy ivy), agrees orderedPair (pair ash ash), agrees orderedPair (pair ash ivy)] [true, false, false, false] := refl

@@ -21,3 +21,19 @@
   : relay X m02 m02 x =_{Result X} held (Attachment X) := refl
 #define no-restart (X : U) (x : Attachment X)
   : relay X m05 m01 x =_{Result X} held (Attachment X) := refl
+
+-- The argument also works for an arbitrary certified snapshot and its
+-- reverse. No inverse operation on the Dedekind interval is needed.
+#define unchanged (X : U) (a : Log) (e : Valid a) (x : Attachment X)
+  : arrive X (record a a) x (e , e) =_{Attachment X} x :=
+  apply Slot (Attachment X) (\ s -> (s , second x))
+    (locate a e (stamp a e (first x))) (first x) (returns a e (first x))
+
+#define round-trip (X : U) (a b : Log) (e : Valid a) (f : Valid b) (x : Attachment X)
+  : arrive X (record b a) (arrive X (record a b) x (e , f)) (f , e)
+      =_{Attachment X} x :=
+  append (Attachment X)
+    (arrive X (record b a) (arrive X (record a b) x (e , f)) (f , e))
+    (arrive X (record a a) x (e , e)) x
+    (composes X (record a b) (record b a) x (e , f) (f , e) (\ s -> refl))
+    (unchanged X a e x)

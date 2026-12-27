@@ -70,4 +70,4 @@ cross F p x = cross F q x
 
 A caller could replace this particular action with unpacking and displaying at the endpoints. Intermediate reports matter because the evidence check runs at each hop. The interior of the path cannot choose a different destination for a field here. This result is specific to the constructed lift. It says nothing about all Dedekind families. We have a typed change of presentation with explicit inverses, and still lack a general transport operation for arbitrary families or a procedure for deriving alignment from arbitrary text.
 
-**Next test.** Can two justified column migrations between exactly the same schemas move a newly supplied assertion to different columns? [The roadmap](../ROADMAP.md#current-experiment) gives the test and a stopping rule.
+**Follow-up.** [Same endpoints, different migrations](../migrations/README.md) kept the duplicate column headers fixed and recorded observations where two Dedekind paths meet. The same assertion reached different columns on the two routes. The straight restriction of that construction still lost the distinction. See the [current experiment](../ROADMAP.md#current-experiment).

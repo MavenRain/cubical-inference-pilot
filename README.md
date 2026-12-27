@@ -2,11 +2,14 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** [Encode once. Transport something new.](tickets/README.md) shows how to reuse a regression test across reports while refusing to copy its failure log to another CI attempt. Both the Rzk and structured implementations matched 57/57 supplied and 102/102 fresh decisions. The [proof of a limitation](tickets/extent.rzk) motivates the [next experiment](ROADMAP.md#current-experiment). Two witnesses between the same layouts always act alike in this construction.
+**GitHub issue triage.** Two CSV columns are both named `tag`. When a migration changes their order, which one should inherit a regression assertion? [Same endpoints, different migrations](migrations/README.md) shows how to follow a logged column identity across the change. Both Rzk and structured matching made 24 correct placements and 24 correct decisions to withhold. The [next experiment](ROADMAP.md#current-experiment) asks whether we can derive the correspondence from the issue itself.
 
-[Replay the ticket study](tickets/REPLAY.md) with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+[Encode once. Transport something new.](tickets/README.md) covers a different question. A maintainer can reuse a regression input and its assertion across reports while refusing to copy the failure log to another CI attempt.
+
+Replay the [migration](migrations/REPLAY.md) and [ticket](tickets/REPLAY.md) studies with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
 
 ```text
+langc run migration-verify.lang verify
 langc run ticket-verify.lang verify
 ```
 

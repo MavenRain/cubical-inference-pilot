@@ -28,7 +28,7 @@ def misplaced : Decision -> Bool := fun (x : Decision) => boolAnd (both x) (bool
 def missed : Decision -> Bool := fun (x : Decision) => boolAnd (attached (first x)) (boolNot (attached (second x)))
 def invented : Decision -> Bool := fun (x : Decision) => boolAnd (boolNot (attached (first x))) (attached (second x))
 def tally : Review -> (Decision -> Bool) -> Int := fun (xs : Review) (f : Decision -> Bool) => fold (fun (x : Decision) (n : Int) => intAdd n (boolIf (f x) 1 0)) 0 xs
-def metrics : Review -> List Int := fun (xs : Review) => cons (natToInt (listLen xs)) (project (Decision -> Bool) Int (tally xs) [exact, correctMove, correctHold, misplaced, missed, invented])
+def metrics : Review -> List Int := fun (xs : Review) => cons (natToInt (listLen xs)) [tally xs exact, tally xs correctMove, tally xs correctHold, tally xs misplaced, tally xs missed, tally xs invented]
 def summary : Review -> Json := fun (xs : Review) => objectOf (combine (metrics xs) ["fields", "exact", "placed", "withheld", "wrongSlot", "missed", "falseTransfers"])
 def assess : Plan -> List Text -> List Text -> Option Json := fun (ps : Plan) (key trace : List Text) => bind (decode ps trace) (fun (rs : Rows) => bind (compareRows key rs) (fun (ds : Review) => some (summary ds)))
 def evaluate : Plan -> Archive -> Text -> Text -> Option Json := fun (ps : Plan) (rs : Archive) (key trace : Text) => bind (assess ps (inputLines key) (inputLines trace)) (fun (path : Json) => bind (assess ps (inputLines key) (inputLines (textJoin "\n" (project Route Text (structuredPair rs) ps)))) (fun (plain : Json) => some (objectOf [pair "path" path, pair "structured" plain, pair "routes" (jsonInt (natToInt (listLen ps)))])))

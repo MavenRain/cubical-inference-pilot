@@ -16,15 +16,17 @@ Two lines of work have run their course for now. [Higher coherence](pentagons/RE
 
 ## Current experiment
 
-**Can two CSV migrations with the same endpoints move a new assertion to different columns?** This is the next integration test of [M3](#milestones-in-order), dependent fields, for the GitHub application. Start with supplied facts. Hold off on model calls until the mechanism works.
+**Can a GitHub issue supply the missing column correspondence?** This integration test returns to [M2, automatic path synthesis](#milestones-in-order). Keep the two-column CSV bug and [the checked migration operation](migrations/README.md). Remove the supplied identity stamps.
 
-A GitHub issue reports that a CSV importer mishandles two columns with the same header, `tag,tag`. Two versions expose exactly the same pair of column positions. One recorded migration preserves the two columns. Another exchanges them. Freeze the source, destination and a typed witness for each migration before introducing any assertion. Require the two witnesses to have definitionally identical endpoint types and values. Keep migration evidence out of the endpoints.
+Use a small synthetic issue thread with pasted before-and-after rows for the header `tag,tag`. Assume the claimed migration is a single fixed permutation of the two columns. Use two probes with the values in opposite orders, for example `pear,plum` and `plum,pear`. Preserving both rows supports one correspondence. Exchanging both supports the other. A value sort can mimic a migration on one row and contradict it on the other.
 
-Attach a regression assertion to the **second source column**. The same operation applied to the first witness should put it on the second destination column. Applied to the other witness it should put it on the first. Two exchanges must restore the original attachment. With missing or contradictory correspondence evidence, withhold it.
+**Next test.** Freeze the examples, expected observations and transfer key. Give frozen Qwen each report once to extract the literal cells and their source spans. Compare it with a direct parser on the same reports. Check the extracted spans against the text. Admit a correspondence only when complete evidence identifies one consistent permutation. Withhold on indistinguishable columns, missing cells, value changes or conflicting rows. Freeze each resulting witness before introducing a new assertion whose value appears in neither probe.
 
-**Decision rule.** In Rzk, compute the two distinct results from the witnesses and the new input, reject the swapped answer, and exhibit composition. Use the same facts in a structured permutation baseline. Keep the routes, assertions and independent key separate. If a separate permutation argument, route label or policy branch selects the result, record that dependency. If the new action still factors through endpoints, record the obstruction and stop. No prompt changes or larger ticket study until we know what the witness contributes.
+**Decision rule.** Score literal extraction, justified placements, missed placements and false transfers separately. Require both unambiguous orders to work, no false transfers and all ambiguous controls withheld. Two probes test consistency under the stated assumption. They cannot establish how an arbitrary importer behaves on every input. If the reader or evidence fails, show the smallest failing report and stop. A tie with parsing gives no evidence of an accuracy advantage.
 
-### Why this is next
+### Completed GitHub issue tests
+
+**[Same endpoints, different migrations](migrations/README.md).** Both Rzk checkers and the structured baseline matched 48/48 decisions across 24 linked routes. They placed 24 assertions and withheld 24. A pair of connected Dedekind paths retains the two log snapshots at its shared point. [No predictor](migrations/separation.rzk) using just these endpoints or this square's straight diagonal can recover both answers. The logs determine the position. The [determinacy proof](migrations/determinacy.rzk) rules out a second valid destination. This leaves open how to obtain trustworthy observations from a report. [Replay](migrations/REPLAY.md).
 
 [Encode once. Transport something new.](tickets/README.md) used these three synthetic reports about one headerless importer.
 
@@ -36,7 +38,7 @@ Attach a regression assertion to the **second source column**. The same operatio
 
 Rzk computed a new test input, assertion and log decision on previously frozen views. A retry preserved the first two but could not inherit the log. The path and structured implementations each matched 57/57 supplied and 102/102 fresh field decisions. Qwen matched 20/20 synthetic readings. [Replay the study](tickets/REPLAY.md) or see the [original plan](https://github.com/MavenRain/cubical-inference-pilot/blob/554b8af4650668f2cffe69c56c763123a485dcc5/ROADMAP.md#current-experiment).
 
-**The important limit.** [For this lift](tickets/extent.rzk), any two witnesses with the same endpoints act identically on every new role family. The policy at intermediate tickets explains differences between routes. A larger sample cannot by itself resolve this limitation. The next test holds the endpoints fixed and varies only the justified correspondence.
+[For the original ticket lift](tickets/extent.rzk), any two witnesses with the same endpoints act identically on every new role family. Only the policy at intermediate tickets changes what survives. That limitation motivated the subsequent migration test.
 
 ## Milestones in order
 

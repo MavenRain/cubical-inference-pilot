@@ -1,0 +1,96 @@
+Computing NF for move Assertion m01 primary
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain paddedGreen)
+Computing NF for move Assertion m01 control
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain mixedBlue)
+Computing NF for move Assertion m02 primary
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)
+Computing NF for move Assertion m02 control
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)
+Computing NF for move Assertion m03 primary
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain paddedGreen)
+Computing NF for move Assertion m03 control
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain mixedBlue)
+Computing NF for move Assertion m04 primary
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)
+Computing NF for move Assertion m04 control
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)
+Computing NF for move Assertion m05 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m05 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m06 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m06 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m07 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m07 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m08 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m08 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m09 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m09 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m10 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m10 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m11 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m11 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m12 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for move Assertion m12 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for relay Assertion m01 m01 primary
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain paddedGreen)
+Computing NF for relay Assertion m01 m01 control
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain mixedBlue)
+Computing NF for relay Assertion m01 m02 primary
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)
+Computing NF for relay Assertion m01 m02 control
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)
+Computing NF for relay Assertion m02 m03 primary
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)
+Computing NF for relay Assertion m02 m03 control
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)
+Computing NF for relay Assertion m02 m04 primary
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain paddedGreen)
+Computing NF for relay Assertion m02 m04 control
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain mixedBlue)
+Computing NF for relay Assertion m03 m03 primary
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain paddedGreen)
+Computing NF for relay Assertion m03 m03 control
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain mixedBlue)
+Computing NF for relay Assertion m03 m04 primary
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)
+Computing NF for relay Assertion m03 m04 control
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)
+Computing NF for relay Assertion m04 m01 primary
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)
+Computing NF for relay Assertion m04 m01 control
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)
+Computing NF for relay Assertion m04 m02 primary
+ready (Σ (slot : Slot), Assertion) (rightSlot, retain paddedGreen)
+Computing NF for relay Assertion m04 m02 control
+ready (Σ (slot : Slot), Assertion) (leftSlot, retain mixedBlue)
+Computing NF for relay Assertion m02 m02 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for relay Assertion m02 m02 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for relay Assertion m05 m01 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for relay Assertion m05 m01 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for relay Assertion m01 m08 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for relay Assertion m01 m08 control
+held (Σ (slot : Slot), Assertion)
+Computing NF for relay Assertion m06 m05 primary
+held (Σ (slot : Slot), Assertion)
+Computing NF for relay Assertion m06 m05 control
+held (Σ (slot : Slot), Assertion)
