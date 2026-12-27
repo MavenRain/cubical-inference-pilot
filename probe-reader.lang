@@ -1,6 +1,7 @@
-import "ticket-reader.lang" (Record, Transcript, Stop, body, validReport, oneReport, enabled, acquired, parseLine, ordered)
-import "ticket-resume.lang" (pending, continueWith)
-import "ticket-files.lang" (fieldsOnly, collect, withJson, withText, publishJSON, fail, cancel)
+import "ticket-reader.lang" (Transcript, Stop, body, validReport, enabled, acquired, ordered, afterWrite)
+import "ticket-resume.lang" (pending)
+import "ticket-files.lang" (fieldsOnly, withJson, withText, publishJSON, say, fail, cancel)
+import "probe-log.lang" (Log, readLog, render, usable, one, recover)
 import "ticket-schema.lang" (element)
 import "checking.lang" (objectOf, every, strField)
 import "frame-route.lang" (project, unique)
@@ -19,12 +20,15 @@ def readyToAsk : List Text -> Json -> Text -> Bool := fun (ids : List Text) (j :
 def withRequests : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => withText "probes/prompt.txt" (fun (s : Text) => withJson "probes/reports.json" (fun (j : Json) => boolIf (readyToAsk reports j s) k (fun (_ : Json) => fail "invalid probe inputs") (makeRequests s j reports)))
 def requests : Entry := entryOf 131072 0 (withRequests publishJSON) cancel
 
-def recordsOf : Text -> Option Transcript := fun (s : Text) => collect Text Record parseLine (textSplit "\n" (textTrim s))
+def recordsOf : Text -> Option Transcript := fun (s : Text) => bind (readLog s) (fun (xs : Log) => some (usable xs))
+def untried : List Text -> Text -> Option (List Text) := fun (ids : List Text) (s : Text) => bind (readLog s) (fun (xs : Log) => boolIf (textEq s (render xs)) (pending ids (usable xs)) none)
+def initial : Entry := entryOf 131072 0 (withText "probes/initial.log.txt" (fun (s : Text) => option (fail "unexpected initial capture") (fun (xs : Log) => say (render xs) (exitCodeOf 0)) (recover reports s))) cancel
 def transcript : List Text -> Text -> Option Transcript := fun (ids : List Text) (s : Text) => bind (recordsOf s) (fun (xs : Transcript) => boolIf (ordered ids xs) (some xs) none)
 def reserve : Text -> Stop -> Script ExitCode := fun (path : Text) (go : Stop) => option (fail "invalid reservation") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (fun (r : ProcResult) => boolIf (acquired r) go (fun (_ : Unit) => fail "capture already reserved or unavailable") unit)) (cmdSpec [b"/bin/mkdir", textToBytes path] (durationOf 10000000000) 128 1024)
-def start : Json -> Script ExitCode := fun (j : Json) => reserve "probes/.reader-attempt" (fold (oneReport j) (fun (_ : Unit) => scriptPure ExitCode (exitCodeOf 0)) reports)
-def claim : Json -> Transcript -> List Text -> Script ExitCode := fun (j : Json) (xs : Transcript) (todo : List Text) => reserve "probes/.reader-attempt/from-{element todo 0}" (fun (_ : Unit) => continueWith j xs todo)
-def restart : Json -> Script ExitCode := fun (j : Json) => withText "probes/.reader-attempt/prefix.jsonl" (fun (s : Text) => option (fail "invalid prefix") (fun (xs : Transcript) => option (fail "invalid or complete prefix") (claim j xs) (pending reports xs)) (recordsOf s))
+def send : Json -> List Text -> Stop := fun (j : Json) (ids : List Text) => fold (one j) (fun (_ : Unit) => scriptPure ExitCode (exitCodeOf 0)) ids
+def start : Json -> Script ExitCode := fun (j : Json) => reserve "probes/.reader-attempt" (send j reports)
+def claim : Json -> Text -> List Text -> Script ExitCode := fun (j : Json) (s : Text) (todo : List Text) => reserve "probes/.reader-attempt/from-{element todo 0}" (fun (_ : Unit) => scriptBind ExitCode ExitCode (say s (exitCodeOf 0)) (afterWrite (send j todo)))
+def restart : Json -> Script ExitCode := fun (j : Json) => withText "probes/.reader-attempt/prefix.jsonl" (fun (s : Text) => option (fail "invalid or complete prefix") (claim j s) (untried reports s))
 def frozen : (Json -> Script ExitCode) -> Json -> Script ExitCode := fun (go : Json -> Script ExitCode) (j : Json) => withText "probes/requests.json" (fun (s : Text) => boolIf (textEq s "{jsonPrint j}\n") go (fun (_ : Json) => fail "changed request") j)
 def live : (Json -> Script ExitCode) -> Script ExitCode := fun (go : Json -> Script ExitCode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (enabled args) (fun (_ : Unit) => withRequests (frozen go)) (fun (_ : Unit) => fail "expected live") unit)
 def capture : Entry := entryOf 4194304 0 (live start) cancel

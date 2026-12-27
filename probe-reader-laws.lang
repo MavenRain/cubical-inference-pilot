@@ -11,3 +11,6 @@ def inputLaw : Path (List Bool) [readyToAsk ["A", "B"] sample "read", readyToAsk
 def records : Text := "\{\"id\":\"A\",\"reply\":\"bad json\"}\n\{\"id\":\"B\",\"reply\":\"\"}\n"
 def saved : Transcript := [pair "A" "bad json", pair "B" ""]
 def archiveLaw : Path (List (Option Transcript)) [transcript ["A", "B"] records, transcript ["B", "A"] records, transcript ["A", "B"] "{records}partial", transcript ["A"] records] [some saved, none, none, none] := refl
+
+def interrupted : Text := "\{\"id\":\"A\",\"reply\":\"ok\"}\n\{\"error\":\"incomplete-generation\",\"id\":\"B\"}\n\{\"error\":\"incomplete-generation\",\"id\":\"C\",\"partial\":\"half\",\"reason\":\"length\"}\n"
+def skipAttempted : Path (Prod (Option Transcript) (Option (List Text))) (pair (transcript ["A", "B", "C"] interrupted) (untried ["A", "B", "C", "D"] interrupted)) (pair (some [pair "A" "ok", pair "B" "", pair "C" ""]) (some ["D"])) := refl

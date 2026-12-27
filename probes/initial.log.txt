@@ -1,0 +1,2 @@
+{"id":"P01","reply":"{\n  \"before\": [\n    [\n      6,\n      \"pear\",\n      \"plum\"\n    ],\n    [\n      7,\n      \"plum\",\n      \"pear\"\n    ]\n  ],\n  \"after\": [\n    [\n      13,\n      \"plum\",\n      \"pear\"\n    ],\n    [\n      14,\n      \"pear\",\n      \"plum\"\n    ]\n  ]\n}"}
+ticket study refused incomplete-generation

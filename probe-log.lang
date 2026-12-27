@@ -1,0 +1,38 @@
+import "ticket-reader.lang" (Record, Transcript, parseLine, line, Stop, afterWrite)
+import "ticket-files.lang" (fieldsOnly, collect, say, fail, cancel, withText)
+import "ticket-schema.lang" (lengthIs, element)
+import "local-model.lang" (Reply, generateCmd, httpState, availableHost, perform, proceed, refusal)
+import "checking.lang" (strField, objectOf, fieldAt, every)
+import "frame-route.lang" (project)
+import "ticket-verify.lang" (asString)
+
+def Partial : Type 0 := Prod Text Text
+def Completion : Type 0 := Sum Text (Option Partial)
+def Attempted : Type 0 := Prod Text Completion
+def Log : Type 0 := List Attempted
+
+def incomplete : Text := "incomplete-generation"
+def partialLine : Text -> Partial -> Text := fun (id : Text) (p : Partial) => jsonPrint (objectOf [pair "id" (jsonText id), pair "error" (jsonText incomplete), pair "reason" (jsonText (first p)), pair "partial" (jsonText (second p))])
+def errorLine : Text -> Option Partial -> Text := fun (id : Text) => option (jsonPrint (objectOf [pair "id" (jsonText id), pair "error" (jsonText incomplete)])) (partialLine id)
+def entry : Attempted -> Text := fun (r : Attempted) => either (fun (s : Text) => line (pair (first r) s)) (errorLine (first r)) (second r)
+def render : Log -> Text := fun (xs : Log) => textConcat (textJoin "\n" (project Attempted Text entry xs)) "\n"
+def complete : Record -> Attempted := fun (r : Record) => pair (first r) (inl (second r))
+def optionalPart : Json -> Option (Option Partial) := fun (j : Json) => boolIf (fieldsOnly ["id", "error"] j) (some none) (boolIf (fieldsOnly ["id", "error", "reason", "partial"] j) (bind (jsonAsText (fieldAt j "reason")) (fun (why : Text) => bind (jsonAsText (fieldAt j "partial")) (fun (s : Text) => some (some (pair why s))))) none)
+def failed : Json -> Option Attempted := fun (j : Json) => boolIf (textEq (strField j "error") incomplete) (bind (jsonAsText (fieldAt j "id")) (fun (id : Text) => bind (optionalPart j) (fun (p : Option Partial) => some (pair id (inr p))))) none
+def parseEntry : Text -> Option Attempted := fun (s : Text) => option (bind (jsonDecode s) failed) (fun (r : Record) => some (complete r)) (parseLine s)
+def readLog : Text -> Option Log := fun (s : Text) => collect Text Attempted parseEntry (textSplit "\n" (textTrim s))
+def forReader : Attempted -> Record := fun (a : Attempted) => pair (first a) (either (fun (s : Text) => s) (fun (_ : Option Partial) => "") (second a))
+def usable : Log -> Transcript := project Attempted Record forReader
+
+-- The original helper wrote one success and a terminal diagnostic.
+-- Recover only that shape. No reply is synthesized for the second ID.
+def prefix : List Text -> Text -> Record -> Option Log := fun (ids : List Text) (s : Text) (r : Record) => bind (listGet ids 1) (fun (id : Text) => boolIf (every [textEq (element ids 0) (first r), textEq s "{line r}\nticket study refused {incomplete}\n"]) (some [complete r, pair id (inr none)]) none)
+def recover : List Text -> Text -> Option Log := fun (ids : List Text) (s : Text) => bind (parseLine (element (textSplit "\n" s) 0)) (prefix ids s)
+
+-- Keep the shared host guard and HTTP checks. Only a recognized incomplete
+-- generation advances to the next request. Transport errors still stop.
+def stopped : Text -> Bytes -> Text -> Reply := fun (id : Text) (out : Bytes) (e : Text) => boolIf (textEq e incomplete) (option (refusal e) (fun (j : Json) => resOk Text Text (partialLine id (pair (strField j "done_reason") (strField j "response")))) (jsonDecode (asString out))) (refusal e)
+def logged : Text -> Nat -> Bytes -> Bytes -> Reply := fun (id : Text) (n : Nat) (out err : Bytes) => resultCase Text Text Reply (stopped id out) (fun (s : Text) => resOk Text Text (line (pair id s))) (httpState n out err)
+def recordOnce : Json -> Text -> Script Reply := fun (j : Json) (id : Text) => proceed availableHost (fun (_ : Text) => perform generateCmd (textToBytes (jsonPrint (fieldAt j id))) (logged id) (refusal "request-failed"))
+def write : Stop -> Text -> Script ExitCode := fun (next : Stop) (s : Text) => scriptBind ExitCode ExitCode (say "{s}\n" (exitCodeOf 0)) (afterWrite next)
+def one : Json -> Text -> Stop -> Stop := fun (j : Json) (id : Text) (next : Stop) (_ : Unit) => scriptBind Reply ExitCode (recordOnce j id) (resultCase Text Text (Script ExitCode) fail (write next))
