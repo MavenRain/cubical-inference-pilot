@@ -1,0 +1,38 @@
+import "stated-reader.lang" (Reader, pairReader, rolesReader, withRequests)
+import "stated-archive.lang" (Study, withStudy)
+import "stated-claims.lang" (reportJson, alternatives)
+import "stated-reference.lang" (Key, withKey, completions)
+import "stated-metrics.lang" (Judgment, PairLoss, RoleCounts, roles, nativeMatch, exactClaims, exactSet, pairLoss)
+import "stated-transfer.lang" (freshTag, parseTrace)
+import "stated-grade.lang" (Grade, Review, Failures, Omitted, review, comparison, judgment, outcomes, losses, extras, roleTotals, count, required, refused, malformed, conflictRefusal, allRight, failures)
+import "partial-reference.lang" (Assignment, orderedIds, advice)
+import "partial-metrics.lang" (Statistics, Comparison, correct, summary)
+import "partial-transfer.lang" (Findings)
+import "partial-facts.lang" (references)
+import "ticket-files.lang" (withText, fail, publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (objectOf, every)
+import "frame-route.lang" (project)
+
+def Evaluation : Type 0 := Prod Review Review
+
+def fresh : Text -> Bool := fun (s : Text) => boolNot (contains (textLower freshTag) (textLower s))
+def assemble : Key -> Study -> Findings -> Option Evaluation := fun (key : Key) (rs : Study) (xs : Findings) => bind (review pairReader key rs xs) (fun (p : Review) => bind (review rolesReader key rs xs) (fun (r : Review) => some (pair p r)))
+def assigned : List Assignment -> Json := fun (xs : List Assignment) => jsonArray (project Assignment Json orderedIds xs)
+def details : Reader -> Judgment -> PairLoss -> RoleCounts -> Comparison -> Json := fun (r : Reader) (j : Judgment) (d : PairLoss) (n : RoleCounts) (c : Comparison) => objectOf [pair "expectedClaims" (reportJson (some (first j))), pair "claims" (reportJson (second j)), pair "nativeMatch" (jsonBool (nativeMatch r j)), pair "exactClaims" (jsonBool (exactClaims j)), pair "invented" (jsonInt (first n)), pair "omitted" (jsonInt (second n)), pair "compatible" (assigned (completions (first j))), pair "retained" (references (alternatives (second j))), pair "lost" (assigned (first d)), pair "extra" (references (second d)), pair "exactSet" (jsonBool (exactSet j)), pair "expected" (advice (first c)), pair "answers" (advice (second c)), pair "correctFields" (jsonBool (correct c))]
+def row : Reader -> Grade -> Prod Text Json := fun (r : Reader) (g : Grade) => pair (first g) (details r (judgment g) (pairLoss (judgment g)) (roles (judgment g)) (comparison g))
+def failureId : Option Text -> Json := option jsonNull jsonText
+def breakdown : Omitted -> Json := fun (l : Omitted) => objectOf [pair "refused" (jsonInt (first l)), pair "narrowed" (jsonInt (first (second l))), pair "invalid" (jsonInt (second (second l))), pair "total" (jsonInt (intAdd (first l) (intAdd (first (second l)) (second (second l)))))]
+def measures : Reader -> Review -> RoleCounts -> Failures -> Json := fun (r : Reader) (gs : Review) (n : RoleCounts) (fs : Failures) => objectOf [pair "cases" (jsonInt (natToInt (listLen gs))), pair "nativeMatches" (jsonInt (count (nativeMatch r) gs)), pair "exactClaims" (jsonInt (count exactClaims gs)), pair "invented" (jsonInt (first n)), pair "omitted" (jsonInt (second n)), pair "invalid" (jsonInt (count malformed gs)), pair "refusals" (jsonInt (count refused gs)), pair "conflicts" (jsonInt (count required gs)), pair "refusedConflicts" (jsonInt (count conflictRefusal gs)), pair "exactSets" (jsonInt (count exactSet gs)), pair "lostAlternatives" (breakdown (losses gs)), pair "extraAlternatives" (jsonInt (extras gs)), pair "fields" (summary (outcomes gs)), pair "firstFailure" (failureId (first fs)), pair "firstNativeFailure" (failureId (first (second fs))), pair "firstFieldFailure" (failureId (second (second fs)))]
+def totals : Reader -> Review -> Json := fun (r : Reader) (gs : Review) => measures r gs (roleTotals gs) (failures r gs)
+def arm : Reader -> Review -> Json := fun (r : Reader) (gs : Review) => objectOf [pair "totals" (totals r gs), pair "comments" (objectOf (project Grade (Prod Text Json) (row r) gs))]
+
+-- Compare raw correct answers independently of the support for each answer.
+def Decision : Type 0 := Prod Bool (Prod Bool Bool)
+def gains : Statistics -> Statistics -> Prod Bool Bool := fun (p r : Statistics) => pair (intLt (first (first (first p))) (first (first (first r)))) (intLt (first (first (second p))) (first (first (second r))))
+def decision : Evaluation -> Decision := fun (e : Evaluation) => pair (every (project Grade Bool allRight (second e))) (gains (outcomes (first e)) (outcomes (second e)))
+def decisionJson : Decision -> Json := fun (d : Decision) => objectOf [pair "rolesExactOnClaimsSetsAndFields" (jsonBool (first d)), pair "moreCorrectPlacements" (jsonBool (first (second d))), pair "moreCorrectCitations" (jsonBool (second (second d)))]
+def report : Evaluation -> Json := fun (e : Evaluation) => objectOf [pair "tag" (jsonText freshTag), pair "pair" (arm pairReader (first e)), pair "roles" (arm rolesReader (second e)), pair "comparison" (decisionJson (decision e))]
+def evaluate : Key -> Study -> Text -> Script ExitCode := fun (key : Key) (rs : Study) (s : Text) => option (fail "incomplete field trace") (fun (e : Evaluation) => publishJSON (report e)) (bind (parseTrace s) (assemble key rs))
+def assess : Json -> Script ExitCode := fun (requests : Json) => boolIf (fresh (jsonPrint requests)) (withKey (fun (key : Key) => withStudy (fun (rs : Study) => withText "stated/trace.txt" (evaluate key rs)))) (fail "assertion in reader input")
+def score : Entry := entryOf 2097152 0 (withRequests assess) cancel

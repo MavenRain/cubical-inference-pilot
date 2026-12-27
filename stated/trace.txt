@@ -1,0 +1,24 @@
+Computing NF for ask plan-pair-A
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask plan-roles-A
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain JuniperQ), held Paste)
+Computing NF for ask plan-pair-B
+(ready (Σ (slot : Slot), Assertion) (rightSlot, retain JuniperQ), ready Paste paste2)
+Computing NF for ask plan-roles-B
+(held (Σ (slot : Slot), Assertion), ready Paste paste2)
+Computing NF for ask plan-pair-C
+(ready (Σ (slot : Slot), Assertion) (rightSlot, retain JuniperQ), ready Paste paste1)
+Computing NF for ask plan-roles-C
+(ready (Σ (slot : Slot), Assertion) (rightSlot, retain JuniperQ), ready Paste paste1)
+Computing NF for ask plan-pair-D
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain JuniperQ), ready Paste paste3)
+Computing NF for ask plan-roles-D
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask plan-pair-E
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask plan-roles-E
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask plan-pair-F
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask plan-roles-F
+(held (Σ (slot : Slot), Assertion), held Paste)

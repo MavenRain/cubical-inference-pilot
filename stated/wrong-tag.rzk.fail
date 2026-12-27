@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The destination is correct, but the case changed.
+#define wrong-tag : first (ask plan-roles-C)
+  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain juniperq) := refl

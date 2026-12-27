@@ -1,0 +1,27 @@
+import "stated-score.lang"
+import "stated-grade.lang" (Grade, Review)
+import "stated-reader.lang" (rolesReader)
+import "stated-claims.lang" (stated, declined, invalid)
+import "partial-reference.lang" (Advice)
+import "partial-facts.lang" (Facts, facts)
+import "select-pair.lang" (one, three)
+import "migration-baseline.lang" (leftSlot)
+import "checking.lang" (fieldAt)
+
+def blank : Facts := facts none none none
+def old : Facts := facts (some three) none none
+def hold : Advice := pair none none
+def moved : Advice := pair (some leftSlot) none
+def cited : Advice := pair none (some one)
+def missing : Grade := pair "E" (pair (pair (some blank) (stated blank)) (pair hold hold))
+def failed : Grade := pair "F" (pair (pair none (stated blank)) (pair hold hold))
+def refusedF : Grade := pair "F" (pair (pair none declined) (pair hold hold))
+def malformedF : Grade := pair "F" (pair (pair none invalid) (pair hold hold))
+def baseline : Review := [pair "A" (pair (pair (some old) declined) (pair moved hold)), pair "B" (pair (pair (some (facts none (some one) none)) declined) (pair cited hold))]
+def recovered : Review := [pair "A" (pair (pair (some old) (stated old)) (pair moved moved)), pair "B" (pair (pair (some (facts none (some one) none)) (stated (facts none (some one) none))) (pair cited cited))]
+def freshness : Path (List Bool) [fresh "coral,ivory", fresh "retain JuniperQ", fresh "juniperq"] [true, false, false] := refl
+def placedOnly : Review := [pair "A" (pair (pair (some old) (stated old)) (pair moved moved))]
+def citedOnly : Review := [pair "B" (pair (pair (some (facts none (some one) none)) (stated (facts none (some one) none))) (pair cited cited))]
+def decisionLaw : Path (List Decision) [decision (pair baseline recovered), decision (pair recovered recovered), decision (pair baseline (cons failed recovered)), decision (pair baseline (cons malformedF recovered)), decision (pair baseline (cons refusedF recovered)), decision (pair placedOnly citedOnly), decision (pair citedOnly placedOnly)] [pair true (pair true true), pair true (pair false false), pair false (pair true true), pair false (pair true true), pair true (pair true true), pair true (pair false true), pair true (pair true false)] := refl
+def record : Json := totals rolesReader [missing, failed, refusedF, malformedF]
+def refusalLaw : Path (List Json) [fieldAt record "conflicts", fieldAt record "refusedConflicts", fieldAt record "invalid", fieldAt record "exactClaims", fieldAt record "exactSets", fieldAt record "extraAlternatives", fieldAt record "firstFailure", fieldAt record "firstFieldFailure"] [jsonInt 3, jsonInt 1, jsonInt 1, jsonInt 2, jsonInt 2, jsonInt 6, jsonText "F", jsonNull] := refl

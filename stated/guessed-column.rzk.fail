@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The old run could also be Paste 3.
+#define guessed-column : first (ask plan-roles-B)
+  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain JuniperQ) := refl

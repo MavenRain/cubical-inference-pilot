@@ -1,0 +1,32 @@
+import "stated-grade.lang"
+import "stated-reader.lang" (pairReader, rolesReader)
+import "stated-archive.lang" (Study)
+import "stated-reference.lang" (Key)
+import "stated-metrics.lang" (RoleCounts)
+import "stated-claims.lang" (declined, stated, invalid)
+import "partial-facts.lang" (Facts, facts)
+import "partial-reference.lang" (Advice)
+import "partial-transfer.lang" (Findings)
+import "partial-metrics.lang" (Statistics, hit, hold, miss, invented, addCounts)
+import "select-pair.lang" (one, two, three)
+import "migration-baseline.lang" (leftSlot)
+
+def holdBoth : Advice := pair none none
+def placeOnly : Advice := pair (some leftSlot) none
+def oldThree : Facts := facts (some three) none none
+def blanks : Facts := facts none none none
+def sampleKey : Key := [pair "P" (pair (some oldThree) placeOnly), pair "Q" (pair none holdBoth)]
+def sampleLog : Study := [pair (pair rolesReader "Q") (stated blanks), pair (pair pairReader "P") declined, pair (pair rolesReader "P") (stated oldThree)]
+def sampleTrace : Findings := [pair "pair-P" holdBoth, pair "roles-Q" holdBoth, pair "roles-P" placeOnly]
+def recovered : Grade := pair "P" (pair (pair (some oldThree) (stated oldThree)) (pair placeOnly placeOnly))
+def silent : Grade := pair "Q" (pair (pair none (stated blanks)) (pair holdBoth holdBoth))
+def reviewed : Review := [recovered, silent]
+def joinLaw : Path (List (Option Review)) [review rolesReader sampleKey sampleLog sampleTrace, review pairReader sampleKey sampleLog sampleTrace, review rolesReader sampleKey nil sampleTrace, review rolesReader sampleKey sampleLog [pair "roles-P" placeOnly]] [some reviewed, none, none, none] := refl
+
+def refusals : Grade := pair "P" (pair (pair (some oldThree) declined) (pair placeOnly holdBoth))
+def narrowed : Grade := pair "N" (pair (pair (some oldThree) (stated (facts (some three) (some one) none))) (pair placeOnly (pair (some leftSlot) (some one))))
+def broken : Grade := pair "Z" (pair (pair (some (facts none (some two) none)) invalid) (pair (pair none (some two)) holdBoth))
+def failing : Review := [refusals, narrowed, broken]
+def firsts : Path (List Failures) [failures rolesReader reviewed, failures pairReader failing, failures rolesReader nil] [pair (some "Q") (pair (some "Q") none), pair (some "P") (pair (some "N") (some "P")), pair none (pair none none)] := refl
+def causes : Path (Prod Omitted (Prod Int RoleCounts)) (pair (losses failing) (pair (extras reviewed) (roleTotals failing))) (pair (pair 2 (pair 1 2)) (pair 6 (pair 1 2))) := refl
+def evaluation : Path (Prod Statistics Statistics) (pair (outcomes reviewed) (outcomes failing)) (pair (pair (addCounts hit hold) (addCounts hold hold)) (pair (addCounts (addCounts miss hit) hold) (addCounts (addCounts hold invented) miss))) := refl

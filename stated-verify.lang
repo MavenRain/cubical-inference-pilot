@@ -1,0 +1,36 @@
+import "stated-source.lang" (inference)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-verify.lang" (checkFiles)
+import "migration-run.lang" (Mode, defaultMode, classicMode, modeName)
+import "ticket-files.lang" (publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def Mismatch : Type 0 := Prod Text Text
+def Fault : Type 0 := Prod Text (Prod Mismatch Mismatch)
+def falseRefusal : Fault := pair "false-refusal" (pair (pair "plan-roles-F" "noPlan") (pair "keepPlan (mask keep keep keep keep keep keep)" "noPlan"))
+def lostPair : Fault := pair "lost-pair" (pair (pair "plan-roles-A" "keepPlan (mask omit omit omit omit keep omit)") (pair "keep" "omit"))
+def guessedCitation : Fault := pair "guessed-citation" (pair (pair "π₂ (ask plan-roles-A)" "ready Paste paste1") (pair "held" "ready Paste"))
+def guessedColumn : Fault := pair "guessed-column" (pair (pair "π₁ (ask plan-roles-B)" "ready (Attachment Assertion) (rightSlot, retain JuniperQ)") (pair "held" "ready (Attachment Assertion)"))
+def wrongPlacement : Fault := pair "wrong-placement" (pair (pair "π₁ (ask plan-roles-A)" "ready (Attachment Assertion) (rightSlot, retain JuniperQ)") (pair "leftSlot" "rightSlot"))
+def lowercased : Fault := pair "wrong-tag" (pair (pair "π₁ (ask plan-roles-C)" "ready (Attachment Assertion) (rightSlot, retain juniperq)") (pair "JuniperQ" "juniperq"))
+def faults : List Fault := [falseRefusal, lostPair, guessedCitation, guessedColumn, wrongPlacement, lowercased]
+
+-- The classic checker also lists the definitions in scope. Require the
+-- actual unification failure, even when both names occur in that context.
+def mismatch : Mode -> Fault -> Mismatch := either (fun (_ : Unit) (f : Fault) => first (second f)) (fun (_ : Unit) (f : Fault) => second (second f))
+def reason : Mismatch -> Text := fun (m : Mismatch) => "cannot unify term\n  {first m}\nwith term\n  {second m}\n"
+def conflict : Mode -> Fault -> Text -> Bool := fun (mode : Mode) (bad : Fault) (s : Text) => every [contains "Type Error:" s, contains (reason (mismatch mode bad)) s, contains "stated/{first bad}.rzk.fail (line " s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (mode : Mode) (bad : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict mode bad (asString out), contains "Checking #define {first bad}" (asString err), boolNot (contains "PANIC!" (asString err))]
+def proofFiles : List Bytes := listAppend inference [b"stated/saved.rzk", b"stated/routes-laws.rzk", b"partial/family.rzk", b"partial/roles.rzk", b"stated/plan.rzk", b"stated/claims.rzk", b"stated/claims-laws.rzk", b"stated/plans.rzk", b"stated/binding.rzk", b"partial/agreement.rzk", b"partial/agreement-laws.rzk", b"partial/transport.rzk", b"stated/assertion.rzk", b"stated/assertion-laws.rzk"]
+def negative : Mode -> Fault -> KeepGoing -> KeepGoing := fun (mode : Mode) (bad : Fault) => checkFiles (asString (modeName mode)) (first bad) (listAppend proofFiles [textToBytes "stated/{first bad}.rzk.fail"]) (rejected mode bad)
+def proofs : Mode -> KeepGoing -> KeepGoing := fun (mode : Mode) (k : KeepGoing) => checkFiles (asString (modeName mode)) "stated roles" proofFiles accepted (fold (negative mode) k faults)
+def modes : List Mode := [defaultMode, classicMode]
+
+def artifact : Text -> Text -> Text -> Replay := fun (file name target : Text) => pair "stated-{file}.lang" (pair name "stated/{target}")
+def inputs : List Replay := [artifact "reader" "requests" "requests.json", artifact "source" "catalog" "catalog.json", artifact "source" "bank" "bank.rzk", artifact "source" "nbe" "orders.txt", artifact "source" "classic" "orders.txt", artifact "source" "save" "saved.rzk", artifact "source" "certify" "routes-laws.rzk"]
+def interpretations : List Replay := [artifact "archive" "audit" "audit.json", artifact "archive" "freeze" "plans.rzk", artifact "archive" "certify" "binding.rzk"]
+def transfers : List Replay := [artifact "transfer" "plan" "queries.rzk", artifact "transfer" "nbe" "trace.txt", artifact "transfer" "classic" "trace.txt", artifact "score" "score" "results.json"]
+def comparisons : List Replay := listAppend inputs (listAppend interpretations transfers)
+def done : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen comparisons))), pair "proofRuns" (jsonInt (natToInt (listLen modes))), pair "corruptionsRejected" (jsonInt (intMul (natToInt (listLen modes)) (natToInt (listLen faults))))])
+def verify : Entry := entryOf 12582912 0 (fold rebuild (fold proofs done modes) comparisons unit) cancel

@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- Both eligible routes reverse the columns.
+#define wrong-placement : first (ask plan-roles-A)
+  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain JuniperQ) := refl

@@ -1,0 +1,4 @@
+#lang rzk-1
+
+-- Paste 2 remains possible even though Paste 1 has identical rows.
+#define lost-pair : plan-roles-A =_{Plan} keepPlan (mask omit omit omit omit keep omit) := refl

@@ -1,0 +1,16 @@
+import "stated-transfer.lang"
+import "partial-transfer.lang" (Answer, Findings)
+import "select-pair.lang" (one, two, three)
+import "migration-baseline.lang" (leftSlot, rightSlot)
+import "frame-route.lang" (project)
+
+def placed : Text := "(ready (Σ (slot : Slot), Assertion) (leftSlot, retain JuniperQ), held Paste)"
+def cited : Text := "(held (Σ (slot : Slot), Assertion), ready Paste paste2)"
+def complete : Text := "(ready (Σ (slot : Slot), Assertion) (rightSlot, retain JuniperQ), ready Paste paste1)"
+def neither : Text := "(held (Σ (slot : Slot), Assertion), held Paste)"
+def decoding : Path (List (Option Answer)) (project Text (Option Answer) decode [placed, cited, complete, neither, textReplace "paste2" "paste3" cited, textReplace "JuniperQ" "juniperq" placed, textReplace "paste1" "paste4" complete, textReplace "retain" "drop" complete, "held Paste"]) [some (pair (some leftSlot) none), some (pair none (some two)), some (pair (some rightSlot) (some one)), some (pair none none), some (pair none (some three)), none, none, none, none] := refl
+def ids : List Text := ["pair-A", "roles-A"]
+def pairMarker : Text := "Computing NF for ask plan-pair-A"
+def rolesMarker : Text := "Computing NF for ask plan-roles-A"
+def example : List Text := [pairMarker, neither, rolesMarker, placed]
+def traceLaw : Path (List (Option Findings)) [results ids example, results ids (listAppend example example), results ids [rolesMarker, placed], results ids [rolesMarker, neither, pairMarker, placed], results ids [pairMarker, neither, rolesMarker, textReplace "JuniperQ" "juniperq" placed]] [some [pair "pair-A" (pair none none), pair "roles-A" (pair (some leftSlot) none)], none, none, none, none] := refl

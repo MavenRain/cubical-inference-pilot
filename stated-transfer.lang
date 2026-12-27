@@ -1,0 +1,26 @@
+import "partial-freeze.lang" (compute)
+import "partial-transfer.lang" (Answer, Finding, Findings, variants, pasteTerm)
+import "stated-reader.lang" (names)
+import "probe-freeze.lang" (Event, Request, Check, core, program, trace)
+import "migration-baseline.lang" (Position)
+import "migration-input.lang" (inputLines, output)
+import "migration-observe.lang" (held, typeName, whereAt)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "ticket-files.lang" (cancel, collect)
+
+def freshTag : Text := "JuniperQ"
+def request : Request := fun (id : Text) => "ask plan-{id}"
+
+def columnTerm : Option Position -> Text := option held (fun (p : Position) => "ready {typeName} ({whereAt p}, retain {freshTag})")
+def printed : Answer -> Text := fun (a : Answer) => "({columnTerm (first a)}, {pasteTerm (second a)})"
+def decode : Text -> Option Answer := fun (s : Text) => fold (fun (a : Answer) (rest : Option Answer) => boolIf (textEq s (printed a)) (some a) rest) none variants
+
+def readOne : Event -> Option Finding := fun (e : Event) => bind (decode (second e)) (fun (v : Answer) => some (pair (first e) v))
+def results : List Text -> List Text -> Option Findings := fun (ids xs : List Text) => bind (trace request ids xs) (collect Event Finding readOne)
+def parseTrace : Text -> Option Findings := fun (s : Text) => results names (inputLines s)
+def checked : Check := fun (xs : List Text) => option false (fun (_ : Findings) => true) (results names xs)
+def files : List Bytes := listAppend core [b"partial/family.rzk", b"stated/saved.rzk", b"stated/plan.rzk", b"stated/plans.rzk", b"partial/agreement.rzk", b"partial/transport.rzk", b"stated/assertion.rzk"]
+def derive : Mode -> Script ExitCode := compute request names "stated/queries.rzk" files checked
+def plan : Entry := entryOf 262144 0 (output (program request names)) cancel
+def nbe : Entry := entryOf 2097152 0 (derive defaultMode) cancel
+def classic : Entry := entryOf 2097152 0 (derive classicMode) cancel

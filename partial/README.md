@@ -101,5 +101,6 @@ answers here. The checked construction gives us an explicit reason
 for retaining a field and a way to apply the saved evidence to a
 new payload.
 
-The [next experiment](../ROADMAP.md#current-experiment) asks whether
-a frozen reader can recover the partial facts without inventing roles.
+The [frozen reader comparison](../stated/README.md) tested this rule
+on independently worded comments. It found a reading error that both
+field answers concealed.
