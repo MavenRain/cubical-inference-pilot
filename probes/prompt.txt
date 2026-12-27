@@ -1,0 +1,5 @@
+Transcribe the two CSV blocks from the single GitHub issue comment below. Each displayed line starts with its line number and |. Find the blocks by the headings Before and After, which may appear in either order. Ignore the header tag,tag in each. Copy both data rows in their printed order in each block.
+
+Return only a JSON object with exactly two keys "before" and "after". Each value must be a list of two rows. Each row must be a three-element list [line_number, "left", "right"]. Use the integer printed before | on that very data line, then the exact text before the comma, then the exact text after it. Use "" for an empty cell. Preserve repeats. Do not sort, explain, or fill in missing text.
+
+Numbered comment

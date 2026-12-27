@@ -1,0 +1,8 @@
+P01  Before: pear,plum / plum,pear  After: plum,pear / pear,plum
+P02  After: ash,ash / ash,ash  Before: ash,ash / ash,ash
+P03  After: lime,fig / fig,lime  Before: lime,fig / fig,lime
+P04  Before: zinc,amber / amber,zinc  After: amber,zinc / amber,zinc
+P05  Before: sun,fog / fog,sun  After: sun,fog / fog,
+P06  After: ivy,moss / moss,ivy  Before: moss,ivy / ivy,moss
+P07  After: blue,red / tan,blue  Before: red,blue / blue,red
+P08  Before: oak,pine / pine,oak  After: oak,pine / pine,oak
