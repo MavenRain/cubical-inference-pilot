@@ -1,0 +1,15 @@
+import "dispute-freeze.lang"
+import "update-freeze.lang" (Record, Archive, stored)
+import "update-state.lang" (disputed, opened)
+import "select-pair.lang" (two, p23, p32)
+
+def ids : List Text := ["separate-C-label", "separate-C-corrected"]
+def firstRequest : Text := "Computing NF for stage-label initial-separate-C"
+def secondRequest : Text := "Computing NF for stage-corrected initial-separate-C"
+def blocked : Text := "oldAndUpgraded paste2 (mask omit omit omit keep omit keep)"
+def released : Text := "openRuns (mask omit omit omit omit omit keep)"
+def correct : List Text := [firstRequest, blocked, secondRequest, released]
+def kept : Record := pair "separate-C-label" (disputed two [p23, p32])
+def changed : Record := pair "separate-C-corrected" (opened [p32])
+def decoding : Path (List (Option Archive)) [records ids correct, records ids [secondRequest, released, firstRequest, blocked], records ids (listAppend correct correct), records ids [firstRequest, blocked], records ids [firstRequest, blocked, secondRequest, "openRuns"], records ids [firstRequest, blocked, firstRequest, released]] [some [kept, changed], none, none, none, none, none] := refl
+def evidence : Path (Prod Text Text) (pair (stored kept) (certificate "separate-C-corrected")) (pair "#define saved-separate-C-label : History := oldAndUpgraded paste2 (mask omit omit omit keep omit keep)" "#define bound-separate-C-corrected : saved-separate-C-corrected =_\{History} stage-corrected initial-separate-C := refl") := refl
