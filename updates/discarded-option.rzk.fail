@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- A possible source remains even if its contents equal another's.
+#define discarded-option : permitted-runs saved-control-E-label
+  =_{Mask} mask omit keep omit omit omit omit := refl

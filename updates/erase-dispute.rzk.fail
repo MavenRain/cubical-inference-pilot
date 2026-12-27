@@ -1,0 +1,4 @@
+#lang rzk-1
+
+-- The absence of labels and a known dispute have different futures.
+#define erase-dispute : saved-control-F-before =_{History} saved-control-E-before := refl

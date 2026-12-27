@@ -1,0 +1,14 @@
+import "update-transfer.lang"
+import "partial-transfer.lang" (Answer, Findings)
+import "select-pair.lang" (three)
+import "migration-baseline.lang" (leftSlot, rightSlot)
+import "frame-route.lang" (project)
+
+def moved : Text := "(ready (Σ (slot : Slot), Assertion) (leftSlot, retain MapleX7), ready Paste paste3)"
+def held : Text := "(held (Σ (slot : Slot), Assertion), held Paste)"
+def decoding : Path (List (Option Answer)) (project Text (Option Answer) decode [moved, held, textReplace "leftSlot" "rightSlot" moved, textReplace "ready Paste paste3" "held Paste" moved, textReplace "held Paste" "ready Paste paste3" held, textReplace "MapleX7" "maplex7" moved, textReplace "paste3" "paste4" moved, textReplace "retain" "drop" moved]) [some (pair (some leftSlot) (some three)), some (pair none none), some (pair (some rightSlot) (some three)), some (pair (some leftSlot) none), some (pair none (some three)), none, none, none] := refl
+def ids : List Text := ["control-F-label", "control-F-corrected"]
+def earlier : Text := "Computing NF for ask saved-control-F-label"
+def later : Text := "Computing NF for ask saved-control-F-corrected"
+def example : List Text := [earlier, held, later, moved]
+def traceLaw : Path (List (Option Findings)) [results ids example, results ids [later, moved], results ids [later, held, earlier, moved], results ids (listAppend example example), results ids [earlier, held, later, textReplace "MapleX7" "Maplex7" moved]] [some [pair "control-F-label" (pair none none), pair "control-F-corrected" (pair (some leftSlot) (some three))], none, none, none, none] := refl

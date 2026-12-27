@@ -1,0 +1,35 @@
+import "update-freeze.lang" (sources)
+import "stated-verify.lang" (Fault, mismatch, reason)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-verify.lang" (checkFiles)
+import "migration-run.lang" (Mode, defaultMode, classicMode, modeName)
+import "ticket-files.lang" (publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def flatten : Fault := pair "erase-dispute" (pair (pair "saved-control-F-before" "saved-control-E-before") (pair "oldAndUpgraded paste3" "openRuns"))
+def premature : Fault := pair "premature-citation" (pair (pair "π₂ (ask saved-control-F-label)" "ready Paste paste3") (pair "held" "ready Paste"))
+def unrelated : Fault := pair "wrong-correction" (pair (pair "advance (oldAndUpgraded paste2 unrestricted) amendment" "openRuns to-third") (pair "oldAndUpgraded paste2" "openRuns"))
+def narrow : Fault := pair "discarded-option" (pair (pair "permitted-runs saved-control-E-label" "mask omit keep omit omit omit omit") (pair "keep" "omit"))
+def stale : Fault := pair "stale-dispute" (pair (pair "saved-control-F-corrected" "saved-control-F-label") (pair "openRuns" "oldAndUpgraded paste3"))
+def restored : Fault := pair "restored-option" (pair (pair "stage-corrected (oldAndUpgraded paste3 only-23)" "openRuns to-third") (pair "omit" "keep"))
+def misplaced : Fault := pair "wrong-column" (pair (pair "π₁ (ask saved-control-F-corrected)" "ready (Attachment Assertion) (rightSlot, retain MapleX7)") (pair "leftSlot" "rightSlot"))
+def lowered : Fault := pair "wrong-literal" (pair (pair "π₁ (ask saved-control-E-label)" "ready (Attachment Assertion) (leftSlot, retain maplex7)") (pair "MapleX7" "maplex7"))
+def faults : List Fault := [flatten, premature, unrelated, narrow, stale, restored, misplaced, lowered]
+
+def conflict : Mode -> Fault -> Text -> Bool := fun (mode : Mode) (bad : Fault) (s : Text) => every [contains "Type Error:" s, contains (reason (mismatch mode bad)) s, contains "updates/{first bad}.rzk.fail (line " s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (mode : Mode) (bad : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict mode bad (asString out), contains "Checking #define {first bad}\n" (asString err), boolNot (contains "PANIC!" (asString err))]
+def proofFiles : List Bytes := listAppend sources [b"stated/claims.rzk", b"stated/binding.rzk", b"updates/frozen-laws.rzk", b"updates/change-laws.rzk", b"updates/states.rzk", b"updates/binding.rzk", b"stated/saved.rzk", b"partial/agreement.rzk", b"partial/transport.rzk", b"updates/assertion.rzk", b"updates/assertion-laws.rzk"]
+def negative : Mode -> Fault -> KeepGoing -> KeepGoing := fun (mode : Mode) (bad : Fault) => checkFiles (asString (modeName mode)) (first bad) (listAppend proofFiles [textToBytes "updates/{first bad}.rzk.fail"]) (rejected mode bad)
+def proofs : Mode -> KeepGoing -> KeepGoing := fun (mode : Mode) (k : KeepGoing) => checkFiles (asString (modeName mode)) "later evidence" proofFiles accepted (fold (negative mode) k faults)
+def modes : List Mode := [defaultMode, classicMode]
+
+-- Reconstruct the six earlier migrations from the saved order trace.
+-- No stage reads the issue, its comments or the reader's prompts.
+def migrations : Replay := pair "stated-source.lang" (pair "save" "stated/saved.rzk")
+def artifact : Text -> Text -> Text -> Replay := fun (file name target : Text) => pair "update-{file}.lang" (pair name "updates/{target}")
+def snapshots : List Replay := [migrations, artifact "freeze" "plan" "steps.rzk", artifact "freeze" "nbe" "steps.txt", artifact "freeze" "classic" "steps.txt", artifact "freeze" "save" "states.rzk", artifact "freeze" "certify" "binding.rzk"]
+def transfers : List Replay := [artifact "transfer" "plan" "queries.rzk", artifact "transfer" "nbe" "trace.txt", artifact "transfer" "classic" "trace.txt", artifact "score" "score" "results.json"]
+def comparisons : List Replay := listAppend snapshots transfers
+def done : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen comparisons))), pair "proofRuns" (jsonInt (natToInt (listLen modes))), pair "corruptionsRejected" (jsonInt (intMul (natToInt (listLen modes)) (natToInt (listLen faults))))])
+def verify : Entry := entryOf 16777216 0 (fold rebuild (fold proofs done modes) comparisons unit) cancel

@@ -1,0 +1,31 @@
+import "update-sequence.lang" (Source, Moment, key, moments, sourceName, sources)
+import "update-state.lang" (status, permitted)
+import "update-transfer.lang" (freshTag, parseTrace)
+import "update-freeze.lang" (Archive, withStates)
+import "update-reference.lang" (targetJson, assignments, withKey)
+import "update-grade.lang" (Grade, Review, Criterion, review, wanted, saved, comparison, difference, sameState, samePairs, rightFields, exact, failure, count, losses, extras, outcomes)
+import "partial-facts.lang" (references)
+import "partial-reference.lang" (advice)
+import "partial-transfer.lang" (Findings)
+import "partial-metrics.lang" (summary)
+import "ticket-verify.lang" (KeepGoing)
+import "ticket-observe.lang" (contains)
+import "ticket-files.lang" (fail, collect, withText, publishJSON, cancel)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+
+def Run : Type 0 := Prod Source Review
+def Study : Type 0 := List Run
+
+def fresh : Text -> Bool := fun (s : Text) => boolNot (contains (textLower freshTag) (textLower s))
+def prior : List Text := ["stated/plans.rzk", "stated/saved.rzk", "updates/history.rzk", "updates/frozen.rzk", "updates/change.rzk", "updates/events.rzk", "updates/states.rzk", "updates/key.json"]
+def checkFresh : Text -> KeepGoing -> KeepGoing := fun (path : Text) (k : KeepGoing) (_ : Unit) => withText path (fun (s : Text) => boolIf (fresh s) k (fun (_ : Unit) => fail "assertion present in {path}") unit)
+def firstError : Criterion -> Review -> Json := fun (ok : Criterion) (gs : Review) => option jsonNull (fun (m : Moment) => jsonText (key m)) (failure ok gs)
+def totals : Review -> Json := fun (gs : Review) => objectOf [pair "steps" (jsonInt (natToInt (listLen gs))), pair "exactStates" (jsonInt (count sameState gs)), pair "exactSets" (jsonInt (count samePairs gs)), pair "exactSteps" (jsonInt (count exact gs)), pair "lostPairs" (jsonInt (losses gs)), pair "extraPairs" (jsonInt (extras gs)), pair "fields" (summary (outcomes gs)), pair "firstFailure" (firstError exact gs), pair "firstFieldFailure" (firstError rightFields gs)]
+def row : Grade -> Prod Text Json := fun (g : Grade) => pair (key (first g)) (objectOf [pair "expected" (targetJson (wanted g)), pair "state" (status (saved g)), pair "pairs" (references (permitted (saved g))), pair "answers" (advice (second (comparison g))), pair "exactState" (jsonBool (sameState g)), pair "exactSet" (jsonBool (samePairs g)), pair "correctFields" (jsonBool (rightFields g)), pair "lost" (assignments (first (difference g))), pair "extra" (references (second (difference g)))])
+def bySource : Run -> Prod Text Json := fun (r : Run) => pair (sourceName (first r)) (objectOf [pair "totals" (totals (second r)), pair "steps" (objectOf (project Grade (Prod Text Json) row (second r)))])
+def results : Study -> Json := fun (rs : Study) => objectOf (cons (pair "tag" (jsonText freshTag)) (project Run (Prod Text Json) bySource rs))
+def assess : Archive -> Findings -> Source -> Option Run := fun (rs : Archive) (xs : Findings) (s : Source) => bind (review s moments rs xs) (fun (gs : Review) => some (pair s gs))
+def evaluate : Archive -> Text -> Script ExitCode := fun (rs : Archive) (s : Text) => option (fail "incomplete update results") (fun (study : Study) => publishJSON (results study)) (bind (parseTrace s) (fun (xs : Findings) => collect Source Run (assess rs xs) sources))
+def checked : KeepGoing := fun (_ : Unit) => withKey (fun (_ : Unit) => withStates (fun (rs : Archive) => withText "updates/trace.txt" (evaluate rs)))
+def score : Entry := entryOf 2097152 0 (fold checkFresh checked prior unit) cancel

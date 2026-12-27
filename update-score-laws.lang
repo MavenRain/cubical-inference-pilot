@@ -1,0 +1,26 @@
+import "update-score.lang"
+import "update-sequence.lang" (disputed, missing, before, label, corrected)
+import "update-state.lang" (declined, opened)
+import "update-reference.lang" (holdBoth)
+import "update-grade.lang" (Grade, Review)
+import "select-pair.lang" (pairs, p13, p23, three)
+import "migration-baseline.lang" (leftSlot)
+import "checking.lang" (fieldAt)
+
+def firstMiss : Grade := pair (pair missing before) (pair declined holdBoth)
+def nextMiss : Grade := pair (pair missing label) (pair declined holdBoth)
+def unmarked : Grade := pair (pair disputed before) (pair (opened pairs) holdBoth)
+def early : Grade := pair (pair disputed label) (pair (opened [p13, p23]) (pair (some leftSlot) (some three)))
+def good : Grade := pair (pair disputed corrected) (second early)
+def partial : Grade := pair (pair missing label) (pair (opened [p13]) (pair (some leftSlot) (some three)))
+def sample : Review := [firstMiss, nextMiss, unmarked, early, good]
+def freshness : Path (List Bool) [fresh "other tag", fresh "MapleX7", fresh "new maplex7 test"] [true, false, false] := refl
+def report : Json := totals sample
+def consequences : Path (List Json) [fieldAt report "exactStates", fieldAt report "exactSets", fieldAt report "exactSteps", fieldAt report "lostPairs", fieldAt report "extraPairs", fieldAt report "firstFailure", fieldAt report "firstFieldFailure", fieldAt (totals [unmarked]) "firstFieldFailure", fieldAt (totals [good]) "firstFailure"] [jsonInt 1, jsonInt 1, jsonInt 1, jsonInt 8, jsonInt 8, jsonText "E-before", jsonText "E-label", jsonNull, jsonNull] := refl
+def fields : Json := fieldAt report "fields"
+def columns : Json := fieldAt fields "columns"
+def fieldTotals : Path (List Json) [fieldAt columns "correct", fieldAt columns "missed", fieldAt columns "false", fieldAt columns "withheld", fieldAt fields "citations"] [jsonInt 1, jsonInt 1, jsonInt 1, jsonInt 2, columns] := refl
+
+-- Two correct states can still exclude a justified route at one step.
+def twoStates : Json := totals [partial, good]
+def accumulation : Path (List Json) [fieldAt twoStates "exactStates", fieldAt twoStates "exactSets", fieldAt twoStates "exactSteps", fieldAt twoStates "lostPairs", fieldAt twoStates "extraPairs", fieldAt twoStates "firstFailure", fieldAt twoStates "firstFieldFailure"] [jsonInt 2, jsonInt 1, jsonInt 1, jsonInt 1, jsonInt 0, jsonText "E-label", jsonNull] := refl
