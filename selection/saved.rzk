@@ -1,0 +1,8 @@
+#lang rzk-1
+
+#define fixed-A : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
+#define fixed-B : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
+#define fixed-C : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
+#define qwen-A : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
+#define qwen-B : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ivy) (says ash)))
+#define qwen-C : Checked Migration := held Migration

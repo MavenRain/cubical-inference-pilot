@@ -1,0 +1,4 @@
+#lang rzk-1
+
+-- The same migration is not sufficient to establish the cited direction.
+#define reversed : pick-qwen-B =_{Selection} cited pair13 := refl

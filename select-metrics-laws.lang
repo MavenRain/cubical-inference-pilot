@@ -1,0 +1,19 @@
+import "select-metrics.lang"
+import "select-pair.lang"
+import "probe-metrics.lang" (PlacementCounts)
+import "migration-baseline.lang" (leftSlot, rightSlot)
+import "checking.lang" (intField)
+import "frame-route.lang" (project)
+
+def readKey : Text -> Option Expected := fun (s : Text) => bind (jsonDecode s) keyEntry
+def keyLaw : Path (List (Option Expected)) (project Text (Option Expected) readKey ["\{\"pair\":[1,3],\"destination\":\"right\"}", "\{\"pair\":[],\"destination\":\"hold\"}", "\{\"pair\":[1,3],\"destination\":\"hold\"}", "\{\"pair\":[],\"destination\":\"left\"}", "\{\"pair\":[1,1],\"destination\":\"right\"}", "\{\"pair\":[],\"destination\":\"other\"}", "\{\"pair\":[],\"destination\":\"hold\",\"id\":\"A\"}"]) [some (pair (some p13) (some rightSlot)), some (pair none none), none, none, none, none, none] := refl
+def correct : Grade := pair "A" (pair 70 (pair (pair (some p12) (choose p12)) (pair (some leftSlot) (some leftSlot))))
+def backwards : Grade := pair "B" (pair 80 (pair (pair (some p31) (choose p13)) (pair (some rightSlot) (some rightSlot))))
+def withheld : Grade := pair "C" (pair 80 (pair (pair none abstain) (pair none none)))
+def malformed : Grade := pair "D" (pair 80 (pair (pair none invalid) (pair none none)))
+def guessed : Grade := pair "E" (pair 85 (pair (pair none (choose p12)) (pair none (some leftSlot))))
+def correctPairWrongSlot : Grade := pair "F" (pair 90 (pair (pair (some p12) (choose p12)) (pair (some leftSlot) (some rightSlot))))
+def sample : Review := [correct, backwards, withheld, malformed, guessed, correctPairWrongSlot]
+def separated : Path (Prod Counts PlacementCounts) (pair (selectionCounts sample) (transferCounts sample)) (pair (pair 2 (pair 1 1)) (pair (pair 2 2) (pair 1 2))) := refl
+def least : Path (List (Option Grade)) [smallest [correct, withheld], smallest [malformed, backwards, correct], smallest [backwards, malformed], smallest [guessed, malformed], smallest [malformed, guessed], smallest [correctPairWrongSlot], smallest nil] [none, some backwards, some backwards, some malformed, some malformed, some correctPairWrongSlot, none] := refl
+def measures : Path (List Int) (project Text Int (intField (summary sample)) ["pairs", "abstentions", "invalid", "placed", "withheld", "missed", "falseTransfers"]) [2, 1, 1, 2, 2, 1, 2] := refl

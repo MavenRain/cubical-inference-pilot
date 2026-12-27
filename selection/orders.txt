@@ -1,0 +1,12 @@
+Computing NF for choice cells-fixed-A
+ready Order exchange
+Computing NF for choice cells-fixed-B
+ready Order exchange
+Computing NF for choice cells-fixed-C
+ready Order exchange
+Computing NF for choice cells-qwen-A
+ready Order exchange
+Computing NF for choice cells-qwen-B
+ready Order preserve
+Computing NF for choice cells-qwen-C
+held Order

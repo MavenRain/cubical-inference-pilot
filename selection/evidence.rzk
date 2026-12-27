@@ -1,0 +1,14 @@
+#lang rzk-1
+
+#define pick-fixed-A : Selection := cited pair12
+#define cells-fixed-A : Reading := selected-rows runs pick-fixed-A
+#define pick-fixed-B : Selection := cited pair12
+#define cells-fixed-B : Reading := selected-rows runs pick-fixed-B
+#define pick-fixed-C : Selection := cited pair12
+#define cells-fixed-C : Reading := selected-rows runs pick-fixed-C
+#define pick-qwen-A : Selection := cited pair12
+#define cells-qwen-A : Reading := selected-rows runs pick-qwen-A
+#define pick-qwen-B : Selection := cited pair31
+#define cells-qwen-B : Reading := selected-rows runs pick-qwen-B
+#define pick-qwen-C : Selection := declined
+#define cells-qwen-C : Reading := selected-rows runs pick-qwen-C
