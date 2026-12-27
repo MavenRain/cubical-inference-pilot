@@ -1,0 +1,44 @@
+import "ticket-reader.lang" (body, enabled, Stop, afterWrite)
+import "probe-reader.lang" (reserve, untried)
+import "select-reader.lang" (thread, nonempty, ask)
+import "local-model.lang" (Reply, availableHost)
+import "ticket-files.lang" (fieldsOnly, withText, withJson, fail, publishJSON, say, cancel)
+import "checking.lang" (objectOf, every, strField, fieldAt)
+import "frame-route.lang" (project, unique)
+
+def View : Type 0 := Sum Unit (Sum Unit Unit)
+def together : View := inl unit
+def firstOnly : View := inr (inl unit)
+def secondOnly : View := inr (inr unit)
+def views : List View := [together, firstOnly, secondOnly]
+def Query : Type 0 := Prod Text View
+def versions : List Text := ["A", "B", "C", "D", "E", "F"]
+def cards : List Text := ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"]
+def Comments : Type 0 := Prod Text Text
+
+def tag : View -> Text := either (fun (_ : Unit) => "together") (either (fun (_ : Unit) => "first") (fun (_ : Unit) => "second"))
+def name : Query -> Text := fun (q : Query) => "{tag (second q)}-{first q}"
+def queries : List Text -> List Query := fun (ids : List Text) => fold (fun (id : Text) (rest : List Query) => listAppend (project View Query (fun (v : View) => pair id v) views) rest) nil ids
+def names : List Text := project Query Text name (queries versions)
+def indices : Json -> Text -> Comments := fun (refs : Json) (id : Text) => pair (strField (fieldAt refs id) "first") (strField (fieldAt refs id) "second")
+def used : Json -> List Text -> List Text := fun (refs : Json) (ids : List Text) => fold (fun (id : Text) (rest : List Text) => cons (first (indices refs id)) (cons (second (indices refs id)) rest)) nil ids
+def linked : List Text -> Json -> Json -> Bool := fun (ids : List Text) (refs texts : Json) => every [fieldsOnly ids refs, every (project Text Bool (fun (id : Text) => fieldsOnly ["first", "second"] (fieldAt refs id)) ids), unique (used refs ids), fieldsOnly (used refs ids) texts]
+def valid : List Text -> List Text -> Json -> Json -> Bool := fun (ids cs : List Text) (refs texts : Json) => every [linked ids refs texts, fieldsOnly cs texts, unique (project Text Text (strField texts) cs), every (project Text Bool nonempty (project Text Text (strField texts) cs))]
+def fetch : Json -> Comments -> Comments := fun (texts : Json) (c : Comments) => pair (strField texts (first c)) (strField texts (second c))
+def render : Text -> Comments -> View -> Text := fun (post : Text) (c : Comments) => either (fun (_ : Unit) => thread (thread post (first c)) (second c)) (either (fun (_ : Unit) => thread post (first c)) (fun (_ : Unit) => thread post (second c)))
+def request : Text -> Text -> Json -> Json -> Query -> Prod Text Json := fun (prompt post : Text) (refs texts : Json) (q : Query) => pair (name q) (body "{prompt}\n{render post (fetch texts (indices refs (first q))) (second q)}")
+def requestsFor : Text -> Text -> Json -> Json -> List Text -> Json := fun (p post : Text) (refs texts : Json) (ids : List Text) => objectOf (project Query (Prod Text Json) (request p post refs texts) (queries ids))
+def prepare : (Json -> Script ExitCode) -> Text -> Text -> Json -> Json -> Script ExitCode := fun (k : Json -> Script ExitCode) (p post : Text) (refs texts : Json) => boolIf (every [nonempty p, nonempty post, valid versions cards refs texts]) k (fun (_ : Json) => fail "invalid comment pairing") (requestsFor p post refs texts versions)
+def withRequests : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => withText "stated/roles.txt" (fun (p : Text) => withText "disputes/thread.md" (fun (post : Text) => withJson "disputes/pairing.json" (fun (refs : Json) => withJson "disputes/comments.json" (prepare k p post refs))))
+def requests : Entry := entryOf 262144 0 (withRequests publishJSON) cancel
+
+-- A reserved request stays consumed if generation is interrupted.
+def reserveOne : Json -> Text -> Stop -> Text -> Script ExitCode := fun (j : Json) (id : Text) (next : Stop) (_ : Text) => reserve "disputes/.attempt-{id}" (ask j id next)
+def dispatch : Json -> Text -> Stop -> Stop := fun (j : Json) (id : Text) (next : Stop) (_ : Unit) => scriptBind Reply ExitCode availableHost (resultCase Text Text (Script ExitCode) fail (reserveOne j id next))
+def send : Json -> List Text -> Stop := fun (j : Json) (ids : List Text) => fold (dispatch j) (fun (_ : Unit) => scriptPure ExitCode (exitCodeOf 0)) ids
+def start : Json -> Script ExitCode := fun (j : Json) => send j names unit
+def restart : Json -> Script ExitCode := fun (j : Json) => withText "disputes/.prefix.jsonl" (fun (s : Text) => option (fail "invalid dispute prefix") (fun (ids : List Text) => scriptBind ExitCode ExitCode (say s (exitCodeOf 0)) (afterWrite (send j ids))) (untried names s))
+def frozen : (Json -> Script ExitCode) -> Json -> Script ExitCode := fun (k : Json -> Script ExitCode) (j : Json) => withText "disputes/requests.json" (fun (s : Text) => boolIf (textEq s "{jsonPrint j}\n") k (fun (_ : Json) => fail "changed request") j)
+def live : (Json -> Script ExitCode) -> Script ExitCode := fun (k : Json -> Script ExitCode) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (enabled args) (fun (_ : Unit) => withRequests (frozen k)) (fun (_ : Unit) => fail "expected live") unit)
+def capture : Entry := entryOf 16777216 0 (live start) cancel
+def resume : Entry := entryOf 16777216 0 (live restart) cancel

@@ -1,0 +1,47 @@
+import "dispute-reader.lang" (versions, queries, Query, name, together, firstOnly, secondOnly)
+import "dispute-compose.lang" (interpret, combine)
+import "stated-claims.lang" (Report, decode, reportJson)
+import "stated-reader.lang" (rolesReader)
+import "stated-archive.lang" (claimTerm)
+import "update-state.lang" (History, Evidence, printed, permitted, status)
+import "partial-facts.lang" (Alternatives, references)
+import "probe-log.lang" (Log, usable, readLog, render)
+import "probe-encode.lang" (asRzk)
+import "ticket-reader.lang" (Record, Transcript, ordered)
+import "ticket-files.lang" (withText, collect, publishJSON, fail, cancel)
+import "checking.lang" (objectOf)
+import "migration-input.lang" (output)
+import "frame-route.lang" (project)
+
+def Arm : Type 0 := Sum Unit Unit
+def joint : Arm := inl unit
+def separate : Arm := inr unit
+def arms : List Arm := [joint, separate]
+def Replies : Type 0 := Prod Report (Prod Report Report)
+def Case : Type 0 := Prod Text Replies
+def Batch : Type 0 := List Case
+
+def lookup : Transcript -> Query -> Option Report := fun (rs : Transcript) (q : Query) => fold (fun (r : Record) (rest : Option Report) => boolIf (textEq (first r) (name q)) (some (decode rolesReader (second r))) rest) none rs
+def readCase : Transcript -> Text -> Option Case := fun (rs : Transcript) (id : Text) => bind (lookup rs (pair id together)) (fun (a : Report) => bind (lookup rs (pair id firstOnly)) (fun (b : Report) => bind (lookup rs (pair id secondOnly)) (fun (c : Report) => some (pair id (pair a (pair b c))))))
+def decodeLog : List Text -> Text -> Option Batch := fun (ids : List Text) (s : Text) => bind (readLog s) (fun (xs : Log) => boolIf (boolAnd (ordered (project Query Text name (queries ids)) (usable xs)) (textEq s (render xs))) (collect Text Case (readCase (usable xs)) ids) none)
+def withBatch : (Batch -> Script ExitCode) -> Script ExitCode := fun (k : Batch -> Script ExitCode) => withText "disputes/replies.jsonl" (fun (s : Text) => option (fail "invalid dispute archive") k (decodeLog versions s))
+def method : Arm -> Text := either (fun (_ : Unit) => "together") (fun (_ : Unit) => "separate")
+def label : Arm -> Text -> Text := fun (a : Arm) (id : Text) => "{method a}-{id}"
+def togetherReply : Case -> Report := fun (c : Case) => first (second c)
+def firstReply : Case -> Report := fun (c : Case) => first (second (second c))
+def secondReply : Case -> Report := fun (c : Case) => second (second (second c))
+def history : Arm -> Case -> History := either (fun (_ : Unit) (c : Case) => interpret (togetherReply c)) (fun (_ : Unit) (c : Case) => combine (firstReply c) (secondReply c))
+def basis : History -> Alternatives := either (fun (_ : Unit) => nil) (either (fun (_ : Unit) => nil) (fun (e : Evidence) => second e))
+def stateJson : History -> Json := fun (h : History) => objectOf [pair "state" (status h), pair "independentPairs" (references (basis h)), pair "eligiblePairs" (references (permitted h))]
+def summary : Case -> Prod Text Json := fun (c : Case) => pair (first c) (objectOf [pair "jointClaim" (reportJson (togetherReply c)), pair "firstClaim" (reportJson (firstReply c)), pair "secondClaim" (reportJson (secondReply c)), pair "together" (stateJson (history joint c)), pair "separate" (stateJson (history separate c))])
+def audit : Entry := entryOf 524288 0 (withBatch (fun (xs : Batch) => publishJSON (objectOf (project Case (Prod Text Json) summary xs)))) cancel
+
+def stored : Arm -> Case -> Text := fun (a : Arm) (c : Case) => "#define initial-{label a (first c)} : History := {printed (history a c)}"
+def save : Case -> Text := fun (c : Case) => "{stored joint c}\n{stored separate c}"
+def reading : Arm -> Text -> Text := either (fun (_ : Unit) (id : Text) => "read-once claim-together-{id}") (fun (_ : Unit) (id : Text) => "read-both claim-first-{id} claim-second-{id}")
+def certificate : Arm -> Text -> Text := fun (a : Arm) (id : Text) => "#define bound-{label a id} : initial-{label a id} =_\{History} {reading a id} := refl"
+def claims : Case -> Text := fun (c : Case) => "#define claim-together-{first c} : Claims := {claimTerm (togetherReply c)}\n#define claim-first-{first c} : Claims := {claimTerm (firstReply c)}\n#define claim-second-{first c} : Claims := {claimTerm (secondReply c)}"
+def certifyCase : Case -> Text := fun (c : Case) => "{claims c}\n{certificate joint (first c)}\n{certificate separate (first c)}"
+def writeDefs : (Case -> Text) -> Batch -> Script ExitCode := fun (f : Case -> Text) (xs : Batch) => output (asRzk (project Case Text f xs))
+def freeze : Entry := entryOf 524288 0 (withBatch (writeDefs save)) cancel
+def certify : Entry := entryOf 524288 0 (withBatch (writeDefs certifyCase)) cancel
