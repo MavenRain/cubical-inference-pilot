@@ -1,0 +1,14 @@
+import "partial-metrics.lang"
+import "partial-reference.lang" (Advice)
+import "migration-baseline.lang" (leftSlot, rightSlot)
+import "select-pair.lang" (one, two)
+import "frame-route.lang" (project)
+
+def both : Advice := pair (some leftSlot) (some two)
+def wrong : Advice := pair (some rightSlot) (some one)
+def neither : Advice := pair none none
+def onlyColumn : Advice := pair (some leftSlot) none
+def onlyCitation : Advice := pair none (some two)
+def mixed : List Comparison := [pair both both, pair neither neither, pair both wrong, pair onlyColumn neither, pair neither onlyCitation, pair onlyColumn onlyCitation, pair both onlyColumn]
+def measures : Path Statistics (stats mixed) (pair (pair (pair 2 2) (pair 3 1)) (pair (pair 1 2) (pair 2 3))) := refl
+def distinctions : Path (List Bool) (project Comparison Bool correct [pair both wrong, pair neither neither, pair onlyColumn both, pair both onlyCitation, pair both both]) [false, true, false, false, true] := refl

@@ -1,0 +1,16 @@
+import "partial-score.lang"
+import "partial-facts.lang" (Facts, facts)
+import "partial-reference-laws.lang" (bank)
+import "partial-transfer.lang" (Findings, requireOne, agreement)
+import "select-pair.lang" (two, one)
+import "migration-baseline.lang" (leftSlot)
+import "checking.lang" (objectOf)
+
+def role : Facts := facts (some two) none none
+def traceSample : Findings := [pair "onePair set-200" (pair none none), pair "agreement set-200" (pair (some leftSlot) none)]
+def graded : Grade := pair role (pair (pair (some leftSlot) none) (pair (pair none none) (pair (some leftSlot) none)))
+def observations : Path (List (Option Grade)) [grade bank traceSample role, grade bank [pair "onePair set-200" (pair none none)] role, grade bank traceSample (facts none (some one) none)] [some graded, none, none] := refl
+def failures : Path (Prod (List Text) (List Text)) (pair (errors requireOne [graded]) (errors agreement [graded])) (pair ["200"] nil) := refl
+def complete : Json := objectOf [pair "200" (jsonArray [jsonArray [jsonInt 2, jsonInt 1], jsonArray [jsonInt 2, jsonInt 3]])]
+def lost : Json := objectOf [pair "200" (jsonArray [jsonArray [jsonInt 2, jsonInt 1]])]
+def setAgreement : Path (List Bool) [sameSet complete role, sameSet lost role, sameSet complete (facts (some one) none none), fresh "test", fresh "spelled coBALt"] [true, false, false, true, false] := refl

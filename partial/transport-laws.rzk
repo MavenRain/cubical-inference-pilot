@@ -1,0 +1,45 @@
+#lang rzk-1
+
+-- Erasing the payload proof recovers the existing migration action.
+#define erasure (X : U) (x : Attachment X) (p : Migration)
+  (q : Checked (Evidence p))
+  : erase X x (lift-checked X x p q)
+    =_{Result X} bind (Evidence p) (Attachment X) q
+      (\ e -> ready (Attachment X) (arrive X p x e)) :=
+  ind-Checked (Evidence p)
+    (\ r -> erase X x (lift-checked X x p r)
+      =_{Result X} bind (Evidence p) (Attachment X) r
+        (\ e -> ready (Attachment X) (arrive X p x e)))
+    refl (\ e -> refl) q
+#define same-move (X : U) (x : Attachment X) (p : Migration)
+  : erase X x (inspect-column X x paste1 (ready Migration p))
+    =_{Result X} move X p x := erasure X x p (check p)
+
+-- These laws hold even when the payload type was unknown at freeze time.
+#define no-advice (X : U) : Answers X := (held (Attachment X) , held Paste)
+#define agreement-only (X : U) (x : X)
+  : answer X (rightSlot , x) agreement (frozen set-200)
+    =_{Answers X} (ready (Attachment X) (leftSlot , x) , held Paste) := refl
+#define unique-misses (X : U) (x : Attachment X)
+  : answer X x onePair (frozen set-200) =_{Answers X} no-advice X := refl
+#define disagrees (X : U) (x : X)
+  : answer X (rightSlot , x) agreement (frozen set-100) =_{Answers X} no-advice X := refl
+#define citation-only (X : U) (x : X)
+  : answer X (rightSlot , x) agreement (frozen set-010)
+    =_{Answers X} (held (Attachment X) , ready Paste paste1) := refl
+#define one-route (X : U) (x : X)
+  : answer X (rightSlot , x) agreement (frozen set-310)
+    =_{Answers X} (ready (Attachment X) (rightSlot , x) , ready Paste paste1) := refl
+#define contradiction (X : U) (x : Attachment X)
+  : answer X x agreement (frozen set-110) =_{Answers X} no-advice X := refl
+
+-- Damage one member of a unanimous family. The failure is still a vote.
+#define damaged : Mask -> Family :=
+  assemble run-pair12 run-pair13 run-pair21 (held Migration) run-pair31 (held Migration)
+#define failure-blocks-column (X : U) (x : Attachment X)
+  : answer X x agreement (damaged set-200) =_{Answers X} no-advice X := refl
+#define failure-distinct-from-exclusion (X : U) (x : Attachment X)
+  : answer X x onePair (damaged set-200) =_{Answers X} no-advice X := refl
+#define failure-keeps-citation (X : U) (x : Attachment X)
+  : answer X x agreement (damaged set-020)
+    =_{Answers X} (held (Attachment X) , ready Paste paste2) := refl

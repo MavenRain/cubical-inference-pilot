@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- Knowing the upgraded paste does not resolve the old column.
+#define guessed-column : first (ask agreement set-010)
+  =_{Result Assertion} ready (Attachment Assertion) (leftSlot , retain CoBaLt) := refl

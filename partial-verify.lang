@@ -1,0 +1,28 @@
+import "partial-freeze.lang" (sources)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-verify.lang" (checkFiles)
+import "ticket-files.lang" (publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def Fault : Type 0 := Prod Text (Prod Text Text)
+def lostPair : Fault := pair "lost-pair" (pair "set-200" "mask omit omit keep omit omit omit")
+def guessedCitation : Fault := pair "guessed-citation" (pair "ask agreement set-200" "ready Paste paste1")
+def guessedColumn : Fault := pair "guessed-column" (pair "ask agreement set-010" "leftSlot, retain CoBaLt")
+def contradiction : Fault := pair "empty-vote" (pair "ask agreement set-110" "ready Paste paste1")
+def skippedFailure : Fault := pair "skipped-failure" (pair "damaged set-200" "leftSlot, retain CoBaLt")
+def lowercased : Fault := pair "wrong-tag" (pair "ask agreement set-310" "rightSlot, retain cobalt")
+def faults : List Fault := [lostPair, guessedCitation, guessedColumn, contradiction, skippedFailure, lowercased]
+
+def conflict : Fault -> Text -> Bool := fun (bad : Fault) (s : Text) => every [contains "Type Error:" s, contains (first (second bad)) s, contains (second (second bad)) s, contains "partial/{first bad}.rzk.fail (line " s, boolNot (contains "PANIC!" s)]
+def rejected : Fault -> Nat -> Bytes -> Bytes -> Bool := fun (bad : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict bad (asString out), contains "Checking #define {first bad}" (asString err), boolNot (contains "PANIC!" (asString err))]
+def proofFiles : List Bytes := listAppend sources [b"partial/family.rzk", b"partial/roles.rzk", b"partial/roles-laws.rzk", b"partial/saved.rzk", b"partial/sets.rzk", b"partial/binding.rzk", b"partial/agreement.rzk", b"partial/agreement-laws.rzk", b"partial/transport.rzk", b"partial/transport-laws.rzk", b"partial/assertion.rzk", b"partial/assertion-laws.rzk"]
+def negative : Text -> Fault -> KeepGoing -> KeepGoing := fun (mode : Text) (bad : Fault) => checkFiles mode (first bad) (listAppend proofFiles [textToBytes "partial/{first bad}.rzk.fail"]) (rejected bad)
+def proofs : Text -> KeepGoing -> KeepGoing := fun (mode : Text) (k : KeepGoing) => checkFiles mode "partial evidence" proofFiles accepted (fold (negative mode) k faults)
+def modes : List Text := ["nbe", "classic"]
+
+def artifact : Text -> Text -> Text -> Replay := fun (file name target : Text) => pair "partial-{file}.lang" (pair name "partial/{target}")
+def shared : List Replay := [pair "select-catalog.lang" (pair "save" "selection/catalog.json"), pair "select-evidence.lang" (pair "bank" "selection/bank.rzk")]
+def comparisons : List Replay := listAppend shared [artifact "facts" "enumerate" "alternatives.json", artifact "reference" "reference" "expected.json", artifact "freeze" "readings" "readings.rzk", artifact "freeze" "masks" "sets.rzk", artifact "freeze" "plan" "plan.rzk", artifact "freeze" "nbe" "orders.txt", artifact "freeze" "classic" "orders.txt", artifact "freeze" "save" "saved.rzk", artifact "freeze" "certify" "binding.rzk", artifact "transfer" "plan" "queries.rzk", artifact "transfer" "nbe" "trace.txt", artifact "transfer" "classic" "trace.txt", artifact "score" "score" "results.json"]
+def done : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen comparisons))), pair "proofRuns" (jsonInt (natToInt (listLen modes))), pair "corruptionsRejected" (jsonInt (intMul (natToInt (listLen modes)) (natToInt (listLen faults))))])
+def verify : Entry := entryOf 12582912 0 (fold rebuild (fold proofs done modes) comparisons unit) cancel

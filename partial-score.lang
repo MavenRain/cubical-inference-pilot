@@ -1,0 +1,28 @@
+import "partial-facts.lang" (Facts, grid, key, table, possible, references)
+import "partial-reference.lang" (Advice, Assignment, completeFacts, orderedIds, predict, advice, exhaustive)
+import "partial-metrics.lang" (Comparison, stats, summary, correct)
+import "partial-transfer.lang" (Policy, requireOne, agreement, label, Answer, Finding, Findings, parseTrace, freshTag)
+import "select-catalog.lang" (Catalog, withCatalog)
+import "ticket-files.lang" (withJson, withText, collect, publishJSON, fail, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (fieldAt, every, objectOf)
+import "frame-route.lang" (project)
+
+def Grade : Type 0 := Prod Facts (Prod Advice (Prod Answer Answer))
+def Review : Type 0 := List Grade
+
+def fresh : Text -> Bool := fun (s : Text) => boolNot (contains (textLower freshTag) (textLower s))
+def sameSet : Json -> Facts -> Bool := fun (j : Json) (f : Facts) => textEq (jsonPrint (fieldAt j (key f))) (jsonPrint (jsonArray (project Assignment Json orderedIds (completeFacts f))))
+def validSets : Json -> Bool := fun (j : Json) => every [exhaustive, textEq (jsonPrint table) (jsonPrint j), every (project Facts Bool (sameSet j) grid)]
+def resultFor : Findings -> Text -> Option Answer := fun (xs : Findings) (id : Text) => fold (fun (r : Finding) (rest : Option Answer) => boolIf (textEq id (first r)) (some (second r)) rest) none xs
+def grade : Catalog -> Findings -> Facts -> Option Grade := fun (c : Catalog) (xs : Findings) (f : Facts) => bind (resultFor xs (label requireOne f)) (fun (a : Answer) => bind (resultFor xs (label agreement f)) (fun (b : Answer) => some (pair f (pair (predict c f) (pair a b)))))
+def entryId : Grade -> Text := fun (g : Grade) => key (first g)
+def actual : Policy -> Grade -> Answer := fun (p : Policy) (g : Grade) => either (fun (_ : Unit) => first (second (second g))) (fun (_ : Unit) => second (second (second g))) p
+def compareOne : Policy -> Grade -> Comparison := fun (p : Policy) (g : Grade) => pair (first (second g)) (actual p g)
+def errors : Policy -> Review -> List Text := fun (p : Policy) (gs : Review) => project Grade Text entryId (filter (fun (g : Grade) => boolNot (correct (compareOne p g))) gs)
+def row : Grade -> Prod Text Json := fun (g : Grade) => pair (entryId g) (objectOf [pair "pairs" (references (possible (first g))), pair "expected" (advice (first (second g))), pair "onePair" (advice (actual requireOne g)), pair "agreement" (advice (actual agreement g))])
+def totals : Policy -> Review -> Json := fun (p : Policy) (gs : Review) => objectOf [pair "counts" (summary (stats (project Grade Comparison (compareOne p) gs))), pair "failures" (jsonArray (project Text Json jsonText (errors p gs)))]
+def report : Review -> Json := fun (gs : Review) => objectOf [pair "setsVerified" (jsonInt (natToInt (listLen gs))), pair "onePair" (totals requireOne gs), pair "agreement" (totals agreement gs), pair "cases" (objectOf (project Grade (Prod Text Json) row gs))]
+def assess : Catalog -> Text -> Json -> Text -> Option Review := fun (c : Catalog) (post : Text) (j : Json) (s : Text) => boolIf (boolAnd (fresh post) (validSets j)) (bind (parseTrace s) (fun (xs : Findings) => collect Facts Grade (grade c xs) grid)) none
+def evaluate : Catalog -> Text -> Json -> Script ExitCode := fun (c : Catalog) (post : Text) (j : Json) => withText "partial/trace.txt" (fun (s : Text) => option (fail "partial evidence evaluation") (fun (gs : Review) => publishJSON (report gs)) (assess c post j s))
+def score : Entry := entryOf 2097152 0 (withCatalog (fun (c : Catalog) => withText "selection/thread.md" (fun (post : Text) => withJson "partial/alternatives.json" (evaluate c post)))) cancel

@@ -2,15 +2,16 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** A maintainer pastes three CSV results into a ticket. Only two document the upgrade. In [Which two runs belong to the upgrade?](selection/README.md), the first two pastes pass every row check and still send a new regression assertion to the wrong column in one version.
+**GitHub issue triage.** A maintainer knows which CSV paste came from the old importer. The upgraded paste could be either of two others. Can we move a regression assertion without guessing which paste to cite?
 
-We changed only the maintainer's comment. Frozen Qwen identified both relevant pairs and abstained when the records were missing. We saved the migrations, then introduced the tag `TeAL`. Without rereading the issue, Rzk placed the assertion twice and withheld it once, with zero false transfers. The fixed first-two rule made two false transfers. These are three versions of one synthetic issue. The [next test](ROADMAP.md#current-experiment) asks what a maintainer can reuse when several pairs remain possible.
+[Transport under partial evidence](partial/README.md) answers those questions separately. Across all 64 ways to specify or omit three run roles, the checked agreement rule recovered five additional placements and three additional citations over requiring one pair. Neither rule gave false advice. This exhaustive check covers one synthetic issue with supplied facts. The [next test](ROADMAP.md#current-experiment) asks whether a frozen reader can leave missing roles unknown.
 
-[Automatic witnesses](probes/README.md) explains how we parse the cells. [Same endpoints, different migrations](migrations/README.md) shows how the checked action follows an identity across identical headers. [Encode once. Transport something new.](tickets/README.md) shows why a regression test can travel while a failure log stays with its CI attempt.
+Earlier studies explain [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-Replay the [selection](selection/REPLAY.md), [automatic witness](probes/REPLAY.md), [migration](migrations/REPLAY.md) and [ticket](tickets/REPLAY.md) studies with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+[Replay the new study](partial/REPLAY.md) or check the full sequence with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
 
 ```text
+langc run partial-verify.lang verify
 langc run select-verify.lang verify
 langc run probe-verify.lang verify
 langc run migration-verify.lang verify

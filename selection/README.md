@@ -122,5 +122,5 @@ and a weak positional baseline. It says little about varied prose or
 performance against a rule that reads role names. It gives no estimate of
 accuracy on real tickets.
 
-The [next test](../ROADMAP.md#current-experiment) asks which advice
-survives when the evidence leaves more than one possible pair.
+The [partial-evidence study](../partial/README.md) now checks which
+advice survives when the evidence leaves more than one possible pair.

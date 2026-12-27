@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- The target is right, but the capitalization has been lost.
+#define wrong-tag : first (ask agreement set-310)
+  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain cobalt) := refl

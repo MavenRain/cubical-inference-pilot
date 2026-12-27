@@ -1,0 +1,5 @@
+#lang rzk-1
+
+-- A contradictory assignment supplies no supporting pair.
+#define empty-vote : second (ask agreement set-110)
+  =_{Checked Paste} ready Paste paste1 := refl
