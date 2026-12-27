@@ -1,0 +1,31 @@
+import "grouped-query.lang" (Bundle, Query, shown)
+import "grouped-policy.lang" (Candidate, Plan, Joint, single, listed, extra, select)
+import "clarify-index.lang" (Issue, Panel, issueName, questions, disputes, grounding)
+import "clarify-ask.lang" (Study, Scenario, withStudy, choice, candidates, prompt, questionJson)
+import "clarify-policy.lang" (Choice, Offer, atStage)
+import "clarify-fork.lang" (Question)
+import "update-sequence.lang" (Stage, stageName)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+import "ticket-files.lang" (publishJSON, cancel)
+
+def Policy : Type 0 := Sum Unit Unit
+def singleOnly : Policy := inl unit
+def allowList : Policy := inr unit
+
+def policies : List Policy := [singleOnly, allowList]
+def method : Policy -> Text := either (fun (_ : Unit) => "single") (fun (_ : Unit) => "extended")
+def file : Issue -> Text -> Text := fun (i : Issue) (s : Text) => "grouped/{issueName i}-{s}"
+def pick : Policy -> Scenario -> Option Plan := fun (m : Policy) (x : Scenario) => either (fun (_ : Unit) => bind (choice x) (fun (c : Choice) => some (pair (first c) (single (second c))))) (fun (_ : Unit) => select (questions (first x)) (second x)) m
+def ask : Panel -> Query -> Text := fun (p : Panel) => either (prompt p) (fun (_ : Bundle) => "Does any listed comment explicitly support the assignment shown beside it?")
+def claims : Panel -> Query -> List Json := fun (p : Panel) (q : Query) => project Question Json (questionJson p) (shown q)
+def describe : Panel -> Query -> Json := fun (p : Panel) (q : Query) => objectOf [pair "prompt" (jsonText (ask p q)), pair "claims" (jsonArray (claims p q))]
+def score : Panel -> Candidate -> Json := fun (p : Panel) (c : Candidate) => objectOf [pair "claims" (jsonArray (claims p (first c))), pair "yesGain" (jsonInt (first (second c))), pair "noGain" (jsonInt (second (second c)))]
+def offers : Scenario -> Stage -> List Candidate := fun (x : Scenario) (s : Stage) => listAppend (project Offer Candidate single (candidates x s)) (option nil (fun (j : Joint) => cons (listed j) nil) (extra (questions (first x)) (atStage (second x) s)))
+def selected : Scenario -> Policy -> Prod Text Json := fun (x : Scenario) (m : Policy) => pair (method m) (option jsonNull (fun (a : Plan) => describe (first x) (first (second a))) (pick m x))
+def record : Scenario -> Choice -> Json := fun (x : Scenario) (c : Choice) => objectOf [pair "stage" (jsonText (stageName (first c))), selected x singleOnly, selected x allowList, pair "offers" (jsonArray (project Candidate Json (score (first x)) (offers x (first c))))]
+def row : Scenario -> Prod Text Json := fun (x : Scenario) => pair (first (first x)) (option jsonNull (record x) (choice x))
+def logJson : Study -> Json := fun (xs : Study) => objectOf (project Scenario (Prod Text Json) row xs)
+def freeze : Issue -> Script ExitCode := fun (i : Issue) => withStudy i (fun (xs : Study) => publishJSON (logJson xs))
+def disputeQuestions : Entry := entryOf 4194304 0 (freeze disputes) cancel
+def groundingQuestions : Entry := entryOf 4194304 0 (freeze grounding) cancel
