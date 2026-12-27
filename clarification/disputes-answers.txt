@@ -1,0 +1,144 @@
+Computing NF for ask group-A-raw-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-A-raw-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-A-raw-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-A-deletion-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-A-deletion-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-A-deletion-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-A-agreement-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-A-agreement-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-A-agreement-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-A-clarified-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-A-clarified-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-A-clarified-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-raw-before
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-raw-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-raw-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-deletion-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-B-deletion-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-deletion-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-agreement-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-B-agreement-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-agreement-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-clarified-before
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-clarified-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-B-clarified-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-C-raw-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-C-raw-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-C-raw-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-C-deletion-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-C-deletion-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-C-deletion-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-C-agreement-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-C-agreement-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-C-agreement-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-C-clarified-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-C-clarified-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-C-clarified-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-D-raw-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-D-raw-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-D-raw-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-D-deletion-before
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), held Paste)
+Computing NF for ask group-D-deletion-label
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-D-deletion-corrected
+(ready (Σ (slot : Slot), Assertion) (leftSlot, retain SpruceV7), ready Paste paste2)
+Computing NF for ask group-D-agreement-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-D-agreement-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-D-agreement-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-D-clarified-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-D-clarified-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-D-clarified-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-raw-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-raw-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-raw-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-deletion-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-deletion-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-deletion-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-agreement-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-agreement-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-agreement-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-clarified-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-clarified-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-E-clarified-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-raw-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-raw-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-raw-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-deletion-before
+(held (Σ (slot : Slot), Assertion), ready Paste paste3)
+Computing NF for ask group-F-deletion-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-deletion-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-agreement-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-agreement-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-agreement-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-clarified-before
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-clarified-label
+(held (Σ (slot : Slot), Assertion), held Paste)
+Computing NF for ask group-F-clarified-corrected
+(held (Σ (slot : Slot), Assertion), held Paste)

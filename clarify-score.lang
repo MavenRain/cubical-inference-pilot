@@ -1,0 +1,42 @@
+import "clarify-fork.lang" (Branch, mark)
+import "clarify-index.lang" (Issue, disputes, grounding)
+import "clarify-policy.lang" (Policy, clarify, agree, policies, method)
+import "clarify-select.lang" (policy, runId, survivors)
+import "clarify-grade.lang" (Grade, Review, wanted, actual, models, withReview)
+import "clarify-reference.lang" (Check, exact, sameTarget, sameBasis, sameEligible, referenceJson)
+import "clarify-outcome.lang" (Outcome, Measure, verdict, unsafe, right, is, released, withheld, premature, incorrect, missed, column, citation, bothRight, belongs, forMethod, asked, noGain, gainedHold, unlocked, settledHolds, control, moved, count, decisions, firstError)
+import "partial-reference.lang" (advice)
+import "checking.lang" (objectOf, fieldAt, every)
+import "ticket-files.lang" (publishJSON, cancel)
+import "frame-route.lang" (project)
+
+def GateCounts : Type 0 := Prod (Prod Int Int) (Prod Int Int)
+
+-- Three repeated pairs at three stages each. A wrong value is a
+-- false release. Only holding a justified answer counts as a miss.
+def passes : GateCounts -> Bool := fun (c : GateCounts) => every [intEq (first (first c)) 0, intLt (second (first c)) (first (second c)), intEq (second (second c)) 9]
+def moves : Issue -> Review -> Int := fun (i : Issue) (xs : Review) => count moved (filter (control i) xs)
+def thresholds : Review -> Review -> GateCounts := fun (a b : Review) => pair (pair (decisions unsafe (forMethod clarify (listAppend a b))) (decisions (is missed) (forMethod clarify (listAppend a b)))) (pair (decisions (is missed) (forMethod agree (listAppend a b))) (intAdd (moves disputes (forMethod clarify a)) (moves grounding (forMethod clarify b))))
+def rule : GateCounts -> Json := fun (c : GateCounts) => objectOf [pair "falseReleases" (jsonInt (first (first c))), pair "missed" (jsonInt (second (first c))), pair "missedWithoutQuestions" (jsonInt (first (second c))), pair "controlMoves" (jsonInt (second (second c))), pair "requiredMoves" (jsonInt 9), pair "passed" (jsonBool (passes c))]
+def firstFault : Review -> Json := fun (xs : Review) => option jsonNull jsonText (firstError xs)
+
+def coverage : Check -> Review -> Prod Int Int := fun (ok : Check) (xs : Review) => pair (count (fun (g : Grade) => first (models ok g)) xs) (count (fun (g : Grade) => second (models ok g)) xs)
+def rates : Prod Int Int -> Json := fun (n : Prod Int Int) => objectOf [pair "any" (jsonInt (first n)), pair "all" (jsonInt (second n))]
+def historyTotals : Review -> Json := fun (xs : Review) => objectOf [pair "target" (rates (coverage sameTarget xs)), pair "constraints" (rates (coverage sameBasis xs)), pair "eligible" (rates (coverage sameEligible xs)), pair "whole" (rates (coverage exact xs))]
+def fieldTotals : Review -> Json := fun (xs : Review) => objectOf [pair "correct" (jsonInt (decisions right xs)), pair "released" (jsonInt (decisions (is released) xs)), pair "withheld" (jsonInt (decisions (is withheld) xs)), pair "missed" (jsonInt (decisions (is missed) xs)), pair "premature" (jsonInt (decisions (is premature) xs)), pair "wrongValue" (jsonInt (decisions (is incorrect) xs)), pair "falseReleases" (jsonInt (decisions unsafe xs))]
+def field : (Grade -> Outcome) -> Review -> Json := fun (get : Grade -> Outcome) (xs : Review) => objectOf [pair "correct" (jsonInt (count (fun (g : Grade) => right (get g)) xs)), pair "missed" (jsonInt (count (fun (g : Grade) => is missed (get g)) xs)), pair "falseReleases" (jsonInt (count (fun (g : Grade) => unsafe (get g)) xs))]
+def questionTotals : Review -> Json := fun (xs : Review) => objectOf [pair "asked" (jsonInt (count asked xs)), pair "noImmediateRelease" (jsonInt (count noGain xs)), pair "settledAHold" (jsonInt (count gainedHold xs))]
+def totals : Issue -> Review -> Json := fun (i : Issue) (xs : Review) => objectOf [pair "stages" (jsonInt (natToInt (listLen xs))), pair "bothRight" (jsonInt (count bothRight xs)), pair "firstError" (firstFault xs), pair "fields" (fieldTotals xs), pair "columns" (field column xs), pair "citations" (field citation xs), pair "questions" (questionTotals xs), pair "controlMoves" (jsonInt (moves i xs)), pair "histories" (historyTotals xs)]
+def policyRow : Issue -> Review -> Policy -> Prod Text Json := fun (i : Issue) (xs : Review) (p : Policy) => pair (method p) (totals i (forMethod p xs))
+def issueTotals : Issue -> Review -> Json := fun (i : Issue) (xs : Review) => objectOf (project Policy (Prod Text Json) (policyRow i xs) policies)
+def jointRow : Review -> Policy -> Prod Text Json := fun (xs : Review) (p : Policy) => pair (method p) (fieldTotals (forMethod p xs))
+def summary : Review -> Review -> Json := fun (a b : Review) => objectOf [pair "decision" (rule (thresholds a b)), pair "combined" (objectOf (project Policy (Prod Text Json) (jointRow (listAppend a b)) policies)), pair "disputes" (issueTotals disputes a), pair "grounding" (issueTotals grounding b)]
+
+def modelRow : Check -> Grade -> Json := fun (ok : Check) (g : Grade) => objectOf [pair "any" (jsonBool (first (models ok g))), pair "all" (jsonBool (second (models ok g)))]
+def effect : Grade -> Json := fun (g : Grade) => boolIf (belongs (policy (first g)) clarify) (objectOf [pair "askedNow" (jsonBool (asked g)), pair "newReleases" (jsonInt (unlocked g)), pair "newHolds" (jsonInt (settledHolds g))]) jsonNull
+def detail : Grade -> Prod Text Json := fun (g : Grade) => pair (runId (first g)) (objectOf [pair "branches" (jsonArray (project Branch Json (fun (b : Branch) => jsonText (mark b)) (survivors (first g)))), pair "expected" (referenceJson (wanted g)), pair "actual" (advice (actual g)), pair "column" (jsonText (verdict (column g))), pair "citation" (jsonText (verdict (citation g))), pair "target" (modelRow sameTarget g), pair "constraints" (modelRow sameBasis g), pair "eligible" (modelRow sameEligible g), pair "whole" (modelRow exact g), pair "clarification" (effect g)])
+def details : Issue -> Script ExitCode := fun (i : Issue) => withReview i (fun (xs : Review) => publishJSON (objectOf (project Grade (Prod Text Json) detail xs)))
+def report : Script ExitCode := withReview disputes (fun (a : Review) => withReview grounding (fun (b : Review) => publishJSON (summary a b)))
+def score : Entry := entryOf 16777216 0 report cancel
+def disputeDetails : Entry := entryOf 8388608 0 (details disputes) cancel
+def groundingDetails : Entry := entryOf 8388608 0 (details grounding) cancel

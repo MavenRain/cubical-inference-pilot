@@ -1,0 +1,14 @@
+import "clarify-verify.lang"
+import "clarify-index.lang" (disputes, grounding)
+import "migration-run.lang" (defaultMode, classicMode)
+
+def marker : Bytes := b"clarification/switch-mismatch.rzk.fail (line 3, column 1):"
+def reasonBytes : Bytes := b"Type Error:\ncannot unify term\n  conflicting-upgrade secondUpgrade\nwith term\n  omit\n"
+def broken : Bytes := bytesConcat reasonBytes marker
+def which : Bytes := b"Checking #define switch-mismatch\n"
+def stops : Path (List Bool) [rejected defaultMode switchMismatch 1 broken which, rejected defaultMode switchMismatch 0 broken which, rejected defaultMode switchMismatch 1 broken b"", rejected defaultMode switchMismatch 1 reasonBytes which, rejected classicMode switchMismatch 1 broken which, rejected defaultMode ignoredBranch 1 broken which, rejected defaultMode switchMismatch 1 (bytesConcat broken b"PANIC!") which, rejected defaultMode switchMismatch 1 broken (bytesConcat which b"PANIC!")] [true, false, false, false, false, false, false, false] := refl
+def classic : Bytes := b"Type Error:\ncannot unify term\n  keep\nwith term\n  omit\n"
+def swapped : Bytes := b"Type Error:\ncannot unify term\n  omit\nwith term\n  keep\n"
+def modeMatters : Path (List Bool) [rejected classicMode switchMismatch 1 (bytesConcat classic marker) which, rejected classicMode switchMismatch 1 (bytesConcat swapped marker) which, rejected defaultMode switchMismatch 1 (bytesConcat classic marker) which] [true, false, false] := refl
+def cases : Path (Prod Int Int) (pair (natToInt (listLen (faults disputes))) (natToInt (listLen (faults grounding)))) (pair 5 5) := refl
+def replay : Path Int (natToInt (listLen comparisons)) 48 := refl

@@ -118,4 +118,5 @@ passed this test. The filter failed it. Neither result establishes
 accuracy on other issues.
 
 [Offline replay](REPLAY.md) · [Protocol](PROTOCOL.md) ·
-[Next test](../ROADMAP.md#current-experiment)
+[One clarification](../clarification/README.md) ·
+[Current experiment](../ROADMAP.md#current-experiment)

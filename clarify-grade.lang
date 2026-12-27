@@ -1,0 +1,42 @@
+import "clarify-fork.lang" (Branch)
+import "clarify-index.lang" (Issue, Panel, file)
+import "clarify-vote.lang" (Vote, Votes, decision)
+import "clarify-policy.lang" (atStage, includesBranch)
+import "clarify-ask.lang" (byId)
+import "clarify-stages.lang" (withStates)
+import "clarify-transfer.lang" (names, withAnswers)
+import "clarify-reply.lang" (Decision, Decisions, withReplies)
+import "clarify-select.lang" (Run, Runs, panel, stage, policy, runId, survivors, reference, runs)
+import "clarify-reference.lang" (Key, KeyRow, Reference, Check, withKey, withCatalog, expect)
+import "select-catalog.lang" (Catalog)
+import "partial-transfer.lang" (Answer, Findings)
+import "partial-metrics.lang" (correct)
+import "update-freeze.lang" (Archive)
+import "update-state.lang" (History)
+import "ticket-files.lang" (collect, fail)
+import "checking.lang" (every)
+import "frame-route.lang" (project)
+
+def Grade : Type 0 := Prod Run (Prod Reference (Prod (List History) Answer))
+def Review : Type 0 := List Grade
+def Models : Type 0 := Prod Bool Bool
+
+def wanted : Grade -> Reference := fun (g : Grade) => first (second g)
+def alternatives : Grade -> List History := fun (g : Grade) => first (second (second g))
+def actual : Grade -> Answer := fun (g : Grade) => second (second (second g))
+def summarize : List Bool -> Models := fun (xs : List Bool) => pair (fold (fun (v a : Bool) => boolOr v a) false xs) (boolAnd (intLt 0 (natToInt (listLen xs))) (every xs))
+def models : Check -> Grade -> Models := fun (ok : Check) (g : Grade) => summarize (project History Bool (ok (wanted g)) (alternatives g))
+
+-- Check the actual transported result against the chooser's action
+-- profiles. The independent semantic score is a separate comparison.
+def remaining : Run -> Votes := fun (r : Run) => filter (fun (v : Vote) => includesBranch (policy r) (second (first r)) (stage r) (first v)) (atStage (second (first (first r))) (stage r))
+def matchesProfile : Run -> Answer -> Bool := fun (r : Run) (a : Answer) => correct (pair (decision (remaining r)) a)
+def histories : Archive -> Run -> Option (List History) := fun (hs : Archive) (r : Run) => collect Branch History (fun (v : Branch) => byId History hs (reference r v)) (survivors r)
+def checked : Run -> Reference -> List History -> Answer -> Option Grade := fun (r : Run) (w : Reference) (hs : List History) (a : Answer) => boolIf (every [intLt 0 (natToInt (listLen hs)), intEq (natToInt (listLen hs)) (natToInt (listLen (remaining r))), matchesProfile r a]) (some (pair r (pair w (pair hs a)))) none
+def record : Run -> Reference -> Archive -> Findings -> Option Grade := fun (r : Run) (w : Reference) (hs : Archive) (fs : Findings) => bind (histories hs r) (fun (xs : List History) => bind (byId Answer fs (runId r)) (checked r w xs))
+def grade : Issue -> Catalog -> Key -> Archive -> Findings -> Run -> Option Grade := fun (i : Issue) (c : Catalog) (k : Key) (hs : Archive) (fs : Findings) (r : Run) => bind (byId KeyRow k (first (panel r))) (fun (row : KeyRow) => record r (expect i c row (stage r)) hs fs)
+def ids : Runs -> List Text := project Run Text runId
+def orderMatches : Issue -> Runs -> Bool := fun (i : Issue) (rs : Runs) => textEq (jsonPrint (jsonArray (project Text Json jsonText (names i)))) (jsonPrint (jsonArray (project Text Json jsonText (ids rs))))
+def review : Issue -> Catalog -> Key -> Archive -> Findings -> Runs -> Option Review := fun (i : Issue) (c : Catalog) (k : Key) (hs : Archive) (fs : Findings) (rs : Runs) => boolIf (orderMatches i rs) (collect Run Grade (grade i c k hs fs) rs) none
+def readAll : Issue -> (Review -> Script ExitCode) -> Decisions -> Script ExitCode := fun (i : Issue) (k : Review -> Script ExitCode) (ds : Decisions) => withStates i (project Decision Panel (fun (d : Decision) => first (first d)) ds) (fun (hs : Archive) => withAnswers i (fun (fs : Findings) => withCatalog i (fun (c : Catalog) => withKey i (fun (key : Key) => option (fail "incomplete or inconsistent clarification trace") k (review i c key hs fs (runs ds))))))
+def withReview : Issue -> (Review -> Script ExitCode) -> Script ExitCode := fun (i : Issue) (k : Review -> Script ExitCode) => withReplies i (readAll i k)

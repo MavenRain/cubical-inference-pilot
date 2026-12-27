@@ -1,0 +1,30 @@
+import "clarify-grade.lang"
+import "clarify-reference.lang" (Reference, sameEligible, exact, sameBasis, sameTarget)
+import "clarify-index.lang" (Panel)
+import "clarify-policy.lang" (clarify, agree)
+import "clarify-reply.lang" (Decision)
+import "clarify-vote.lang" (Votes)
+import "clarify-fork.lang" (earlier, Question)
+import "clarify-select.lang" (Run)
+import "update-state.lang" (opened, disputed)
+import "update-sequence.lang" (before)
+import "partial-facts.lang" (facts)
+import "select-pair.lang" (one, two, three, p23, p32)
+import "partial-transfer.lang" (Answer)
+import "migration-baseline.lang" (leftSlot)
+import "ground-link.lang" (unrelatedRun)
+
+def p : Panel := pair "Z" (pair (pair "R" (facts none none (some one))) (pair "T" (facts none none none)))
+def q : Question := pair earlier (pair unrelatedRun one)
+def go : Answer := pair (some leftSlot) none
+def held : Answer := pair none none
+def vs : Votes := [pair [pair q false] held, pair [pair q true] go]
+def d : Decision := pair (pair p (pair vs (pair vs vs))) (some (pair before (pair q true)))
+def ask : Run := pair d (pair clarify before)
+def silent : Run := pair d (pair agree before)
+def paused : Reference := pair (pair (some two) [pair two (pair three one)]) held
+def alive : Grade := pair ask (pair paused (pair [disputed three [p23], disputed two [p23]] held))
+def misleading : Grade := pair ask (pair paused (pair [disputed three [p23], disputed two [p32]] held))
+def both : Path (List Models) [models sameTarget alive, models sameBasis alive, models sameEligible alive, models exact alive, models exact misleading] [pair true false, pair true true, pair true true, pair true false, pair false false] := refl
+def consistency : Path (List Bool) [matchesProfile ask go, matchesProfile ask held, matchesProfile silent go, matchesProfile silent held] [true, false, false, true] := refl
+def linked : Path (List (Option Grade)) [record ask paused [pair "before-Z-y" (opened [p23, p32])] [pair "Z-clarified-before" held], record ask paused nil [pair "Z-clarified-before" go], record ask paused [pair "before-Z-y" (opened [p23, p32])] nil] [none, none, none] := refl

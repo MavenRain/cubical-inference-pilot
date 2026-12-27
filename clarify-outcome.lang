@@ -1,0 +1,51 @@
+import "clarify-index.lang" (Issue)
+import "clarify-policy.lang" (Policy, clarify, method, atStage, order, Confirmed)
+import "clarify-select.lang" (Run, policy, stage, panel, runId)
+import "clarify-grade.lang" (Grade, Review, remaining, actual, wanted)
+import "clarify-vote.lang" (Votes, settled, sharedFields, newHolds)
+import "partial-metrics.lang" (samePosition, samePaste)
+import "partial-transfer.lang" (Answer)
+import "migration-baseline.lang" (Position)
+import "select-pair.lang" (Block)
+import "update-sequence.lang" (Stage)
+import "frame-route.lang" (project)
+import "checking.lang" (every, objectOf)
+
+def Outcome : Type 0 := Sum (Sum Unit Unit) (Sum Unit (Sum Unit Unit))
+def released : Outcome := inl (inl unit)
+def withheld : Outcome := inl (inr unit)
+def missed : Outcome := inr (inl unit)
+def premature : Outcome := inr (inr (inl unit))
+def incorrect : Outcome := inr (inr (inr unit))
+def Fields : Type 0 := Prod Outcome Outcome
+def Measure : Type 0 := Grade -> Bool
+
+def outcome : (X : Type 0) -> (X -> X -> Bool) -> Option X -> Option X -> Outcome := fun (X : Type 0) (eq : X -> X -> Bool) (expect got : Option X) => option (option withheld (fun (_ : X) => premature) got) (fun (x : X) => option missed (fun (y : X) => boolIf (eq x y) released incorrect) got) expect
+def classify : Answer -> Answer -> Fields := fun (a b : Answer) => pair (outcome Position samePosition (first a) (first b)) (outcome Block samePaste (second a) (second b))
+def verdict : Outcome -> Text := either (either (fun (_ : Unit) => "released") (fun (_ : Unit) => "withheld")) (either (fun (_ : Unit) => "missed") (either (fun (_ : Unit) => "premature") (fun (_ : Unit) => "wrongValue")))
+def is : Outcome -> Outcome -> Bool := fun (x y : Outcome) => textEq (verdict x) (verdict y)
+def unsafe : Outcome -> Bool := fun (v : Outcome) => boolOr (is premature v) (is incorrect v)
+def right : Outcome -> Bool := either (fun (_ : Sum Unit Unit) => true) (fun (_ : Sum Unit (Sum Unit Unit)) => false)
+def fields : Grade -> Fields := fun (g : Grade) => classify (second (wanted g)) (actual g)
+def column : Grade -> Outcome := fun (g : Grade) => first (fields g)
+def citation : Grade -> Outcome := fun (g : Grade) => second (fields g)
+def bothRight : Measure := fun (g : Grade) => boolAnd (right (column g)) (right (citation g))
+def belongs : Policy -> Policy -> Bool := fun (a b : Policy) => textEq (method a) (method b)
+def forMethod : Policy -> Review -> Review := fun (p : Policy) (xs : Review) => filter (fun (g : Grade) => belongs p (policy (first g))) xs
+
+-- Count a question only at its original stage. Keep later benefits separate.
+def due : Policy -> Stage -> Option Confirmed -> Bool := fun (p : Policy) (s : Stage) (r : Option Confirmed) => boolAnd (belongs p clarify) (option false (fun (a : Confirmed) => intEq (order s) (order (first a))) r)
+def asked : Measure := fun (g : Grade) => due (policy (first g)) (stage (first g)) (second (first (first g)))
+def original : Run -> Votes := fun (r : Run) => atStage (second (first (first r))) (stage r)
+def unlocked : Grade -> Int := fun (g : Grade) => settled true (sharedFields (original (first g))) (sharedFields (remaining (first g)))
+def settledHolds : Grade -> Int := fun (g : Grade) => newHolds (original (first g)) (remaining (first g))
+def noGain : Measure := fun (g : Grade) => boolAnd (asked g) (intEq (unlocked g) 0)
+def gainedHold : Measure := fun (g : Grade) => boolAnd (asked g) (intLt 0 (settledHolds g))
+def repeated : Issue -> Text -> Bool := fun (i : Issue) (id : Text) => boolOr (textEq id "D") (either (fun (_ : Unit) => false) (fun (_ : Unit) => textEq id "H") i)
+def control : Issue -> Measure := fun (i : Issue) (g : Grade) => repeated i (first (panel (first g)))
+def moved : Measure := fun (g : Grade) => is released (column g)
+
+def count : Measure -> Review -> Int := fun (test : Measure) (xs : Review) => natToInt (listLen (filter test xs))
+def decisions : (Outcome -> Bool) -> Review -> Int := fun (ok : Outcome -> Bool) (xs : Review) => intAdd (count (fun (g : Grade) => ok (column g)) xs) (count (fun (g : Grade) => ok (citation g)) xs)
+def firstField : Grade -> Text := fun (g : Grade) => boolIf (right (column g)) "citation" "column"
+def firstError : Review -> Option Text := fun (xs : Review) => fold (fun (g : Grade) (rest : Option Text) => boolIf (bothRight g) rest (some "{runId (first g)}-{firstField g}")) none xs

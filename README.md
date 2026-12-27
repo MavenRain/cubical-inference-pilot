@@ -2,17 +2,18 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** Three CSV exports each have two columns named `tag`. Maintainers disagree about which run produced one of the exports. Can we move a regression assertion to the correct column and cite the upgraded run?
+**GitHub issue triage.** Three CSV exports each have two columns named `tag`. Which column should inherit a regression assertion, and which export can a maintainer cite? Sometimes every possible migration moves the assertion to the same column even though the citation is uncertain.
 
-[Checking each proposed role against a phrase](grounding/README.md) lost nine correct assignments on a new synthetic issue. Frozen Qwen read all 16 comments correctly. Using those readings directly gave 48/48 correct field decisions. Filtering gave 42/48. Erasing a dispute prompted four premature answers. The filter also blocked two justified answers.
+[One clarification](clarification/README.md) recovered four field decisions on two synthetic issues compared with waiting for all histories to agree. Six simulated replies gave 79/84 correct decisions and zero premature answers. **The policy still failed.** It missed the same five answers as accepting every proposal from frozen Qwen. [The proof](clarification/disputes-laws.rzk) shows why a different single question could not have saved the first failed move.
 
-On the [previous issue](disputes/README.md), the same per-comment approach found all three disputes but invented five roles. It invented none on the new issue. The [next test](ROADMAP.md#current-experiment) asks whether keeping uncertain claims and asking one focused question can preserve justified moves and prevent premature answers.
+The [first issue](disputes/README.md) exposed invented roles. On the [second issue](grounding/README.md), deleting assignments without a matching phrase erased a dispute. Keeping the alternatives preserved a correct history at all 42 stages. The [next test](ROADMAP.md#current-experiment) asks whether one question about several claims can resolve the remaining uncertainty.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-[Replay the new study](grounding/REPLAY.md) or check the full sequence with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+[Replay the new study](clarification/REPLAY.md) or check the full sequence with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
 
 ```text
+langc run clarify-verify.lang verify
 langc run ground-verify.lang verify
 langc run dispute-verify.lang verify
 langc run update-verify.lang verify

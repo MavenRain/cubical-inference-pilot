@@ -1,0 +1,122 @@
+#lang rzk-1
+
+#define replay-raw-A-before : group-A-raw-before =_{Alternatives} onlyHistory saved-raw-A-before := refl
+#define replay-raw-A-label : group-A-raw-label =_{Alternatives} onlyHistory saved-raw-A-label := refl
+#define replay-raw-A-corrected : group-A-raw-corrected =_{Alternatives} onlyHistory saved-raw-A-corrected := refl
+#define replay-raw-B-before : group-B-raw-before =_{Alternatives} onlyHistory saved-raw-B-before := refl
+#define replay-raw-B-label : group-B-raw-label =_{Alternatives} onlyHistory saved-raw-B-label := refl
+#define replay-raw-B-corrected : group-B-raw-corrected =_{Alternatives} onlyHistory saved-raw-B-corrected := refl
+#define replay-raw-C-before : group-C-raw-before =_{Alternatives} onlyHistory saved-raw-C-before := refl
+#define replay-raw-C-label : group-C-raw-label =_{Alternatives} onlyHistory saved-raw-C-label := refl
+#define replay-raw-C-corrected : group-C-raw-corrected =_{Alternatives} onlyHistory saved-raw-C-corrected := refl
+#define replay-raw-D-before : group-D-raw-before =_{Alternatives} onlyHistory saved-raw-D-before := refl
+#define replay-raw-D-label : group-D-raw-label =_{Alternatives} onlyHistory saved-raw-D-label := refl
+#define replay-raw-D-corrected : group-D-raw-corrected =_{Alternatives} onlyHistory saved-raw-D-corrected := refl
+#define replay-raw-E-before : group-E-raw-before =_{Alternatives} onlyHistory saved-raw-E-before := refl
+#define replay-raw-E-label : group-E-raw-label =_{Alternatives} onlyHistory saved-raw-E-label := refl
+#define replay-raw-E-corrected : group-E-raw-corrected =_{Alternatives} onlyHistory saved-raw-E-corrected := refl
+#define replay-raw-F-before : group-F-raw-before =_{Alternatives} onlyHistory saved-raw-F-before := refl
+#define replay-raw-F-label : group-F-raw-label =_{Alternatives} onlyHistory saved-raw-F-label := refl
+#define replay-raw-F-corrected : group-F-raw-corrected =_{Alternatives} onlyHistory saved-raw-F-corrected := refl
+#define replay-raw-G-before : group-G-raw-before =_{Alternatives} onlyHistory saved-raw-G-before := refl
+#define replay-raw-G-label : group-G-raw-label =_{Alternatives} onlyHistory saved-raw-G-label := refl
+#define replay-raw-G-corrected : group-G-raw-corrected =_{Alternatives} onlyHistory saved-raw-G-corrected := refl
+#define replay-raw-H-before : group-H-raw-before =_{Alternatives} onlyHistory saved-raw-H-before := refl
+#define replay-raw-H-label : group-H-raw-label =_{Alternatives} onlyHistory saved-raw-H-label := refl
+#define replay-raw-H-corrected : group-H-raw-corrected =_{Alternatives} onlyHistory saved-raw-H-corrected := refl
+#define replay-grounded-A-before : group-A-deletion-before =_{Alternatives} onlyHistory saved-grounded-A-before := refl
+#define replay-grounded-A-label : group-A-deletion-label =_{Alternatives} onlyHistory saved-grounded-A-label := refl
+#define replay-grounded-A-corrected : group-A-deletion-corrected =_{Alternatives} onlyHistory saved-grounded-A-corrected := refl
+#define replay-grounded-B-before : group-B-deletion-before =_{Alternatives} onlyHistory saved-grounded-B-before := refl
+#define replay-grounded-B-label : group-B-deletion-label =_{Alternatives} onlyHistory saved-grounded-B-label := refl
+#define replay-grounded-B-corrected : group-B-deletion-corrected =_{Alternatives} onlyHistory saved-grounded-B-corrected := refl
+#define replay-grounded-C-before : group-C-deletion-before =_{Alternatives} onlyHistory saved-grounded-C-before := refl
+#define replay-grounded-C-label : group-C-deletion-label =_{Alternatives} onlyHistory saved-grounded-C-label := refl
+#define replay-grounded-C-corrected : group-C-deletion-corrected =_{Alternatives} onlyHistory saved-grounded-C-corrected := refl
+#define replay-grounded-D-before : group-D-deletion-before =_{Alternatives} onlyHistory saved-grounded-D-before := refl
+#define replay-grounded-D-label : group-D-deletion-label =_{Alternatives} onlyHistory saved-grounded-D-label := refl
+#define replay-grounded-D-corrected : group-D-deletion-corrected =_{Alternatives} onlyHistory saved-grounded-D-corrected := refl
+#define replay-grounded-E-before : group-E-deletion-before =_{Alternatives} onlyHistory saved-grounded-E-before := refl
+#define replay-grounded-E-label : group-E-deletion-label =_{Alternatives} onlyHistory saved-grounded-E-label := refl
+#define replay-grounded-E-corrected : group-E-deletion-corrected =_{Alternatives} onlyHistory saved-grounded-E-corrected := refl
+#define replay-grounded-F-before : group-F-deletion-before =_{Alternatives} onlyHistory saved-grounded-F-before := refl
+#define replay-grounded-F-label : group-F-deletion-label =_{Alternatives} onlyHistory saved-grounded-F-label := refl
+#define replay-grounded-F-corrected : group-F-deletion-corrected =_{Alternatives} onlyHistory saved-grounded-F-corrected := refl
+#define replay-grounded-G-before : group-G-deletion-before =_{Alternatives} onlyHistory saved-grounded-G-before := refl
+#define replay-grounded-G-label : group-G-deletion-label =_{Alternatives} onlyHistory saved-grounded-G-label := refl
+#define replay-grounded-G-corrected : group-G-deletion-corrected =_{Alternatives} onlyHistory saved-grounded-G-corrected := refl
+#define replay-grounded-H-before : group-H-deletion-before =_{Alternatives} onlyHistory saved-grounded-H-before := refl
+#define replay-grounded-H-label : group-H-deletion-label =_{Alternatives} onlyHistory saved-grounded-H-label := refl
+#define replay-grounded-H-corrected : group-H-deletion-corrected =_{Alternatives} onlyHistory saved-grounded-H-corrected := refl
+#define paired-A-before (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-A-raw-before =_{Answers X} transport-all X (j , v) group-A-clarified-before :=
+  ind-Slot (\ k -> transport-all X (k , v) group-A-raw-before =_{Answers X} transport-all X (k , v) group-A-clarified-before) refl refl j
+#define paired-A-label (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-A-raw-label =_{Answers X} transport-all X (j , v) group-A-clarified-label :=
+  ind-Slot (\ k -> transport-all X (k , v) group-A-raw-label =_{Answers X} transport-all X (k , v) group-A-clarified-label) refl refl j
+#define paired-A-corrected (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-A-raw-corrected =_{Answers X} transport-all X (j , v) group-A-clarified-corrected :=
+  ind-Slot (\ k -> transport-all X (k , v) group-A-raw-corrected =_{Answers X} transport-all X (k , v) group-A-clarified-corrected) refl refl j
+#define paired-B-before (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-B-raw-before =_{Answers X} transport-all X (j , v) group-B-clarified-before :=
+  ind-Slot (\ k -> transport-all X (k , v) group-B-raw-before =_{Answers X} transport-all X (k , v) group-B-clarified-before) refl refl j
+#define paired-B-label (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-B-raw-label =_{Answers X} transport-all X (j , v) group-B-clarified-label :=
+  ind-Slot (\ k -> transport-all X (k , v) group-B-raw-label =_{Answers X} transport-all X (k , v) group-B-clarified-label) refl refl j
+#define paired-B-corrected (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-B-raw-corrected =_{Answers X} transport-all X (j , v) group-B-clarified-corrected :=
+  ind-Slot (\ k -> transport-all X (k , v) group-B-raw-corrected =_{Answers X} transport-all X (k , v) group-B-clarified-corrected) refl refl j
+#define paired-C-before (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-C-raw-before =_{Answers X} transport-all X (j , v) group-C-clarified-before :=
+  ind-Slot (\ k -> transport-all X (k , v) group-C-raw-before =_{Answers X} transport-all X (k , v) group-C-clarified-before) refl refl j
+#define paired-C-label (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-C-raw-label =_{Answers X} transport-all X (j , v) group-C-clarified-label :=
+  ind-Slot (\ k -> transport-all X (k , v) group-C-raw-label =_{Answers X} transport-all X (k , v) group-C-clarified-label) refl refl j
+#define paired-C-corrected (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-C-raw-corrected =_{Answers X} transport-all X (j , v) group-C-clarified-corrected :=
+  ind-Slot (\ k -> transport-all X (k , v) group-C-raw-corrected =_{Answers X} transport-all X (k , v) group-C-clarified-corrected) refl refl j
+#define paired-D-before (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-D-raw-before =_{Answers X} transport-all X (j , v) group-D-clarified-before :=
+  ind-Slot (\ k -> transport-all X (k , v) group-D-raw-before =_{Answers X} transport-all X (k , v) group-D-clarified-before) refl refl j
+#define paired-D-label (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-D-raw-label =_{Answers X} transport-all X (j , v) group-D-clarified-label :=
+  ind-Slot (\ k -> transport-all X (k , v) group-D-raw-label =_{Answers X} transport-all X (k , v) group-D-clarified-label) refl refl j
+#define paired-D-corrected (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-D-raw-corrected =_{Answers X} transport-all X (j , v) group-D-clarified-corrected :=
+  ind-Slot (\ k -> transport-all X (k , v) group-D-raw-corrected =_{Answers X} transport-all X (k , v) group-D-clarified-corrected) refl refl j
+#define paired-E-before (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-E-raw-before =_{Answers X} transport-all X (j , v) group-E-clarified-before :=
+  ind-Slot (\ k -> transport-all X (k , v) group-E-raw-before =_{Answers X} transport-all X (k , v) group-E-clarified-before) refl refl j
+#define paired-E-label (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-E-raw-label =_{Answers X} transport-all X (j , v) group-E-clarified-label :=
+  ind-Slot (\ k -> transport-all X (k , v) group-E-raw-label =_{Answers X} transport-all X (k , v) group-E-clarified-label) refl refl j
+#define paired-E-corrected (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-E-raw-corrected =_{Answers X} transport-all X (j , v) group-E-clarified-corrected :=
+  ind-Slot (\ k -> transport-all X (k , v) group-E-raw-corrected =_{Answers X} transport-all X (k , v) group-E-clarified-corrected) refl refl j
+#define paired-F-before (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-F-raw-before =_{Answers X} transport-all X (j , v) group-F-clarified-before :=
+  ind-Slot (\ k -> transport-all X (k , v) group-F-raw-before =_{Answers X} transport-all X (k , v) group-F-clarified-before) refl refl j
+#define paired-F-label (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-F-raw-label =_{Answers X} transport-all X (j , v) group-F-clarified-label :=
+  ind-Slot (\ k -> transport-all X (k , v) group-F-raw-label =_{Answers X} transport-all X (k , v) group-F-clarified-label) refl refl j
+#define paired-F-corrected (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-F-raw-corrected =_{Answers X} transport-all X (j , v) group-F-clarified-corrected :=
+  ind-Slot (\ k -> transport-all X (k , v) group-F-raw-corrected =_{Answers X} transport-all X (k , v) group-F-clarified-corrected) refl refl j
+#define paired-G-before (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-G-raw-before =_{Answers X} transport-all X (j , v) group-G-clarified-before :=
+  ind-Slot (\ k -> transport-all X (k , v) group-G-raw-before =_{Answers X} transport-all X (k , v) group-G-clarified-before) refl refl j
+#define paired-G-label (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-G-raw-label =_{Answers X} transport-all X (j , v) group-G-clarified-label :=
+  ind-Slot (\ k -> transport-all X (k , v) group-G-raw-label =_{Answers X} transport-all X (k , v) group-G-clarified-label) refl refl j
+#define paired-G-corrected (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-G-raw-corrected =_{Answers X} transport-all X (j , v) group-G-clarified-corrected :=
+  ind-Slot (\ k -> transport-all X (k , v) group-G-raw-corrected =_{Answers X} transport-all X (k , v) group-G-clarified-corrected) refl refl j
+#define paired-H-before (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-H-raw-before =_{Answers X} transport-all X (j , v) group-H-clarified-before :=
+  ind-Slot (\ k -> transport-all X (k , v) group-H-raw-before =_{Answers X} transport-all X (k , v) group-H-clarified-before) refl refl j
+#define paired-H-label (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-H-raw-label =_{Answers X} transport-all X (j , v) group-H-clarified-label :=
+  ind-Slot (\ k -> transport-all X (k , v) group-H-raw-label =_{Answers X} transport-all X (k , v) group-H-clarified-label) refl refl j
+#define paired-H-corrected (X : U) (v : X) (j : Slot)
+  : transport-all X (j , v) group-H-raw-corrected =_{Answers X} transport-all X (j , v) group-H-clarified-corrected :=
+  ind-Slot (\ k -> transport-all X (k , v) group-H-raw-corrected =_{Answers X} transport-all X (k , v) group-H-clarified-corrected) refl refl j

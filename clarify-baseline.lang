@@ -1,0 +1,32 @@
+import "clarify-index.lang" (Issue, caseIds, issueName, disputes, grounding)
+import "dispute-reference.lang" (matches)
+import "ground-reference.lang" (table)
+import "update-sequence.lang" (Stage, stageName, before, label, corrected)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (withJson, fail, cancel)
+import "frame-route.lang" (project)
+
+-- Only the second study already had a deletion condition.
+def Baseline : Type 0 := Sum Unit (Sum Unit Unit)
+def separate : Baseline := inl unit
+def raw : Baseline := inr (inl unit)
+def grounded : Baseline := inr (inr unit)
+
+def original : Baseline -> Text := either (fun (_ : Unit) => "separate") (either (fun (_ : Unit) => "raw") (fun (_ : Unit) => "grounded"))
+def method : Baseline -> Text := either (fun (_ : Unit) => "raw") (either (fun (_ : Unit) => "raw") (fun (_ : Unit) => "deletion"))
+def baselines : Issue -> List Baseline := either (fun (_ : Unit) => cons separate nil) (fun (_ : Unit) => cons raw (cons grounded nil))
+def proof : Baseline -> Text -> Stage -> Text := fun (b : Baseline) (id : Text) (s : Stage) => "#define replay-{original b}-{id}-{stageName s} : group-{id}-{method b}-{stageName s} =_\{Alternatives} onlyHistory saved-{original b}-{id}-{stageName s} := refl"
+def certify : Issue -> Baseline -> List Text := fun (i : Issue) (b : Baseline) => fold (fun (id : Text) (rest : List Text) => listAppend (project Stage Text (proof b id) [before, label, corrected]) rest) nil (caseIds i)
+def proofs : Issue -> List Text := fun (i : Issue) => fold (fun (b : Baseline) (rest : List Text) => listAppend (certify i b) rest) nil (baselines i)
+def valid : Issue -> Json -> Bool := either (fun (_ : Unit) => matches) (fun (_ : Unit) (j : Json) => textEq (jsonPrint j) (jsonPrint table))
+
+-- Compare the actions on a variable payload and either starting slot.
+def observation : Text -> Stage -> Text -> Text := fun (id : Text) (s : Stage) (slot : Text) => "transport-all X ({slot} , v) group-{id}-raw-{stageName s} =_\{Answers X} transport-all X ({slot} , v) group-{id}-clarified-{stageName s}"
+def leftSide : Text := "j"
+def boundSide : Text := "k"
+def compareAt : Text -> Stage -> Text := fun (id : Text) (s : Stage) => "#define paired-{id}-{stageName s} (X : U) (v : X) (j : Slot)\n  : {observation id s leftSide} :=\n  ind-Slot (\\ k -> {observation id s boundSide}) refl refl j"
+def paired : Issue -> List Text := fun (i : Issue) => fold (fun (id : Text) (rest : List Text) => listAppend (project Stage Text (compareAt id) [before, label, corrected]) rest) nil (caseIds i)
+def save : Issue -> Script ExitCode := fun (i : Issue) => withJson "{issueName i}/key.json" (fun (j : Json) => boolIf (valid i j) (fun (_ : Unit) => output (asRzk (listAppend (proofs i) (paired i)))) (fun (_ : Unit) => fail "changed source key") unit)
+def disputeBaseline : Entry := entryOf 2097152 0 (save disputes) cancel
+def groundingBaseline : Entry := entryOf 2097152 0 (save grounding) cancel

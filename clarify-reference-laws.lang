@@ -1,0 +1,20 @@
+import "clarify-reference.lang"
+import "clarify-index.lang" (disputes, grounding)
+import "partial-facts.lang" (facts)
+import "partial-reference.lang" (Assignment)
+import "select-catalog-laws.lang" (expected)
+import "select-pair.lang" (one, two, three, p23, p32)
+import "update-sequence.lang" (before, label, corrected)
+import "update-state.lang" (opened, disputed)
+import "migration-baseline.lang" (leftSlot)
+
+def a : Assignment := pair two (pair three one)
+def b : Assignment := pair three (pair two one)
+def clash : KeyRow := pair (some two) (facts none none (some one))
+def sameAside : KeyRow := pair none (facts none none (some one))
+def paused : Reference := pair (pair (some two) [a, b]) (pair none none)
+def resolved : Reference := pair (pair none [b]) (pair (some leftSlot) (some two))
+def moveOnly : Reference := pair (pair none [a, b]) (pair (some leftSlot) none)
+def answers : Path (List Reference) [expect disputes expected clash before, expect disputes expected clash label, expect disputes expected clash corrected, expect grounding expected clash corrected, expect disputes expected sameAside before] [paused, paused, resolved, paused, moveOnly] := refl
+def distinction : Path (List Bool) [exact paused (disputed two [p23, p32]), exact paused (disputed one [p23, p32]), exact paused (disputed two [p23]), sameEligible paused (disputed one nil), sameTarget paused (opened nil), exact resolved (opened [p32]), exact moveOnly (opened [p23, p32])] [true, false, false, true, false, true, true] := refl
+def absent : Path (List (Option KeyRow)) [readRow jsonNull, readRow (jsonText "old")] [none, none] := refl
