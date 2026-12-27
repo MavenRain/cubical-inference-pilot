@@ -1,0 +1,20 @@
+#lang rzk-1
+
+#define bound-pair-E-before : saved-pair-E-before =_{History} stage-before initial-pair-E := refl
+#define bound-pair-E-label : saved-pair-E-label =_{History} stage-label initial-pair-E := refl
+#define bound-pair-E-corrected : saved-pair-E-corrected =_{History} stage-corrected initial-pair-E := refl
+#define bound-pair-F-before : saved-pair-F-before =_{History} stage-before initial-pair-F := refl
+#define bound-pair-F-label : saved-pair-F-label =_{History} stage-label initial-pair-F := refl
+#define bound-pair-F-corrected : saved-pair-F-corrected =_{History} stage-corrected initial-pair-F := refl
+#define bound-roles-E-before : saved-roles-E-before =_{History} stage-before initial-roles-E := refl
+#define bound-roles-E-label : saved-roles-E-label =_{History} stage-label initial-roles-E := refl
+#define bound-roles-E-corrected : saved-roles-E-corrected =_{History} stage-corrected initial-roles-E := refl
+#define bound-roles-F-before : saved-roles-F-before =_{History} stage-before initial-roles-F := refl
+#define bound-roles-F-label : saved-roles-F-label =_{History} stage-label initial-roles-F := refl
+#define bound-roles-F-corrected : saved-roles-F-corrected =_{History} stage-corrected initial-roles-F := refl
+#define bound-control-E-before : saved-control-E-before =_{History} stage-before initial-control-E := refl
+#define bound-control-E-label : saved-control-E-label =_{History} stage-label initial-control-E := refl
+#define bound-control-E-corrected : saved-control-E-corrected =_{History} stage-corrected initial-control-E := refl
+#define bound-control-F-before : saved-control-F-before =_{History} stage-before initial-control-F := refl
+#define bound-control-F-label : saved-control-F-label =_{History} stage-label initial-control-F := refl
+#define bound-control-F-corrected : saved-control-F-corrected =_{History} stage-corrected initial-control-F := refl

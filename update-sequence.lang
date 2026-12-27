@@ -1,0 +1,32 @@
+import "frame-route.lang" (project)
+import "probe-freeze.lang" (Request)
+
+def Source : Type 0 := Sum Unit (Sum Unit Unit)
+def pairReader : Source := inl unit
+def roleReader : Source := inr (inl unit)
+def supplied : Source := inr (inr unit)
+def Story : Type 0 := Sum Unit Unit
+def missing : Story := inl unit
+def disputed : Story := inr unit
+def Stage : Type 0 := Sum Unit (Sum Unit Unit)
+def before : Stage := inl unit
+def label : Stage := inr (inl unit)
+def corrected : Stage := inr (inr unit)
+def Moment : Type 0 := Prod Story Stage
+def Trial : Type 0 := Prod Source Moment
+def sources : List Source := [pairReader, roleReader, supplied]
+def moments : List Moment := [pair missing before, pair missing label, pair missing corrected, pair disputed before, pair disputed label, pair disputed corrected]
+
+def sourceName : Source -> Text := either (fun (_ : Unit) => "pair") (either (fun (_ : Unit) => "roles") (fun (_ : Unit) => "control"))
+def storyName : Story -> Text := either (fun (_ : Unit) => "E") (fun (_ : Unit) => "F")
+def stageName : Stage -> Text := either (fun (_ : Unit) => "before") (either (fun (_ : Unit) => "label") (fun (_ : Unit) => "corrected"))
+def key : Moment -> Text := fun (m : Moment) => "{storyName (first m)}-{stageName (second m)}"
+def keys : List Text := project Moment Text key moments
+def trialId : Trial -> Text := fun (t : Trial) => "{sourceName (first t)}-{key (second t)}"
+def trials : List Trial := fold (fun (s : Source) (rest : List Trial) => listAppend (project Moment Trial (fun (m : Moment) => pair s m) moments) rest) nil sources
+def names : List Text := project Trial Text trialId trials
+
+-- The names select a frozen value and a stage. Only the value is passed
+-- to the transition, so the updater cannot branch on an evaluation ID.
+def expression : Trial -> Text := fun (t : Trial) => "stage-{stageName (second (second t))} initial-{sourceName (first t)}-{storyName (first (second t))}"
+def request : Request := fun (id : Text) => fold (fun (t : Trial) (rest : Text) => boolIf (textEq (trialId t) id) (expression t) rest) "" trials

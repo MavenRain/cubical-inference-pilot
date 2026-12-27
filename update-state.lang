@@ -1,0 +1,34 @@
+import "select-pair.lang" (Block, PairId, one, two, three, number, pairs, ids)
+import "partial-facts.lang" (Alternatives, references, sameBlock)
+import "checking.lang" (objectOf)
+import "ticket-schema.lang" (element)
+import "frame-route.lang" (project)
+
+-- An open or contested record retains a mask of independent constraints.
+-- A bare refusal and an invalid record carry no such evidence.
+def Evidence : Type 0 := Prod (Option Block) Alternatives
+def History : Type 0 := Sum Unit (Sum Unit Evidence)
+def invalid : History := inl unit
+def declined : History := inr (inl unit)
+def opened : Alternatives -> History := fun (xs : Alternatives) => inr (inr (pair none xs))
+def disputed : Block -> Alternatives -> History := fun (p : Block) (xs : Alternatives) => inr (inr (pair (some p) xs))
+
+def permitted : History -> Alternatives := either (fun (_ : Unit) => nil) (either (fun (_ : Unit) => nil) (fun (e : Evidence) => option (second e) (fun (_ : Block) => nil) (first e)))
+def status : History -> Json := either (fun (_ : Unit) => jsonText "invalid") (either (fun (_ : Unit) => jsonText "declined") (fun (e : Evidence) => option (jsonText "open") (fun (b : Block) => objectOf [pair "disputedPaste" (jsonInt (number b))]) (first e)))
+def equivalent : PairId -> PairId -> Bool := fun (p q : PairId) => boolAnd (sameBlock (first p) (first q)) (sameBlock (second (ids p)) (second (ids q)))
+def member : Alternatives -> PairId -> Bool := fun (xs : Alternatives) (p : PairId) => fold (fun (q : PairId) => boolOr (equivalent p q)) false xs
+def bit : Alternatives -> PairId -> Text := fun (xs : Alternatives) (p : PairId) => boolIf (member xs p) "keep" "omit"
+def mask : Alternatives -> Text := fun (xs : Alternatives) => "(mask {textJoin " " (project PairId Text (bit xs) pairs)})"
+def header : Option Block -> Text := option "openRuns" (fun (b : Block) => "oldAndUpgraded paste{intToText (number b)}")
+def printed : History -> Text := either (fun (_ : Unit) => "invalidHistory") (either (fun (_ : Unit) => "declinedRuns") (fun (e : Evidence) => "{header (first e)} {mask (second e)}"))
+
+-- Construct a candidate from the six positions, then require a byte-exact
+-- rendering. Missing, duplicate, unknown or trailing tokens cannot pass.
+def MaskCursor : Type 0 := List PairId -> Alternatives
+def includeAt : List Text -> PairId -> MaskCursor -> MaskCursor := fun (xs : List Text) (p : PairId) (rest : MaskCursor) (seen : List PairId) => boolIf (textEq (element xs (listLen seen)) "keep") (cons p) (fun (ps : Alternatives) => ps) (rest (cons p seen))
+def endMask : MaskCursor := fun (_ : List PairId) => nil
+def selectBits : List Text -> Alternatives := fun (xs : List Text) => fold (includeAt xs) endMask pairs nil
+def fromMask : Text -> Alternatives := fun (s : Text) => selectBits (textSplit " " (textReplace ")" "" (element (textSplit "(mask " s) 1)))
+def potential : Text -> Alternatives -> History := fun (s : Text) (ps : Alternatives) => boolIf (textStartsWith "openRuns " s) (opened ps) (fold (fun (b : Block) (h : History) => boolIf (textStartsWith (header (some b)) s) (disputed b ps) h) invalid [one, two, three])
+def canonical : Text -> History -> Option History := fun (s : Text) (h : History) => boolIf (textEq s (printed h)) (some h) none
+def decode : Text -> Option History := fun (s : Text) => canonical s (boolIf (textEq s "declinedRuns") declined (potential s (fromMask s)))

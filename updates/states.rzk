@@ -1,0 +1,20 @@
+#lang rzk-1
+
+#define saved-pair-E-before : History := declinedRuns
+#define saved-pair-E-label : History := declinedRuns
+#define saved-pair-E-corrected : History := openRuns (mask omit keep omit keep omit omit)
+#define saved-pair-F-before : History := declinedRuns
+#define saved-pair-F-label : History := declinedRuns
+#define saved-pair-F-corrected : History := openRuns (mask omit keep omit keep omit omit)
+#define saved-roles-E-before : History := openRuns (mask keep keep keep keep keep keep)
+#define saved-roles-E-label : History := openRuns (mask omit keep omit keep omit omit)
+#define saved-roles-E-corrected : History := openRuns (mask omit keep omit keep omit omit)
+#define saved-roles-F-before : History := openRuns (mask keep keep keep keep keep keep)
+#define saved-roles-F-label : History := openRuns (mask omit keep omit keep omit omit)
+#define saved-roles-F-corrected : History := openRuns (mask omit keep omit keep omit omit)
+#define saved-control-E-before : History := openRuns (mask keep keep keep keep keep keep)
+#define saved-control-E-label : History := openRuns (mask omit keep omit keep omit omit)
+#define saved-control-E-corrected : History := openRuns (mask omit keep omit keep omit omit)
+#define saved-control-F-before : History := oldAndUpgraded paste3 (mask keep keep keep keep keep keep)
+#define saved-control-F-label : History := oldAndUpgraded paste3 (mask keep keep keep keep keep keep)
+#define saved-control-F-corrected : History := openRuns (mask omit keep omit keep omit omit)
