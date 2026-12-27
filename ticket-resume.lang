@@ -1,0 +1,19 @@
+import "ticket-reader.lang"
+import "ticket-files.lang"
+import "ticket-schema.lang" (lengthIs, element)
+import "frame-route.lang" (project, has, unique)
+import "checking.lang" (every)
+
+def Work : Type 0 := List Text
+
+def labels : Transcript -> List Text := project Record Text (fun (r : Record) => first r)
+def remainder : List Text -> List Text -> Work := fun (asked all : List Text) => fold (fun (id : Text) (tail : Work) => boolIf (has id asked) tail (cons id tail)) nil all
+def validPrefix : List Text -> Transcript -> Work -> Bool := fun (all : List Text) (xs : Transcript) (todo : Work) => every [unique all, boolNot (lengthIs Record xs 0), boolNot (lengthIs Text todo 0), ordered all (listAppend xs (project Text Record (fun (id : Text) => pair id "") todo))]
+def pending : List Text -> Transcript -> Option Work := fun (all : List Text) (xs : Transcript) => bind (some (remainder (labels xs) all)) (fun (todo : Work) => boolIf (validPrefix all xs todo) (some todo) none)
+def archive : Transcript -> Text := fun (rs : Transcript) => textConcat (textJoin "\n" (project Record Text line rs)) "\n"
+def continueWith : Json -> Transcript -> Work -> Script ExitCode := fun (j : Json) (rs : Transcript) (todo : Work) => scriptBind ExitCode ExitCode (say (archive rs) (exitCodeOf 0)) (afterWrite (fold (oneReport j) (fun (_ : Unit) => scriptPure ExitCode (exitCodeOf 0)) todo))
+def claim : Json -> Transcript -> Work -> Script ExitCode := fun (j : Json) (rs : Transcript) (todo : Work) => option (fail "invalid resume path") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (fun (r : ProcResult) => boolIf (acquired r) (continueWith j rs) (fun (_ : Work) => fail "prefix already reserved or unavailable") todo)) (cmdSpec [b"/bin/mkdir", textToBytes "tickets/.reader-attempt/from-{element todo 0}"] (durationOf 10000000000) 128 1024)
+def checkPrefix : Json -> Transcript -> Script ExitCode := fun (j : Json) (rs : Transcript) => option (fail "invalid or complete prefix") (claim j rs) (pending fresh rs)
+def restart : Json -> Script ExitCode := fun (j : Json) => withText "tickets/.reader-attempt/prefix.jsonl" (fun (s : Text) => option (fail "invalid prefix archive") (checkPrefix j) (collect Text Record parseLine (textSplit "\n" (textTrim s))))
+def fromFrozen : Json -> Script ExitCode := fun (j : Json) => withJson "tickets/requests.json" (fun (saved : Json) => boolIf (textEq (jsonPrint saved) (jsonPrint j)) restart (fun (_ : Json) => fail "changed request") j)
+def resume : Entry := entryOf 4194304 0 (scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => boolIf (enabled args) (fun (_ : Unit) => withRequests fromFrozen) (fun (_ : Unit) => fail "expected live") unit)) cancel
