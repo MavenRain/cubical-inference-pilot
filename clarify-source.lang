@@ -1,0 +1,44 @@
+import "clarify-index.lang" (Issue, Panel, disputes, grounding, paths, origin, indexJson)
+import "clarify-fork.lang" (Branch, Side, earlier, later, allows)
+import "ground-link.lang" (Role, oldRun, upgradeRun, unrelatedRun)
+import "ground-archive.lang" (Card, Case, Batch, pairCards, proposed, view, grounded, claims, withBatch, summary)
+import "dispute-archive.lang" (Replies, decodeLog)
+import "dispute-reader.lang" (versions, cards, valid, indices)
+import "select-pair.lang" (Block)
+import "partial-facts.lang" (Facts, Known, facts)
+import "stated-claims.lang" (Report)
+import "probe-encode.lang" (asRzk)
+import "ticket-files.lang" (withText, withJson, cancel, publishJSON, fail)
+import "migration-input.lang" (output)
+import "checking.lang" (objectOf)
+import "frame-route.lang" (project)
+
+def Prior : Type 0 := Prod Text Replies
+def emptyFacts : Facts := facts none none none
+
+def summaryFacts : Report -> Facts := option emptyFacts (option emptyFacts (fun (f : Facts) => f))
+def unmatched : Known -> Known -> Known := fun (p k : Known) => option p (fun (_ : Block) => none) k
+def leftover : Facts -> Facts -> Facts := fun (p k : Facts) => facts (unmatched (first p) (first k)) (unmatched (first (second p)) (first (second k))) (unmatched (second (second p)) (second (second k)))
+def card : Card -> Prod Text Facts := fun (c : Card) => pair (first c) (leftover (summaryFacts (proposed c)) (summaryFacts (view grounded c)))
+def panel : Case -> Panel := fun (c : Case) => pair (first c) (pair (card (first (second c))) (card (second (second c))))
+
+-- A branch can withhold a proposal but cannot supply a paste.
+def useRole : Side -> Branch -> Role -> Known -> Known -> Text := fun (s : Side) (b : Branch) (r : Role) (p k : Known) => option "omit" (fun (v : Block) => option (boolIf (allows (pair (pair s (pair r v)) true) b) "keep" "omit") (fun (_ : Block) => "keep") k) p
+def selections : Side -> Branch -> Facts -> Facts -> Text := fun (s : Side) (b : Branch) (p k : Facts) => "decisions {useRole s b oldRun (first p) (first k)} {useRole s b upgradeRun (first (second p)) (first (second k))} {useRole s b unrelatedRun (second (second p)) (second (second k))}"
+def mask : Side -> Card -> Branch -> Text := fun (s : Side) (c : Card) (b : Branch) => selections s b (summaryFacts (proposed c)) (summaryFacts (view grounded c))
+def history : Case -> Branch -> Text := fun (c : Case) (b : Branch) => "#define initial-{origin (panel c) b} : History := read-both (screen ({mask earlier (first (second c)) b}) raw-first-{first c}) (screen ({mask later (second (second c)) b}) raw-second-{first c})"
+def definitions : Case -> Text := fun (c : Case) => textJoin "\n" (cons (claims "first-{first c}" (first (second c))) (cons (claims "second-{first c}" (second (second c))) (project Branch Text (history c) (paths (panel c)))))
+
+-- The previous transcript also includes joint readings. Validate the
+-- complete archive and project only the two per-comment responses.
+def priorCase : Json -> Json -> Prior -> Case := fun (refs texts : Json) (c : Prior) => pairCards texts (indices refs (first c)) (first c) (first (second (second c))) (second (second (second c)))
+def previous : (Batch -> Script ExitCode) -> Json -> Json -> Text -> Script ExitCode := fun (k : Batch -> Script ExitCode) (refs texts : Json) (log : Text) => option (fail "invalid dispute input") (fun (xs : List Prior) => k (project Prior Case (priorCase refs texts) xs)) (boolIf (valid versions cards refs texts) (decodeLog versions log) none)
+def withPrevious : (Batch -> Script ExitCode) -> Script ExitCode := fun (k : Batch -> Script ExitCode) => withJson "disputes/pairing.json" (fun (refs : Json) => withJson "disputes/comments.json" (fun (texts : Json) => withText "disputes/replies.jsonl" (previous k refs texts)))
+def withCases : Issue -> (Batch -> Script ExitCode) -> Script ExitCode := either (fun (_ : Unit) => withPrevious) (fun (_ : Unit) => withBatch)
+def emitIndex : Issue -> Script ExitCode := fun (i : Issue) => withCases i (fun (xs : Batch) => publishJSON (indexJson (project Case Panel panel xs)))
+def emitHistories : Issue -> Script ExitCode := fun (i : Issue) => withCases i (fun (xs : Batch) => output (asRzk (project Case Text definitions xs)))
+def disputeIndex : Entry := entryOf 1048576 0 (emitIndex disputes) cancel
+def groundingIndex : Entry := entryOf 1048576 0 (emitIndex grounding) cancel
+def disputeHistories : Entry := entryOf 1048576 0 (emitHistories disputes) cancel
+def groundingHistories : Entry := entryOf 1048576 0 (emitHistories grounding) cancel
+def audit : Entry := entryOf 1048576 0 (withPrevious (fun (xs : Batch) => publishJSON (objectOf (project Case (Prod Text Json) summary xs)))) cancel

@@ -1,0 +1,19 @@
+import "clarify-index.lang"
+import "clarify-fork.lang" (Question, Questions, earlier, later, mark, Branch)
+import "ground-link.lang" (oldRun, upgradeRun, unrelatedRun)
+import "partial-facts.lang" (facts)
+import "select-pair.lang" (one, two, three)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+import "stated-claims.lang" (refusal)
+
+def leftCard : Card := pair "J" (facts (some three) (some two) none)
+def rightCard : Card := pair "E" (facts none (some two) (some one))
+def example : Panel := pair "A" (pair leftCard rightCard)
+def noChoices : Panel := pair "B" (pair (pair "C" (facts none none none)) (pair "Y" (facts none none none)))
+def order : Path Questions (questions example) [pair earlier (pair oldRun three), pair earlier (pair upgradeRun two), pair later (pair upgradeRun two), pair later (pair unrelatedRun one)] := refl
+def identity : Path (Prod Text Text) (pair (source example earlier) (source example later)) (pair "J" "E") := refl
+def roundTrip : Path (Option Bank) (readBank ["A", "B"] (indexJson [example, noChoices])) (some [example, noChoices]) := refl
+def completeness : Path (List (Option Bank)) [readBank ["A"] (indexJson [noChoices]), readBank ["A", "B"] (indexJson [example, example]), readBank ["A"] (indexJson [pair "A" (pair leftCard leftCard)])] [none, none, none] := refl
+def malformed : Path (Option Card) (readCard (objectOf [pair "card" (jsonText "A"), pair "unmatched" refusal])) none := refl
+def enumeration : Path (Prod Int (List Text)) (pair (natToInt (listLen (paths example))) (project Branch Text mark (paths noChoices))) (pair 16 ["fixed"]) := refl

@@ -1,0 +1,21 @@
+import "clarify-source.lang"
+import "clarify-fork.lang" (earlier, later, Branch, Question)
+import "clarify-index.lang" (Panel, questions, paths)
+import "ground-archive.lang" (Card, Case)
+import "ground-filter.lang" (annotate)
+import "ground-link.lang" (oldRun, upgradeRun, unrelatedRun)
+import "select-pair.lang" (one, two, three)
+import "partial-facts.lang" (facts, Facts)
+import "stated-claims.lang" (Report, stated, declined, invalid)
+import "frame-route.lang" (project)
+
+def guess : Report := stated (facts (some two) (some three) (some one))
+def mention : Card := pair "T" (pair guess (annotate "Paste 1 was unrelated." guess))
+def other : Card := pair "S" (pair guess (annotate "No details." guess))
+def both : Case := pair "A" (pair mention other)
+def unknowns : Path (List Question) (questions (panel both)) [pair earlier (pair oldRun two), pair earlier (pair upgradeRun three), pair later (pair oldRun two), pair later (pair upgradeRun three), pair later (pair unrelatedRun one)] := refl
+def variants : Path Int (natToInt (listLen (paths (panel both)))) 32 := refl
+def partial : Branch := [pair (pair earlier (pair oldRun two)) false, pair (pair earlier (pair upgradeRun three)) true, pair (pair later (pair oldRun two)) true]
+def masks : Path (Prod Text Text) (pair (mask earlier mention partial) (mask later other partial)) (pair "decisions omit keep keep" "decisions keep omit omit") := refl
+def exact : Path (List Text) [mask earlier mention nil, mask earlier mention [pair (pair earlier (pair oldRun three)) true], mask earlier mention [pair (pair earlier (pair unrelatedRun one)) false]] ["decisions omit omit keep", "decisions omit omit keep", "decisions omit omit keep"] := refl
+def noClaims : Path (List Facts) (project Report Facts summaryFacts [invalid, declined, stated emptyFacts]) [emptyFacts, emptyFacts, emptyFacts] := refl

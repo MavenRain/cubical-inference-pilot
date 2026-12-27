@@ -1,0 +1,14 @@
+import "clarify-stages.lang"
+import "clarify-index.lang" (Panel, disputes, grounding)
+import "partial-facts.lang" (facts)
+import "select-pair.lang" (two)
+import "update-state.lang" (declined, invalid, disputed, printed)
+import "update-freeze.lang" (Archive)
+
+def sample : Panel := pair "M" (pair (pair "A" (facts none (some two) none)) (pair "R" (facts none none none)))
+def everyStage : Path (List Text) (names [sample]) ["before-M-n", "label-M-n", "corrected-M-n", "before-M-y", "label-M-y", "corrected-M-y"] := refl
+def stagesOnly : Path (List Text) [request "label-M-y", request "corrected-A-fixed"] ["stage-label initial-M-y", "stage-corrected initial-A-fixed"] := refl
+def traceLine : Text := "Computing NF for stage-label initial-M-y"
+def decoded : Path (Option Archive) (records ["label-M-y"] [traceLine, printed (disputed two nil)]) (some [pair "label-M-y" (disputed two nil)]) := refl
+def reject : Path (List (Option Archive)) [records ["label-M-y"] [traceLine], records ["label-M-y"] [traceLine, "typo"], records ["label-M-y"] [traceLine, printed invalid, traceLine, printed declined], records ["label-M-n"] [traceLine, printed invalid]] [none, none, none, none] := refl
+def events : Path (Prod Text Text) (pair (eventFile disputes) (eventFile grounding)) (pair "disputes/events.rzk" "grounding/events.rzk") := refl
