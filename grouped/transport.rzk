@@ -1,0 +1,22 @@
+#lang rzk-1
+
+#define opposite-slot : Slot -> Slot := rec-Slot Slot rightSlot leftSlot
+#define AnswersOverTime (X : U) : U := Σ (_ : Answers X) , Σ (_ : Answers X) , Answers X
+#define observe-three (X : U) (x : Attachment X) (a b c : Alternatives)
+  : AnswersOverTime X :=
+  (transport-all X x a , (transport-all X x b , transport-all X x c))
+
+-- An agreement on the move is possible before there is a common citation.
+#define changed-column (X : U) (v : X) (j : Slot) : Result X :=
+  ready (Attachment X) (opposite-slot j , v)
+#define moved-through (X : U) (v : X) (j : Slot) (p : Paste) : AnswersOverTime X :=
+  ((changed-column X v j , held Paste) ,
+   ((changed-column X v j , ready Paste p) , (changed-column X v j , ready Paste p)))
+#define no-release (X : U) : Answers X := (held (Attachment X) , held Paste)
+#define held-through (X : U) : AnswersOverTime X :=
+  (no-release X , (no-release X , no-release X))
+
+#define transfers-D (X : U) (v : X) (j : Slot) : AnswersOverTime X :=
+  observe-three X (j , v) group-D-extended-before group-D-extended-label group-D-extended-corrected
+#define control-D (X : U) (v : X) (j : Slot) : AnswersOverTime X :=
+  observe-three X (j , v) group-D-single-before group-D-single-label group-D-single-corrected

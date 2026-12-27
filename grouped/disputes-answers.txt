@@ -1,0 +1,72 @@
+Computing NF for evaluate group-A-single-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-A-extended-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-A-single-label
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-A-extended-label
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-A-single-corrected
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-A-extended-corrected
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-B-single-before
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-B-extended-before
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-B-single-label
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-B-extended-label
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-B-single-corrected
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-B-extended-corrected
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-C-single-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-C-extended-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-C-single-label
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-C-extended-label
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-C-single-corrected
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-C-extended-corrected
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-D-single-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-D-extended-before
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), held Paste)
+Computing NF for evaluate group-D-single-label
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-D-extended-label
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-D-single-corrected
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-D-extended-corrected
+(ready (Σ (slot : Slot), Expectation) (leftSlot, carry MapleQ8), ready Paste paste2)
+Computing NF for evaluate group-E-single-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-E-extended-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-E-single-label
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-E-extended-label
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-E-single-corrected
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-E-extended-corrected
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-F-single-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-F-extended-before
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-F-single-label
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-F-extended-label
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-F-single-corrected
+(held (Σ (slot : Slot), Expectation), held Paste)
+Computing NF for evaluate group-F-extended-corrected
+(held (Σ (slot : Slot), Expectation), held Paste)

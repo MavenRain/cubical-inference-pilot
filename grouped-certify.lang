@@ -1,0 +1,29 @@
+import "grouped-query.lang" (Resolution, Response, Bundle)
+import "grouped-reply.lang" (Records, withReplies)
+import "grouped-select.lang" (Sample, samples, id, panel, saved)
+import "clarify-policy.lang" (order)
+import "clarify-index.lang" (Issue, disputes, grounding, paths)
+import "clarify-fork.lang" (Question, Branch, extreme)
+import "clarify-select.lang" (nonempty)
+import "update-sequence.lang" (Stage, stageName)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (output)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (collect, cancel, fail)
+
+def Comparator : Type 0 := Sum Unit (Sum Unit Unit)
+def asSingle : Comparator := inl unit
+def allAbsent : Comparator := inr (inl unit)
+def somePresent : Comparator := inr (inr unit)
+
+-- Compare to the archived single question and to an independently named family.
+-- A positive list reply excludes precisely the all-absent branch.
+def compareWith : Response -> Comparator := fun (r : Response) => either (fun (_ : Question) => asSingle) (fun (_ : Bundle) => boolIf (second r) somePresent allAbsent) (first r)
+def relation : Option Resolution -> Stage -> Comparator := fun (r : Option Resolution) (s : Stage) => option asSingle (fun (v : Resolution) => boolIf (intLt (order s) (order (first v))) asSingle (compareWith (second v))) r
+def nonzero : Sample -> Option Text := fun (s : Sample) => nonempty (project Branch Text (saved s) (filter (fun (b : Branch) => boolNot (extreme false b)) (paths (panel s))))
+def against : Sample -> Option Text := fun (s : Sample) => either (fun (_ : Unit) => some "group-{id s}-single-{stageName (second s)}") (either (fun (_ : Unit) => some "group-{id s}-deletion-{stageName (second s)}") (fun (_ : Unit) => nonzero s)) (relation (second (second (first s))) (second s))
+def proof : Sample -> Option Text := fun (s : Sample) => bind (against s) (fun (other : Text) => some "#define match-{id s}-{stageName (second s)} : (group-{id s}-single-{stageName (second s)} , group-{id s}-extended-{stageName (second s)})\n  =_\{Compared} (group-{id s}-clarified-{stageName (second s)} , {other}) := refl")
+def header : Text := "#define Compared : U := Σ (_ : Alternatives) , Alternatives"
+def save : Issue -> Script ExitCode := fun (i : Issue) => withReplies i (fun (xs : Records) => option (fail "empty positive comparison") (fun (ps : List Text) => output (asRzk (cons header ps))) (collect Sample Text proof (samples xs)))
+def disputeProofs : Entry := entryOf 4194304 0 (save disputes) cancel
+def groundingProofs : Entry := entryOf 4194304 0 (save grounding) cancel

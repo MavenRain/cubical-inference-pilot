@@ -1,0 +1,70 @@
+#lang rzk-1
+
+-- The five source occurrences in the frozen list, in display order.
+-- The unrelated role for Paste 1 in the first comment remains fixed in read-D.
+#define any-switch (a b : Inclusion) : Inclusion := rec-Inclusion Inclusion b keep a
+#define list-D (v : Switches) : Inclusion :=
+  any-switch (v firstOld) (any-switch (v firstUpgrade)
+    (any-switch (v secondOld) (any-switch (v secondUpgrade) (v secondUnrelated))))
+
+#define keep-cannot-be-omit (p : keep =_{Inclusion} omit) : Absent :=
+  idJ(Inclusion , keep , \ i _ -> rec-Inclusion U Absent Confirmed i ,
+    confirmed , omit , p)
+
+-- A no forces this head to be absent and leaves a no for the tail.
+#define discard-head (a rest : Inclusion) (F : Inclusion -> History) (h : History)
+  (tail : (rest =_{Inclusion} omit) -> F omit =_{History} h)
+  : (any-switch a rest =_{Inclusion} omit) -> F a =_{History} h :=
+  ind-Inclusion
+    (\ i -> (any-switch i rest =_{Inclusion} omit) -> F i =_{History} h)
+    tail (\ p -> rec-Absent (F keep =_{History} h) (keep-cannot-be-omit p)) a
+
+#define read-five (a b c d e : Inclusion) : History := read-D (set-D a b c d e)
+#define after-no (a b c d e : Inclusion)
+  : (list-D (set-D a b c d e) =_{Inclusion} omit) ->
+    read-five a b c d e =_{History} saved-before-D-nnnnn :=
+  discard-head a (any-switch b (any-switch c (any-switch d e)))
+    (\ i -> read-five i b c d e) saved-before-D-nnnnn
+    (discard-head b (any-switch c (any-switch d e))
+      (\ i -> read-five omit i c d e) saved-before-D-nnnnn
+      (discard-head c (any-switch d e)
+        (\ i -> read-five omit omit i d e) saved-before-D-nnnnn
+        (discard-head d e
+          (\ i -> read-five omit omit omit i e) saved-before-D-nnnnn
+          (apply Inclusion History (read-five omit omit omit omit) e omit))))
+#define determined-D (v : Switches) (no : list-D v =_{Inclusion} omit)
+  : read-D v =_{History} saved-before-D-nnnnn :=
+  after-no (v firstOld) (v firstUpgrade) (v secondOld)
+    (v secondUpgrade) (v secondUnrelated) no
+
+-- Restrict once. These are the same history and its two actual updates.
+#define Timeline : U := Σ (_ : Alternatives) , Σ (_ : Alternatives) , Alternatives
+#define evolve (h : History) : Timeline :=
+  (onlyHistory h , (onlyHistory (stage-label h) , onlyHistory (stage-corrected h)))
+#define all-stages-D (v : Switches) (no : list-D v =_{Inclusion} omit)
+  : evolve (read-D v) =_{Timeline}
+    (group-D-extended-before , (group-D-extended-label , group-D-extended-corrected)) :=
+  apply History Timeline evolve (read-D v) saved-before-D-nnnnn (determined-D v no)
+
+-- For every listed occurrence, yes permits both values of that switch.
+#define possible-D (q : QuestionD) (i : Inclusion) : U :=
+  Σ (v : Switches) , Σ (_ : list-D v =_{Inclusion} keep) , v q =_{Inclusion} i
+#define yes-does-not-select (q : QuestionD) : Σ (_ : possible-D q keep) , possible-D q omit :=
+  ((set-D keep keep keep keep keep , (refl ,
+     ind-QuestionD (\ t -> set-D keep keep keep keep keep t =_{Inclusion} keep)
+       refl refl refl refl refl q)) ,
+   ind-QuestionD (\ t -> possible-D t omit)
+     (conflicting-upgrade , (refl , refl))
+     (conflicting-upgrade , (refl , refl))
+     (conflicting-upgrade , (refl , refl))
+     (conflicting-unrelated , (refl , refl))
+     (conflicting-upgrade , (refl , refl)) q)
+
+-- All three moves and the two new citations work for arbitrary payload types.
+#define regained-D (X : U) (v : X) (j : Slot)
+  : transfers-D X v j =_{AnswersOverTime X} moved-through X v j paste2 :=
+  ind-Slot (\ k -> transfers-D X v k =_{AnswersOverTime X} moved-through X v k paste2)
+    refl refl j
+#define missed-D (X : U) (v : X) (j : Slot)
+  : control-D X v j =_{AnswersOverTime X} held-through X :=
+  ind-Slot (\ k -> control-D X v k =_{AnswersOverTime X} held-through X) refl refl j

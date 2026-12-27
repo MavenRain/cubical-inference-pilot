@@ -1,0 +1,46 @@
+import "grouped-ask.lang" (file)
+import "grouped-transfer.lang" (fresh)
+import "clarify-verify.lang" (comparisons, prefix, modes, proofFiles, stages, priorFiles, proofCount)
+import "clarify-index.lang" (Issue, disputes, grounding, issues, issueName)
+import "stated-verify.lang" (Fault, mismatch, reason)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-verify.lang" (checkFiles)
+import "migration-run.lang" (Mode, modeName)
+import "ticket-files.lang" (withText, fail, publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "frame-route.lang" (project)
+import "checking.lang" (every, objectOf)
+
+def missedLast : Fault := pair "missed-last" (pair (pair "list-D conflicting-unrelated" "omit") (pair "keep" "omit"))
+def yesPicksOne : Fault := pair "yes-picks-one" (pair (pair "list-D conflicting-upgrade" "conflicting-upgrade secondUnrelated") (pair "keep" "omit"))
+def singleIsEnough : Fault := pair "single-is-enough" (pair (pair "π₁ (evaluate group-D-single-before)" "ready (Attachment Expectation) (leftSlot, carry MapleQ8)") (pair "held" "ready (Attachment Expectation)"))
+def earlyCitation : Fault := pair "early-citation" (pair (pair "π₂ (evaluate group-D-extended-before)" "ready Paste paste2") (pair "held" "ready Paste"))
+def forgottenAnswer : Fault := pair "forgotten-answer" (pair (pair "π₂ (evaluate group-D-extended-corrected)" "held Paste") (pair "ready Paste" "held"))
+def wrongMigration : Fault := pair "wrong-migration" (pair (pair "saved-before-D-nnnnn" "openRuns (mask omit omit omit omit omit keep)") (pair "keep" "omit"))
+def collapsedRepeat : Fault := pair "collapsed-repeat" (pair (pair "group-D-extended-before" "onlyHistory saved-before-D-yy") (pair "requireAlso saved-before-D-yn" "onlyHistory"))
+def otherIssue : Fault := pair "other-issue" (pair (pair "π₂ (evaluate group-D-extended-label)" "ready Paste paste2") (pair "paste1" "paste2"))
+def changedTag : Fault := pair "changed-tag" (pair (pair "π₁ (evaluate group-D-extended-before)" "ready (Attachment Expectation) (leftSlot, carry mapleq8)") (pair "MapleQ8" "mapleq8"))
+def sameColumnError : Fault := pair "same-column-error" (pair (pair "π₁ (evaluate group-D-extended-before)" "ready (Attachment Expectation) (rightSlot, carry MapleQ8)") (pair "leftSlot" "rightSlot"))
+def unrelatedCorrection : Fault := pair "unrelated-correction" (pair (pair "π₂ (evaluate group-G-extended-corrected)" "ready Paste paste1") (pair "held" "ready Paste"))
+def faults : Issue -> List Fault := either (fun (_ : Unit) => ([missedLast, yesPicksOne, singleIsEnough, earlyCitation, forgottenAnswer, wrongMigration])) (fun (_ : Unit) => ([collapsedRepeat, otherIssue, changedTag, sameColumnError, unrelatedCorrection]))
+def conflict : Mode -> Fault -> Text -> Bool := fun (m : Mode) (f : Fault) (s : Text) => every [contains "Type Error:" s, contains (reason (mismatch m f)) s, contains "grouped/{first f}.rzk.fail (line " s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (m : Mode) (f : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict m f (asString out), contains "Checking #define {first f}\n" (asString err), boolNot (contains "PANIC!" (asString err))]
+def saved : Issue -> Text -> Bytes := fun (i : Issue) (name : Text) => textToBytes (file i name)
+def proofs : Issue -> List Bytes := fun (i : Issue) => listAppend (proofFiles i) [saved i "groups.rzk", saved i "comparison.rzk", b"grouped/assertion.rzk", b"grouped/transport.rzk", saved i "laws.rzk"]
+def negative : Issue -> Mode -> Fault -> KeepGoing -> KeepGoing := fun (i : Issue) (m : Mode) (f : Fault) => checkFiles (asString (modeName m)) (first f) (listAppend (proofs i) [textToBytes "grouped/{first f}.rzk.fail"]) (rejected m f)
+def checkMode : Issue -> Mode -> KeepGoing -> KeepGoing := fun (i : Issue) (m : Mode) (k : KeepGoing) => checkFiles (asString (modeName m)) (issueName i) (proofs i) accepted (fold (negative i m) k (faults i))
+def both : Issue -> KeepGoing -> KeepGoing := fun (i : Issue) (k : KeepGoing) => fold (checkMode i) k modes
+
+-- Rebuild all the inputs from the preceding comparison, then replay both policies.
+def artifact : Issue -> Text -> Text -> Text -> Replay := fun (i : Issue) (src op name : Text) => pair "grouped-{src}.lang" (pair "{prefix i}{op}" (file i name))
+def questions : Issue -> List Replay := fun (i : Issue) => ([artifact i "ask" "Questions" "questions.json"])
+def selections : Issue -> List Replay := fun (i : Issue) => ([artifact i "reply" "Replies" "replies.json", artifact i "select" "Groups" "groups.rzk", artifact i "certify" "Proofs" "comparison.rzk"])
+def transfers : Issue -> List Replay := fun (i : Issue) => ([artifact i "transfer" "Plan" "queries.rzk", artifact i "transfer" "Nbe" "answers.txt", artifact i "transfer" "Classic" "answers.txt", artifact i "score" "Details" "details.json"])
+def result : Replay := pair "grouped-score.lang" (pair "score" "grouped/results.json")
+def checks : List Replay := listAppend comparisons (listAppend (stages questions) (listAppend (stages selections) (listAppend (stages transfers) [result])))
+def earlier : Issue -> List Text := fun (i : Issue) => listAppend (project Text Text (file i) ["questions.json", "replies.json", "groups.rzk"]) (project Text Text (fun (s : Text) => "clarification/{issueName i}-{s}") ["queries.rzk", "answers.txt", "details.json", "baseline.rzk", "laws.rzk"])
+def inputs : List Text := listAppend priorFiles (listAppend ["clarification/assertion.rzk", "clarification/results.json", "grouped/PROTOCOL.md"] (listAppend (earlier disputes) (earlier grounding)))
+def checkFresh : Text -> KeepGoing -> KeepGoing := fun (path : Text) (k : KeepGoing) (_ : Unit) => withText path (fun (s : Text) => boolIf (fresh s) k (fun (_ : Unit) => fail "new assertion already present in {path}") unit)
+def faultCount : Int := intMul (natToInt (listLen (listAppend (faults disputes) (faults grounding)))) (natToInt (listLen modes))
+def report : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen checks))), pair "proofRuns" (jsonInt proofCount), pair "corruptionsRejected" (jsonInt faultCount)])
+def verify : Entry := entryOf 67108864 0 (fold checkFresh (fold rebuild (fold both report issues) checks) inputs unit) cancel

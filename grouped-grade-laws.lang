@@ -1,0 +1,33 @@
+import "grouped-grade.lang"
+import "grouped-ask.lang" (allowList, singleOnly)
+import "grouped-select.lang" (Sample, Run)
+import "grouped-reply.lang" (Record)
+import "clarify-index.lang" (Panel)
+import "clarify-fork.lang" (earlier, Question, Branch)
+import "clarify-vote.lang" (Votes)
+import "partial-transfer.lang" (Answer, Findings)
+import "partial-facts.lang" (facts)
+import "update-sequence.lang" (before)
+import "update-state.lang" (opened, disputed)
+import "update-freeze.lang" (Archive)
+import "ground-link.lang" (oldRun)
+import "migration-baseline.lang" (leftSlot)
+import "select-pair.lang" (one, two, p23, p32)
+
+def x : Panel := pair "Z" (pair (pair "A" (facts (some one) none none)) (pair "B" (facts none none none)))
+def q : Question := pair earlier (pair oldRun one)
+def y : Branch := [pair q true]
+def n : Branch := [pair q false]
+def held : Answer := pair none none
+def moved : Answer := pair (some leftSlot) none
+def vs : Votes := [pair n held, pair y moved]
+def r : Record := pair (pair x (pair vs (pair vs vs))) (pair none (some (pair before (pair (inl q) true))))
+def s : Sample := pair r before
+def hs : Archive := [pair "before-Z-y" (opened [p23, p32]), pair "before-Z-n" (disputed two [p23])]
+def fs : Findings := [pair "Z-extended-before" moved, pair "Z-single-before" held]
+def firstResult : Observation := pair [pair n (disputed two [p23]), pair y (opened [p23, p32])] held
+def secondResult : Observation := pair [pair y (opened [p23, p32])] moved
+def selected : Path (Option Comparison) (compareAt hs fs s) (some (pair firstResult secondResult)) := refl
+def rejected : Path (List (Option Comparison)) [compareAt nil fs s, compareAt hs nil s, compareAt hs [pair "Z-extended-before" held, pair "Z-single-before" held] s, compareAt hs [pair "Z-extended-before" moved, pair "Z-single-before" moved] s, compareAt [pair "before-Z-y" (opened [p23, p32])] fs s] [none, none, none, none, none] := refl
+def nonempty : Path (Option Observation) (checked (pair s allowList) nil moved) none := refl
+def agreementSize : Path (List Bool) [consistent nil nil held, consistent vs (first secondResult) held, consistent vs (first firstResult) held, consistent vs (listAppend (first firstResult) (first secondResult)) held] [false, false, true, false] := refl

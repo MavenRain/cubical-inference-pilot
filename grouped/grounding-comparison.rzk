@@ -1,0 +1,51 @@
+#lang rzk-1
+
+#define Compared : U := Σ (_ : Alternatives) , Alternatives
+#define match-A-before : (group-A-single-before , group-A-extended-before)
+  =_{Compared} (group-A-clarified-before , group-A-single-before) := refl
+#define match-A-label : (group-A-single-label , group-A-extended-label)
+  =_{Compared} (group-A-clarified-label , group-A-single-label) := refl
+#define match-A-corrected : (group-A-single-corrected , group-A-extended-corrected)
+  =_{Compared} (group-A-clarified-corrected , group-A-single-corrected) := refl
+#define match-B-before : (group-B-single-before , group-B-extended-before)
+  =_{Compared} (group-B-clarified-before , group-B-single-before) := refl
+#define match-B-label : (group-B-single-label , group-B-extended-label)
+  =_{Compared} (group-B-clarified-label , group-B-single-label) := refl
+#define match-B-corrected : (group-B-single-corrected , group-B-extended-corrected)
+  =_{Compared} (group-B-clarified-corrected , group-B-single-corrected) := refl
+#define match-C-before : (group-C-single-before , group-C-extended-before)
+  =_{Compared} (group-C-clarified-before , group-C-single-before) := refl
+#define match-C-label : (group-C-single-label , group-C-extended-label)
+  =_{Compared} (group-C-clarified-label , group-C-single-label) := refl
+#define match-C-corrected : (group-C-single-corrected , group-C-extended-corrected)
+  =_{Compared} (group-C-clarified-corrected , group-C-single-corrected) := refl
+#define match-D-before : (group-D-single-before , group-D-extended-before)
+  =_{Compared} (group-D-clarified-before , group-D-single-before) := refl
+#define match-D-label : (group-D-single-label , group-D-extended-label)
+  =_{Compared} (group-D-clarified-label , group-D-single-label) := refl
+#define match-D-corrected : (group-D-single-corrected , group-D-extended-corrected)
+  =_{Compared} (group-D-clarified-corrected , group-D-single-corrected) := refl
+#define match-E-before : (group-E-single-before , group-E-extended-before)
+  =_{Compared} (group-E-clarified-before , group-E-single-before) := refl
+#define match-E-label : (group-E-single-label , group-E-extended-label)
+  =_{Compared} (group-E-clarified-label , group-E-single-label) := refl
+#define match-E-corrected : (group-E-single-corrected , group-E-extended-corrected)
+  =_{Compared} (group-E-clarified-corrected , group-E-single-corrected) := refl
+#define match-F-before : (group-F-single-before , group-F-extended-before)
+  =_{Compared} (group-F-clarified-before , group-F-single-before) := refl
+#define match-F-label : (group-F-single-label , group-F-extended-label)
+  =_{Compared} (group-F-clarified-label , group-F-single-label) := refl
+#define match-F-corrected : (group-F-single-corrected , group-F-extended-corrected)
+  =_{Compared} (group-F-clarified-corrected , group-F-single-corrected) := refl
+#define match-G-before : (group-G-single-before , group-G-extended-before)
+  =_{Compared} (group-G-clarified-before , group-G-single-before) := refl
+#define match-G-label : (group-G-single-label , group-G-extended-label)
+  =_{Compared} (group-G-clarified-label , group-G-single-label) := refl
+#define match-G-corrected : (group-G-single-corrected , group-G-extended-corrected)
+  =_{Compared} (group-G-clarified-corrected , group-G-single-corrected) := refl
+#define match-H-before : (group-H-single-before , group-H-extended-before)
+  =_{Compared} (group-H-clarified-before , group-H-single-before) := refl
+#define match-H-label : (group-H-single-label , group-H-extended-label)
+  =_{Compared} (group-H-clarified-label , group-H-single-label) := refl
+#define match-H-corrected : (group-H-single-corrected , group-H-extended-corrected)
+  =_{Compared} (group-H-clarified-corrected , group-H-single-corrected) := refl

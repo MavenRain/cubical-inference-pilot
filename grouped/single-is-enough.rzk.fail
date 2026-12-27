@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define single-is-enough : first (evaluate group-D-single-before) =_{Result Expectation} ready (Attachment Expectation) (leftSlot , carry MapleQ8) := refl

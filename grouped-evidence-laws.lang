@@ -1,0 +1,22 @@
+import "grouped-grade.lang"
+import "clarify-grade.lang" (Models)
+import "clarify-reference.lang" (Reference, sameTarget, sameBasis, sameEligible, exact, constraints)
+import "select-pair.lang" (one, two, three, p23, p32)
+import "update-state.lang" (History, disputed, opened, invalid, status)
+import "partial-transfer.lang" (Answer)
+
+def pause : Answer := pair none none
+def h : History := disputed two [p23]
+def k : History := disputed three [p32]
+def w : Reference := pair (pair (some two) [pair two (pair three one)]) pause
+def firstSet : Observation := pair [pair nil h, pair nil k] pause
+def mixed : Observation := pair [pair nil (disputed two [p32]), pair nil (disputed three [p23])] pause
+def reordered : Observation := pair [pair nil k, pair nil h, pair nil k] pause
+def alone : Observation := pair [pair nil h] pause
+def coverage : Path (List Models) [support sameTarget w mixed, support sameBasis w mixed, support sameEligible w mixed, support exact w mixed, support exact w firstSet, support exact w alone] [pair true false, pair true false, pair true true, pair false false, pair true false, pair true true] := refl
+def independence : Path (List Bool) [changed status (pair firstSet mixed), changed constraints (pair firstSet mixed), changed allowed (pair firstSet mixed), changed completeState (pair firstSet mixed), changed completeState (pair firstSet reordered)] [false, false, false, true, false] := refl
+def removed : Path (Prod Difference Difference) (pair (difference status (pair reordered alone)) (difference status (pair alone reordered))) (pair (pair [status k] nil) (pair nil [status k])) := refl
+def before : History := opened [p23, p32]
+def conflict : Observation := pair [pair nil invalid, pair nil before] pause
+def clean : Observation := pair [pair nil before] pause
+def eligible : Path Difference (difference allowed (pair conflict clean)) (pair [jsonArray nil] nil) := refl

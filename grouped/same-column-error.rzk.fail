@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define same-column-error : first (evaluate group-D-extended-before) =_{Result Expectation} ready (Attachment Expectation) (rightSlot , carry MapleQ8) := refl

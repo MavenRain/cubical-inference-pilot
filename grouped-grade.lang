@@ -1,0 +1,63 @@
+import "grouped-ask.lang" (Policy, singleOnly, allowList)
+import "grouped-select.lang" (Sample, Run, id, include, reference, runId, samples, survivors)
+import "grouped-reply.lang" (Record, Records, withReplies)
+import "grouped-transfer.lang" (withAnswers)
+import "clarify-ask.lang" (byId)
+import "clarify-index.lang" (Issue, Panel)
+import "clarify-fork.lang" (Branch, mark)
+import "clarify-vote.lang" (Vote, Votes, decision)
+import "clarify-policy.lang" (atStage)
+import "clarify-stages.lang" (withStates)
+import "clarify-reference.lang" (Key, KeyRow, Reference, Check, constraints, withKey, withCatalog, expect)
+import "select-catalog.lang" (Catalog)
+import "partial-transfer.lang" (Answer, Findings)
+import "partial-metrics.lang" (correct)
+import "update-freeze.lang" (Archive)
+import "update-state.lang" (History, status, permitted)
+import "partial-facts.lang" (references)
+import "clarify-grade.lang" (Models, summarize)
+import "checking.lang" (every, objectOf)
+import "frame-route.lang" (project, has)
+import "ticket-files.lang" (collect, fail)
+
+-- Preserve which set of proposals gave rise to each state.
+def Point : Type 0 := Prod Branch History
+def Observation : Type 0 := Prod (List Point) Answer
+def Comparison : Type 0 := Prod Observation Observation
+def Grade : Type 0 := Prod Sample (Prod Reference Comparison)
+def Review : Type 0 := List Grade
+
+def wanted : Grade -> Reference := fun (g : Grade) => first (second g)
+def observed : Grade -> Policy -> Observation := fun (g : Grade) => either (fun (_ : Unit) => first (second (second g))) (fun (_ : Unit) => second (second (second g)))
+def remaining : Run -> Votes := fun (r : Run) => filter (fun (v : Vote) => include (first r) (second r) (first v)) (atStage (second (first (first (first r)))) (second (first r)))
+def point : Archive -> Sample -> Branch -> Option Point := fun (hs : Archive) (s : Sample) (b : Branch) => bind (byId History hs (reference s b)) (fun (h : History) => some (pair b h))
+
+-- Check the fresh transfers against the votes before consulting the reference.
+def consistent : Votes -> List Point -> Answer -> Bool := fun (vs : Votes) (xs : List Point) (a : Answer) => every [intLt 0 (natToInt (listLen xs)), intEq (natToInt (listLen xs)) (natToInt (listLen vs)), correct (pair (decision vs) a)]
+def checked : Run -> List Point -> Answer -> Option Observation := fun (r : Run) (xs : List Point) (a : Answer) => boolIf (consistent (remaining r) xs a) (some (pair xs a)) none
+def readAt : Archive -> Findings -> Run -> Option Observation := fun (hs : Archive) (fs : Findings) (r : Run) => bind (collect Branch Point (point hs (first r)) (survivors (first r) (second r))) (fun (xs : List Point) => bind (byId Answer fs (runId r)) (checked r xs))
+def compareAt : Archive -> Findings -> Sample -> Option Comparison := fun (hs : Archive) (fs : Findings) (s : Sample) => bind (readAt hs fs (pair s singleOnly)) (fun (a : Observation) => bind (readAt hs fs (pair s allowList)) (fun (b : Observation) => some (pair a b)))
+def grade : Issue -> Catalog -> Key -> Archive -> Findings -> Sample -> Option Grade := fun (i : Issue) (c : Catalog) (k : Key) (hs : Archive) (fs : Findings) (s : Sample) => bind (compareAt hs fs s) (fun (d : Comparison) => bind (byId KeyRow k (id s)) (fun (row : KeyRow) => some (pair s (pair (expect i c row (second s)) d))))
+def readAll : Issue -> (Review -> Script ExitCode) -> Records -> Script ExitCode := fun (i : Issue) (k : Review -> Script ExitCode) (xs : Records) => withStates i (project Record Panel (fun (r : Record) => first (first r)) xs) (fun (hs : Archive) => withAnswers i (fun (fs : Findings) => withCatalog i (fun (c : Catalog) => withKey i (fun (key : Key) => option (fail "inconsistent paired results") k (collect Sample Grade (grade i c key hs fs) (samples xs))))))
+def withReview : Issue -> (Review -> Script ExitCode) -> Script ExitCode := fun (i : Issue) (k : Review -> Script ExitCode) => withReplies i (readAll i k)
+
+def View : Type 0 := History -> Json
+def Difference : Type 0 := Prod (List Json) (List Json)
+
+def support : Check -> Reference -> Observation -> Models := fun (ok : Check) (w : Reference) (a : Observation) => summarize (project Point Bool (fun (p : Point) => ok w (second p)) (first a))
+def models : Check -> Policy -> Grade -> Models := fun (ok : Check) (m : Policy) (g : Grade) => support ok (wanted g) (observed g m)
+def allowed : View := fun (h : History) => references (permitted h)
+def completeState : View := fun (h : History) => objectOf [pair "state" (status h), pair "independentPairs" (constraints h), pair "eligiblePairs" (allowed h)]
+def stateRow : Point -> Prod Text Json := fun (p : Point) => pair (mark (first p)) (completeState (second p))
+def states : Observation -> Json := fun (a : Observation) => objectOf (project Point (Prod Text Json) stateRow (first a))
+
+-- Compare sets of values, ignoring order and repeated witnesses.
+-- The complete view retains correlations between all three fields.
+def containsValue : Json -> List Json -> Bool := fun (x : Json) (xs : List Json) => has (jsonPrint x) (project Json Text jsonPrint xs)
+def values : View -> Observation -> List Json := fun (f : View) (a : Observation) => project Point Json (fun (p : Point) => f (second p)) (first a)
+def onlyHere : List Json -> List Json -> List Json := fun (xs ys : List Json) => fold (fun (x : Json) (rest : List Json) => boolIf (boolOr (containsValue x ys) (containsValue x rest)) rest (cons x rest)) nil xs
+def difference : View -> Comparison -> Difference := fun (f : View) (c : Comparison) => pair (onlyHere (values f (first c)) (values f (second c))) (onlyHere (values f (second c)) (values f (first c)))
+def differs : Difference -> Bool := fun (d : Difference) => boolNot (boolAnd (intEq (natToInt (listLen (first d))) 0) (intEq (natToInt (listLen (second d))) 0))
+def changed : View -> Comparison -> Bool := fun (f : View) (c : Comparison) => differs (difference f c)
+def differenceJson : Difference -> Json := fun (d : Difference) => objectOf [pair "removed" (jsonArray (first d)), pair "added" (jsonArray (second d))]
+def deltaJson : Comparison -> Json := fun (c : Comparison) => objectOf [pair "target" (differenceJson (difference status c)), pair "independentPairs" (differenceJson (difference constraints c)), pair "eligiblePairs" (differenceJson (difference allowed c)), pair "whole" (differenceJson (difference completeState c))]

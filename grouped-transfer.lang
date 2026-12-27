@@ -1,0 +1,39 @@
+import "grouped-ask.lang" (Policy, policies, file)
+import "grouped-select.lang" (key)
+import "clarify-index.lang" (Issue, caseIds, disputes, grounding)
+import "clarify-profile.lang" (sources, Reader, exact, checked, results)
+import "clarify-stages.lang" (stages)
+import "update-sequence.lang" (Stage)
+import "partial-freeze.lang" (compute)
+import "partial-transfer.lang" (Answer, Findings, pasteTerm)
+import "probe-freeze.lang" (Request, program)
+import "migration-baseline.lang" (Position)
+import "migration-observe.lang" (whereAt)
+import "migration-input.lang" (inputLines, output)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "ticket-observe.lang" (contains)
+import "ticket-files.lang" (cancel, withText, fail)
+import "frame-route.lang" (project)
+
+def newTag : Text := "MapleQ8"
+def fresh : Text -> Bool := fun (s : Text) => boolNot (contains (textLower newTag) (textLower s))
+def request : Request := fun (id : Text) => "evaluate group-{id}"
+def typeName : Text := "(Σ (slot : Slot), Expectation)"
+def column : Option Position -> Text := option "held {typeName}" (fun (p : Position) => "ready {typeName} ({whereAt p}, carry {newTag})")
+def printed : Answer -> Text := fun (a : Answer) => "({column (first a)}, {pasteTerm (second a)})"
+def decode : Reader := exact printed
+
+-- No access to source comments, votes, questions, replies or keys.
+def schedule : Text -> List Text := fun (name : Text) => fold (fun (s : Stage) (rest : List Text) => listAppend (project Policy Text (key name s) policies) rest) nil stages
+def names : Issue -> List Text := fun (i : Issue) => fold (fun (name : Text) (rest : List Text) => listAppend (schedule name) rest) nil (caseIds i)
+def plan : Issue -> Script ExitCode := fun (i : Issue) => output (program request (names i))
+def files : Issue -> List Bytes := fun (i : Issue) => listAppend (sources i) [b"clarification/consensus.rzk", textToBytes (file i "groups.rzk"), b"grouped/assertion.rzk"]
+def derive : Issue -> Mode -> Script ExitCode := fun (i : Issue) => compute request (names i) (file i "queries.rzk") (files i) (checked request decode (names i))
+def withAnswers : Issue -> (Findings -> Script ExitCode) -> Script ExitCode := fun (i : Issue) (k : Findings -> Script ExitCode) => withText (file i "answers.txt") (fun (s : Text) => option (fail "invalid paired transfer trace") k (results request decode (names i) (inputLines s)))
+
+def disputePlan : Entry := entryOf 2097152 0 (plan disputes) cancel
+def disputeNbe : Entry := entryOf 8388608 0 (derive disputes defaultMode) cancel
+def disputeClassic : Entry := entryOf 8388608 0 (derive disputes classicMode) cancel
+def groundingPlan : Entry := entryOf 2097152 0 (plan grounding) cancel
+def groundingNbe : Entry := entryOf 8388608 0 (derive grounding defaultMode) cancel
+def groundingClassic : Entry := entryOf 8388608 0 (derive grounding classicMode) cancel

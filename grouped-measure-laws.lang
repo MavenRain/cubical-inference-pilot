@@ -1,0 +1,20 @@
+import "grouped-score.lang"
+import "grouped-query.lang" (Query, Resolution)
+import "clarify-outcome.lang" (missed, premature, withheld, released, incorrect)
+import "clarify-fork.lang" (Question, earlier, later)
+import "select-pair.lang" (one)
+import "ground-link.lang" (oldRun)
+import "update-sequence.lang" (before, label, corrected)
+
+def gate : Int -> Int -> Int -> Int -> Int -> Gate := fun (bad misses moves firstLoss secondLoss : Int) => pair (pair bad misses) (pair moves (pair firstLoss secondLoss))
+def negative : Int := intSub 0 1
+def exactZeros : Path (List Bool) [passes (gate negative 0 9 0 0), passes (gate 0 0 9 negative 0), passes (gate 0 0 9 0 negative)] [false, false, false] := refl
+def threshold : Path (List Bool) [passes (gate 0 0 9 0 0), passes (gate 0 4 9 0 0), passes (gate 1 4 9 0 0), passes (gate 0 5 9 0 0), passes (gate 0 3 8 0 0), passes (gate 0 3 10 0 0), passes (gate 0 1 9 1 0), passes (gate 0 1 9 0 1)] [true, true, false, false, false, false, false, false] := refl
+def offset : Path (List Changes) [delta (pair missed withheld) (pair released premature), delta (pair released incorrect) (pair missed released), delta (pair withheld released) (pair withheld released)] [pair gain loss, pair loss gain, pair stable stable] := refl
+def q : Question := pair earlier (pair oldRun one)
+def other : Question := pair later (pair oldRun one)
+def grouped : Query := inr (pair q (pair other nil))
+def laterReply : Option Resolution := some (pair label (pair grouped false))
+def singleReply : Option Resolution := some (pair before (pair (inl q) true))
+def reading : Path (List Int) [width before laterReply, width label laterReply, width corrected laterReply, width before singleReply, width before none] [0, 2, 0, 1, 0] := refl
+def cost : Path (List Work) [work nil, work [0, 1, 0, 5, 0, 1], work [2, 2, 0, 2]] [pair 0 (pair 0 0), pair 3 (pair 7 5), pair 3 (pair 6 2)] := refl
