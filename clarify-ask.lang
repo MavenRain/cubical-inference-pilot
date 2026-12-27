@@ -1,0 +1,34 @@
+import "clarify-index.lang" (Issue, Panel, Bank, questions, source, origin, paths, withIndex, disputes, grounding)
+import "clarify-fork.lang" (Branch, Question, sideName)
+import "clarify-stages.lang" (trial)
+import "clarify-vote.lang" (Vote, Votes)
+import "clarify-policy.lang" (Offer, Rounds, choose, Choice, options, atStage)
+import "clarify-profile.lang" (withProfiles)
+import "ground-link.lang" (roleName)
+import "select-pair.lang" (number)
+import "partial-transfer.lang" (Answer, Findings)
+import "update-sequence.lang" (Stage, before, label, corrected, stageName)
+import "checking.lang" (objectOf)
+import "ticket-files.lang" (collect, fail, publishJSON, cancel)
+import "frame-route.lang" (project)
+
+def Scenario : Type 0 := Prod Panel Rounds
+def Study : Type 0 := List Scenario
+
+def byId : (X : Type 0) -> List (Prod Text X) -> Text -> Option X := fun (X : Type 0) (rs : List (Prod Text X)) (id : Text) => fold (fun (r : Prod Text X) (rest : Option X) => boolIf (textEq id (first r)) (some (second r)) rest) none rs
+def readVote : Findings -> Panel -> Stage -> Branch -> Option Vote := fun (fs : Findings) (p : Panel) (s : Stage) (b : Branch) => bind (byId Answer fs (trial (origin p b) s)) (fun (a : Answer) => some (pair b a))
+def readVotes : Findings -> Panel -> Stage -> Option Votes := fun (fs : Findings) (p : Panel) (s : Stage) => collect Branch Vote (readVote fs p s) (paths p)
+def assemble : Findings -> Panel -> Option Scenario := fun (fs : Findings) (p : Panel) => bind (readVotes fs p before) (fun (a : Votes) => bind (readVotes fs p label) (fun (b : Votes) => bind (readVotes fs p corrected) (fun (c : Votes) => some (pair p (pair a (pair b c))))))
+def choice : Scenario -> Option Choice := fun (x : Scenario) => choose (questions (first x)) (second x)
+def job : Question -> Text := fun (q : Question) => either (fun (_ : Unit) => "old importer") (either (fun (_ : Unit) => "upgraded importer") (fun (_ : Unit) => "unrelated job")) (first (second q))
+def prompt : Panel -> Question -> Text := fun (p : Panel) (q : Question) => "Does comment {source p (first q)} identify Paste {intToText (number (second (second q)))} as the output of the {job q}?"
+def questionJson : Panel -> Question -> Json := fun (p : Panel) (q : Question) => objectOf [pair "card" (jsonText (source p (first q))), pair "side" (jsonText (sideName (first q))), pair "role" (jsonText (roleName (first (second q)))), pair "paste" (jsonInt (number (second (second q))))]
+def offerJson : Panel -> Offer -> Json := fun (p : Panel) (o : Offer) => objectOf [pair "claim" (questionJson p (first o)), pair "yesGain" (jsonInt (first (second o))), pair "noGain" (jsonInt (second (second o)))]
+def candidates : Scenario -> Stage -> List Offer := fun (x : Scenario) (s : Stage) => options (questions (first x)) (atStage (second x) s)
+def record : Scenario -> Choice -> Json := fun (x : Scenario) (c : Choice) => objectOf [pair "stage" (jsonText (stageName (first c))), pair "question" (questionJson (first x) (first (second c))), pair "prompt" (jsonText (prompt (first x) (first (second c)))), pair "offers" (jsonArray (project Offer Json (offerJson (first x)) (candidates x (first c))))]
+def row : Scenario -> Prod Text Json := fun (x : Scenario) => pair (first (first x)) (option jsonNull (record x) (choice x))
+def logJson : Study -> Json := fun (xs : Study) => objectOf (project Scenario (Prod Text Json) row xs)
+def withStudy : Issue -> (Study -> Script ExitCode) -> Script ExitCode := fun (i : Issue) (k : Study -> Script ExitCode) => withIndex i (fun (xs : Bank) => withProfiles i xs (fun (fs : Findings) => option (fail "missing action profile") k (collect Panel Scenario (assemble fs) xs)))
+def ask : Issue -> Script ExitCode := fun (i : Issue) => withStudy i (fun (xs : Study) => publishJSON (logJson xs))
+def disputeQuestions : Entry := entryOf 4194304 0 (ask disputes) cancel
+def groundingQuestions : Entry := entryOf 4194304 0 (ask grounding) cancel

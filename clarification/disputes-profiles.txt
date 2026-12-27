@@ -1,0 +1,240 @@
+Computing NF for profile saved-before-A-fixed
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-A-fixed
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-corrected-A-fixed
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-before-B-n
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-B-n
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-corrected-B-n
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-before-B-y
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-label-B-y
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-corrected-B-y
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-before-C-n
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-C-n
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-C-n
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-before-C-y
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-C-y
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-C-y
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-before-D-nnnnn
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), held Paste)
+Computing NF for profile saved-label-D-nnnnn
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-corrected-D-nnnnn
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-before-D-nnnny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nnnny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nnnny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nnnyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nnnyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nnnyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nnnyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nnnyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nnnyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nnynn
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste3)
+Computing NF for profile saved-label-D-nnynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nnynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nnyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nnyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nnyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nnyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nnyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nnyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nnyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nnyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nnyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nynnn
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-label-D-nynnn
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-corrected-D-nynnn
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-before-D-nynny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nynny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nynny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nynyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nynyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nynyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nynyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nynyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nynyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nyynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nyynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nyynn
+(ready (Σ (slot : Slot), Marker) (leftSlot, marker), ready Paste paste2)
+Computing NF for profile saved-before-D-nyyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nyyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nyyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nyyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nyyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nyyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-nyyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-nyyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-nyyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-ynnnn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-ynnnn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-ynnnn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-ynnny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-ynnny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-ynnny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-ynnyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-ynnyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-ynnyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-ynnyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-ynnyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-ynnyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-ynynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-ynynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-ynynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-ynyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-ynyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-ynyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-ynyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-ynyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-ynyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-ynyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-ynyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-ynyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-yynnn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-yynnn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-yynnn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-yynny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-yynny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-yynny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-yynyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-yynyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-yynyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-yynyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-yynyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-yynyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-yyynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-yyynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-yyynn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-yyyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-yyyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-yyyny
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-yyyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-yyyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-yyyyn
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-D-yyyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-D-yyyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-D-yyyyy
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-E-fixed
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-E-fixed
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-E-fixed
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-F-n
+(held (Σ (slot : Slot), Marker), ready Paste paste3)
+Computing NF for profile saved-label-F-n
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-F-n
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-before-F-y
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-label-F-y
+(held (Σ (slot : Slot), Marker), held Paste)
+Computing NF for profile saved-corrected-F-y
+(held (Σ (slot : Slot), Marker), held Paste)

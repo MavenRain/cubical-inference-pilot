@@ -1,0 +1,22 @@
+import "clarify-ask.lang"
+import "clarify-fork.lang" (Question, earlier, later)
+import "clarify-index.lang" (Panel)
+import "clarify-vote.lang" (Votes)
+import "clarify-policy.lang" (Choice)
+import "partial-transfer.lang" (Answer, Findings)
+import "partial-facts.lang" (facts)
+import "migration-baseline.lang" (leftSlot)
+import "ground-link.lang" (unrelatedRun)
+import "select-pair.lang" (one, two)
+import "update-sequence.lang" (before, label)
+
+def p : Panel := pair "A" (pair (pair "T" (facts none none none)) (pair "G" (facts none none (some two))))
+def q : Question := pair later (pair unrelatedRun two)
+def hold : Answer := pair none none
+def move : Answer := pair (some leftSlot) none
+def v : Votes := [pair [pair q false] hold, pair [pair q true] move]
+def data : Findings := [pair "before-A-y" move, pair "before-A-n" hold]
+def matchByName : Path (Option Votes) (readVotes data p before) (some v) := refl
+def incomplete : Path (Prod (Option Votes) (Option Scenario)) (pair (readVotes data p label) (assemble data p)) (pair none none) := refl
+def explanation : Path Text (prompt p q) "Does comment G identify Paste 2 as the output of the unrelated job?" := refl
+def selected : Path (Option Choice) (choice (pair p (pair v (pair v v)))) (some (pair before (pair q (pair 1 0)))) := refl
