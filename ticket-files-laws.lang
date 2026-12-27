@@ -1,0 +1,11 @@
+import "ticket-files.lang"
+import "ticket-schema.lang"
+import "checking.lang" (objectOf)
+
+def indexOne : Json := objectOf [pair "A" (jsonArray [jsonText "pilot", jsonText "alpha", jsonText "initial", jsonText "toe"])]
+def one : Json := objectOf [pair "A" (jsonText "plain keep drop")]
+def tooMany : Json := objectOf [pair "A" (jsonText "plain keep drop"), pair "B" (jsonText "unknown unknown unknown")]
+def isolate : Path (Prod (Option Packet) (Prod (Option Packet) (Option Packet))) (pair (encodeAll ["A"] indexOne one) (pair (encodeAll ["A", "B"] indexOne one) (encodeAll ["A"] indexOne tooMany))) (pair (some [pair "A" example]) (pair none none)) := refl
+def unsafeKeys : Path (Prod (Option Packet) (Option Packet)) (pair (encodeAll ["A", "A"] indexOne one) (encodeAll ["A"] jsonNull one)) (pair none none) := refl
+def safeNames : Path (Prod Bool Bool) (pair (allowed "A") (allowed "A\n#compute-nf unit")) (pair true false) := refl
+def serialized : Path Text (statements [pair "A" example]) "#lang rzk-1\n\n#define ticket-A : Encoding := encode (reading pilot plain keep drop (recorded alpha initial)) toe\n" := refl

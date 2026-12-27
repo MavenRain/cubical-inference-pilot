@@ -1,0 +1,37 @@
+#lang rzk-1
+
+-- A sheet has a semantic spine at k = 0. At either end of the change
+-- of presentation, k = 1 gives the physical column order of that view.
+#define PathP (F : (i : II) -> U) (x : F 0_I) (y : F 1_I) : U
+  := (i : II) -> F i [ i === 0_I |-> x , i === 1_I |-> y ]
+
+#data Role := trigger | expectation | observation
+#data Layout := teo | toe | eto | eot | ote | oet
+#data Repository := pilot | other
+#data Trigger := plain | header | writing | no-trigger
+#data Outcome := keep | drop | newline | bare | no-outcome
+#data Job := alpha | beta
+#data Attempt := initial | retry
+#data Run := absent | recorded (job : Job) (attempt : Attempt)
+#data Reading := reading (repo : Repository) (what : Trigger) (want got : Outcome) (run : Run)
+
+#define View (i : II) : U
+  := (k : II | (k === 0_I) \/ ((k === 1_I) /\ ((i === 0_I) \/ (i === 1_I)))) -> Layout
+
+#define endpoint (layout : Layout)
+  : (k : II | (k === 0_I) \/ (k === 1_I)) -> Layout
+  := \ k -> recOR (k === 0_I |-> teo , k === 1_I |-> layout)
+
+#define Witness (src dst : Layout) : U := PathP View (endpoint src) (endpoint dst)
+
+#define Encoding : U :=
+  Σ (facts : Reading) , Σ (layout : Layout) ,
+  Σ (forward : Witness layout teo) , Witness teo layout
+
+#define sweep (src dst : Layout) : Witness src dst
+  := \ i k -> recOR ( k === 0_I |-> teo
+                   , (k === 1_I) /\ (i === 0_I) |-> src
+                   , (k === 1_I) /\ (i === 1_I) |-> dst )
+
+#define encode (r : Reading) (l : Layout) : Encoding
+  := (r , (l , (sweep l teo , sweep teo l)))

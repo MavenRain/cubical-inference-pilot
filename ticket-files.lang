@@ -1,0 +1,32 @@
+import "ticket-schema.lang"
+import "frame-route.lang" (project, has, unique)
+import "checking.lang" (every, fieldAt, strField, objectOf)
+
+def Batch : Type 0 := Sum Unit Unit
+def controls : Batch := inl unit
+def heldOut : Batch := inr unit
+def kept : List Text := ["A", "B", "C", "D", "M", "V", "X", "R", "H", "S", "P"]
+def fresh : List Text := ["N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09", "N10", "N11", "N12", "N13", "N14", "N15", "N16", "N17", "N18", "N19", "N20"]
+def Packet : Type 0 := List (Prod Text Encoding)
+
+def ids : Batch -> List Text := either (fun (_ : Unit) => kept) (fun (_ : Unit) => fresh)
+def allowed : Text -> Bool := fun (s : Text) => boolOr (has s kept) (has s fresh)
+def asText : Json -> Text := fun (j : Json) => option "" (fun (s : Text) => s) (jsonAsText j)
+def cells : Json -> List Text := fun (j : Json) => option nil (project Json Text asText) (jsonAsArray j)
+def fieldsOnly : List Text -> Json -> Bool := fun (names : List Text) (j : Json) => textEq (jsonPrint j) (jsonPrint (objectOf (project Text (Prod Text Json) (fun (key : Text) => pair key (fieldAt j key)) names)))
+def collect : (X Y : Type 0) -> (X -> Option Y) -> List X -> Option (List Y) := fun (X Y : Type 0) (f : X -> Option Y) (xs : List X) => fold (fun (x : X) (ys : Option (List Y)) => bind ys (fun (tail : List Y) => bind (f x) (fun (y : Y) => some (cons y tail)))) (some nil) xs
+def encodeOne : Json -> Json -> Text -> Option (Prod Text Encoding) := fun (meta readings : Json) (id : Text) => bind (parseMeta (cells (fieldAt meta id))) (fun (m : Metadata) => bind (parseReading (strField readings id)) (fun (r : Reading) => some (pair id (pair m r))))
+def encodeAll : List Text -> Json -> Json -> Option Packet := fun (names : List Text) (meta readings : Json) => boolIf (every [unique names, every (project Text Bool allowed names), fieldsOnly names readings]) (collect Text (Prod Text Encoding) (encodeOne meta readings) names) none
+def statements : Packet -> Text := fun (rows : Packet) => textConcat "#lang rzk-1\n\n" (textConcat (textJoin "\n" (project (Prod Text Encoding) Text (fun (row : Prod Text Encoding) => definition (first row) (second row)) rows)) "\n")
+
+def cancel : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+def say : Text -> ExitCode -> Script ExitCode := fun (s : Text) (n : ExitCode) => scriptBind (Result StdioErr Unit) ExitCode (writeStdout (textToBytes s)) (fun (r : Result StdioErr Unit) => scriptPure ExitCode (resultCase StdioErr Unit ExitCode (fun (_ : StdioErr) => exitCodeOf 1) (fun (_ : Unit) => n) r))
+def fail : Text -> Script ExitCode := fun (s : Text) => say "ticket study refused {s}\n" (exitCodeOf 2)
+def publishJSON : Json -> Script ExitCode := fun (j : Json) => say "{jsonPrint j}\n" (exitCodeOf 0)
+def withText : Text -> (Text -> Script ExitCode) -> Script ExitCode := fun (path : Text) (k : Text -> Script ExitCode) => option (fail path) (fun (f : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead f 65536) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => option (fail path) k (bytesToText b)) (fail path) (fun (_ : FsErr) => fail path) r)) (fsPath (textToBytes path))
+def withJson : Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (path : Text) (k : Json -> Script ExitCode) => withText path (fun (s : Text) => option (fail path) k (jsonDecode s))
+def tagOf : Batch -> Text := either (fun (_ : Unit) => "supplied") (fun (_ : Unit) => "fresh")
+def withPacket : Batch -> (Packet -> Script ExitCode) -> Script ExitCode := fun (b : Batch) (k : Packet -> Script ExitCode) => withJson "tickets/metadata.json" (fun (m : Json) => withJson "tickets/{tagOf b}.json" (fun (r : Json) => option (fail "encoding") k (encodeAll (ids b) m r)))
+def emitTerms : Batch -> Script ExitCode := fun (b : Batch) => withPacket b (fun (xs : Packet) => say (statements xs) (exitCodeOf 0))
+def saveSupplied : Entry := entryOf 131072 0 (emitTerms controls) cancel
+def saveFresh : Entry := entryOf 131072 0 (emitTerms heldOut) cancel

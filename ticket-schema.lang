@@ -1,0 +1,60 @@
+import "checking.lang" (every, strField, fieldAt, objectOf)
+import "frame-route.lang" (has, project)
+
+def Project : Type 0 := Sum Unit Unit
+def JobName : Type 0 := Sum Unit Unit
+def Attempt : Type 0 := Sum Unit Unit
+def Evidence : Type 0 := Option (Prod JobName Attempt)
+def Trigger : Type 0 := Option (Sum (Sum Unit Unit) Unit)
+def Behavior : Type 0 := Option (Sum (Sum Unit Unit) (Sum Unit Unit))
+def Reading : Type 0 := Prod Trigger (Prod Behavior Behavior)
+def Order : Type 0 := Prod (Sum Unit (Sum Unit Unit)) (Sum Unit Unit)
+def Metadata : Type 0 := Prod Project (Prod Evidence Order)
+def Encoding : Type 0 := Prod Metadata Reading
+
+def mainProject : Project := inl unit
+def otherProject : Project := inr unit
+def firstJob : JobName := inl unit
+def secondJob : JobName := inr unit
+def firstAttempt : Attempt := inl unit
+def rerun : Attempt := inr unit
+def plainCsv : Trigger := some (inl (inl unit))
+def withHeader : Trigger := some (inl (inr unit))
+def onExport : Trigger := some (inr unit)
+def keepLast : Behavior := some (inl (inl unit))
+def skipLast : Behavior := some (inl (inr unit))
+def finalLF : Behavior := some (inr (inl unit))
+def bareEnd : Behavior := some (inr (inr unit))
+def failure : Reading := pair plainCsv (pair keepLast skipLast)
+def unread : Reading := pair none (pair none none)
+def firstVisit : Evidence := some (pair firstJob firstAttempt)
+def toe : Order := pair (inl unit) (inr unit)
+def known : Metadata := pair mainProject (pair firstVisit toe)
+def example : Encoding := pair known failure
+
+def element : List Text -> Nat -> Text := fun (xs : List Text) (n : Nat) => option "" (fun (s : Text) => s) (listGet xs n)
+def lengthIs : (X : Type 0) -> List X -> Int -> Bool := fun (X : Type 0) (xs : List X) (n : Int) => intEq (natToInt (listLen xs)) n
+
+def orderCode : Order -> Text := fun (o : Order) => either (fun (_ : Unit) => either (fun (_ : Unit) => "teo") (fun (_ : Unit) => "toe") (second o)) (either (fun (_ : Unit) => either (fun (_ : Unit) => "eto") (fun (_ : Unit) => "eot") (second o)) (fun (_ : Unit) => either (fun (_ : Unit) => "ote") (fun (_ : Unit) => "oet") (second o))) (first o)
+def parseOrder : Text -> Option Order := fun (s : Text) => boolIf (has s ["teo", "toe", "eto", "eot", "ote", "oet"]) (some (pair (boolIf (has s ["teo", "toe"]) (inl unit) (inr (boolIf (has s ["eto", "eot"]) (inl unit) (inr unit)))) (boolIf (has s ["teo", "eto", "ote"]) (inl unit) (inr unit)))) none
+def parseEvidence : Text -> Text -> Option Evidence := fun (j a : Text) => boolIf (boolAnd (textEq j "missing") (textEq a "missing")) (some none) (boolIf (boolAnd (has j ["alpha", "beta"]) (has a ["initial", "retry"])) (some (some (pair (boolIf (textEq j "alpha") firstJob secondJob) (boolIf (textEq a "initial") firstAttempt rerun)))) none)
+def parseMeta : List Text -> Option Metadata := fun (xs : List Text) => boolIf (boolAnd (lengthIs Text xs 4) (has (element xs 0) ["pilot", "other"])) (bind (parseEvidence (element xs 1) (element xs 2)) (fun (e : Evidence) => bind (parseOrder (element xs 3)) (fun (o : Order) => some (pair (boolIf (textEq (element xs 0) "pilot") mainProject otherProject) (pair e o))))) none
+
+def classifyTrigger : Text -> Trigger := fun (s : Text) => boolIf (textEq s "plain") plainCsv (boolIf (textEq s "header") withHeader (boolIf (textEq s "export") onExport none))
+def classifyOutcome : Text -> Behavior := fun (s : Text) => boolIf (textEq s "keep") keepLast (boolIf (textEq s "drop") skipLast (boolIf (textEq s "newline") finalLF (boolIf (textEq s "bare") bareEnd none)))
+def compatible : Text -> Text -> Bool := fun (t s : Text) => boolIf (textEq t "unknown") (has s ["unknown", "keep", "drop", "newline", "bare"]) (boolIf (textEq t "export") (has s ["unknown", "newline", "bare"]) (has s ["unknown", "keep", "drop"]))
+def parseParts : Text -> Text -> Text -> Option Reading := fun (t e o : Text) => boolIf (every [has t ["plain", "header", "export", "unknown"], compatible t e, compatible t o]) (some (pair (classifyTrigger t) (pair (classifyOutcome e) (classifyOutcome o)))) none
+def parseReading : Text -> Option Reading := fun (s : Text) => bind (some (textSplit " " s)) (fun (xs : List Text) => boolIf (lengthIs Text xs 3) (parseParts (element xs 0) (element xs 1) (element xs 2)) none)
+
+def repoCode : Project -> Text := either (fun (_ : Unit) => "pilot") (fun (_ : Unit) => "other")
+def jobCode : JobName -> Text := either (fun (_ : Unit) => "alpha") (fun (_ : Unit) => "beta")
+def attemptCode : Attempt -> Text := either (fun (_ : Unit) => "initial") (fun (_ : Unit) => "retry")
+def runCode : Evidence -> Text := option "absent" (fun (j : Prod JobName Attempt) => "(recorded {jobCode (first j)} {attemptCode (second j)})")
+def triggerName : Trigger -> Text := option "unknown" (either (either (fun (_ : Unit) => "plain") (fun (_ : Unit) => "header")) (fun (_ : Unit) => "export"))
+def outcomeName : Behavior -> Text := option "unknown" (either (either (fun (_ : Unit) => "keep") (fun (_ : Unit) => "drop")) (either (fun (_ : Unit) => "newline") (fun (_ : Unit) => "bare")))
+def readingText : Reading -> Text := fun (r : Reading) => "{triggerName (first r)} {outcomeName (first (second r))} {outcomeName (second (second r))}"
+def rzkTrigger : Trigger -> Text := option "no-trigger" (either (either (fun (_ : Unit) => "plain") (fun (_ : Unit) => "header")) (fun (_ : Unit) => "writing"))
+def rzkOutcome : Behavior -> Text := fun (o : Behavior) => option "no-outcome" (fun (_ : Sum (Sum Unit Unit) (Sum Unit Unit)) => outcomeName o) o
+def describe : Project -> Reading -> Evidence -> Text := fun (p : Project) (r : Reading) (j : Evidence) => "(reading {repoCode p} {rzkTrigger (first r)} {rzkOutcome (first (second r))} {rzkOutcome (second (second r))} {runCode j})"
+def view : Encoding -> Order := fun (s : Encoding) => second (second (first s))
+def definition : Text -> Encoding -> Text := fun (name : Text) (s : Encoding) => "#define ticket-{name} : Encoding := encode {describe (first (first s)) (second s) (first (second (first s)))} {orderCode (view s)}"
