@@ -1,0 +1,25 @@
+import "clarify-vote.lang"
+import "clarify-fork.lang" (Question, earlier)
+import "partial-transfer.lang" (Answer)
+import "migration-baseline.lang" (leftSlot, rightSlot)
+import "ground-link.lang" (oldRun)
+import "select-pair.lang" (one, two)
+
+def q : Question := pair earlier (pair oldRun one)
+def go : Answer := pair (some leftSlot) (some one)
+def waitBoth : Answer := pair none none
+def voteA : Answer -> Vote := fun (a : Answer) => pair [pair q true] a
+def voteB : Answer -> Vote := fun (a : Answer) => pair [pair q false] a
+def matching : Votes := [voteA go, voteB go]
+def differs : Votes := [voteA go, voteB (pair (some leftSlot) (some two))]
+def whereDiffers : Votes := [voteA go, voteB (pair (some rightSlot) (some one))]
+def absent : Votes := [voteA waitBoth, voteB waitBoth]
+def mixed : Votes := [voteA go, voteB waitBoth]
+def checkVote : Votes -> Prod Bool Answer := fun (vs : Votes) => pair (splitVote vs) (decision vs)
+def separateFields : Path (Prod (Prod Bool Answer) (Prod Bool Answer)) (pair (checkVote differs) (checkVote whereDiffers)) (pair (pair true (pair (some leftSlot) none)) (pair true (pair none (some one)))) := refl
+def holds : Path (Prod (Prod Bool Answer) (Prod Bool Answer)) (pair (checkVote absent) (checkVote mixed)) (pair (pair false waitBoth) (pair true waitBoth)) := refl
+def release : Path (Prod (Prod Bool Answer) Answer) (pair (checkVote matching) (decision nil)) (pair (pair false go) waitBoth) := refl
+def single : (x : Answer) -> Path Answer (decision [voteA x]) x := fun (x : Answer) => refl
+def marginal : Path (Prod Int Int) (pair (gain mixed (pair q true)) (gain mixed (pair q false))) (pair 2 0) := refl
+def noDoubleCount : Path (Prod Int Int) (pair (gain differs (pair q true)) (gain matching (pair q false))) (pair 1 0) := refl
+def settledHold : Path (Prod Int Int) (pair (newHolds mixed (restrictVotes (pair q false) mixed)) (newHolds absent (restrictVotes (pair q true) absent))) (pair 2 0) := refl

@@ -1,0 +1,21 @@
+import "clarify-fork.lang"
+import "ground-link.lang" (oldRun, upgradeRun)
+import "select-pair.lang" (one, two)
+import "frame-route.lang" (project)
+
+def a : Question := pair earlier (pair oldRun one)
+def b : Question := pair later (pair oldRun one)
+def c : Question := pair earlier (pair upgradeRun one)
+def d : Question := pair earlier (pair oldRun two)
+def yes : Reply := pair a true
+def no : Reply := pair a false
+def otherYes : Reply := pair b true
+def otherNo : Reply := pair b false
+def both : List Branch := [[no, otherNo], [no, otherYes], [yes, otherNo], [yes, otherYes]]
+
+def independent : Path (Prod (List Branch) (List Branch)) (pair (branches nil) (branches [a, b])) (pair [nil] both) := refl
+def source : Path (List Bool) (project Question Bool (same a) [a, b, c, d]) [true, false, false, false] := refl
+def choices : Path (Prod (List Bool) (List Bool)) (pair (project Branch Bool (allows yes) both) (project Branch Bool (allows otherNo) both)) (pair [false, false, true, true] [true, false, true, false]) := refl
+def noGuess : Path (List Bool) (project Reply Bool (fun (r : Reply) => allows r [otherYes]) [yes, no, otherYes, otherNo]) [false, false, true, false] := refl
+def endpoints : Path (Prod (List Bool) (List Bool)) (pair (project Branch Bool (extreme false) both) (project Branch Bool (extreme true) both)) (pair [true, false, false, false] [false, false, false, true]) := refl
+def names : Path (List Text) (project Branch Text mark (cons nil both)) ["fixed", "nn", "ny", "yn", "yy"] := refl

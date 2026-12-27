@@ -1,0 +1,30 @@
+import "clarify-fork.lang" (Question, Questions, Reply, Branch, extreme, allows)
+import "clarify-vote.lang" (Votes, splitVote, gain)
+import "update-sequence.lang" (Stage, before, label, corrected)
+import "frame-route.lang" (project)
+
+def Rounds : Type 0 := Prod Votes (Prod Votes Votes)
+-- The two gains are ordered yes, no. Never average them.
+def Offer : Type 0 := Prod Question (Prod Int Int)
+def Choice : Type 0 := Prod Stage Offer
+def Confirmed : Type 0 := Prod Stage Reply
+def Policy : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def accept : Policy := inl (inl unit)
+def deleteUnmatched : Policy := inl (inr unit)
+def agree : Policy := inr (inl unit)
+def clarify : Policy := inr (inr unit)
+
+def policies : List Policy := [accept, deleteUnmatched, agree, clarify]
+def method : Policy -> Text := either (either (fun (_ : Unit) => "raw") (fun (_ : Unit) => "deletion")) (either (fun (_ : Unit) => "agreement") (fun (_ : Unit) => "clarified"))
+def offer : Votes -> Question -> Offer := fun (vs : Votes) (q : Question) => pair q (pair (gain vs (pair q true)) (gain vs (pair q false)))
+def lower : Offer -> Int := fun (o : Offer) => boolIf (intLe (first (second o)) (second (second o))) (first (second o)) (second (second o))
+def upper : Offer -> Int := fun (o : Offer) => boolIf (intLe (first (second o)) (second (second o))) (second (second o)) (first (second o))
+def preferred : Offer -> Offer -> Bool := fun (a b : Offer) => boolIf (intEq (lower b) (lower a)) (intLe (upper b) (upper a)) (intLt (lower b) (lower a))
+def best : List Offer -> Option Offer := fun (xs : List Offer) => fold (fun (x : Offer) (rest : Option Offer) => some (option x (fun (b : Offer) => boolIf (preferred x b) x b) rest)) none xs
+def atStage : Rounds -> Stage -> Votes := fun (xs : Rounds) => either (fun (_ : Unit) => first xs) (either (fun (_ : Unit) => first (second xs)) (fun (_ : Unit) => second (second xs)))
+def firstSplit : Rounds -> Option Stage := fun (xs : Rounds) => boolIf (splitVote (first xs)) (some before) (boolIf (splitVote (first (second xs))) (some label) (boolIf (splitVote (second (second xs))) (some corrected) none))
+def options : Questions -> Votes -> List Offer := fun (qs : Questions) (vs : Votes) => project Question Offer (offer vs) qs
+def choose : Questions -> Rounds -> Option Choice := fun (qs : Questions) (xs : Rounds) => bind (firstSplit xs) (fun (s : Stage) => bind (best (options qs (atStage xs s))) (fun (o : Offer) => some (pair s o)))
+def order : Stage -> Int := either (fun (_ : Unit) => 0) (either (fun (_ : Unit) => 1) (fun (_ : Unit) => 2))
+def active : Option Confirmed -> Stage -> Branch -> Bool := fun (x : Option Confirmed) (s : Stage) (v : Branch) => option true (fun (r : Confirmed) => boolOr (intLt (order s) (order (first r))) (allows (second r) v)) x
+def includesBranch : Policy -> Option Confirmed -> Stage -> Branch -> Bool := fun (p : Policy) (r : Option Confirmed) (s : Stage) => either (either (fun (_ : Unit) => extreme true) (fun (_ : Unit) => extreme false)) (either (fun (_ : Unit) (_ : Branch) => true) (fun (_ : Unit) => active r s)) p
