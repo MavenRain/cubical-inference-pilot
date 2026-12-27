@@ -2,6 +2,8 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
+**Planned application.** The [next experiment](ROADMAP.md#current-experiment) asks which parts of a regression test and its failure log can be reused across GitHub issues.
+
 This experiment turns a sentence about a loan, a delivery or a hiring decision into a checked change of coordinates. Frozen Qwen proposes who did what. A small circuit outside the model maps the order in which people appear to their roles. A dependent path (`PathP`) carries a field through that change. There is no training or weight editing.
 
 > Paz received a parcel that Nora sent via courier Theo.
