@@ -1,0 +1,36 @@
+import "ticket-files.lang" (collect, withText, say, fail, cancel)
+import "ticket-schema.lang" (element, lengthIs)
+import "frame-route.lang" (project, has, unique)
+import "checking.lang" (every)
+
+def Stamp : Type 0 := Sum Unit Unit
+def Claim : Type 0 := Option (Sum Stamp Unit)
+def Snapshot : Type 0 := Prod Claim Claim
+def EvidencePair : Type 0 := Prod Snapshot Snapshot
+def Stored : Type 0 := Prod Text EvidencePair
+def Archive : Type 0 := List Stored
+
+def ivy : Stamp := inl unit
+def ash : Stamp := inr unit
+def seen : Stamp -> Claim := fun (s : Stamp) => some (inl s)
+def disputed : Claim := some (inr unit)
+def names : List Text := ["m01", "m02", "m03", "m04", "m05", "m06", "m07", "m08", "m09", "m10", "m11", "m12"]
+
+def readClaim : Text -> Option Claim := fun (s : Text) => boolIf (textEq s "ivy") (some (seen ivy)) (boolIf (textEq s "ash") (some (seen ash)) (boolIf (textEq s "blank") (some none) (boolIf (textEq s "disputed") (some disputed) none)))
+def snapshot : Text -> Text -> Option Snapshot := fun (x y : Text) => bind (readClaim x) (fun (a : Claim) => bind (readClaim y) (fun (b : Claim) => some (pair a b)))
+def parseCells : List Text -> Option Stored := fun (xs : List Text) => boolIf (boolAnd (lengthIs Text xs 5) (has (element xs 0) names)) (bind (snapshot (element xs 1) (element xs 2)) (fun (a : Snapshot) => bind (snapshot (element xs 3) (element xs 4)) (fun (b : Snapshot) => some (pair (element xs 0) (pair a b))))) none
+def parseLog : Text -> Option Stored := fun (s : Text) => parseCells (textSplit " " s)
+def storedName : Stored -> Text := fun (r : Stored) => first r
+def checked : List Text -> Archive -> Option Archive := fun (want : List Text) (rs : Archive) => boolIf (every [unique want, textEq (textJoin "\n" (project Stored Text storedName rs)) (textJoin "\n" want)]) (some rs) none
+def inputLines : Text -> List Text := fun (s : Text) => textSplit "\n" (textTrim s)
+def parseArchive : Text -> Option Archive := fun (s : Text) => bind (collect Text Stored parseLog (inputLines s)) (checked names)
+
+def stampTerm : Stamp -> Text := either (fun (_ : Unit) => "(says ivy)") (fun (_ : Unit) => "(says ash)")
+def claimTerm : Claim -> Text := option "blank" (either stampTerm (fun (_ : Unit) => "disputed"))
+def rowTerm : Snapshot -> Text := fun (r : Snapshot) => "(row {claimTerm (first r)} {claimTerm (second r)})"
+def declaration : Stored -> Text := fun (e : Stored) => "#define {first e} : Migration := record {rowTerm (first (second e))} {rowTerm (second (second e))}"
+def declarations : Archive -> Text := fun (xs : Archive) => textConcat "#lang rzk-1\n\n" (textConcat (textJoin "\n" (project Stored Text declaration xs)) "\n")
+
+def output : Text -> Script ExitCode := fun (s : Text) => say s (exitCodeOf 0)
+def withLogs : (Archive -> Script ExitCode) -> Script ExitCode := fun (k : Archive -> Script ExitCode) => withText "migrations/logs.txt" (fun (s : Text) => option (fail "migration logs") k (parseArchive s))
+def save : Entry := entryOf 131072 0 (withLogs (fun (xs : Archive) => output (declarations xs))) cancel

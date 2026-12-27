@@ -1,0 +1,36 @@
+#lang rzk-1
+
+#data Header := tag | note
+#data Schema := columns (colA colB : Header)
+#data Slot := leftSlot | rightSlot
+#data Stamp := ivy | ash
+#data Claim := blank | says (stamp : Stamp) | disputed
+
+#define Log : U := Slot -> Claim
+#define row (a b : Claim) : Log := rec-Slot Claim a b
+
+-- Only the shared point (1,0) has pre- and post-migration log entries.
+-- The other points expose no stamps, IDs, permutations or assertions.
+#define View (i j : II) : U :=
+  Σ (schema : Schema) ,
+    (k : II | (i === 1_I) /\ (j === 0_I) /\ ((k === 0_I) \/ (k === 1_I))) -> Log
+
+#define bare : View 0_I 0_I := (columns tag tag , \ k -> recBOT)
+
+-- A single extension on two incident edges of the Dedekind square.
+#define Migration : U :=
+  ((i , j) : II * II | (j === 0_I) \/ (i === 1_I)) -> View i j
+    [ i === 0_I |-> bare , j === 1_I |-> bare ]
+
+#define PathP (F : (t : II) -> U) (a : F 0_I) (b : F 1_I) : U :=
+  (t : II) -> F t [ t === 0_I |-> a , t === 1_I |-> b ]
+
+#define sheet (a b : Log) (i j : II) : View i j :=
+  (columns tag tag , \ k -> recOR (k === 0_I |-> a , k === 1_I |-> b))
+
+#define record (a b : Log) : Migration := \ (i , j) -> sheet a b i j
+#define before (p : Migration) : Log := second (p (1_I , 0_I)) 0_I
+#define after (p : Migration) : Log := second (p (1_I , 0_I)) 1_I
+
+#define straight (a b : Log) : PathP (\ t -> View t t) bare bare :=
+  \ t -> sheet a b t t

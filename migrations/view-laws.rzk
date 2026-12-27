@@ -1,0 +1,20 @@
+#lang rzk-1
+
+-- This is the same closed value, including the empty log port.
+#define end-type : View 1_I 1_I := bare
+#define start-fixed (p : Migration) : p (0_I , 0_I) =_{View 0_I 0_I} bare := refl
+#define end-fixed (p : Migration) : p (1_I , 1_I) =_{View 0_I 0_I} bare := refl
+
+#define saved (a b : Log)
+  : (before (record a b) , after (record a b)) =_{Σ (_ : Log) , Log} (a , b)
+  := refl
+
+#define enter (p : Migration)
+  : PathP (\ i -> View i 0_I) bare (p (1_I , 0_I)) := \ i -> p (i , 0_I)
+#define leave (p : Migration)
+  : PathP (\ j -> View 1_I j) (p (1_I , 0_I)) bare := \ j -> p (1_I , j)
+
+-- The straight restriction never visits (1,0).
+#define erased (a b c d : Log)
+  : straight a b =_{PathP (\ t -> View t t) bare bare} straight c d
+  := refl

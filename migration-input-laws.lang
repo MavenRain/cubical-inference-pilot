@@ -1,0 +1,7 @@
+import "migration-input.lang"
+
+def sampleLog : Stored := pair "m02" (pair (pair (seen ivy) (seen ash)) (pair (seen ash) (seen ivy)))
+def uncertain : Stored := pair "m08" (pair (pair (seen ivy) (seen ash)) (pair none disputed))
+def parseLaw : Path (List (Option Stored)) [parseLog "m02 ivy ash ash ivy", parseLog "m08 ivy ash blank disputed", parseLog "m02 ivy ash ash", parseLog "m02 ivy ash ash ivy ivy", parseLog "m02 ivy ash unknown ivy", parseLog "m00 ivy ash ash ivy"] [some sampleLog, some uncertain, none, none, none, none] := refl
+def archiveLaw : Path (List (Option Archive)) [checked ["m02", "m08"] [sampleLog, uncertain], checked ["m02", "m08"] [uncertain, sampleLog], checked ["m02", "m08"] [sampleLog, sampleLog], checked ["m02", "m02"] [sampleLog, sampleLog], checked ["m02", "m08"] [sampleLog]] [some [sampleLog, uncertain], none, none, none, none] := refl
+def encodingLaw : Path Text (declarations [sampleLog, uncertain]) "#lang rzk-1\n\n#define m02 : Migration := record (row (says ivy) (says ash)) (row (says ash) (says ivy))\n#define m08 : Migration := record (row (says ivy) (says ash)) (row blank disputed)\n" := refl
