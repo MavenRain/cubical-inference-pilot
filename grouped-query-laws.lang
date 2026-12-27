@@ -1,0 +1,24 @@
+import "grouped-query.lang"
+import "clarify-fork.lang" (Question, Questions, Branch, earlier, later, branches, allows)
+import "ground-link.lang" (oldRun, upgradeRun)
+import "select-pair.lang" (one, two)
+import "update-sequence.lang" (before, label, corrected)
+
+def a : Question := pair earlier (pair oldRun one)
+def b : Question := pair later (pair oldRun one)
+def c : Question := pair later (pair upgradeRun two)
+def ab : Bundle := pair a (pair b nil)
+def abc : Bundle := pair a (pair b [c])
+def sizes : Path (List (Option Bundle)) [bundle nil, bundle [a], bundle [a, b], bundle [a, b, c]] [none, none, some ab, some abc] := refl
+def display : Path (List Questions) [shown (inl b), shown (inr ab), shown (inr abc)] [[b], [a, b], [a, b, c]] := refl
+def nn : Branch := [pair a false, pair b false]
+def ny : Branch := [pair a false, pair b true]
+def yn : Branch := [pair a true, pair b false]
+def yy : Branch := [pair a true, pair b true]
+def partition : Path (Prod (List Branch) (List Branch)) (pair (filter (keeps (pair (inr ab) true)) (branches [a, b])) (filter (keeps (pair (inr ab) false)) (branches [a, b]))) (pair [ny, yn, yy] [nn]) := refl
+def single : (q : Question) -> (v : Bool) -> (xs : Branch) -> Path Bool (keeps (pair (inl q) v) xs) (allows (pair q v) xs) := fun (q : Question) (v : Bool) (xs : Branch) => refl
+def lastOnly : Branch := [pair a false, pair b false, pair c true]
+def scope : Path (List Bool) [keeps (pair (inr abc) true) lastOnly, keeps (pair (inr ab) true) lastOnly, keeps (pair (inr ab) false) lastOnly, keeps (pair (inr ab) false) [pair a false]] [true, false, true, false] := refl
+def delayed : Option Resolution := some (pair label (pair (inr ab) false))
+def timeline : Option Resolution -> Branch -> List Bool := fun (r : Option Resolution) (b : Branch) => ([active r before b, active r label b, active r corrected b])
+def lifetime : Path (List (List Bool)) [timeline delayed ny, timeline delayed nn, timeline none yn] [[true, false, false], [true, true, true], [true, true, true]] := refl
