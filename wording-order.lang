@@ -1,0 +1,20 @@
+import "notes-reader.lang" (cards)
+import "notes-links.lang" (Index, parseIndex, Sheet, withSheet)
+import "notes-facts.lang" (shuffle, facts)
+import "veto-mask.lang" (mask)
+import "ticket-files.lang" (withJson, withText, publishJSON, fail, cancel)
+import "migration-input.lang" (output)
+import "checking.lang" (every)
+import "frame-route.lang" (project)
+
+def slots : List Text := ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24"]
+
+-- This bijection is the only bridge between the new numbers and earlier letters.
+def order : List Text -> List Text -> Json -> Option Index := fun (ns cs : List Text) (j : Json) => parseIndex ns cs j
+def withOrder : (Index -> Script ExitCode) -> Script ExitCode := fun (go : Index -> Script ExitCode) => withJson "wording/order.json" (fun (j : Json) => option (fail "invalid writing order") go (order slots cards j))
+def packet : Index -> Sheet -> Text -> Option Text := fun (ix : Index) (xs : Sheet) (s : Text) => boolIf (textEq s "{facts xs}\n") (bind (shuffle ix xs) (fun (ys : Sheet) => some "{facts ys}\n")) none
+def prepare : Index -> Script ExitCode := fun (ix : Index) => withSheet "notes/reference.json" (fun (xs : Sheet) => withText "notes/facts.txt" (fun (s : Text) => option (fail "expected original facts") output (packet ix xs s)))
+def numbered : Entry := entryOf 16777216 0 (withOrder prepare) cancel
+
+-- Mask in number order without opening the permutation or old facts.
+def anonymous : Entry := entryOf 16777216 0 (withJson "wording/comments.json" (fun (j : Json) => option (fail "expected 24 comments") (fun (xs : List Text) => publishJSON (jsonArray (project Text Json jsonText xs))) (mask slots j))) cancel

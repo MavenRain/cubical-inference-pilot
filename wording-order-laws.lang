@@ -1,0 +1,15 @@
+import "wording-order.lang"
+import "notes-links.lang" (Index, Sheet)
+import "notes-reading.lang" (reported)
+import "notes-reader.lang" (cards)
+import "checking.lang" (objectOf)
+
+def keys : List Text := ["01", "02"]
+def letters : List Text := ["A", "B"]
+def swap : Index := [pair "01" "B", pair "02" "A"]
+def form : Text -> Text -> Json := fun (x y : Text) => objectOf [pair "02" (jsonText y), pair "01" (jsonText x)]
+def orders : Path (List (Option Index)) [order keys letters (form "B" "A"), order keys letters (form "A" "A"), order keys letters (form "A" "C"), order keys letters (objectOf [pair "02" (jsonText "A")]), order keys ["B", "B"] (form "B" "B")] [some swap, none, none, none, none] := refl
+
+def raw : Sheet := [pair "A" (pair (reported [nil]) (reported nil)), pair "B" (pair (reported nil) (reported [nil, nil]))]
+def lines : Path (List (Option Text)) [packet swap raw "A L () R -\nB L - R () ()\n", packet swap raw "A L - R -\nB L - R () ()\n", packet swap nil ""] [some "01 L - R () ()\n02 L () R -\n", none, none] := refl
+def width : Path (Prod Nat Nat) (pair (listLen slots) (listLen cards)) (pair 24 24) := refl
