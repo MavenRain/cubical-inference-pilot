@@ -1,0 +1,33 @@
+import "reuse-grade.lang" (Grade, Triple, Review, judge, actual, is, falseRelease, miss, withReview)
+import "reuse-score.lang" (Arm, cosine, ordinary, checked, ids, size, count, totals, counts, listed, detailsFor)
+import "reuse-sheet.lang" (Answers, turns, turnIds, resolve, withAnswers)
+import "reuse-release.lang" (readPredictions)
+import "reuse-order.lang" (available)
+import "notes-decision.lang" (wins, difference, lost)
+import "notes-links.lang" (covers)
+import "config-assert.lang" (cell)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (withJson, publishJSON, fail, cancel)
+import "checking.lang" (objectOf, every)
+
+def Row : Type 0 := Prod Text Triple
+def Requests : Type 0 := List Text
+
+def legal : Grade -> Grade -> Bool := fun (b a : Grade) => boolAnd (textEq (first (first b)) (first (first a))) (boolOr (boolNot (available (actual a))) (textEq (jsonPrint (cell (actual b))) (jsonPrint (cell (actual a)))))
+def names : Review -> Requests := project Row Text (fun (r : Row) => first r)
+def sameSource : Arm -> Review -> Row -> Bool := fun (f : Arm) (after : Review) (r : Row) => option false (fun (x : Triple) => legal (f (second r)) (f x)) (resolve Triple after (first r))
+def onlyBlocks : Arm -> Review -> Review -> Bool := fun (f : Arm) (before after : Review) => boolAnd (covers (names before) (names after)) (every (project Row Bool (sameSource f after) before))
+def active : Arm -> Review -> Requests := fun (f : Arm) => ids (fun (x : Triple) => available (actual (f x)))
+def removed : Arm -> Review -> Review -> Requests := fun (f : Arm) (before after : Review) => difference (active f before) (active f after)
+def wrongIds : Arm -> Review -> Requests := fun (f : Arm) => ids (fun (x : Triple) => is falseRelease (f x))
+def missed : Arm -> Review -> Requests := fun (f : Arm) => ids (fun (x : Triple) => is miss (f x))
+def passes : Arm -> Int -> Review -> Review -> Bool := fun (f : Arm) (n : Int) (b a : Review) => every [onlyBlocks f b a, intEq (size (wins f b)) n, covers (wins f b) (wins f a), intEq (count f (is falseRelease) a) 0]
+def success : Review -> Review -> Bool := fun (b a : Review) => every [passes cosine 4 b a, passes ordinary 8 b a, passes checked 8 b a]
+def study : Review -> Review -> Review -> Arm -> Int -> Json := fun (m b a : Review) (f : Arm) (n : Int) => objectOf [pair "passes" (jsonBool (passes f n b a)), pair "onlyBlocks" (jsonBool (onlyBlocks f b a)), pair "M4" (counts (totals f m)), pair "before" (counts (totals f b)), pair "after" (counts (totals f a)), pair "retained" (listed (active f a)), pair "blocked" (listed (removed f b a)), pair "wrongBefore" (listed (wrongIds f b)), pair "wrongAfter" (listed (wrongIds f a)), pair "lostCorrect" (listed (lost f f b a)), pair "misses" (listed (missed f a)), pair "lostFromM4" (listed (lost f f m a))]
+def result : Review -> Review -> Review -> Json := fun (m b a : Review) => objectOf [pair "passes" (jsonBool (success b a)), pair "requests" (jsonInt (size (names a))), pair "cosine" (study m b a cosine 4), pair "ordinary" (study m b a ordinary 8), pair "checked" (study m b a checked 8)]
+
+-- Only this step receives the manual labels and the supplied baseline.
+def grade : Answers -> Text -> (Review -> Script ExitCode) -> Script ExitCode := fun (gs : Answers) (file : Text) (go : Review -> Script ExitCode) => withJson file (fun (j : Json) => option (fail "incomplete prediction") go (bind (readPredictions turns j) (judge (turnIds turns) gs)))
+def compare : Answers -> Review -> Script ExitCode := fun (gs : Answers) (m : Review) => grade gs "notes/predictions.json" (fun (b : Review) => grade gs "veto/predictions.json" (fun (a : Review) => publishJSON (result m b a)))
+def score : Entry := entryOf 67108864 0 (withAnswers "reuse/expected.json" (fun (gs : Answers) => grade gs "reuse/predictions.json" (compare gs))) cancel
+def details : Entry := entryOf 33554432 0 (withAnswers "reuse/expected.json" (fun (gs : Answers) => grade gs "veto/predictions.json" (fun (a : Review) => publishJSON (detailsFor a)))) cancel

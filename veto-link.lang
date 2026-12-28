@@ -1,0 +1,26 @@
+import "veto-archive.lang" (Archive, loadArchive)
+import "veto-scope.lang" (Trace)
+import "notes-links.lang" (Link, Index, linkId, positionsOf, withIndex)
+import "reuse-sheet.lang" (Row, turnId, target, Request, turns, requests, resolve)
+import "reuse-release.lang" (Methods, Ticket, Results, Predictions, combine, readPredictions)
+import "frame-route.lang" (unique, project)
+import "ticket-files.lang" (collect, withJson, fail)
+import "checking.lang" (every)
+
+-- Link the anonymous traces only after the extraction has been frozen.
+def Card : Type 0 := Prod Text Trace
+def Sources : Type 0 := Row Card
+def Assign : Type 0 := Int -> Option Sources
+def Proposal : Type 0 := Prod Ticket Card
+def Query : Type 0 := Prod Request (Methods Proposal)
+def Plan : Type 0 := List Query
+
+def assign : Archive -> Link -> Assign -> Assign := fun (xs : Archive) (l : Link) (next : Assign) (i : Int) => bind (intToNat i) (fun (n : Nat) => bind (listGet xs n) (fun (os : Trace) => bind (next (intAdd i 1)) (fun (rest : Sources) => some (cons (pair (second l) (pair (first l) os)) rest))))
+def finish : Assign := fun (_ : Int) => some nil
+def associate : Index -> Archive -> Option Sources := fun (ix : Index) (xs : Archive) => boolIf (every [intEq (natToInt (listLen ix)) (natToInt (listLen xs)), unique (positionsOf ix), unique (project Link Text (fun (l : Link) => first l) ix)]) (fold (assign xs) finish ix 0) none
+def attach : Sources -> Request -> Ticket -> Option Proposal := fun (ss : Sources) (r : Request) (t : Ticket) => bind (resolve Card ss (linkId (target (first r)) (first t))) (fun (c : Card) => some (pair t c))
+def query : Sources -> Predictions -> Request -> Option Query := fun (ss : Sources) (ps : Predictions) (r : Request) => bind (resolve Results ps (turnId (first r))) (fun (ts : Results) => bind (combine Ticket Proposal (attach ss r) ts) (fun (vs : Methods Proposal) => some (pair r vs)))
+def assemble : Sources -> List Request -> Predictions -> Option Plan := fun (ss : Sources) (rs : List Request) (ps : Predictions) => collect Request Query (query ss ps) rs
+def late : (Plan -> Script ExitCode) -> Sources -> Script ExitCode := fun (go : Plan -> Script ExitCode) (ss : Sources) => withJson "reuse/requests.json" (fun (r : Json) => withJson "notes/predictions.json" (fun (p : Json) => option (fail "invalid frozen nominations") go (bind (requests turns r) (fun (rs : List Request) => bind (readPredictions turns p) (assemble ss rs)))))
+def withSources : (Sources -> Script ExitCode) -> Script ExitCode := fun (go : Sources -> Script ExitCode) => withIndex (fun (ix : Index) => withJson "veto/evidence.json" (fun (j : Json) => option (fail "invalid evidence or link count") go (bind (loadArchive j) (associate ix))))
+def withPlan : (Plan -> Script ExitCode) -> Script ExitCode := fun (go : Plan -> Script ExitCode) => withSources (late go)

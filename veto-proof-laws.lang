@@ -1,0 +1,14 @@
+import "veto-proof.lang"
+import "veto-words.lang" (states, same, flip, silent, conflict, unclear)
+import "veto-scope.lang" (scan)
+import "veto-link.lang" (Proposal)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (rebuilt)
+import "reuse-sheet.lang" (Request, local)
+import "reuse-bank.lang" (u1)
+
+def votes : Path (List Text) [mark (states same), mark (states flip), mark silent, mark conflict, mark unclear] ["ready Change preserve", "ready Change reverseFlag", "held Change", "held Change", "held Change"] := refl
+def r : Request := pair (pair u1 local) (pair off rebuilt)
+def p : Proposal := pair (pair "h" (some (pair on rebuilt))) (pair "A" (scan "The local run kept off as off and on as on."))
+def derived : Path (Prod Text Text) (pair (declaration (pair "u1/h" (second p))) (runLine "ordinary" r p)) (pair "#define evidence-u1-h : Directions := (ready Change preserve , held Change)" "#define veto-u1-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) evidence-u1-h check-u1-local-h") := refl
+def pairCheck : Path Text (proofLine "ordinary" r p) "#define pair-u1-local-ordinary : (check-u1-local-h , veto-u1-local-ordinary) =_\{BeforeAfter} (ready (Current Expect) (newOn , rebuilt) , held (Current Expect)) := refl" := refl

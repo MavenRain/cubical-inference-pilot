@@ -1,0 +1,8 @@
+import "veto-mask.lang"
+import "checking.lang" (objectOf)
+
+def x : Json := objectOf [pair "z" (jsonText " first "), pair "a" (jsonText "last")]
+def y : Json := objectOf [pair "z" (jsonText "same"), pair "a" (jsonText "same")]
+def blank : Json := objectOf [pair "z" (jsonText "   ")]
+def wrong : Json := objectOf [pair "z" (jsonInt 2)]
+def inputs : Path (List (Option Comments)) [mask ["z", "a"] x, mask ["a", "z"] x, mask ["z", "a"] y, mask ["a"] x, mask ["z", "z", "a"] x, mask ["z"] blank, mask ["z"] wrong, mask ["z", "a", "b"] x] [some [" first ", "last"], some ["last", " first "], some ["same", "same"], none, none, none, none, none] := refl

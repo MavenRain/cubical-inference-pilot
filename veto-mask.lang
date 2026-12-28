@@ -1,0 +1,11 @@
+import "notes-reader.lang" (cards)
+import "frame-route.lang" (unique, project)
+import "ground-spans.lang" (nonempty)
+import "checking.lang" (strField, every)
+import "ticket-files.lang" (fieldsOnly, withJson, publishJSON, fail, cancel)
+
+-- Only this step needs the anonymous card letters. No link index.
+def Comments : Type 0 := List Text
+
+def mask : List Text -> Json -> Option Comments := fun (cs : List Text) (j : Json) => boolIf (every [unique cs, fieldsOnly cs j, every (project Text Bool (fun (id : Text) => nonempty (textTrim (strField j id))) cs)]) (some (project Text Text (strField j) cs)) none
+def anonymous : Entry := entryOf 8388608 0 (withJson "notes/comments.json" (fun (j : Json) => option (fail "incomplete comment bank") (fun (xs : Comments) => publishJSON (jsonArray (project Text Json jsonText xs))) (mask cards j))) cancel

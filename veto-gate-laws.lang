@@ -1,0 +1,24 @@
+import "veto-gate.lang"
+import "veto-words.lang" (Direction, states, flip, same, silent, conflict, unclear)
+import "veto-scope.lang" (scan, Trace)
+import "veto-link.lang" (Proposal, Query)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (rebuilt, reused)
+import "reuse-bank.lang" (u1)
+import "reuse-sheet.lang" (local, remote)
+import "reuse-release.lang" (Ticket, Predictions)
+
+def a : Ticket := pair "a" (some (pair on reused))
+def h : Ticket := pair "h" (some (pair off rebuilt))
+def ah : Ticket := pair "a" none
+def hh : Ticket := pair "h" none
+def transform : Path (List Direction) [proposed off off, proposed off on, proposed on off, proposed on on] [same, flip, flip, same] := refl
+def preserve : Path (List Decision) [decide off (states flip) a, decide on (states flip) h, decide off (states same) h, decide on (states same) a, decide off (states same) a, decide on (states same) h, decide off (states flip) h, decide on (states flip) a] [pair retained a, pair retained h, pair retained h, pair retained a, pair blocked ah, pair blocked hh, pair blocked hh, pair blocked ah] := refl
+def refusal : Path (List Decision) [decide on silent a, decide on conflict a, decide off unclear h, decide on (states flip) ah, decide off (states same) hh, decide off silent hh] [pair blocked ah, pair blocked ah, pair blocked hh, pair alreadyHeld ah, pair alreadyHeld hh, pair alreadyHeld hh] := refl
+def evidence : Trace := scan "One local run kept off as off and on as on. One remote run changed off to on and on to off."
+def x : Proposal := pair a (pair "A" evidence)
+def y : Proposal := pair h (pair "B" evidence)
+def z : Proposal := pair ah (pair "A" evidence)
+def l : Query := pair (pair (pair u1 local) (pair off reused)) (pair x (pair y z))
+def r : Query := pair (pair (pair u1 remote) (pair off reused)) (pair x (pair y z))
+def mask : Path Predictions (restrict [l, r]) [pair "u1-local" (pair ah (pair h ah)), pair "u1-remote" (pair a (pair hh ah))] := refl

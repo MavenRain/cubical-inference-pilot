@@ -1,0 +1,38 @@
+import "ground-spans.lang" (wordsOf, affirmative)
+import "ticket-observe.lang" (contains)
+import "frame-route.lang" (has, project)
+import "checking.lang" (every)
+
+-- A direction describes both columns. Silence contributes no vote.
+def Direction : Type 0 := Sum Unit Unit
+def same : Direction := inl unit
+def flip : Direction := inr unit
+def Objection : Type 0 := Sum Unit Unit
+def Support : Type 0 := Sum (Option Direction) Objection
+def silent : Support := inl none
+def states : Direction -> Support := fun (d : Direction) => inl (some d)
+def conflict : Support := inr (inl unit)
+def unclear : Support := inr (inr unit)
+
+def reversed : Direction -> Bool := either (fun (_ : Unit) => false) (fun (_ : Unit) => true)
+def sameDirection : Direction -> Direction -> Bool := fun (a b : Direction) => boolEq (reversed a) (reversed b)
+def uncertain : Support -> Bool := either (fun (_ : Option Direction) => false) (either (fun (_ : Unit) => false) (fun (_ : Unit) => true))
+def combineVotes : Option Direction -> Option Direction -> Support := fun (x y : Option Direction) => option (inl y) (fun (a : Direction) => option (states a) (fun (b : Direction) => boolIf (sameDirection a b) (states a) conflict) y) x
+def merge : Support -> Support -> Support := fun (x y : Support) => boolIf (boolOr (uncertain x) (uncertain y)) unclear (either (fun (a : Option Direction) => either (combineVotes a) (fun (_ : Objection) => conflict) y) (fun (_ : Objection) => conflict) x)
+
+-- Match whole words in either column order. Normalization never changes
+-- the evidence slices. Only a small reporting vocabulary may remain.
+def keeps : List Text := ["kept off as off and on as on", "kept on as on and off as off", "keeping off as off and on as on", "keeping on as on and off as off"]
+def flips : List Text := ["changed off to on and on to off", "changed on to off and off to on", "changing off to on and on to off", "changing on to off and off to on"]
+def context : List Text := ["a", "an", "the", "this", "that", "these", "those", "there", "it", "its", "they", "their", "for", "to", "of", "in", "with", "from", "at", "and", "then", "while", "followed", "by", "beginning", "following", "one", "two", "three", "four", "first", "second", "third", "fourth", "single", "only", "all", "both", "each", "every", "local", "remote", "worker", "workers", "worker's", "machine", "machines", "machine's", "run", "runs", "history", "histories", "check", "checks", "migration", "upgrade", "test", "tests", "result", "results", "preview.flag", "render.flag", "had", "has", "was", "were", "is", "are", "show", "shows", "showed", "contain", "contains", "contained", "containing", "recorded", "produced", "include", "includes", "included"]
+def vocabulary : Text -> List Text := fun (s : Text) => wordsOf (textReplace ". " " " "{s} ")
+def mentions : List Text -> Text -> Bool := fun (ps : List Text) (s : Text) => fold (fun (p : Text) (rest : Bool) => boolOr (contains " {p} " s) rest) false ps
+def remainder : Text -> Text := fun (s : Text) => fold (fun (p t : Text) => textReplace " {p} " " " t) s (listAppend keeps flips)
+-- An isolated switch value is incomplete evidence. Recognize locative
+-- phrases separately so that a report can say it ran on a machine.
+def locations : List Text := ["a machine", "a worker", "the machine", "the worker", "the local machine", "the remote worker", "each machine", "each worker", "both machines", "both workers", "every machine", "every worker"]
+def locatives : Text -> Text := fun (s : Text) => fold (fun (p t : Text) => textReplace " on {p} " " {p} " t) s locations
+def neutral : Text -> Bool := fun (s : Text) => every (project Text Bool (fun (w : Text) => has w context) (wordsOf s))
+def direction : Text -> Support := fun (s : Text) => merge (boolIf (mentions keeps s) (states same) silent) (boolIf (mentions flips s) (states flip) silent)
+def interpret : Text -> Text -> Support := fun (s n : Text) => boolIf (every [affirmative s, boolNot (contains "`" s), neutral (locatives (remainder n))]) (direction n) unclear
+def recognize : Text -> Support := fun (s : Text) => interpret s " {textJoin " " (vocabulary s)} "

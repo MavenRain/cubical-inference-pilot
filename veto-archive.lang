@@ -1,0 +1,38 @@
+import "veto-scope.lang" (Machine, local, remote, name, Anchor, Focus, Observation, Trace, Both, support, scan)
+import "veto-words.lang" (Direction, Objection, Support, silent, states, same, flip, unclear, conflict)
+import "ground-spans.lang" (Span, nonempty)
+import "ground-citations.lang" (Slice, readSlice, matches)
+import "probe-source.lang" (width)
+import "checking.lang" (every, objectOf, fieldAt)
+import "ticket-files.lang" (withJson, collect, fail, publishJSON, cancel)
+import "frame-route.lang" (project)
+
+def Archive : Type 0 := List Trace
+def vocabulary : List Support := [silent, states same, states flip, conflict, unclear]
+
+def direction : Direction -> Text := either (fun (_ : Unit) => "preserve") (fun (_ : Unit) => "reverse")
+def label : Support -> Text := either (option "missing" direction) (either (fun (_ : Unit) => "conflict") (fun (_ : Unit) => "unclear"))
+def quote : Span -> Json := fun (v : Span) => objectOf [pair "startByte" (jsonInt (first (first v))), pair "endByte" (jsonInt (second (first v))), pair "quote" (jsonText (second v))]
+def origin : Anchor -> Json := fun (a : Anchor) => objectOf [pair "profile" (jsonText (name (first a))), pair "anchor" (quote (second a))]
+def record : Observation -> Json := fun (o : Observation) => objectOf [pair "scope" (option jsonNull origin (first o)), pair "sentence" (quote (first (second o))), pair "claim" (jsonText (label (second (second o))))]
+def render : Trace -> Json := fun (xs : Trace) => objectOf [pair "local" (jsonText (label (support local xs))), pair "remote" (jsonText (label (support remote xs))), pair "sentences" (jsonArray (project Observation Json record xs))]
+
+-- Reuse the independent byte-prefix check for both the observation
+-- and its subject. No ticket identifiers enter this entry point.
+def accurate : Text -> Trace -> Bool := fun (s : Text) (xs : Trace) => every (project Observation Bool (fun (o : Observation) => boolAnd (matches s (quote (first (second o)))) (option true (fun (a : Anchor) => matches s (quote (second a))) (first o))) xs)
+def accept : Text -> Trace -> Option Trace := fun (s : Text) (xs : Trace) => boolIf (boolAnd (nonempty (textTrim s)) (accurate s xs)) (some xs) none
+def readOne : Json -> Option Trace := fun (j : Json) => bind (jsonAsText j) (fun (s : Text) => accept s (scan s))
+def observe : Json -> Option Archive := fun (j : Json) => bind (jsonAsArray j) (collect Json Trace readOne)
+def write : Archive -> Script ExitCode := fun (xs : Archive) => publishJSON (jsonArray (project Trace Json render xs))
+def freeze : Entry := entryOf 67108864 0 (withJson "veto/texts.json" (fun (j : Json) => option (fail "anonymous comment or quotation") write (observe j))) cancel
+
+-- Later steps restore the saved marks. They never open the comments.
+def readSupport : Json -> Option Support := fun (j : Json) => fold (fun (s : Support) (rest : Option Support) => boolIf (textEq (jsonPrint (jsonText (label s))) (jsonPrint j)) (some s) rest) none vocabulary
+def spanOf : Slice -> Span := fun (r : Slice) => pair (pair (natToInt (first r)) (natToInt (first (second r)))) (second (second r))
+def valid : Span -> Bool := fun (v : Span) => boolAnd (nonempty (second v)) (intEq (intAdd (first (first v)) (width (second v))) (second (first v)))
+def readSpan : Json -> Option Span := fun (j : Json) => bind (readSlice j) (fun (x : Slice) => boolIf (valid (spanOf x)) (some (spanOf x)) none)
+def readMachine : Text -> Option Machine := fun (s : Text) => boolIf (textEq s "local") (some local) (boolIf (textEq s "remote") (some remote) none)
+def readFocus : Json -> Option Focus := fun (j : Json) => boolIf (jsonIsNull j) (some none) (bind (jsonAsText (fieldAt j "profile")) (fun (s : Text) => bind (readMachine s) (fun (m : Machine) => bind (readSpan (fieldAt j "anchor")) (fun (v : Span) => some (some (pair m v))))))
+def restoreOne : Json -> Option Observation := fun (j : Json) => bind (readFocus (fieldAt j "scope")) (fun (a : Focus) => bind (readSpan (fieldAt j "sentence")) (fun (v : Span) => bind (readSupport (fieldAt j "claim")) (fun (s : Support) => some (pair a (pair v s)))))
+def restore : Json -> Option Trace := fun (j : Json) => bind (jsonAsArray (fieldAt j "sentences")) (fun (rs : List Json) => bind (collect Json Observation restoreOne rs) (fun (xs : Trace) => boolIf (textEq (jsonPrint j) (jsonPrint (render xs))) (some xs) none))
+def loadArchive : Json -> Option Archive := fun (j : Json) => bind (jsonAsArray j) (collect Json Trace restore)

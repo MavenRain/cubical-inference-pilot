@@ -1,0 +1,19 @@
+import "veto-scope.lang"
+import "veto-words.lang" (silent, states, flip, same, unclear, conflict)
+import "ground-spans.lang" (Span, located)
+
+def x : Span := located 2 "Local machine"
+def y : Span := located 17 "It kept off as off and on as on."
+def a : Focus := some (pair local x)
+def b : Span := located 0 "Remote"
+def c : Span := located 8 "Remote"
+def o : Trace := [pair a (pair x silent), pair a (pair y (states same))]
+def spans : Path (List Trace) [scan "  Local machine. It kept off as off and on as on.", scan "Remote. Remote. ", scan "é. Local. "] [o, [pair (some (pair remote b)) (pair b silent), pair (some (pair remote c)) (pair c silent)], [pair none (pair (located 0 "é") unclear), pair (some (pair local (located 4 "Local"))) (pair (located 4 "Local") silent)]] := refl
+def l : Text := "The local machine had a run. It kept off as off and on as on."
+def r : Text := "The remote worker had a run. It changed off to on and on to off."
+def h : Text := "The first run kept off as off and on as on."
+def j : Text := "The second run changed off to on and on to off."
+def split : Path (List Both) [readBoth "{l} {r}", readBoth "{r} {l}", readBoth "{l} {j}", readBoth "{r} {h}", readBoth "{l} Remote. Unknown.", readBoth "Local. {h} {h}", readBoth "Local. Remote. {h}", readBoth ""] [pair (states same) (states flip), pair (states same) (states flip), pair conflict silent, pair silent conflict, pair (states same) unclear, pair (states same) silent, pair silent (states same), pair silent silent] := refl
+def ambiguous : Path (List Both) [readBoth h, readBoth "Local.\n{h}", readBoth "{l} The local and remote runs kept off as off and on as on.", readBoth "{r} Both machines kept off as off and on as on.", readBoth "{l} One run changed off to on and on to off, then the remote worker had one run.", readBoth "The local machine had two runs. {h} The second did not change."] [pair unclear unclear, pair unclear unclear, pair unclear unclear, pair unclear unclear, pair unclear unclear, pair unclear silent] := refl
+
+def lineBytes : Path (List Trace) [scan "é\nLocal. ", scan "  \n   Remote."] [[pair none (pair (located 0 "é") unclear), pair (some (pair local (located 3 "Local"))) (pair (located 3 "Local") silent)], [pair (some (pair remote (located 6 "Remote."))) (pair (located 6 "Remote.") silent)]] := refl
