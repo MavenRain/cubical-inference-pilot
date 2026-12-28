@@ -1,0 +1,20 @@
+import "notes-links.lang" (Sheet, Index, Link, withIndex, withSheet, assign)
+import "wording-order.lang" (slots, withOrder)
+import "notes-fidelity.lang" (Book, expand, counts, align)
+import "notes-reading.lang" (Pairing, restore, encode)
+import "reuse-sheet.lang" (resolve, readRow, writeRow)
+import "ticket-files.lang" (collect, withJson, publishJSON, fail, cancel)
+import "checking.lang" (objectOf)
+
+-- Only this diagnostic needs the original reference histories.
+def Evidence : Type 0 := Prod Link (Prod Pairing (Prod Pairing Pairing))
+def EntryRow : Type 0 := Prod Text Evidence
+def Pages : Type 0 := List EntryRow
+def Audit : Type 0 := Prod Pages (Prod Book Book)
+
+def page : Index -> Sheet -> Sheet -> Sheet -> Link -> Option EntryRow := fun (ix : Index) (ref old fresh : Sheet) (slot : Link) => bind (resolve Text ix (second slot)) (fun (id : Text) => bind (resolve Pairing ref (second slot)) (fun (r : Pairing) => bind (resolve Pairing old (second slot)) (fun (a : Pairing) => bind (resolve Pairing fresh (first slot)) (fun (b : Pairing) => some (pair id (pair (pair (second slot) (first slot)) (pair r (pair a b))))))))
+def audit : Index -> Index -> Sheet -> Sheet -> Sheet -> Option Audit := fun (ix order : Index) (ref old fresh : Sheet) => bind (collect Link EntryRow (page ix ref old fresh) order) (fun (xs : Pages) => bind (align ix ref old) (fun (a : Book) => bind (bind (assign order fresh) (align ix ref)) (fun (b : Book) => some (pair xs (pair a b)))))
+def present : Evidence -> Json := fun (e : Evidence) => objectOf [pair "letter" (jsonText (first (first e))), pair "number" (jsonText (second (first e))), pair "reference" (encode (first (second e))), pair "first" (encode (first (second (second e)))), pair "second" (encode (second (second (second e))))]
+def report : Audit -> Json := fun (a : Audit) => objectOf [pair "firstProfiles" (counts (expand (first (second a)))), pair "secondProfiles" (counts (expand (second (second a)))), pair "sources" (writeRow Evidence present (first a))]
+def review : Index -> Index -> Sheet -> Sheet -> Json -> Script ExitCode := fun (ix order : Index) (ref old : Sheet) (j : Json) => option (fail "incomplete pair of histories") (fun (a : Audit) => publishJSON (report a)) (bind (readRow Pairing restore slots j) (audit ix order ref old))
+def examine : Entry := entryOf 33554432 0 (withIndex (fun (ix : Index) => withOrder (fun (order : Index) => withSheet "notes/reference.json" (fun (ref : Sheet) => withSheet "notes/readings.json" (fun (old : Sheet) => withJson "agreement/readings.json" (review ix order ref old)))))) cancel

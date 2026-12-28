@@ -1,0 +1,24 @@
+import "agreement-score.lang"
+import "reuse-score.lang" (checked, ordinary)
+import "reuse-grade.lang" (Grade, Triple, Review)
+import "config-assert.lang" (Answer, reused)
+import "config-bank.lang" (on, off)
+import "veto-score.lang" (passes, Requests)
+
+def right : Answer := some (pair on reused)
+def wrong : Answer := some (pair off reused)
+def no : Grade := pair (pair "r" none) (pair true right)
+def good : Grade := pair (pair "r" right) (pair true right)
+def bad : Grade := pair (pair "r" wrong) (pair true right)
+def sample : Text -> Grade -> Prod Text Triple := fun (id : Text) (g : Grade) => pair id (pair g (pair g g))
+def a : Review := [sample "a" good, sample "b" bad, sample "c" good, sample "d" bad, sample "e" no, sample "f" no, sample "g" bad]
+def b : Review := [sample "a" good, sample "b" bad, sample "c" no, sample "d" good, sample "e" good, sample "f" no, sample "g" no]
+def z : Review := [sample "a" good, sample "b" bad, sample "c" no, sample "d" no, sample "e" no, sample "f" no, sample "g" no]
+def runs : Reviews := pair a (pair b z)
+def buckets : Path (Prod Panel Changes) (pair (panel checked runs) (changes checked runs)) (pair (pair ["a", "b"] (pair ["f"] (pair ["c", "g"] (pair ["e"] ["d"])))) (pair ["b"] (pair ["d", "g"] (pair ["c"] ["d", "e"])))) := refl
+def shared : Path (Prod Requests Requests) (pair (disagreements checked runs) (distinctErrors z)) (pair ["c", "d", "e", "g"] ["b/r"]) := refl
+def alt : Grade := pair (pair "s" wrong) (pair true right)
+def differentSources : Path Requests (distinctErrors [pair "b" (pair bad (pair alt bad)), sample "c" bad]) ["b/r", "b/s", "c/r"] := refl
+def one : Review := [sample "x" good, sample "y" no]
+def mixed : Review := [sample "x" good, sample "y" bad]
+def holds : Path (List Bool) [passes ordinary 1 mixed one, passes ordinary 1 mixed mixed, passes ordinary 1 one [sample "x" no, sample "y" good], passes ordinary 2 mixed one] [true, false, false, false] := refl

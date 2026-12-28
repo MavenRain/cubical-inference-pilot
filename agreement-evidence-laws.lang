@@ -1,0 +1,14 @@
+import "agreement-evidence.lang"
+import "notes-links.lang" (Index, Sheet)
+import "notes-reading.lang" (Pairing, refused, unsure, reported)
+import "config-bank.lang" (off, on)
+
+def ix : Index := [pair "B" "u2/b", pair "A" "u1/a"]
+def order : Index := [pair "01" "B", pair "02" "A"]
+def p : Pairing := pair (reported [[pair on off]]) (reported [])
+def q : Pairing := pair unsure (reported [[]])
+def ref : Sheet := [pair "A" p, pair "B" q]
+def old : Sheet := [pair "B" p, pair "A" refused]
+def fresh : Sheet := [pair "02" q, pair "01" refused]
+def joined : Path (List (Option EntryRow)) [page ix ref old fresh (pair "01" "B"), page ix ref old fresh (pair "02" "A"), page ix ref old fresh (pair "03" "A"), page ix ref old fresh (pair "01" "C")] [some (pair "u2/b" (pair (pair "B" "01") (pair q (pair p refused)))), some (pair "u1/a" (pair (pair "A" "02") (pair p (pair refused q)))), none, none] := refl
+def missing : Path (List (Option Audit)) [audit ix order ref old [], audit ix order ref [] fresh, audit ix order [] old fresh] [none, none, none] := refl
