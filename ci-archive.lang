@@ -1,0 +1,33 @@
+import "ci-read.lang" (History, Profile, Link, Bank, withBank)
+import "ci-match.lang" (Outputs, Run, certify, nonblank)
+import "ci-files.lang" (links)
+import "config-bank.lang" (Table)
+import "notes-reading.lang" (Reading, Pairing, Histories, reported, invalid, mapping, batch)
+import "notes-links.lang" (Sheet, Labeled, render)
+import "reuse-sheet.lang" (readRow, writeRow)
+import "frame-route.lang" (project, unique)
+import "checking.lang" (fieldAt, objectOf, strField)
+import "ticket-files.lang" (fieldsOnly, withJson, publishJSON, cancel, fail)
+
+def prints : Outputs -> Json := fun (x : Outputs) => objectOf [pair "off" (jsonText (first x)), pair "on" (jsonText (second x))]
+def event : Run -> Json := fun (r : Run) => objectOf [pair "run" (jsonText (first r)), pair "old" (prints (first (first (second r)))), pair "new" (prints (second (first (second r)))), pair "mapping" (mapping (second (second r)))]
+def group : History -> Json := fun (h : History) => jsonArray (project Run Json event h)
+def saved : Profile -> Json := option jsonNull (fun (xs : List History) => jsonArray (project History Json group xs))
+def record : Link -> Json := fun (l : Link) => objectOf [pair "local" (saved (first l)), pair "remote" (saved (second l))]
+def archive : Bank -> Json := writeRow Link record
+def encode : Entry := entryOf 67108864 0 (withBank (fun (b : Bank) => publishJSON (archive b))) cancel
+
+-- Refuse a stored mapping that its own four observations do not support.
+def outputs : Json -> Outputs := fun (j : Json) => pair (strField j "off") (strField j "on")
+def readEvent : Json -> Option Run := fun (j : Json) => bind (certify (strField j "run") (pair (outputs (fieldAt j "old")) (outputs (fieldAt j "new")))) (fun (r : Run) => boolIf (boolAnd (nonblank (first r)) (textEq (jsonPrint j) (jsonPrint (event r)))) (some r) none)
+def readGroup : Json -> Option History := fun (j : Json) => bind (batch Run readEvent j) (fun (rs : History) => boolIf (unique (project Run Text (fun (r : Run) => first r) rs)) (some rs) none)
+def readProfile : Json -> Option Profile := fun (j : Json) => boolIf (textEq (jsonPrint j) "null") (some none) (bind (batch History readGroup j) (fun (hs : List History) => some (some hs)))
+def readLink : Json -> Option Link := fun (j : Json) => boolIf (fieldsOnly ["local", "remote"] j) (bind (readProfile (fieldAt j "local")) (fun (x : Profile) => bind (readProfile (fieldAt j "remote")) (fun (y : Profile) => some (pair x y)))) none
+def restore : List Text -> Json -> Option Bank := readRow Link readLink
+def withArchive : (Bank -> Script ExitCode) -> Script ExitCode := fun (go : Bank -> Script ExitCode) => withJson "ci/encoded.json" (fun (j : Json) => option (fail "changed trace evidence") go (restore links j))
+
+def tables : History -> List Table := project Run Table (fun (r : Run) => second (second r))
+def reading : Profile -> Reading := option invalid (fun (hs : List History) => reported (project History (List Table) tables hs))
+def readings : Link -> Pairing := fun (l : Link) => pair (reading (first l)) (reading (second l))
+def sheet : Bank -> Sheet := project (Prod Text Link) Labeled (fun (x : Prod Text Link) => pair (first x) (readings (second x)))
+def freeze : Entry := entryOf 67108864 0 (withArchive (fun (b : Bank) => publishJSON (render (sheet b)))) cancel

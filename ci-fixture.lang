@@ -1,0 +1,41 @@
+import "ci-files.lang" (links, path, requested)
+import "config-bank.lang" (Table, Logs, Bank, withBank)
+import "config-assert.lang" (bit)
+import "reuse-bank.lang" (upgrades, Upgrade)
+import "reuse-sheet.lang" (resolve)
+import "reuse-evidence.lang" (reading)
+import "notes-facts.lang" (Block, flatten)
+import "notes-links.lang" (Sheet)
+import "notes-reading.lang" (History, Histories, Pairing, Reading, Reason, inBounds)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf, every)
+import "ticket-files.lang" (fieldsOnly, withJson, withText, collect, fail, publishJSON, cancel)
+
+def Tokens : Type 0 := Prod Text Text
+def Event : Type 0 := Prod Text (Prod Text (Prod Bool Text))
+def Events : Type 0 := List Event
+
+-- Emit two observations for each version. The token assignment changes
+-- between runs, while the same token names recur across scopes.
+def rendered : Tokens -> Table -> Tokens := fun (t : Tokens) (m : Table) => boolIf (bit (first m)) (pair (second t) (first t)) t
+def events : Text -> Tokens -> Table -> Events := fun (id : Text) (t : Tokens) (m : Table) => ([pair id (pair "render.flag" (pair true (second (rendered t m)))), pair id (pair "preview.flag" (pair false (first t))), pair id (pair "render.flag" (pair false (first (rendered t m)))), pair id (pair "preview.flag" (pair true (second t)))])
+def names : Events -> List Text := project Event Text (fun (e : Event) => first e)
+def roster : History -> List Text := fun (h : History) => option nil (fun (_ : Table) => option ["p"] (fun (_ : Table) => (["p", "q"])) (listGet h 1)) (listGet h 0)
+def one : Events -> Nat -> Events := fun (es : Events) (i : Nat) => option nil (fun (e : Event) => ([e])) (listGet es i)
+def permutation : List Nat := [2, 0, 3, 1]
+def weave : Events -> Events -> Events := fun (p q : Events) => fold (fun (i : Nat) (rs : Events) => listAppend (one p i) (listAppend (one q i) rs)) nil permutation
+def rows : History -> Events := fun (h : History) => weave (option nil (events "p" (pair "K9" "V3")) (listGet h 0)) (option nil (events "q" (pair "V3" "K9")) (listGet h 1))
+def event : Event -> Json := fun (e : Event) => objectOf [pair "run" (jsonText (first e)), pair "key" (jsonText (first (second e))), pair "value" (jsonBool (first (second (second e)))), pair "preview" (jsonText (second (second (second e))))]
+def history : History -> Json := fun (h : History) => objectOf [pair "runs" (jsonArray (project Text Json jsonText (roster h))), pair "rows" (jsonArray (project Event Json event (rows h)))]
+def bijective : Table -> Bool := fun (t : Table) => boolNot (boolEq (bit (first t)) (bit (second t)))
+def allowed : History -> Bool := fun (h : History) => boolAnd (inBounds (listLen h)) (every (project Table Bool bijective h))
+def profile : Reading -> Option Json := either (fun (_ : Reason) => none) (fun (hs : Histories) => boolIf (boolAnd (inBounds (listLen hs)) (every (project History Bool allowed hs))) (some (jsonArray (project History Json history hs))) none)
+def attachment : Text -> Pairing -> Option Json := fun (id : Text) (p : Pairing) => bind (profile (first p)) (fun (a : Json) => bind (profile (second p)) (fun (b : Json) => some (objectOf [pair "source" (jsonText id), pair "local" a, pair "remote" b])))
+def generate : Sheet -> Text -> Option Json := fun (xs : Sheet) (id : Text) => bind (resolve Pairing xs id) (attachment id)
+
+-- Only the supplied M4 run facts enter this stage.
+def expand : Bank -> Json -> Option Sheet := fun (b : Bank) (j : Json) => boolIf (fieldsOnly (project Upgrade Text (fun (u : Upgrade) => first (first u)) upgrades) j) (bind (collect Upgrade Block (reading (second b) j) upgrades) (fun (bs : List Block) => some (flatten (first b) bs))) none
+def supplied : (Sheet -> Script ExitCode) -> Script ExitCode := fun (go : Sheet -> Script ExitCode) => withBank (fun (b : Bank) => withJson "reuse/readings.json" (fun (j : Json) => option (fail "run facts") go (expand b j)))
+def file : Entry := entryOf 33554432 0 (supplied (fun (xs : Sheet) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (fail "unknown link or oversized history") publishJSON (bind (requested args) (generate xs))))) cancel
+def checkOne : Sheet -> Text -> (Unit -> Script ExitCode) -> Unit -> Script ExitCode := fun (xs : Sheet) (id : Text) (next : Unit -> Script ExitCode) (_ : Unit) => withText (path id) (fun (s : Text) => option (fail id) (fun (j : Json) => boolIf (textEq s "{jsonPrint j}\n") next (fun (_ : Unit) => fail "changed attachment {id}") unit) (generate xs id))
+def verify : Entry := entryOf 67108864 0 (supplied (fun (xs : Sheet) => fold (checkOne xs) (fun (_ : Unit) => publishJSON (jsonInt (natToInt (listLen links)))) links unit)) cancel
