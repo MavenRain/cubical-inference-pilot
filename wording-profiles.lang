@@ -1,0 +1,31 @@
+import "wording-join.lang" (withFresh)
+import "wording-order.lang" (withOrder)
+import "veto-link.lang" (Sources, Card, withSources)
+import "veto-scope.lang" (Trace, Observation, Anchor, Machine, local, remote, support, name)
+import "veto-words.lang" (Support, Objection, Direction)
+import "veto-archive.lang" (label)
+import "notes-links.lang" (Index, Link)
+import "reuse-sheet.lang" (resolve)
+import "checking.lang" (objectOf, every)
+import "frame-route.lang" (project, has)
+import "ticket-files.lang" (collect, publishJSON, fail, cancel)
+
+-- Profile coverage and direction support are different observations.
+def Attribution : Type 0 := List Text
+def Shift : Type 0 := Prod (Prod Bool Bool) Bool
+def Source : Type 0 := Prod Text Card
+
+def owner : Observation -> Text := fun (o : Observation) => option "unassigned" (fun (a : Anchor) => name (first a)) (first o)
+def assigned : Trace -> Attribution := project Observation Text owner
+def lost : Support -> Support -> Bool := fun (x y : Support) => either (option false (fun (_ : Direction) => boolNot (textEq (label x) (label y)))) (fun (_ : Objection) => false) x
+def change : Machine -> Trace -> Trace -> Shift := fun (m : Machine) (xs ys : Trace) => pair (pair (has (name m) (assigned xs)) (has (name m) (assigned ys))) (lost (support m xs) (support m ys))
+def flags : Shift -> Support -> Support -> Json := fun (s : Shift) (x y : Support) => objectOf [pair "assignedBefore" (jsonBool (first (first s))), pair "assignedAfter" (jsonBool (second (first s))), pair "supportBefore" (jsonText (label x)), pair "supportAfter" (jsonText (label y)), pair "lostSupport" (jsonBool (second s))]
+def profile : Machine -> Trace -> Trace -> Json := fun (m : Machine) (xs ys : Trace) => flags (change m xs ys) (support m xs) (support m ys)
+def owners : Trace -> Json := fun (xs : Trace) => jsonArray (project Text Json jsonText (assigned xs))
+def item : Text -> Text -> Trace -> Trace -> Json := fun (letter slot : Text) (xs ys : Trace) => objectOf [pair "card" (jsonText letter), pair "number" (jsonText slot), pair "ownersBefore" (owners xs), pair "ownersAfter" (owners ys), pair "local" (profile local xs ys), pair "remote" (profile remote xs ys)]
+
+-- The writer number, letter and source are distinct lookup keys.
+def reverseOrder : Index -> Index := project Link Link (fun (l : Link) => pair (second l) (first l))
+def row : Index -> Sources -> Source -> Option (Prod Text Json) := fun (numbers : Index) (xs : Sources) (y : Source) => bind (resolve Card xs (first y)) (fun (x : Card) => boolIf (textEq (first x) (first (second y))) (bind (resolve Text numbers (first x)) (fun (slot : Text) => some (pair (first y) (item (first x) slot (second x) (second (second y)))))) none)
+def report : Sources -> Sources -> Index -> Script ExitCode := fun (xs ys : Sources) (order : Index) => option (fail "changed card mapping") (fun (rs : List (Prod Text Json)) => publishJSON (objectOf rs)) (collect Source (Prod Text Json) (row (reverseOrder order) xs) ys)
+def compare : Entry := entryOf 67108864 0 (withSources (fun (xs : Sources) => withFresh (fun (ys : Sources) => withOrder (report xs ys)))) cancel
