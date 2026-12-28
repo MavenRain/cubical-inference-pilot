@@ -1,0 +1,6 @@
+import "holdout-ask.lang"
+import "clarify-ask.lang" (Study)
+import "clarify-stages.lang" (historyFiles)
+import "clarify-stages-laws.lang" (sample)
+def strict : Path (List (Option Study)) [decodeStudy [sample] "", decodeStudy [] "extra", decodeStudy [] ""] [none, none, some nil] := refl
+def markers : Path (List Bytes) sources (listAppend historyFiles [b"holdout/states.rzk", b"holdout/saved.rzk", b"partial/agreement.rzk", b"partial/transport.rzk", b"clarification/profile.rzk"]) := refl

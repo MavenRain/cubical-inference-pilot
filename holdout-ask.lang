@@ -1,0 +1,23 @@
+import "holdout-stages.lang" (withIndex)
+import "clarify-index.lang" (Bank, Panel)
+import "clarify-stages.lang" (historyFiles, names)
+import "clarify-profile.lang" (request, decode, results, checked)
+import "clarify-ask.lang" (Scenario, Study, assemble)
+import "grouped-ask.lang" (logJson)
+import "partial-transfer.lang" (Findings)
+import "partial-freeze.lang" (compute)
+import "probe-freeze.lang" (program)
+import "migration-input.lang" (inputLines, output)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "ticket-files.lang" (withText, fail, cancel, collect, publishJSON)
+
+def sources : List Bytes := listAppend historyFiles [b"holdout/states.rzk", b"holdout/saved.rzk", b"partial/agreement.rzk", b"partial/transport.rzk", b"clarification/profile.rzk"]
+def derive : Mode -> Script ExitCode := fun (m : Mode) => withIndex (fun (xs : Bank) => compute request (names xs) "holdout/probes.rzk" sources (checked request decode (names xs)) m)
+def plan : Entry := entryOf 2097152 0 (withIndex (fun (xs : Bank) => output (program request (names xs)))) cancel
+def nbe : Entry := entryOf 8388608 0 (derive defaultMode) cancel
+def classic : Entry := entryOf 8388608 0 (derive classicMode) cancel
+
+-- The same profiles determine both policies before any simulated reply.
+def decodeStudy : Bank -> Text -> Option Study := fun (xs : Bank) (s : Text) => bind (results request decode (names xs) (boolIf (textEq s "") nil (inputLines s))) (fun (fs : Findings) => collect Panel Scenario (assemble fs) xs)
+def withStudy : (Study -> Script ExitCode) -> Script ExitCode := fun (k : Study -> Script ExitCode) => withIndex (fun (xs : Bank) => withText "holdout/profiles.txt" (fun (s : Text) => option (fail "invalid holdout profiles") k (decodeStudy xs s)))
+def questions : Entry := entryOf 4194304 0 (withStudy (fun (xs : Study) => publishJSON (logJson xs))) cancel
