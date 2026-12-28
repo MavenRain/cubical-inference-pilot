@@ -8,6 +8,16 @@ def straight : Table := pair off on
 def flipped : Table := pair on off
 def equality : Path (List (Option Table)) [infer same, infer swap, infer (pair (pair "k" "k") (pair "k" "b")), infer (pair (pair "b" "b") (pair "k" "b")), infer (pair (pair "k" "k") (pair "k" "k")), infer (pair (pair "x" "z") (pair "z" "z")), infer (pair (pair "k" "b") (pair "k" "c")), infer (pair (pair "" "b") (pair "" "b")), infer (pair (pair " " "b") (pair " " "b"))] [some straight, some flipped, none, none, none, none, none, none, none] := refl
 
+-- All equality patterns of four nonblank IDs, up to renaming. Name the
+-- first ID a, and introduce each new name in order of first occurrence.
+def shape : Text -> Text -> Text -> Samples := fun (b c d : Text) => pair (pair "a" b) (pair c d)
+def repeated : List Samples := [shape "a" "a" "a", shape "a" "a" "b", shape "a" "b" "a", shape "a" "b" "b", shape "a" "b" "c"]
+def distinct : List Samples := [shape "b" "a" "a", shape "b" "a" "b", shape "b" "a" "c", shape "b" "b" "a", shape "b" "b" "b", shape "b" "b" "c", shape "b" "c" "a", shape "b" "c" "b", shape "b" "c" "c", shape "b" "c" "d"]
+def Accepted : Type 0 := List (Prod Samples Table)
+def keep : Samples -> Accepted -> Accepted := fun (s : Samples) (xs : Accepted) => option xs (fun (t : Table) => cons (pair s t) xs) (infer s)
+def patterns : List Samples := listAppend repeated distinct
+def exactlyTwo : Path (Prod Nat Accepted) (pair (listLen patterns) (fold keep nil patterns)) (pair 15 [pair (shape "b" "a" "b") straight, pair (shape "b" "b" "a") flipped]) := refl
+
 def old0 : Observation := pair "x" (pair (pair before off) "a")
 def old1 : Observation := pair "x" (pair (pair before on) "A")
 def new0 : Observation := pair "x" (pair (pair after off) "A")
