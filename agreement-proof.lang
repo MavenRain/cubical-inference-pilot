@@ -1,0 +1,19 @@
+import "agreement-plan.lang" (Comparison, Query, Plan, original, again, kept, choose, decisions, withPlan)
+import "agreement-checked.lang" (question)
+import "reuse-release.lang" (report)
+import "reuse-checked.lang" (ask)
+import "config-checked.lang" (term)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (withText, fail, cancel)
+import "checking.lang" (every)
+
+-- One source identifier selects both terms, including on a double hold.
+def key : Text -> Comparison -> Text := fun (id : Text) (x : Comparison) => "{id}-{first (original x)}"
+def proofLine : Text -> Text -> Comparison -> Text := fun (id arm : Text) (x : Comparison) => "#define pair-{id}-{arm} : side-by-side {ask (key id x)} {question (key id x)} =_\{ComparisonRow} ({term (second (original x))} , ({term (second (again x))} , {term (second (kept x))})) := refl"
+def lines : Query -> List Text := fun (q : Query) => cons (proofLine (first q) "cosine" (first (second q))) (cons (proofLine (first q) "ordinary" (first (second (second q)))) (cons (proofLine (first q) "checked" (second (second (second q)))) nil))
+def proofs : Plan -> Text := fun (qs : Plan) => asRzk (fold (fun (q : Query) (xs : List Text) => listAppend (lines q) xs) nil qs)
+def matches : Plan -> Text -> Text -> Text -> Bool := fun (qs : Plan) (a b c : Text) => every [textEq a "{jsonPrint (report (choose again qs))}\n", textEq b "{jsonPrint (report (choose kept qs))}\n", textEq c "{jsonPrint (decisions qs)}\n"]
+def check : (Plan -> Script ExitCode) -> Plan -> Script ExitCode := fun (go : Plan -> Script ExitCode) (qs : Plan) => withText "agreement/second.json" (fun (a : Text) => withText "agreement/predictions.json" (fun (b : Text) => withText "agreement/decisions.json" (fun (c : Text) => boolIf (matches qs a b c) go (fun (_ : Plan) => fail "changed decisions") qs)))
+def frozen : (Plan -> Script ExitCode) -> Script ExitCode := fun (go : Plan -> Script ExitCode) => withPlan (check go)
+def prove : Entry := entryOf 67108864 0 (frozen (fun (qs : Plan) => output (proofs qs))) cancel
