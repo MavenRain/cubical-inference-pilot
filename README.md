@@ -2,17 +2,18 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** Can a maintainer reuse a regression assertion when an upgrade changes what a configuration flag means? In the [preview cache issue](config/README.md), an old setting of off must still rebuild the preview. Depending on the build, the new setting has to be off or on. Both migrations use the same key names.
+**GitHub issue triage.** Which earlier ticket has a regression check a maintainer can reuse? In the [retrieval study](reuse/README.md), the best source for a local preview and a remote worker could differ even with the same issue text, old setting and expected behavior.
 
-We froze the mappings before attaching that assertion. The [checked rule](config/transport.rzk) and [ordinary table lookup](config-ordinary.lang) each made **24 correct transfers and 62 correct holds**, with no false releases. Names alone recovered no transfers. This is one synthetic issue with supplied mappings. The [proofs](config/README.md#what-the-proofs-establish) explain when every surviving run supports the result.
+On eight synthetic upgrades, checked transport and ordinary lookup each recovered **13 of 13 usable checks**, compared with **7 of 13 for cosine**. All three held the other three requests. All six gains came from selecting a better source. The two methods with migration evidence tied on all 48 candidate decisions. The [next test](ROADMAP.md#current-experiment) asks whether a frozen model can recover that evidence from comments.
 
-The same agreement rule covers the [earlier CSV histories](old-citation/README.md), where retaining the run pairs let us cite the original failing export without rereading the issue. Both studies tied ordinary structured data. The [next test](ROADMAP.md#current-experiment) asks which past issue can supply a reusable regression check.
+We supplied the candidate pools and readings. The [configuration study](config/README.md) explains how a flag can reverse while the test still requires a cache hit. The same agreement rule covers the [earlier CSV histories](old-citation/README.md), where saved run pairs let us cite the original failing export without rereading the issue.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-[Replay the configuration study](config/REPLAY.md) with the first two commands. The remaining commands replay earlier studies. Use the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+[Replay issue retrieval](reuse/REPLAY.md) with the first command. The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
 
 ```text
+langc run reuse-verify.lang verify
 langc check --json config-glue-laws.lang
 langc run config-verify.lang verify
 langc run oldcite-verify.lang verify

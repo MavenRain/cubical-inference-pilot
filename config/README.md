@@ -106,5 +106,6 @@ between the compilers or proof of the JSON reader.
 
 **M3 passed the [decision rule](PROTOCOL.md#decision).** The same
 agreement rule worked in both domains. The exact tie leaves an
-accuracy advantage for paths unestablished. The next [roadmap
-test](../ROADMAP.md#current-experiment) moves to retrieval.
+accuracy advantage for paths unestablished. The [retrieval
+comparison](../reuse/README.md) then used these mappings to choose
+among competing source tickets.
