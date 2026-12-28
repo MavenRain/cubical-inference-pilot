@@ -1,0 +1,37 @@
+import "config-bank.lang" (Setting, off, on)
+import "config-assert.lang" (Expect, rebuilt, reused, Assertion, Answer)
+
+-- A cache entry pairs the unchanged input with its rendered preview.
+def EntryData : Type 0 := Prod Text Text
+def Cache : Type 0 := Option EntryData
+def Rendered : Type 0 := Prod Text Expect
+def PreviewStep : Type 0 := Prod Rendered Cache
+def Run : Type 0 := Prod Rendered Rendered
+def Preview : Type 0 := Cache -> Text -> PreviewStep
+
+-- The old UI can expose either a cache switch or a bypass switch.
+-- The new worker can expose a refresh switch or a memoization switch.
+def OldControl : Type 0 := Sum Unit Unit
+def cache : OldControl := inl unit
+def bypass : OldControl := inr unit
+def NewControl : Type 0 := Sum Unit Unit
+def refresh : NewControl := inl unit
+def memoize : NewControl := inr unit
+
+def render : Text -> Text := fun (s : Text) => "<pre>{s}</pre>"
+def fresh : Text -> PreviewStep := fun (s : Text) => pair (pair (render s) rebuilt) (some (pair s (render s)))
+def noStore : Preview := fun (_ : Cache) (s : Text) => pair (pair (render s) rebuilt) none
+def through : Preview := fun (c : Cache) (s : Text) => option (fresh s) (fun (e : EntryData) => boolIf (textEq s (first e)) (pair (pair (second e) reused) c) (fresh s)) c
+def force : Preview := fun (_ : Cache) (s : Text) => fresh s
+def switch : Preview -> Preview -> Setting -> Preview := fun (a b : Preview) => either (fun (_ : Unit) => a) (fun (_ : Unit) => b)
+def old : OldControl -> Setting -> Preview := either (fun (_ : Unit) => switch noStore through) (fun (_ : Unit) => switch through noStore)
+def current : NewControl -> Setting -> Preview := either (fun (_ : Unit) => switch through force) (fun (_ : Unit) => switch force through)
+def again : Preview -> Text -> PreviewStep -> Run := fun (p : Preview) (s : Text) (x : PreviewStep) => pair (first x) (first (p (second x) s))
+def twice : Preview -> Text -> Run := fun (p : Preview) (s : Text) => again p s (p none s)
+
+-- Compare the two executions themselves. A matching second cache outcome
+-- cannot excuse a changed preview or a different first load.
+def reusedCache : Expect -> Bool := either (fun (_ : Unit) => false) (fun (_ : Unit) => true)
+def equalOutput : Rendered -> Rendered -> Bool := fun (a b : Rendered) => boolAnd (textEq (first a) (first b)) (boolEq (reusedCache (second a)) (reusedCache (second b)))
+def same : Run -> Run -> Bool := fun (a b : Run) => boolAnd (equalOutput (first a) (first b)) (equalOutput (second a) (second b))
+def identify : Run -> Run -> Run -> Answer := fun (x a b : Run) => boolIf (boolEq (same x a) (same x b)) none (some (pair (boolIf (same x a) off on) (second (second x))))
