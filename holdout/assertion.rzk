@@ -1,0 +1,8 @@
+#lang rzk-1
+
+-- Attach this new, case-sensitive expectation to the second old column.
+#data SampleTag := JuniperR4 | juniperr4
+#data Expectation := carry (value : SampleTag)
+#define fresh-assertion : Attachment Expectation := (rightSlot , carry JuniperR4)
+#define evaluate : Alternatives -> Answers Expectation :=
+  transport-all Expectation fresh-assertion
