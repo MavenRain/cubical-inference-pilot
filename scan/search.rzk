@@ -1,0 +1,28 @@
+#lang rzk-1
+
+#data TicketRef := ticket-a | ticket-b | ticket-c | ticket-d | ticket-e | ticket-f | ticket-g | ticket-h
+#define Finding : U := Checked (Current Expect)
+#data Receipt :=
+  atFirst (s : TicketRef) (a : Finding)
+  | atSecond (s t : TicketRef) (b : Finding)
+#define ComparisonLog : U := Σ (_ : Receipt) , Receipt
+
+-- A second receipt records both sources. Reaching it requires the
+-- first answer to be held. There is no operation for a third read.
+#define bounded (s t : TicketRef) (a b : Finding) : Receipt :=
+  rec-Checked (Current Expect) Receipt
+    (atSecond s t b)
+    (\ v -> atFirst s (ready (Current Expect) v)) a
+#define compare-limits (s t : TicketRef) (a b : Finding) : ComparisonLog :=
+  (atFirst s a , bounded s t a b)
+#define opened-next : Receipt -> U :=
+  rec-Receipt U (\ _ _ -> Absent) (\ _ _ _ -> Confirmed)
+
+#define tail-local (s t : TicketRef) (a b c : Finding)
+  : ((a =_{Finding} held (Current Expect)) -> b =_{Finding} c)
+    -> compare-limits s t a b =_{ComparisonLog} compare-limits s t a c :=
+  ind-Checked (Current Expect)
+    (\ x -> ((x =_{Finding} held (Current Expect)) -> b =_{Finding} c)
+      -> compare-limits s t x b =_{ComparisonLog} compare-limits s t x c)
+    (\ h -> apply Finding ComparisonLog (compare-limits s t (held (Current Expect))) b c (h refl))
+    (\ _ _ -> refl) a

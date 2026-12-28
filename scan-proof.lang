@@ -1,0 +1,29 @@
+import "scan-record.lang" (Record, Log, visit, label, prefix, complete, detail)
+import "scan-open.lang" (Reply)
+import "scan-route.lang" (visitId, source, orderOf)
+import "scan-check.lang" (name)
+import "config-checked.lang" (term)
+import "frame-route.lang" (project)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (withText, fail, cancel)
+
+def initialLog : Log -> Log := fun (xs : Log) => prefix (project Record Reply (fun (x : Record) => first x) xs)
+-- Check the order as well as the map. The JSON object encoder alone
+-- sorts the keys and would accept a reordered list of inspections.
+def member : Record -> Text := fun (x : Record) => "{jsonPrint (jsonText (label (first x)))}:{jsonPrint (detail x)}"
+def render : Log -> Text := fun (xs : Log) => textConcat "\{" (textConcat (textJoin "," (project Record Text member xs)) "}\n")
+def matches : Log -> Text -> Bool := fun (xs : Log) => textEq (render xs)
+
+def ref : Reply -> Text := fun (r : Reply) => name (visitId (visit r))
+def here : Reply -> Text := fun (r : Reply) => "ticket-{source (visit r)}"
+def nextRef : Reply -> Text := fun (r : Reply) => "ticket-{first (second (orderOf (second (visit r))))}"
+def atStart : Reply -> Text := fun (r : Reply) => "atFirst {here r} ({term (second r)})"
+def atNext : Reply -> Reply -> Text := fun (r y : Reply) => "atSecond {here r} {here y} ({term (second y)})"
+def binders : Option Reply -> Text := option " (unseen : Finding)" (fun (_ : Reply) => "")
+def other : Option Reply -> Text := option "unseen" ref
+def claim : Record -> Text := fun (x : Record) => "#define comparison-{label (first x)}{binders (second x)} : compare-limits {here (first x)} {nextRef (first x)} {ref (first x)} {other (second x)} =_\{ComparisonLog} ({atStart (first x)} , {option (atStart (first x)) (atNext (first x)) (second x)}) := refl"
+def cases : Log -> Text := fun (xs : Log) => asRzk (project Record Text claim xs)
+def locked : Log -> (Log -> Script ExitCode) -> Script ExitCode := fun (xs : Log) (go : Log -> Script ExitCode) => withText "scan/one.json" (fun (a : Text) => withText "scan/two.json" (fun (b : Text) => boolIf (boolAnd (matches (initialLog xs) a) (matches xs b)) go (fun (_ : Log) => fail "changed inspection log") xs))
+def withLogs : (Log -> Script ExitCode) -> Script ExitCode := fun (go : Log -> Script ExitCode) => complete (fun (xs : Log) => locked xs go)
+def prove : Entry := entryOf 67108864 0 (withLogs (fun (xs : Log) => output (cases xs))) cancel
