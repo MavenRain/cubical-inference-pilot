@@ -1,0 +1,29 @@
+#lang rzk-1
+
+-- Keep the old importer citation distinct from the upgraded citation.
+#data OldExport := oldExport (source : Paste)
+#define old-id : OldExport -> Paste := rec-OldExport Paste (\ p -> p)
+#define same-old : TestField OldExport := \ a b -> paste-eq (old-id a) (old-id b)
+#define at-source : Observation OldExport :=
+  \ p w -> bind Migration OldExport w (\ _ -> ready OldExport (oldExport p))
+
+-- Visit the six forward migrations in their stored order. Each retained
+-- route votes with its source. An unavailable witness gives a held vote.
+#define tally-old : Family -> Ballot OldExport :=
+  rec-Family (Ballot OldExport) (\ p12 p13 p21 p23 p31 p32 ->
+    consider OldExport same-old at-source paste1 p12
+    (consider OldExport same-old at-source paste1 p13
+    (consider OldExport same-old at-source paste2 p21
+    (consider OldExport same-old at-source paste2 p23
+    (consider OldExport same-old at-source paste3 p31
+    (consider OldExport same-old at-source paste3 p32 (vacant OldExport)))))))
+#define source-in (h : History) : Checked OldExport :=
+  resolve OldExport agreement (tally-old (frozen (permitted-runs h)))
+#define old-citation : Alternatives -> Checked OldExport :=
+  unanimous OldExport same-old source-in
+
+#define ExtendedAnswers (X : U) : U := Σ (_ : Answers X) , Checked OldExport
+#define with-origin (X : U) (x : Attachment X) (hs : Alternatives) : ExtendedAnswers X :=
+  (transport-all X x hs , old-citation hs)
+#define inspect-origin : Alternatives -> ExtendedAnswers Expectation :=
+  with-origin Expectation fresh-assertion

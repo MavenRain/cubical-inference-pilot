@@ -1,0 +1,29 @@
+#lang rzk-1
+
+-- Adding the citation does not change the regression result for any input.
+#define old-fields-unchanged (X : U) (x : Attachment X) (hs : Alternatives)
+  : first (with-origin X x hs) =_{Answers X} transport-all X x hs := refl
+
+-- Read the first coordinate of each route, including the reverse orders.
+#define on-one : source-in (openRuns (mask keep keep omit omit omit omit))
+    =_{Checked OldExport} ready OldExport (oldExport paste1) := refl
+#define on-two : source-in (openRuns (mask omit omit keep keep omit omit))
+    =_{Checked OldExport} ready OldExport (oldExport paste2) := refl
+#define on-three : source-in (openRuns (mask omit omit omit omit keep keep))
+    =_{Checked OldExport} ready OldExport (oldExport paste3) := refl
+#define same-upgrade : source-in (openRuns (mask omit keep omit keep omit omit))
+    =_{Checked OldExport} held OldExport := refl
+#define no-pairs : source-in (openRuns (mask omit omit omit omit omit omit))
+    =_{Checked OldExport} held OldExport := refl
+#define target-dispute (p : Paste) (m : Mask)
+  : source-in (oldAndUpgraded p m) =_{Checked OldExport} held OldExport := refl
+#define invalid-source : source-in invalidHistory =_{Checked OldExport} held OldExport := refl
+#define declined-source : source-in declinedRuns =_{Checked OldExport} held OldExport := refl
+#define empty-survivor : old-citation
+    (requireAlso (openRuns (mask keep omit omit omit omit omit))
+      (onlyHistory (openRuns (mask omit omit omit omit omit omit))))
+    =_{Checked OldExport} held OldExport := refl
+#define disagreeing-survivors : old-citation
+    (requireAlso (openRuns (mask omit keep omit omit omit omit))
+      (onlyHistory (openRuns (mask omit omit omit keep omit omit))))
+    =_{Checked OldExport} held OldExport := refl

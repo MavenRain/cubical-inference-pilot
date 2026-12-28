@@ -1,0 +1,24 @@
+import "oldcite-layout.lang" (Run, Record, Prediction, name, names, runs, combinations, table)
+import "holdout-transfer.lang" (files, printed)
+import "partial-reference.lang" (Citation)
+import "select-pair.lang" (Block, number)
+import "clarify-ask.lang" (byId)
+import "partial-freeze.lang" (compute)
+import "probe-freeze.lang" (Trace, Request, Check, program, trace)
+import "migration-input.lang" (output, inputLines)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "ticket-files.lang" (cancel, withText, fail, publishJSON, collect)
+
+def request : Request := fun (id : Text) => "inspect-origin group-{id}"
+def origin : Citation -> Text := option "held OldExport" (fun (p : Block) => "ready OldExport (oldExport paste{intToText (number p)})")
+def line : Prediction -> Text := fun (x : Prediction) => "({printed (first x)}, {origin (second x)})"
+def parse : Text -> Option Prediction := fun (s : Text) => fold (fun (p : Prediction) (rest : Option Prediction) => boolIf (textEq s (line p)) (some p) rest) none combinations
+def answer : Trace -> Run -> Option Record := fun (xs : Trace) (r : Run) => bind (bind (byId Text xs (name r)) parse) (fun (p : Prediction) => some (pair r p))
+def results : List Text -> Option (List Record) := fun (ls : List Text) => bind (trace request names ls) (fun (xs : Trace) => collect Run Record (answer xs) runs)
+def valid : Check := fun (ls : List Text) => option false (fun (_ : List Record) => true) (results ls)
+def sources : List Bytes := listAppend files [b"old-citation/field.rzk"]
+def derive : Mode -> Script ExitCode := compute request names "old-citation/queries.rzk" sources valid
+def plan : Entry := entryOf 2097152 0 (output (program request names)) cancel
+def nbe : Entry := entryOf 16777216 0 (derive defaultMode) cancel
+def classic : Entry := entryOf 16777216 0 (derive classicMode) cancel
+def save : Entry := entryOf 16777216 0 (withText "old-citation/answers.txt" (fun (s : Text) => option (fail "bad old citation trace") (fun (xs : List Record) => publishJSON (table xs)) (results (inputLines s)))) cancel
