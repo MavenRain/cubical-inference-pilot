@@ -1,0 +1,12 @@
+import "agreement-link.lang"
+import "notes-links.lang" (Sheet, Index)
+import "notes-reading.lang" (Pairing, reported, refused, unsure)
+import "config-bank.lang" (off, on)
+
+def v : Pairing := pair (reported [[pair on off]]) unsure
+def w : Pairing := pair (reported []) (reported [[pair off on]])
+def slotsToLetters : Index := [pair "01" "B", pair "02" "A"]
+def lettersToRuns : Index := [pair "A" "u8/a", pair "B" "u1/b"]
+def xs : Sheet := [pair "02" w, pair "01" v]
+def joined : Path (List (Option Sheet)) [link slotsToLetters lettersToRuns xs, link slotsToLetters lettersToRuns [pair "02" refused], link slotsToLetters [pair "C" "u1/b"] xs] [some [pair "u8/a" w, pair "u1/b" v], none, none] := refl
+def separate : Path Text (rename "#define trial-u8-a-local := check-u1-local-b") "#define second-trial-u8-a-local := second-check-u1-local-b" := refl

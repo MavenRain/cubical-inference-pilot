@@ -1,0 +1,16 @@
+import "notes-links.lang" (Index, Sheet, withIndex, assign)
+import "wording-order.lang" (slots, withOrder)
+import "notes-reading.lang" (Pairing, restore)
+import "notes-input.lang" (plan)
+import "reuse-sheet.lang" (readRow)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (withJson, fail, cancel)
+
+-- The two indexes are checked as bijections by withOrder and withIndex.
+def link : Index -> Index -> Sheet -> Option Sheet := fun (order ix : Index) (xs : Sheet) => bind (assign order xs) (assign ix)
+def read : Index -> Index -> Json -> Option Sheet := fun (order ix : Index) (j : Json) => bind (readRow Pairing restore slots j) (link order ix)
+def linked : (Sheet -> Script ExitCode) -> Script ExitCode := fun (go : Sheet -> Script ExitCode) => withOrder (fun (order : Index) => withIndex (fun (ix : Index) => withJson "agreement/readings.json" (fun (j : Json) => option (fail "missing second reading") go (read order ix j))))
+
+-- Only generated declarations use this namespace. Never edit comment text.
+def rename : Text -> Text := fun (s : Text) => textReplace "check-" "second-check-" (textReplace "trial-" "second-trial-" s)
+def freeze : Entry := entryOf 33554432 0 (linked (fun (xs : Sheet) => output (rename (plan xs)))) cancel
