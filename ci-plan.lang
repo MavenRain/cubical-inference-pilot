@@ -1,0 +1,22 @@
+import "agreement-plan.lang" (Comparison, Choices, Plan, original, again, kept, status, plan, choose, answers)
+import "agreement-proof.lang" (proofs)
+import "reuse-release.lang" (Predictions, report, readPredictions, methods)
+import "reuse-sheet.lang" (turns, Answers, withAnswers, writeRow)
+import "config-assert.lang" (cell)
+import "checking.lang" (objectOf, every)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (withJson, withText, publishJSON, fail, cancel)
+
+-- Reuse the two-reading gate with the archived trace in the second slot.
+def withPlan : (Plan -> Script ExitCode) -> Script ExitCode := fun (go : Plan -> Script ExitCode) => withJson "notes/predictions.json" (fun (j : Json) => withAnswers "notes/checked.json" (fun (a : Answers) => withAnswers "ci/checked.json" (fun (b : Answers) => option (fail "inconsistent nomination or answer table") go (bind (readPredictions turns j) (fun (ps : Predictions) => plan turns ps a b)))))
+
+def decision : Comparison -> Json := fun (x : Comparison) => objectOf [pair "source" (jsonText (first (original x))), pair "proposal" (cell (second (original x))), pair "trace" (cell (second (again x))), pair "confirmed" (cell (second (kept x))), pair "comparison" (jsonText (status x))]
+def decisions : Plan -> Json := writeRow Choices (methods Comparison decision)
+def alone : Entry := entryOf 33554432 0 (withPlan (answers again)) cancel
+def requireBoth : Entry := entryOf 33554432 0 (withPlan (answers kept)) cancel
+def compareAll : Entry := entryOf 33554432 0 (withPlan (fun (xs : Plan) => publishJSON (decisions xs))) cancel
+
+def matches : Plan -> Text -> Text -> Text -> Bool := fun (qs : Plan) (a b c : Text) => every [textEq a "{jsonPrint (report (choose again qs))}\n", textEq b "{jsonPrint (report (choose kept qs))}\n", textEq c "{jsonPrint (decisions qs)}\n"]
+def check : (Plan -> Script ExitCode) -> Plan -> Script ExitCode := fun (go : Plan -> Script ExitCode) (qs : Plan) => withText "ci/trace.json" (fun (a : Text) => withText "ci/predictions.json" (fun (b : Text) => withText "ci/decisions.json" (fun (c : Text) => boolIf (matches qs a b c) go (fun (_ : Plan) => fail "changed decisions") qs)))
+def frozen : (Plan -> Script ExitCode) -> Script ExitCode := fun (go : Plan -> Script ExitCode) => withPlan (check go)
+def prove : Entry := entryOf 67108864 0 (frozen (fun (qs : Plan) => output (proofs qs))) cancel

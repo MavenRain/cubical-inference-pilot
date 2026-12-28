@@ -1,0 +1,18 @@
+import "ci-plan.lang"
+import "agreement-plan.lang" (Comparison, Plan, choose, again, kept)
+import "reuse-release.lang" (Ticket, report)
+import "config-bank.lang" (on, off)
+import "config-assert.lang" (reused, rebuilt, cell)
+import "checking.lang" (objectOf)
+
+def x : Ticket := pair "q" (some (pair on reused))
+def y : Ticket := pair "q" (some (pair on rebuilt))
+def z : Ticket := pair "q" none
+def conflict : Comparison := pair x (pair y z)
+def query : Plan := [pair "turn" (pair conflict (pair (pair z (pair x z)) (pair x (pair x x))))]
+def log : Json := objectOf [pair "source" (jsonText "q"), pair "proposal" (cell (second x)), pair "trace" (cell (second y)), pair "confirmed" jsonNull, pair "comparison" (jsonText "different")]
+def labeled : Path Json (decision conflict) log := refl
+def a : Text := "{jsonPrint (report (choose again query))}\n"
+def b : Text := "{jsonPrint (report (choose kept query))}\n"
+def c : Text := "{jsonPrint (decisions query)}\n"
+def bound : Path (List Bool) [matches query a b c, matches query b a c, matches query b b c, matches query a a c, matches query a b ""] [true, false, false, false, false] := refl
