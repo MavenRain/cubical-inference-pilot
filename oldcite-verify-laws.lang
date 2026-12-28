@@ -1,0 +1,14 @@
+import "oldcite-verify.lang"
+import "migration-run.lang" (defaultMode, classicMode)
+
+def location : Bytes := b"old-citation/copy-upgraded.rzk.fail (line 3, column 1):"
+def incomplete : Bytes := b"Type Error:\ncannot unify term\n  old-citation group-B-single-label\nwith term\n  ready OldExport (oldExport paste3)\n"
+def conflictText : Bytes := bytesConcat incomplete location
+def which : Bytes := b"Checking #define copy-upgraded\n"
+def rejects : Path (List Bool) [rejected defaultMode copyUpgraded 1 conflictText which, rejected defaultMode copyUpgraded 0 conflictText which, rejected defaultMode copyUpgraded 1 incomplete which, rejected defaultMode copyUpgraded 1 conflictText b"", rejected defaultMode constantSource 1 conflictText which, rejected classicMode copyUpgraded 1 conflictText which, rejected defaultMode copyUpgraded 1 (bytesConcat conflictText b"PANIC!") which, rejected defaultMode copyUpgraded 1 conflictText (bytesConcat which b"PANIC!")] [true, false, false, false, false, false, false, false] := refl
+def summary : Bytes := b"Type Error:\ncannot unify term\n  paste2\nwith term\n  paste3\n"
+def swapped : Bytes := b"Type Error:\ncannot unify term\n  paste3\nwith term\n  paste2\n"
+def modesDiffer : Path (List Bool) [rejected classicMode copyUpgraded 1 (bytesConcat summary location) which, rejected classicMode copyUpgraded 1 (bytesConcat swapped location) which, rejected defaultMode copyUpgraded 1 (bytesConcat summary location) which] [true, false, false] := refl
+def badName : Bytes := b"Type Error:\nduplicate top-level definition\n  copy-upgraded"
+def wrongError : Path Bool (rejected defaultMode copyUpgraded 1 (bytesConcat badName location) which) false := refl
+def sizes : Path (Prod Nat (Prod Nat Int)) (pair (listLen checks) (pair (listLen modes) faultCount)) (pair 9 (pair 2 18)) := refl

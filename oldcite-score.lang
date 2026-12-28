@@ -1,0 +1,47 @@
+import "oldcite-grade.lang" (Row, Review, Graded, withReview, policy, samePolicy, address, wanted, values, checked, direct, previous)
+import "grouped-ask.lang" (Policy, singleOnly, allowList)
+import "clarify-outcome.lang" (Outcome, outcome, verdict, is, unsafe, right, released, withheld, missed, premature, incorrect)
+import "partial-reference.lang" (Citation, advice, citation)
+import "partial-transfer.lang" (Answer, variants)
+import "partial-facts.lang" (sameBlock)
+import "migration-baseline.lang" (destination)
+import "select-pair.lang" (Block)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (publishJSON, cancel)
+import "checking.lang" (objectOf, every)
+
+def Method : Type 0 := Graded -> Citation
+def Gate : Type 0 := Prod (Prod Int Int) (Prod Int (Prod Int Int))
+
+def path : Method := fun (g : Graded) => second (checked (first g))
+def lookup : Method := fun (g : Graded) => second (values (first g))
+def enumerate : Method := fun (g : Graded) => direct (first g)
+def ceiling : Method := fun (g : Graded) => second g
+def classify : Citation -> Citation -> Outcome := outcome Block sameBlock
+def mark : Method -> Graded -> Outcome := fun (m : Method) (g : Graded) => classify (wanted (first g)) (m g)
+def count : (Graded -> Bool) -> Review -> Int := fun (ok : Graded -> Bool) (xs : Review) => natToInt (listLen (filter ok xs))
+def total : Method -> (Outcome -> Bool) -> Review -> Int := fun (m : Method) (ok : Outcome -> Bool) => count (fun (g : Graded) => ok (mark m g))
+def recovery : Graded -> Bool := fun (g : Graded) => boolAnd (is released (mark path g)) (is missed (mark ceiling g))
+def disagreement : Graded -> Bool := fun (g : Graded) => boolNot (right (classify (path g) (enumerate g)))
+def columnChange : Graded -> Bool := fun (g : Graded) => boolNot (textEq (destination (first (previous (first g)))) (destination (first (first (checked (first g))))))
+def citationChange : Graded -> Bool := fun (g : Graded) => boolNot (right (classify (second (previous (first g))) (second (first (checked (first g))))))
+def counts : Int -> Int -> Int -> Int -> Int -> Gate := fun (gains errors columns upgraded differences : Int) => pair (pair gains errors) (pair columns (pair upgraded differences))
+def measure : Review -> Gate := fun (xs : Review) => counts (count recovery xs) (total path unsafe xs) (count columnChange xs) (count citationChange xs) (count disagreement xs)
+def passes : Gate -> Bool := fun (t : Gate) => every [intLt 0 (first (first t)), intEq 0 (second (first t)), intEq 0 (first (second t)), intEq 0 (first (second (second t))), intEq 0 (second (second (second t)))]
+
+def metrics : Method -> Review -> Json := fun (m : Method) (xs : Review) => objectOf [pair "correct" (jsonInt (total m right xs)), pair "correctCitations" (jsonInt (total m (is released) xs)), pair "correctHolds" (jsonInt (total m (is withheld) xs)), pair "missed" (jsonInt (total m (is missed) xs)), pair "falseReleases" (jsonInt (total m unsafe xs)), pair "premature" (jsonInt (total m (is premature) xs)), pair "wrongValue" (jsonInt (total m (is incorrect) xs))]
+def gate : Gate -> Json := fun (g : Gate) => objectOf [pair "recoveredBeyondDisplay" (jsonInt (first (first g))), pair "falseReleases" (jsonInt (second (first g))), pair "changedColumns" (jsonInt (first (second g))), pair "changedUpgradedCitations" (jsonInt (first (second (second g)))), pair "enumerationDisagreements" (jsonInt (second (second (second g)))), pair "passed" (jsonBool (passes g))]
+def key : Graded -> Text := fun (g : Graded) => address (first g)
+def wantedId : Graded -> Json := fun (g : Graded) => citation (wanted (first g))
+def sameAnswer : Answer -> Graded -> Bool := fun (v : Answer) (g : Graded) => textEq (jsonPrint (advice v)) (jsonPrint (advice (previous (first g))))
+def describe : Answer -> Graded -> Review -> Json := fun (v : Answer) (g : Graded) (xs : Review) => objectOf [pair "previous" (advice v), pair "safeUpperBound" (citation (ceiling g)), pair "rows" (objectOf (project Graded (Prod Text Json) (fun (t : Graded) => pair (key t) (wantedId t)) xs))]
+def addClass : Answer -> Review -> List Json -> List Json := fun (v : Answer) (xs : Review) (rest : List Json) => option rest (fun (g : Graded) => cons (describe v g xs) rest) (listGet xs 0)
+def classes : Review -> Json := fun (xs : Review) => jsonArray (fold (fun (v : Answer) (rest : List Json) => addClass v (filter (sameAnswer v) xs) rest) nil variants)
+def byPolicy : Review -> Json := fun (xs : Review) => objectOf [pair "trials" (jsonInt (natToInt (listLen xs))), pair "checked" (metrics path xs), pair "enumerated" (metrics enumerate xs), pair "valuesOnly" (metrics lookup xs), pair "safeUpperBound" (metrics ceiling xs), pair "classes" (classes xs), pair "decision" (gate (measure xs))]
+def report : Review -> Review -> Json := fun (a b : Review) => objectOf [pair "single" (byPolicy a), pair "extended" (byPolicy b), pair "passed" (jsonBool (boolAnd (passes (measure a)) (passes (measure b))))]
+def policyRows : Policy -> Review -> Review := fun (m : Policy) (xs : Review) => filter (fun (g : Graded) => samePolicy m (first g)) xs
+def overall : Review -> Script ExitCode := fun (xs : Review) => publishJSON (report (policyRows singleOnly xs) (policyRows allowList xs))
+def result : Method -> Graded -> Json := fun (m : Method) (g : Graded) => objectOf [pair "old" (citation (m g)), pair "outcome" (jsonText (verdict (mark m g)))]
+def item : Graded -> Prod Text Json := fun (g : Graded) => pair (key g) (objectOf [pair "expectedOld" (wantedId g), pair "previous" (advice (previous (first g))), pair "afterExtension" (advice (first (checked (first g)))), pair "checked" (result path g), pair "enumerated" (result enumerate g), pair "valuesOnly" (result lookup g), pair "safeUpperBound" (result ceiling g), pair "recoveredBeyondDisplay" (jsonBool (recovery g))])
+def details : Entry := entryOf 33554432 0 (withReview (fun (xs : Review) => publishJSON (objectOf (project Graded (Prod Text Json) item xs)))) cancel
+def score : Entry := entryOf 33554432 0 (withReview overall) cancel

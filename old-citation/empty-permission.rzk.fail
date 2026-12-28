@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define empty-permission : old-citation group-H-single-label =_{Checked OldExport} ready OldExport (oldExport paste1) := refl

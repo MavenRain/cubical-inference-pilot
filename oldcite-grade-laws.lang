@@ -1,0 +1,21 @@
+import "oldcite-grade.lang"
+import "oldcite-layout.lang" (Prediction)
+import "grouped-ask.lang" (Policy, singleOnly, allowList)
+import "partial-reference.lang" (Citation)
+import "partial-transfer.lang" (Answer)
+import "select-pair.lang" (one, two, three, idArray, p12, p13, p23)
+import "migration-baseline.lang" (leftSlot)
+import "update-sequence.lang" (label, before)
+
+def raw : Json -> Option Citation := reference
+def coordinates : Path (List (Option Citation)) [raw (jsonArray []), raw (jsonArray [idArray p12, idArray p13]), raw (jsonArray [idArray p13, idArray p23]), raw (jsonArray [idArray p23]), raw (jsonArray [idArray p12, idArray p12]), raw (jsonArray [jsonArray []]), raw (jsonArray [jsonArray [jsonInt 1, jsonInt 1]]), raw jsonNull] [some none, some (some one), some none, some (some two), none, none, none, none] := refl
+def view : Answer := pair (some leftSlot) (some three)
+def row : Text -> Policy -> Answer -> Citation -> Row := fun (id : Text) (m : Policy) (v : Answer) (c : Citation) => pair (pair (pair id label) m) (pair c (pair (pair v none) (pair (pair v c) c)))
+def a : Row := row "A" singleOnly view (some one)
+def b : Row := row "B" singleOnly view (some two)
+def c : Row := row "C" singleOnly view none
+def d : Row := row "D" allowList view (some three)
+def e : Row := row "E" singleOnly (pair none none) (some three)
+def f : Row := row "F" singleOnly view (some one)
+def safe : Path (List Citation) [bound [a, b, d, e] a, bound [a, c] a, bound [a, c] c, bound [a, f, d, e] a, bound [a, b, d, e] d, bound [a, b, d, e] e, bound [] a] [none, none, none, some one, some three, some three, none] := refl
+def aliases : Path (List Text) (classIds [a, b, c, d, e, f] b) ["A-single-label", "B-single-label", "C-single-label", "F-single-label"] := refl

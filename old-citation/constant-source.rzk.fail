@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define constant-source : old-citation group-B-extended-label =_{Checked OldExport} old-citation group-G-extended-label := refl
