@@ -1,0 +1,27 @@
+import "holdout-reference.lang"
+import "clarify-reference.lang" (KeyRow, Reference)
+import "partial-facts.lang" (facts)
+import "partial-reference.lang" (Advice, Assignment)
+import "select-catalog.lang" (Catalog)
+import "probe-source.lang" (Paste)
+import "select-pair.lang" (one, two, three)
+import "migration-baseline.lang" (leftSlot, rightSlot)
+import "update-sequence.lang" (before, label, corrected)
+
+def same : Paste := pair (pair 8 (pair "mango" "slate")) (pair 9 (pair "slate" "mango"))
+def flipped : Paste := pair (pair 22 (pair "slate" "mango")) (pair 23 (pair "mango" "slate"))
+def example : Catalog := pair same (pair same flipped)
+def a13 : Assignment := pair one (pair three two)
+def a31 : Assignment := pair three (pair one two)
+def blocked : Advice := pair none none
+def move : Advice := pair (some leftSlot) none
+def toThird : Advice := pair (some leftSlot) (some three)
+def clash : KeyRow := pair (some three) (facts none none (some two))
+def different : KeyRow := pair (some one) (facts none none (some two))
+def repeat : KeyRow := pair none (facts none none (some two))
+def paused : Reference := pair (pair (some three) [a13, a31]) blocked
+def resolved : Reference := pair (pair none [a13]) toThird
+def separate : Path (List Reference) [expect example clash before, expect example clash label, expect example clash corrected, expect example different corrected, expect example repeat before, expect example repeat label] [paused, paused, resolved, pair (pair (some one) [a13, a31]) blocked, pair (pair none [a13, a31]) move, resolved] := refl
+def other : KeyRow := pair none (facts (some one) (some two) none)
+def noneKnown : KeyRow := pair none (facts none none none)
+def constraint : Path (List Advice) [second (expect example other before), second (expect example other label), second (expect example other corrected), second (expect example noneKnown before), second (expect example noneKnown label)] [pair (some rightSlot) (some two), blocked, blocked, blocked, toThird] := refl

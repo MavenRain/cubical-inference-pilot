@@ -1,0 +1,9 @@
+#lang rzk-1
+
+-- Both notices concern Paste 3. Only the second retracts an old-run label.
+#define announcement : Notice := labelUpgrade paste3
+#define amendment : Notice := correctOldToUpgrade paste3
+
+#define stage-before (h : History) : History := h
+#define stage-label (h : History) : History := advance (stage-before h) announcement
+#define stage-corrected (h : History) : History := advance (stage-label h) amendment

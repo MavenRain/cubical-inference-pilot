@@ -1,0 +1,21 @@
+import "dispute-reference.lang" (Gold, Expected, Key, gold, row, noFacts, old, upgrade)
+import "partial-facts.lang" (Facts, facts)
+import "select-pair.lang" (Block, one, two, three)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+import "ticket-files.lang" (publishJSON, cancel)
+
+-- Per-comment roles and the independent constraints left by a dispute.
+def aside : Block -> Facts := fun (b : Block) => facts none none (some b)
+def a : Gold := gold (aside two) (aside two) none (aside two)
+def b : Gold := gold (old two) (aside one) none (facts (some two) none (some one))
+def c : Gold := gold (upgrade one) (old one) (some one) noFacts
+def d : Gold := gold noFacts noFacts none noFacts
+def e : Gold := gold (facts (some three) none (some two)) (upgrade three) (some three) (aside two)
+def f : Gold := gold (aside one) (aside one) none (aside one)
+def g : Gold := gold noFacts (old one) none (old one)
+def h : Gold := gold (old one) (upgrade two) none (facts (some one) (some two) none)
+def labels : Key := [pair "A" a, pair "B" b, pair "C" c, pair "D" d, pair "E" e, pair "F" f, pair "G" g, pair "H" h]
+def lookup : Text -> Option Gold := fun (id : Text) => fold (fun (r : Expected) (rest : Option Gold) => boolIf (textEq id (first r)) (some (second r)) rest) none labels
+def table : Json := objectOf (project Expected (Prod Text Json) row labels)
+def key : Entry := entryOf 524288 0 (publishJSON table) cancel

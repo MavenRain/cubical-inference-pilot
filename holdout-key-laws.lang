@@ -1,0 +1,15 @@
+import "holdout-key.lang"
+import "dispute-reference.lang" (Gold, noFacts, old, upgrade, target, independent)
+import "partial-facts.lang" (Known, Facts, facts)
+import "select-pair.lang" (one, two, three)
+import "clarify-reference.lang" (KeyRow)
+import "clarify-reply.lang" (truth)
+import "clarify-fork.lang" (earlier, later)
+import "ground-link.lang" (oldRun, upgradeRun, unrelatedRun)
+import "checking.lang" (fieldAt)
+
+def disputed : Text -> Option KeyRow := fun (id : Text) => bind (lookup id) (fun (g : Gold) => some (pair (target g) (independent g)))
+def apart : Path (List (Option KeyRow)) [disputed "C", disputed "E", disputed "X"] [some (pair (some one) noFacts), some (pair (some three) (facts none none (some two))), none] := refl
+def repeated : Path (Prod (Option Gold) (Option Gold)) (pair (lookup "A") (lookup "F")) (pair (some (pair (pair (facts none none (some two)) (facts none none (some two))) (pair none (facts none none (some two))))) (some (pair (pair (facts none none (some one)) (facts none none (some one))) (pair none (facts none none (some one)))))) := refl
+def card : Json := fieldAt table "E"
+def scoped : Path (List (Option Bool)) [truth card (pair earlier (pair oldRun three)), truth card (pair earlier (pair upgradeRun three)), truth card (pair earlier (pair unrelatedRun two)), truth card (pair later (pair upgradeRun three)), truth card (pair later (pair unrelatedRun two))] [some true, some false, some true, some true, some false] := refl

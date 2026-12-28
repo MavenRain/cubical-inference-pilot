@@ -1,0 +1,19 @@
+import "holdout-reference.lang" (withCatalog)
+import "select-catalog.lang" (Catalog, parseIssue, table)
+import "select-evidence.lang" (lookupTable)
+import "partial-freeze.lang" (compute, names, traceOK)
+import "probe-freeze.lang" (core, Archive, ask, orders, saved)
+import "ticket-files.lang" (cancel, fail, publishJSON, withText)
+import "migration-input.lang" (inputLines, output)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+
+def parse : Text -> Option Catalog := parseIssue
+def catalog : Entry := entryOf 262144 0 (withText "holdout/thread.md" (fun (s : Text) => option (fail "holdout pastes") (fun (c : Catalog) => publishJSON (table c)) (parse s))) cancel
+def bank : Entry := entryOf 524288 0 (withCatalog (fun (c : Catalog) => output (lookupTable c))) cancel
+
+-- Reuse the prior order plan with the readings from this issue.
+def inference : List Bytes := listAppend core [b"probes/inference.rzk", b"selection/selection.rzk", b"holdout/bank.rzk", b"partial/readings.rzk"]
+def derive : Mode -> Script ExitCode := compute ask names "partial/plan.rzk" inference traceOK
+def nbe : Entry := entryOf 2097152 0 (derive defaultMode) cancel
+def classic : Entry := entryOf 2097152 0 (derive classicMode) cancel
+def save : Entry := entryOf 131072 0 (withText "holdout/orders.txt" (fun (s : Text) => option (fail "role order trace") (fun (xs : Archive) => output (saved xs)) (orders names (inputLines s)))) cancel
