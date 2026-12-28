@@ -1,0 +1,96 @@
+Computing NF for check-u1-local-h
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u1-local-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u1-local-b
+ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt)
+Computing NF for check-u1-remote-h
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u1-remote-a
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for check-u1-remote-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u2-local-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u2-local-c
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u2-local-d
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for check-u2-remote-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u2-remote-c
+ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt)
+Computing NF for check-u2-remote-d
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u3-local-e
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u3-local-h
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for check-u3-local-c
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for check-u3-remote-e
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u3-remote-h
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u3-remote-c
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u4-local-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u4-local-d
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u4-local-g
+ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt)
+Computing NF for check-u4-remote-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u4-remote-d
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u4-remote-g
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u5-local-f
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u5-local-h
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u5-local-e
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u5-remote-f
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u5-remote-h
+ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt)
+Computing NF for check-u5-remote-e
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u6-local-f
+ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt)
+Computing NF for check-u6-local-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u6-local-c
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u6-remote-f
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u6-remote-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u6-remote-c
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u7-local-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u7-local-g
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u7-local-d
+ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt)
+Computing NF for check-u7-remote-a
+ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt)
+Computing NF for check-u7-remote-g
+ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt)
+Computing NF for check-u7-remote-d
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u8-local-g
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for check-u8-local-e
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u8-local-h
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for check-u8-remote-g
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u8-remote-e
+held (Σ (setting : NewSetting), Expect)
+Computing NF for check-u8-remote-h
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
