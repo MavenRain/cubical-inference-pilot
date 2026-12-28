@@ -1,0 +1,9 @@
+import "reuse-vectors.lang"
+import "reuse-bank.lang" (Corpus, corpus, embedding)
+import "bench-sim.lang" (Shape)
+import "contrast-cosine.lang" (sealFor)
+
+def changed : Corpus := pair [] (second corpus)
+def requestLaw : Path (List (Option Shape)) [layout corpus (embedding corpus), layout corpus (embedding changed), layout corpus jsonNull] [some (pair 8 8), none, none] := refl
+def signature : Json := sealFor b"request" b"reply"
+def locked : Path (List (Option Shape)) [bound corpus (embedding corpus) b"request" b"reply" signature, bound corpus (embedding corpus) b"other" b"reply" signature, bound corpus (embedding changed) b"request" b"reply" signature, bound corpus (embedding corpus) b"request" b"other" signature] [some (pair 8 8), none, none, none] := refl
