@@ -111,6 +111,7 @@ take the recorded directions as inputs. Accuracy against the manual
 [key](../reuse/expected.json) is a separate measurement.
 
 This single offline diagnostic passed its [own rule](PROTOCOL.md).
-It used no new model calls or tuning after the freeze. It cannot establish
-safe automatic release on unfamiliar reports. The [roadmap](../ROADMAP.md#current-experiment)
-specifies one test of that limitation.
+It used no new model calls or tuning after the freeze. In the
+[second writing test](../wording/README.md), the unchanged rule lost
+all previously correct reuses. The [roadmap](../ROADMAP.md#current-experiment)
+records the next test.
