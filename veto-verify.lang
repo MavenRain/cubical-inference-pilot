@@ -1,0 +1,31 @@
+import "config-verify.lang" (modes)
+import "stated-verify.lang" (Fault, mismatch, reason)
+import "migration-verify.lang" (checkFiles)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-run.lang" (Mode, modeName)
+import "ticket-files.lang" (publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def misread : Fault := pair "keep-misread" (pair (pair "veto-u1-local-checked" "check-u1-local-b") (pair "held" "ready (Current Expect)"))
+def dispute : Fault := pair "ignore-conflict" (pair (pair "veto-u8-local-ordinary" "check-u8-local-h") (pair "held" "ready (Current Expect)"))
+def borrow : Fault := pair "borrow-other-choice" (pair (pair "veto-u7-local-cosine" "veto-u7-local-checked") (pair "held" "ready (Current Expect)"))
+def overrule : Fault := pair "replace-setting" (pair (pair "veto-u8-remote-cosine" "ready (Current Expect) (newOff, reused)") (pair "held" "ready (Current Expect)"))
+def invent : Fault := pair "revive-hold" (pair (pair "veto-u5-local-checked" "ready (Current Expect) (newOn, reused)") (pair "held" "ready (Current Expect)"))
+def copied : Fault := pair "lose-reversal" (pair (pair "veto-u2-remote-checked" "ready (Current Expect) (newOff, rebuilt)") (pair "newOn" "newOff"))
+def lostField : Fault := pair "replace-payload" (pair (pair "veto-u1-remote-ordinary" "ready (Current Expect) (newOn, rebuilt)") (pair "reused" "rebuilt"))
+def lostItem : Fault := pair "lose-supported" (pair (pair "veto-u1-remote-cosine" "held (Current Expect)") (pair "ready (Current Expect)" "held"))
+def faults : List Fault := [misread, dispute, borrow, overrule, invent, copied, lostField, lostItem]
+
+-- Match the particular failure, its source, and both diagnostic streams.
+def conflict : Mode -> Fault -> Text -> Bool := fun (m : Mode) (f : Fault) (s : Text) => every [contains "Type Error:" s, contains (reason (mismatch m f)) s, contains "veto/{first f}.rzk.fail (line 3," s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (m : Mode) (f : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict m f (asString out), contains "Checking #define {first f}\n" (asString err), boolNot (contains "PANIC!" (asString err))]
+def inputs : List Bytes := [b"migrations/view.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk", b"partial/family.rzk", b"stated/plan.rzk", b"updates/history.rzk", b"holdout/saved.rzk", b"partial/agreement.rzk", b"partial/transport.rzk", b"clarification/consensus.rzk", b"holdout/assertion.rzk", b"old-citation/field.rzk", b"config/agreement.rzk", b"config/csv.rzk", b"clarification/unanimity.rzk", b"config/mapping.rzk", b"config/transport.rzk", b"config/transport-laws.rzk", b"config/soundness.rzk", b"config/completeness.rzk", b"reuse/profile.rzk", b"veto/gate.rzk", b"veto/gate-laws.rzk", b"veto/soundness.rzk", b"notes/frozen.rzk", b"notes/candidates.rzk", b"veto/directions.rzk", b"veto/cases.rzk"]
+def negative : Mode -> Fault -> KeepGoing -> KeepGoing := fun (m : Mode) (f : Fault) => checkFiles (asString (modeName m)) (first f) (listAppend inputs [textToBytes "veto/{first f}.rzk.fail"]) (rejected m f)
+def checkMode : Mode -> KeepGoing -> KeepGoing := fun (m : Mode) (k : KeepGoing) => checkFiles (asString (modeName m)) "direction proofs" inputs accepted (fold (negative m) k faults)
+
+-- Recreate the anonymous evidence before joining choices or scoring.
+def checks : List Replay := [pair "veto-mask.lang" (pair "anonymous" "veto/texts.json"), pair "veto-archive.lang" (pair "freeze" "veto/evidence.json"), pair "veto-proof.lang" (pair "directions" "veto/directions.rzk"), pair "veto-gate.lang" (pair "predict" "veto/predictions.json"), pair "veto-gate.lang" (pair "audit" "veto/decisions.json"), pair "veto-proof.lang" (pair "prove" "veto/cases.rzk"), pair "veto-score.lang" (pair "score" "veto/results.json"), pair "veto-score.lang" (pair "details" "veto/details.json")]
+def faultCount : Int := intMul (natToInt (listLen modes)) (natToInt (listLen faults))
+def report : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen checks))), pair "proofRuns" (jsonInt (natToInt (listLen modes))), pair "corruptionsRejected" (jsonInt faultCount)])
+def verify : Entry := entryOf 67108864 0 (fold rebuild (fold checkMode report modes) checks unit) cancel

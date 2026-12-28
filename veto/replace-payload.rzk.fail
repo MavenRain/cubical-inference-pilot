@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define replace-payload : veto-u1-remote-ordinary =_{Checked (Current Expect)} ready (Current Expect) (newOn , rebuilt) := refl

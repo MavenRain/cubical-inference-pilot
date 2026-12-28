@@ -1,0 +1,11 @@
+import "veto-verify.lang"
+import "migration-run.lang" (defaultMode, classicMode)
+import "config-verify.lang" (modes)
+
+def location : Bytes := b"veto/keep-misread.rzk.fail (line 3, column 1):"
+def issue : Bytes := bytesConcat b"Type Error:\ncannot unify term\n  veto-u1-local-checked\nwith term\n  check-u1-local-b\n" location
+def reduced : Bytes := bytesConcat b"Type Error:\ncannot unify term\n  held\nwith term\n  ready (Current Expect)\n" location
+def wrong : Bytes := bytesConcat b"Type Error:\nundefined variable: veto-u1-local-checked\n" location
+def which : Bytes := b"Checking #define keep-misread\n"
+def rejects : Path (List Bool) [rejected defaultMode misread 1 issue which, rejected classicMode misread 1 reduced which, rejected defaultMode misread 0 issue which, rejected defaultMode misread 2 issue which, rejected defaultMode misread 1 issue b"", rejected defaultMode misread 1 wrong which, rejected defaultMode misread 1 reduced which, rejected classicMode misread 1 issue which, rejected classicMode dispute 1 reduced which, rejected defaultMode misread 1 (bytesConcat issue b"PANIC!") which, rejected defaultMode misread 1 issue (bytesConcat which b"PANIC!")] [true, true, false, false, false, false, false, false, false, false, false] := refl
+def coverage : Path (Prod Nat (Prod Nat Int)) (pair (listLen checks) (pair (listLen modes) faultCount)) (pair 8 (pair 2 16)) := refl
