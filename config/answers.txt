@@ -1,0 +1,86 @@
+Computing NF for check-flag rebuilt reused trial-empty
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-s0
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-s1
+(ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOn, reused))
+Computing NF for check-flag rebuilt reused trial-s2
+(ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOff, reused))
+Computing NF for check-flag rebuilt reused trial-s3
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-s4
+(ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOn, reused))
+Computing NF for check-flag rebuilt reused trial-s5
+(ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOff, reused))
+Computing NF for check-flag rebuilt reused trial-p00
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p01
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p02
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p03
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p04
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p05
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p10
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p11
+(ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOn, reused))
+Computing NF for check-flag rebuilt reused trial-p12
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p13
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p14
+(ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOn, reused))
+Computing NF for check-flag rebuilt reused trial-p15
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p20
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p21
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p22
+(ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOff, reused))
+Computing NF for check-flag rebuilt reused trial-p23
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p24
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p25
+(ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOff, reused))
+Computing NF for check-flag rebuilt reused trial-p30
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p31
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p32
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p33
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p34
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p35
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p40
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p41
+(ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOn, reused))
+Computing NF for check-flag rebuilt reused trial-p42
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p43
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p44
+(ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOn, reused))
+Computing NF for check-flag rebuilt reused trial-p45
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p50
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p51
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p52
+(ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOff, reused))
+Computing NF for check-flag rebuilt reused trial-p53
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p54
+(held (Σ (setting : NewSetting), Expect), held (Σ (setting : NewSetting), Expect))
+Computing NF for check-flag rebuilt reused trial-p55
+(ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt), ready (Σ (setting : NewSetting), Expect) (newOff, reused))
