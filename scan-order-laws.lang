@@ -1,0 +1,19 @@
+import "scan-order.lang"
+import "reuse-sheet.lang" (Row)
+import "reuse-order.lang" (Similarity)
+import "reuse-release.lang" (Results)
+import "config-bank.lang" (on, off)
+import "config-assert.lang" (Answer, rebuilt, reused)
+
+def ids : List Text := ["b", "a", "c"]
+def scores : Row Similarity := [pair "a" 4, pair "b" 4, pair "c" 9]
+def yes : Answer := some (pair on reused)
+def alt : Answer := some (pair off rebuilt)
+def proposed : Row Answer := [pair "c" none, pair "a" yes, pair "b" alt]
+def same : Row Answer := [pair "b" yes, pair "a" alt, pair "c" none]
+def high : Order := pair "c" (pair "b" "a")
+def guided : Order := pair "b" (pair "a" "c")
+def ranked : Path (List (Option Order)) [sort scores none ids, sort scores (some proposed) ids, sort scores (some same) ids, sort scores (some [pair "c" none, pair "a" none, pair "b" none]) ids, sort scores none ["a", "b", "a"], sort scores none ["b", "a"], sort scores none ["a", "c", "d"], sort scores (some [pair "c" none, pair "b" yes]) ids, sort (cons (pair "c" 1) scores) none ids] [some high, some guided, some guided, some high, none, none, none, none, none] := refl
+def old : Text -> Text -> Text -> Results := fun (a b c : Text) => pair (pair a none) (pair (pair b yes) (pair c yes))
+def stable : Results -> Bool := fun (x : Results) => pinned x (pair high guided)
+def nominees : Path (List Bool) [stable (old "c" "b" "b"), stable (old "a" "b" "b"), stable (old "c" "a" "b"), stable (old "c" "b" "a")] [true, false, false, false] := refl

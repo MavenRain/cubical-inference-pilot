@@ -1,0 +1,28 @@
+import "scan-scores.lang" (align)
+import "reuse-order.lang" (Similarity, Scores, Eligibility, select)
+import "reuse-sheet.lang" (Row, Turn, turns, target, turnId, sources, resolve, single, writeRow, Answers, withAnswers)
+import "reuse-release.lang" (Results, Predictions, readPredictions)
+import "reuse-bank.lang" (corpus, identifiers, targets)
+import "config-assert.lang" (Answer)
+import "frame-route.lang" (unique)
+import "checking.lang" (every, objectOf)
+import "ticket-files.lang" (collect, withJson, publishJSON, fail, cancel)
+
+def Order : Type 0 := Prod Text (Prod Text Text)
+def Orders : Type 0 := Prod Order Order
+def Schedule : Type 0 := Row Orders
+
+-- Select in the original pool order at every step. Removing a winner
+-- leaves the tie order of all remaining candidates unchanged.
+def without : Text -> List Text -> List Text := fun (k : Text) (xs : List Text) => fold (fun (x : Text) (rest : List Text) => boolIf (textEq x k) rest (cons x rest)) nil xs
+def sort : Row Similarity -> Eligibility -> List Text -> Option Order := fun (ss : Row Similarity) (e : Eligibility) (ids : List Text) => boolIf (unique ids) (bind (select ss e ids) (fun (a : Text) => bind (select ss e (without a ids)) (fun (b : Text) => bind (single Text (without b (without a ids))) (fun (c : Text) => some (pair a (pair b c)))))) none
+def pinned : Results -> Orders -> Bool := fun (xs : Results) (p : Orders) => every [textEq (first (first xs)) (first (first p)), textEq (first (first (second xs))) (first (second p)), textEq (first (second (second xs))) (first (second p))]
+def both : Row Similarity -> Row Answer -> List Text -> Option Orders := fun (s : Row Similarity) (p : Row Answer) (ids : List Text) => bind (sort s none ids) (fun (a : Order) => bind (sort s (some p) ids) (fun (b : Order) => some (pair a b)))
+def arrange : Scores -> Answers -> Predictions -> Turn -> Option (Prod Text Orders) := fun (ss : Scores) (as1 : Answers) (old : Predictions) (t : Turn) => bind (resolve (Row Similarity) ss (target t)) (fun (s : Row Similarity) => bind (resolve (Row Answer) as1 (turnId t)) (fun (p : Row Answer) => bind (both s p (sources t)) (fun (os : Orders) => bind (resolve Results old (turnId t)) (fun (x : Results) => boolIf (pinned x os) (some (pair (turnId t) os)) none))))
+def members : Order -> List Text := fun (r : Order) => ([first r, first (second r), second (second r)])
+def order : Order -> Json := fun (r : Order) => jsonArray [jsonText (first r), jsonText (first (second r)), jsonText (second (second r))]
+def encode : Orders -> Json := fun (os : Orders) => objectOf [pair "cosine" (order (first os)), pair "model" (order (second os))]
+def serialize : Schedule -> Json := writeRow Orders encode
+def lock : Scores -> Answers -> Predictions -> Option Schedule := fun (ss : Scores) (as1 : Answers) (old : Predictions) => collect Turn (Prod Text Orders) (arrange ss as1 old) turns
+def freeze : Scores -> Answers -> Script ExitCode := fun (ss : Scores) (as1 : Answers) => withJson "notes/predictions.json" (fun (j : Json) => option (fail "pool or original nominee mismatch") (fun (xs : Schedule) => publishJSON (serialize xs)) (bind (readPredictions turns j) (lock ss as1)))
+def build : Entry := entryOf 33554432 0 (withJson "reuse/cosines.json" (fun (j : Json) => option (fail "invalid saved similarities") (fun (ss : Scores) => withAnswers "notes/checked.json" (freeze ss)) (align (identifiers (first corpus)) (identifiers (targets corpus)) j))) cancel

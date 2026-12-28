@@ -1,0 +1,14 @@
+import "reuse-order.lang" (Scores, Similarity)
+import "reuse-sheet.lang" (Row)
+import "frame-route.lang" (unique)
+
+def Reader : Type 0 -> Type 0 := fun (A : Type 0) => Int -> Option (Row A)
+
+-- The benchmark stores signed billionths in document order. Keep this
+-- reader independent of the live embedding and vector generation stack.
+def validScore : Similarity -> Bool := fun (s : Similarity) => boolAnd (intLe (intSub 0 1000000000) s) (intLe s 1000000000)
+def score : Json -> Option Similarity := fun (j : Json) => bind (jsonAsInt j) (fun (s : Similarity) => boolIf (validScore s) (some s) none)
+def assign : (A : Type 0) -> (Json -> Option A) -> List Json -> Text -> Reader A -> Reader A := fun (A : Type 0) (parse : Json -> Option A) (vs : List Json) (id : Text) (rest : Reader A) (i : Int) => bind (intToNat i) (fun (n : Nat) => bind (listGet vs n) (fun (j : Json) => bind (parse j) (fun (v : A) => bind (rest (intAdd i 1)) (fun (xs : Row A) => some (cons (pair id v) xs)))))
+def finish : (A : Type 0) -> List Json -> Reader A := fun (A : Type 0) (vs : List Json) (i : Int) => boolIf (intEq i (natToInt (listLen vs))) (some nil) none
+def named : (A : Type 0) -> (Json -> Option A) -> List Text -> Json -> Option (Row A) := fun (A : Type 0) (parse : Json -> Option A) (ids : List Text) (j : Json) => boolIf (unique ids) (bind (jsonAsArray j) (fun (vs : List Json) => fold (assign A parse vs) (finish A vs) ids 0)) none
+def align : List Text -> List Text -> Json -> Option Scores := fun (docs : List Text) => named (Row Similarity) (named Similarity score docs)
