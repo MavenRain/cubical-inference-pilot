@@ -1,0 +1,89 @@
+#lang rzk-1
+
+-- Recover an equality of paste IDs from an affirmative comparison.
+#define old-sound : sound OldExport Paste old-id same-old :=
+  \ a b -> paste-sound (old-id a) (old-id b)
+#define cites-old (z : Paste) : Checked OldExport -> U := shows OldExport Paste old-id z
+#define every-source (z : Paste) (hs : Alternatives)
+  : cites-old z (old-citation hs) ->
+    every-history (\ h -> cites-old z (source-in h)) hs :=
+  shared-means-every OldExport Paste old-id z same-old old-sound source-in hs
+
+-- List the candidates in their original direction for induction. A
+-- retained route must have a checked migration from the cited paste.
+#data SourceList := endSources | addSource (p : Paste) (c : Candidate) (rest : SourceList)
+#define sources-of : Family -> SourceList :=
+  rec-Family SourceList (\ a b c d e f ->
+    addSource paste1 a (addSource paste1 b (addSource paste2 c
+      (addSource paste2 d (addSource paste3 e (addSource paste3 f endSources))))))
+#define weigh : SourceList -> Ballot OldExport :=
+  rec-SourceList (Ballot OldExport) (vacant OldExport)
+    (\ p c _ b -> consider OldExport same-old at-source p c b)
+#define matches-tally (f : Family)
+  : weigh (sources-of f) =_{Ballot OldExport} tally-old f :=
+  ind-Family (\ k -> weigh (sources-of k) =_{Ballot OldExport} tally-old k)
+    (\ _ _ _ _ _ _ -> refl) f
+#define has-route : SourceList -> U :=
+  rec-SourceList U Absent (\ _ c _ ih -> rec-Candidate U ih (\ _ -> Confirmed) c)
+#define supports-old (z p : Paste) : Candidate -> U :=
+  rec-Candidate U Confirmed (\ w -> cites-old z (at-source p w))
+#define all-support (z : Paste) : SourceList -> U :=
+  rec-SourceList U Confirmed (\ p c _ ih -> Σ (_ : supports-old z p c) , ih)
+
+#define chose (z : Paste) (b : Ballot OldExport) : U :=
+  cites-old z (resolve OldExport agreement b)
+#define has-voter (z : Paste) (xs : SourceList) : chose z (weigh xs) -> has-route xs :=
+  ind-SourceList (\ t -> chose z (weigh t) -> has-route t)
+    (\ no -> no)
+    (\ p c rest ih -> ind-Candidate
+      (\ k -> chose z (weigh (addSource p k rest)) -> has-route (addSource p k rest))
+      ih (\ _ _ -> confirmed) c) xs
+
+-- A vacant tail imposes no constraint. Each nonempty tail keeps
+-- its vote when the head agrees, and a held vote prevents release.
+#define agrees-or-empty (z : Paste) : Ballot OldExport -> U :=
+  rec-Ballot OldExport U Confirmed (cites-old z) (cites-old z)
+#define split-votes (z : Paste) (v : Checked OldExport) (b : Ballot OldExport)
+  : agrees-or-empty z (add-vote OldExport same-old v b) ->
+    Σ (_ : cites-old z v) , agrees-or-empty z b :=
+  ind-Ballot OldExport
+    (\ t -> agrees-or-empty z (add-vote OldExport same-old v t) ->
+      Σ (_ : cites-old z v) , agrees-or-empty z t)
+    (\ h -> (h , confirmed))
+    (\ w -> combine-sound OldExport Paste old-id z same-old old-sound v w)
+    (\ w -> combine-sound OldExport Paste old-id z same-old old-sound v w) b
+#define check-each (z : Paste) (xs : SourceList)
+  : agrees-or-empty z (weigh xs) -> all-support z xs :=
+  ind-SourceList (\ t -> agrees-or-empty z (weigh t) -> all-support z t)
+    (\ _ -> confirmed)
+    (\ p c rest ih -> ind-Candidate
+      (\ k -> agrees-or-empty z (weigh (addSource p k rest)) ->
+        all-support z (addSource p k rest))
+      (\ h -> (confirmed , ih h))
+      (\ w h -> (first (split-votes z (at-source p w) (weigh rest) h) ,
+                 ih (second (split-votes z (at-source p w) (weigh rest) h)))) c) xs
+#define as-agreement (z : Paste) (b : Ballot OldExport) : chose z b -> agrees-or-empty z b :=
+  ind-Ballot OldExport (\ t -> chose z t -> agrees-or-empty z t)
+    (\ _ -> confirmed) (\ _ h -> h) (\ _ h -> h) b
+
+#define justified (z : Paste) (xs : SourceList) : U :=
+  Σ (_ : has-route xs) , all-support z xs
+#define justify-list (z : Paste) (xs : SourceList) (h : chose z (weigh xs))
+  : justified z xs := (has-voter z xs h , check-each z xs (as-agreement z (weigh xs) h))
+#define justify-family (z : Paste) (f : Family)
+  : chose z (tally-old f) -> justified z (sources-of f) :=
+  ind-Family (\ k -> chose z (tally-old k) -> justified z (sources-of k))
+    (\ a b c d e g -> justify-list z (sources-of (family a b c d e g))) f
+#define routes-in (h : History) : SourceList := sources-of (frozen (permitted-runs h))
+#define all-routes (z : Paste) (hs : Alternatives)
+  : every-history (\ h -> cites-old z (source-in h)) hs ->
+    every-history (\ h -> justified z (routes-in h)) hs :=
+  ind-Alternatives
+    (\ us -> every-history (\ h -> cites-old z (source-in h)) us ->
+      every-history (\ h -> justified z (routes-in h)) us)
+    (\ h -> justify-family z (frozen (permitted-runs h)))
+    (\ h _ ih both -> (justify-family z (frozen (permitted-runs h)) (first both) ,
+      ih (second both))) hs
+#define old-citation-sound (z : Paste) (hs : Alternatives) (p : cites-old z (old-citation hs))
+  : every-history (\ h -> justified z (routes-in h)) hs :=
+  all-routes z hs (every-source z hs p)
