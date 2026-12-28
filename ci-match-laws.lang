@@ -6,7 +6,7 @@ def same : Samples := pair (pair "a" "A") (pair "a" "A")
 def swap : Samples := pair (pair "a" "A") (pair "A" "a")
 def straight : Table := pair off on
 def flipped : Table := pair on off
-def equality : Path (List (Option Table)) [infer same, infer swap, infer (pair (pair "k" "k") (pair "k" "k")), infer (pair (pair "x" "z") (pair "z" "z")), infer (pair (pair "k" "b") (pair "k" "c")), infer (pair (pair "" "b") (pair "" "b")), infer (pair (pair " " "b") (pair " " "b"))] [some straight, some flipped, none, none, none, none, none] := refl
+def equality : Path (List (Option Table)) [infer same, infer swap, infer (pair (pair "k" "k") (pair "k" "b")), infer (pair (pair "b" "b") (pair "k" "b")), infer (pair (pair "k" "k") (pair "k" "k")), infer (pair (pair "x" "z") (pair "z" "z")), infer (pair (pair "k" "b") (pair "k" "c")), infer (pair (pair "" "b") (pair "" "b")), infer (pair (pair " " "b") (pair " " "b"))] [some straight, some flipped, none, none, none, none, none, none, none] := refl
 
 def old0 : Observation := pair "x" (pair (pair before off) "a")
 def old1 : Observation := pair "x" (pair (pair before on) "A")

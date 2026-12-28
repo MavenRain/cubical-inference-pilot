@@ -16,3 +16,5 @@ def model : Answers := sample none yes yes
 def trace : Answers := sample yes yes none
 def ref : Answers := sample no yes none
 def count : Path (Prod (Option Candidates) (Option Candidates)) (pair (candidates key model trace ref) (candidates key model [] ref)) (pair (some (pair ["t/a", "t/b", "t/c"] (pair ["t/b"] (pair ["t/a"] ["t/a"])))) none) := refl
+def observed : Ids -> Ids -> Candidates := fun (ts rs : Ids) => pair ["proposal"] (pair ts (pair rs ["lost"]))
+def exact : Path (List Bool) [consistent [] (observed [] []), consistent ["history"] (observed [] []), consistent [] (observed ["trace"] []), consistent [] (observed [] ["replay"])] [true, false, false, false] := refl
