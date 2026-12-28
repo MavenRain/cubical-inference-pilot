@@ -1,0 +1,8 @@
+import "veto-archive.lang" (Archive, observe, write)
+import "ticket-files.lang" (withJson, fail, cancel)
+
+def expected : Nat := 24
+
+-- Reuse the exact frozen scanner on a complete array with no identifiers.
+def readBatch : Nat -> Json -> Option Archive := fun (n : Nat) (j : Json) => bind (observe j) (fun (xs : Archive) => boolIf (intEq (natToInt n) (natToInt (listLen xs))) (some xs) none)
+def freeze : Entry := entryOf 67108864 0 (withJson "wording/texts.json" (fun (j : Json) => option (fail "invalid anonymous batch") write (readBatch expected j))) cancel

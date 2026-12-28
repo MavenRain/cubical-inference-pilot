@@ -1,0 +1,8 @@
+import "wording-read.lang"
+import "veto-scope.lang" (scan)
+import "veto-archive.lang" (Archive)
+
+def note : Text := "Local. The run changed on to off and off to on."
+def duplicate : Json := jsonArray [jsonText note, jsonText note]
+def ordered : Path (List (Option Archive)) [readBatch 2 duplicate, readBatch 1 duplicate, readBatch 3 duplicate, readBatch 1 (jsonArray [jsonText " "]), readBatch 1 (jsonArray [jsonInt 7])] [some [scan note, scan note], none, none, none, none] := refl
+def width : Path Nat expected 24 := refl

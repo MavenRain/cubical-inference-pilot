@@ -1,0 +1,27 @@
+import "wording-order.lang" (withOrder)
+import "notes-links.lang" (Link, Index, withIndex, positionsOf, covers)
+import "veto-scope.lang" (Trace)
+import "veto-archive.lang" (Archive, loadArchive)
+import "veto-link.lang" (Sources, Card, Plan, associate, late)
+import "veto-gate.lang" (restrict, decisions)
+import "veto-proof.lang" (declarations)
+import "reuse-release.lang" (report)
+import "reuse-sheet.lang" (resolve)
+import "ticket-files.lang" (collect, withJson, publishJSON, fail, cancel)
+import "frame-route.lang" (project)
+import "migration-input.lang" (output)
+
+-- A card keeps its writing number until the letter join. Duplicate
+-- reports remain separate even if their observations coincide.
+def ByLetter : Type 0 := Sources
+
+def lookup : ByLetter -> Link -> Option Trace := fun (rows : ByLetter) (l : Link) => bind (resolve Card rows (first l)) (fun (c : Card) => some (second c))
+def inOrder : ByLetter -> Index -> Option Archive := fun (rows : ByLetter) (ix : Index) => boolIf (covers (project Link Text (fun (l : Link) => first l) ix) (project (Prod Text Card) Text (fun (x : Prod Text Card) => first x) rows)) (collect Link Trace (lookup rows) ix) none
+def restoreOrder : Index -> Index -> Archive -> Option Sources := fun (order links : Index) (xs : Archive) => bind (associate order xs) (fun (rows : ByLetter) => bind (inOrder rows links) (associate links))
+def withFresh : (Sources -> Script ExitCode) -> Script ExitCode := fun (go : Sources -> Script ExitCode) => withOrder (fun (order : Index) => withIndex (fun (links : Index) => withJson "wording/evidence.json" (fun (j : Json) => option (fail "invalid new evidence or order") go (bind (loadArchive j) (restoreOrder order links)))))
+def withPlan : (Plan -> Script ExitCode) -> Script ExitCode := fun (go : Plan -> Script ExitCode) => withFresh (late go)
+
+-- The original reader proposals, decision code and audit format are unchanged.
+def directions : Entry := entryOf 67108864 0 (withFresh (fun (xs : Sources) => output (textReplace "evidence-u" "fresh-evidence-u" (declarations xs)))) cancel
+def predict : Entry := entryOf 67108864 0 (withPlan (fun (qs : Plan) => publishJSON (report (restrict qs)))) cancel
+def audit : Entry := entryOf 67108864 0 (withPlan (fun (qs : Plan) => publishJSON (decisions qs))) cancel

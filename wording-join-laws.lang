@@ -1,0 +1,11 @@
+import "wording-join.lang"
+import "veto-scope.lang" (Trace, scan)
+import "veto-link.lang" (Sources)
+import "notes-links.lang" (Index)
+
+def perm : Index := [pair "01" "C", pair "02" "A", pair "03" "B"]
+def links : Index := [pair "A" "u1/a", pair "B" "u1/b", pair "C" "u1/c"]
+def firstNote : Trace := scan "Remote."
+def nextNote : Trace := scan "Local."
+def result : Sources := [pair "u1/a" (pair "A" nextNote), pair "u1/b" (pair "B" firstNote), pair "u1/c" (pair "C" firstNote)]
+def joined : Path (List (Option Sources)) [restoreOrder perm links [firstNote, nextNote, firstNote], restoreOrder perm links [firstNote, nextNote], restoreOrder perm links [firstNote, nextNote, firstNote, nextNote], restoreOrder perm [pair "A" "u1/a"] [firstNote, nextNote, firstNote], restoreOrder perm [pair "B" "u1/a", pair "A" "u1/a", pair "C" "u1/c"] [firstNote, nextNote, firstNote], restoreOrder perm [pair "D" "u1/a", pair "A" "u1/b", pair "B" "u1/c"] [firstNote, nextNote, firstNote]] [some result, none, none, none, none, none] := refl
