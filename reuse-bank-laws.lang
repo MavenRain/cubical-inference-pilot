@@ -1,0 +1,13 @@
+import "reuse-bank.lang"
+import "checking.lang" (objectOf)
+
+def ada : Issue := pair "a" "Preview A"
+def ben : Issue := pair "b" "Preview B"
+def cub : Issue := pair "c" "Preview C"
+def doc : Issue := pair "d" "Upgrade D"
+def pool : Pool := pair cub (pair ada ben)
+def sample : Corpus := pair [ada, ben, cub] [pair doc pool]
+def order : Path (Prod (List Issue) (List Text)) (pair (members pool) (inputs sample)) (pair [cub, ada, ben] ["search_document: Preview A", "search_document: Preview B", "search_document: Preview C", "search_query: Upgrade D"]) := refl
+def integrity : Path (List Bool) [valid sample, valid (pair [ada, ben] [pair doc pool]), valid (pair [ada, ben, cub, ada] [pair doc pool]), valid (pair [ada, ben, cub] [pair ada pool]), valid (pair [ada, ben, cub] [pair doc pool, pair doc pool]), valid (pair [ada, ben, cub] [pair doc (pair ada (pair ada cub))]), valid (pair [ada, ben, cub] [pair doc (pair (pair "a" "changed") (pair ben cub))])] [true, false, false, false, false, false, false] := refl
+def wire : Path Json (manifest sample) (objectOf [pair "archive" (objectOf [pair "a" (jsonText "Preview A"), pair "b" (jsonText "Preview B"), pair "c" (jsonText "Preview C")]), pair "upgrades" (objectOf [pair "d" (jsonText "Upgrade D")]), pair "pools" (objectOf [pair "d" (jsonArray [jsonText "c", jsonText "a", jsonText "b"])])]) := refl
+def locked : Path Bool (valid corpus) true := refl

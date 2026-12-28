@@ -1,0 +1,43 @@
+import "frame-route.lang" (project, unique)
+import "checking.lang" (objectOf, every)
+import "ticket-files.lang" (publishJSON, cancel, fail)
+
+-- Keys do not participate in similarity. A pool has exactly three positions.
+def Issue : Type 0 := Prod Text Text
+def Pool : Type 0 := Prod Issue (Prod Issue Issue)
+def Upgrade : Type 0 := Prod Issue Pool
+def Corpus : Type 0 := Prod (List Issue) (List Upgrade)
+
+def a : Issue := pair "a" "Thumbnail blinks when switching tabs. Select a Markdown file, visit the log tab and return. The preview pane goes blank while the thumbnail is drawn again."
+def b : Issue := pair "b" "Second PDF preview leaves a spinner. Click an unchanged PDF in the tree twice. The second click leaves a busy icon over the first page."
+def c : Issue := pair "c" "Duplicate SVG render after sidebar resize. Drag the divider back to its initial position and select the same icon. The trace records another raster job."
+def d : Issue := pair "d" "Spacebar preview loses scroll position. Scroll down a text file, close Quick View and tap space again. The file opens at line one."
+def e : Issue := pair "e" "Opening an image from recent files schedules a second decode. Open a PNG with the palette and then pick it from Recent. I get two decoder jobs for one unchanged image."
+def f : Issue := pair "f" "Preview badge disappears on folder refresh. Refresh the folder and reselect the same notebook. The page count stays empty until I switch files."
+def g : Issue := pair "g" "Diff viewer requests the same HTML twice. Closing and reopening the right pane issues another preview request for the same revision."
+def h : Issue := pair "h" "Search panel shows a gray rectangle on the second visit. Preview a matching CSV row, clear the filter and select it again. The table never paints."
+
+def u1 : Upgrade := pair (pair "u1" "Thumbnail blinks when switching tabs since the upgrade. Select a Markdown file, visit the log tab and return. The preview pane goes blank while the thumbnail is drawn again.") (pair h (pair a b))
+def u2 : Upgrade := pair (pair "u2" "Second PDF preview leaves a spinner after upgrading. Click an unchanged PDF in the tree twice. The second click leaves a busy icon over the first page.") (pair b (pair c d))
+def u3 : Upgrade := pair (pair "u3" "After upgrading I see duplicate SVG renders on sidebar resize. Drag the divider back to its initial position and select the same icon. The trace records another raster job.") (pair e (pair h c))
+def u4 : Upgrade := pair (pair "u4" "Spacebar preview loses scroll position on the new build. Scroll down a text file, close Quick View and tap space again. The file opens at line one.") (pair b (pair d g))
+def u5 : Upgrade := pair (pair "u5" "After the upgrade, opening an image from recent files schedules a second decode. Open a PNG with the palette and then pick it from Recent. I get two decoder jobs for one unchanged image.") (pair f (pair h e))
+def u6 : Upgrade := pair (pair "u6" "Preview badge disappears on folder refresh since updating. Refresh the folder and reselect the same notebook. The page count stays empty until I switch files.") (pair f (pair a c))
+def u7 : Upgrade := pair (pair "u7" "Diff viewer requests the same HTML twice on the new build. Closing and reopening the right pane issues another preview request for the same revision.") (pair a (pair g d))
+def u8 : Upgrade := pair (pair "u8" "After upgrading, the search panel shows a gray rectangle on the second visit. Preview a matching CSV row, clear the filter and select it again. The table never paints.") (pair g (pair e h))
+def upgrades : List Upgrade := [u1, u2, u3, u4, u5, u6, u7, u8]
+def corpus : Corpus := pair [a, b, c, d, e, f, g, h] upgrades
+
+def members : Pool -> List Issue := fun (xs : Pool) => cons (first xs) (cons (first (second xs)) (cons (second (second xs)) nil))
+def identifiers : List Issue -> List Text := project Issue Text (fun (x : Issue) => first x)
+def targets : Corpus -> List Issue := fun (xs : Corpus) => project Upgrade Issue (fun (u : Upgrade) => first u) (second xs)
+def known : List Issue -> Issue -> Bool := fun (xs : List Issue) (x : Issue) => fold (fun (y : Issue) (r : Bool) => boolOr r (boolAnd (textEq (first x) (first y)) (textEq (second x) (second y)))) false xs
+def poolOK : List Issue -> Upgrade -> Bool := fun (xs : List Issue) (u : Upgrade) => boolAnd (unique (identifiers (members (second u)))) (every (project Issue Bool (known xs) (members (second u))))
+def valid : Corpus -> Bool := fun (xs : Corpus) => boolAnd (unique (identifiers (listAppend (first xs) (targets xs)))) (every (project Upgrade Bool (poolOK (first xs)) (second xs)))
+def inputs : Corpus -> List Text := fun (xs : Corpus) => listAppend (project Issue Text (fun (x : Issue) => "search_document: {second x}") (first xs)) (project Issue Text (fun (x : Issue) => "search_query: {second x}") (targets xs))
+def documents : List Issue -> Json := fun (xs : List Issue) => objectOf (project Issue (Prod Text Json) (fun (x : Issue) => pair (first x) (jsonText (second x))) xs)
+def manifest : Corpus -> Json := fun (xs : Corpus) => objectOf [pair "archive" (documents (first xs)), pair "upgrades" (documents (targets xs)), pair "pools" (objectOf (project Upgrade (Prod Text Json) (fun (u : Upgrade) => pair (first (first u)) (jsonArray (project Text Json jsonText (identifiers (members (second u)))))) (second xs)))]
+def embedding : Corpus -> Json := fun (xs : Corpus) => objectOf [pair "model" (jsonText "nomic-embed-text:latest"), pair "truncate" (jsonBool false), pair "keep_alive" (jsonText "60s"), pair "input" (jsonArray (project Text Json jsonText (inputs xs)))]
+def emit : (Corpus -> Json) -> Script ExitCode := fun (encode : Corpus -> Json) => boolIf (valid corpus) (publishJSON (encode corpus)) (fail "ticket pool")
+def tickets : Entry := entryOf 16777216 0 (emit manifest) cancel
+def request : Entry := entryOf 16777216 0 (emit embedding) cancel
