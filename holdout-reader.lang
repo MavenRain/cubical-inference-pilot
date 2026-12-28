@@ -1,0 +1,18 @@
+import "ground-reader.lang" (versions, cards, requestsFor)
+import "ground-archive.lang" (Batch, Case, summary, restore, writeDefs)
+import "clarify-source.lang" (panel, definitions)
+import "clarify-index.lang" (Panel, indexJson)
+import "dispute-reader.lang" (valid)
+import "select-reader.lang" (nonempty)
+import "ticket-files.lang" (withJson, withText, fail, publishJSON, cancel)
+import "checking.lang" (objectOf, every)
+import "frame-route.lang" (project)
+
+def isolated : List Text -> List Text -> Text -> Text -> Json -> Json -> Option Json := fun (ids labels : List Text) (p post : Text) (refs texts : Json) => boolIf (every [nonempty p, nonempty post, valid ids labels refs texts]) (some (requestsFor p post refs texts ids)) none
+def sendFile : Text -> Text -> Json -> Json -> Script ExitCode := fun (p post : Text) (refs texts : Json) => option (fail "invalid holdout requests") publishJSON (isolated versions cards p post refs texts)
+def requests : Entry := entryOf 262144 0 (withText "stated/roles.txt" (fun (p : Text) => withText "holdout/thread.md" (fun (post : Text) => withJson "holdout/pairing.json" (fun (refs : Json) => withJson "holdout/comments.json" (sendFile p post refs))))) cancel
+
+def withBatch : (Batch -> Script ExitCode) -> Script ExitCode := fun (k : Batch -> Script ExitCode) => withJson "holdout/pairing.json" (fun (refs : Json) => withJson "holdout/comments.json" (fun (texts : Json) => withText "holdout/replies.jsonl" (restore k refs texts)))
+def inspect : Entry := entryOf 1048576 0 (withBatch (fun (xs : Batch) => publishJSON (objectOf (project Case (Prod Text Json) summary xs)))) cancel
+def index : Entry := entryOf 1048576 0 (withBatch (fun (xs : Batch) => publishJSON (indexJson (project Case Panel panel xs)))) cancel
+def histories : Entry := entryOf 1048576 0 (withBatch (writeDefs definitions)) cancel
