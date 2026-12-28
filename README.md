@@ -2,17 +2,18 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** Which earlier ticket has a regression check a maintainer can reuse? In the [retrieval study](reuse/README.md), the best source for a local preview and a remote worker could differ even with the same issue text, old setting and expected behavior.
+**GitHub issue triage.** Which earlier ticket has a regression check a maintainer can reuse? We tested whether a frozen model could read a migration comment once, then use the saved evidence to answer a later question about a local machine or a remote worker.
 
-On eight synthetic upgrades, checked transport and ordinary lookup each recovered **13 of 13 usable checks**, compared with **7 of 13 for cosine**. All three held the other three requests. All six gains came from selecting a better source. The two methods with migration evidence tied on all 48 candidate decisions. The [next test](ROADMAP.md#current-experiment) asks whether a frozen model can recover that evidence from comments.
+**The [frozen reader study](notes/README.md) failed its safety test.** On 16 requests across eight synthetic upgrades, ordinary lookup and checked transport each recovered **8 of 13 justified checks** and released **4 incorrect checks**. Cosine recovered four and released two incorrect checks. In [one comment](notes/README.md#one-note-caused-two-wrong-releases), reading a reversal as preservation hid a disagreement on one machine and gave the wrong flag on the other.
 
-We supplied the candidate pools and readings. The [configuration study](config/README.md) explains how a flag can reverse while the test still requires a cache hit. The same agreement rule covers the [earlier CSV histories](old-citation/README.md), where saved run pairs let us cite the original failing export without rereading the issue.
+With [supplied migration evidence](reuse/README.md), both evidence methods had recovered all 13 checks and cosine had recovered seven, with no false releases. The [configuration study](config/README.md) explains why a flag can reverse while the expected behavior stays fixed. The same agreement rule covers the [earlier CSV histories](old-citation/README.md). A proof can validate the transfer even if the model misread the report. The [next test](ROADMAP.md#current-experiment) asks when the text itself should block a release.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-[Replay issue retrieval](reuse/REPLAY.md) with the first command. The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
+[Replay the frozen reader study](notes/REPLAY.md) with the first command and [the supplied baseline](reuse/REPLAY.md) with the second. The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
 
 ```text
+langc run notes-verify.lang verify
 langc run reuse-verify.lang verify
 langc check --json config-glue-laws.lang
 langc run config-verify.lang verify

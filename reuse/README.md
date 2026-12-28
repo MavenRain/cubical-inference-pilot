@@ -92,5 +92,6 @@ The harnesses, pool membership and migration records were supplied.
 Only the profile affects eligibility here. The old setting and payload
 determine the assertion to move. We did not infer migration evidence
 from text, run real repositories' tests, or establish that two tickets
-share a root cause. The [next experiment](../ROADMAP.md#current-experiment)
-tests the missing reading step.
+share a root cause. The [frozen reader study](../notes/README.md)
+later replaced the supplied readings with interpretations of new
+synthetic comments. Four incorrect checks passed both evidence methods.
