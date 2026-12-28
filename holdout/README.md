@@ -126,5 +126,6 @@ The reader and the two field rules were already tailored to CSV
 imports. Updates were supplied and replies came from the key. The
 run gives no estimate of how often a real maintainer would encounter
 this mistake, answer a list correctly or benefit from the extra claim.
-No training or tuning occurred. The [next test](../ROADMAP.md#current-experiment)
-asks what other information this saved representation can support.
+No training or tuning occurred. The [old citation study](../old-citation/README.md)
+then used these same saved histories to identify the original failing
+export. The [roadmap](../ROADMAP.md#current-experiment) tracks the next test.
