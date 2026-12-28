@@ -1,0 +1,20 @@
+import "ci-match.lang"
+import "config-bank.lang" (Table, on, off)
+import "checking.lang" (objectOf)
+
+def same : Samples := pair (pair "a" "A") (pair "a" "A")
+def swap : Samples := pair (pair "a" "A") (pair "A" "a")
+def straight : Table := pair off on
+def flipped : Table := pair on off
+def equality : Path (List (Option Table)) [infer same, infer swap, infer (pair (pair "k" "k") (pair "k" "k")), infer (pair (pair "x" "z") (pair "z" "z")), infer (pair (pair "k" "b") (pair "k" "c")), infer (pair (pair "" "b") (pair "" "b")), infer (pair (pair " " "b") (pair " " "b"))] [some straight, some flipped, none, none, none, none, none] := refl
+
+def old0 : Observation := pair "x" (pair (pair before off) "a")
+def old1 : Observation := pair "x" (pair (pair before on) "A")
+def new0 : Observation := pair "x" (pair (pair after off) "A")
+def new1 : Observation := pair "x" (pair (pair after on) "a")
+def foreign : Observation := pair "y" (pair (pair after on) "a")
+def out : Run := pair "x" (pair swap flipped)
+def ordered : Path (List (Option Run)) [matchRun [new0, old1, old0, new1] "x", matchRun [old0, foreign, new1, old1, new0] "x", matchRun [old0, old1, new0, foreign] "x", matchRun [old0, old1, new0, new1, new0] "x", matchRun [new0, old1, new0, old0] "x", matchRun [] "x"] [some out, some out, none, none, none, none] := refl
+
+def sample : Text -> Text -> Json -> Text -> Json := fun (id key : Text) (b : Json) (s : Text) => objectOf [pair "run" (jsonText id), pair "key" (jsonText key), pair "value" b, pair "preview" (jsonText s)]
+def typed : Path (List (Option Observation)) [parse (sample "x" "preview.flag" (jsonBool false) "a"), parse (sample "x" "render.flag" (jsonBool false) "A"), parse (sample "x" "other" (jsonBool false) "A"), parse (sample "x" "preview.flag" (jsonInt 0) "a"), parse (sample "x" "preview.flag" (jsonText "false") "a"), parse (sample "" "render.flag" (jsonBool true) "A"), parse (sample "x" "render.flag" (jsonBool true) " ")] [some old0, some new0, none, none, none, none, none] := refl

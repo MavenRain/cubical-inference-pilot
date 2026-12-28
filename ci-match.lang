@@ -1,0 +1,31 @@
+import "config-bank.lang" (Setting, Table, off, on)
+import "config-assert.lang" (bit)
+import "reuse-sheet.lang" (single)
+import "ticket-files.lang" (fieldsOnly)
+import "checking.lang" (every, fieldAt, strField)
+
+def Version : Type 0 := Sum Unit Unit
+def before : Version := inl unit
+def after : Version := inr unit
+def Field : Type 0 := Prod Version Setting
+def Observation : Type 0 := Prod Text (Prod Field Text)
+def Rows : Type 0 := List Observation
+def Outputs : Type 0 := Prod Text Text
+def Samples : Type 0 := Prod Outputs Outputs
+def Run : Type 0 := Prod Text (Prod Samples Table)
+
+def nonblank : Text -> Bool := fun (s : Text) => boolNot (textEq (textTrim s) "")
+def key : Version -> Text := either (fun (_ : Unit) => "preview.flag") (fun (_ : Unit) => "render.flag")
+def version : Text -> Option Version := fun (s : Text) => boolIf (textEq s (key before)) (some before) (boolIf (textEq s (key after)) (some after) none)
+def value : Json -> Option Setting := fun (j : Json) => boolIf (textEq (jsonPrint j) "true") (some on) (boolIf (textEq (jsonPrint j) "false") (some off) none)
+def parse : Json -> Option Observation := fun (j : Json) => boolIf (every [fieldsOnly ["run", "key", "value", "preview"] j, nonblank (strField j "run"), nonblank (strField j "preview")]) (bind (version (strField j "key")) (fun (v : Version) => bind (value (fieldAt j "value")) (fun (b : Setting) => some (pair (strField j "run") (pair (pair v b) (strField j "preview")))))) none
+
+-- Each coordinate has exactly one observation, even when copies agree.
+def at : Text -> Version -> Setting -> Observation -> Bool := fun (id : Text) (v : Version) (b : Setting) (r : Observation) => every [textEq (first r) id, textEq (key (first (first (second r)))) (key v), boolEq (bit (second (first (second r)))) (bit b)]
+def outputAt : Rows -> Text -> Version -> Setting -> Option Text := fun (rs : Rows) (id : Text) (v : Version) (b : Setting) => single Text (fold (fun (r : Observation) (xs : List Text) => boolIf (at id v b r) (cons (second (second r)) xs) xs) nil rs)
+def outputs : Rows -> Text -> Version -> Option Outputs := fun (rs : Rows) (id : Text) (v : Version) => bind (outputAt rs id v off) (fun (a : Text) => bind (outputAt rs id v on) (fun (b : Text) => some (pair a b)))
+def complete : Outputs -> Bool := fun (x : Outputs) => every [nonblank (first x), nonblank (second x), boolNot (textEq (first x) (second x))]
+def position : Outputs -> Text -> Option Setting := fun (ys : Outputs) (s : Text) => boolIf (textEq s (first ys)) (some off) (boolIf (textEq s (second ys)) (some on) none)
+def infer : Samples -> Option Table := fun (s : Samples) => boolIf (boolAnd (complete (first s)) (complete (second s))) (bind (position (second s) (first (first s))) (fun (a : Setting) => bind (position (second s) (second (first s))) (fun (b : Setting) => some (pair a b)))) none
+def certify : Text -> Samples -> Option Run := fun (id : Text) (s : Samples) => bind (infer s) (fun (t : Table) => some (pair id (pair s t)))
+def matchRun : Rows -> Text -> Option Run := fun (rs : Rows) (id : Text) => bind (outputs rs id before) (fun (x : Outputs) => bind (outputs rs id after) (fun (y : Outputs) => certify id (pair x y)))
