@@ -116,5 +116,5 @@ or the [manual transcription](review.json).
 The [decision rule](PROTOCOL.md#decision-rule) failed. Keep this veto
 as a diagnostic for the original wording only. The earlier
 [M5 reader failure](../notes/README.md) stands. No vocabulary, prompt
-or ranking was adjusted after the comparison. The [roadmap](../ROADMAP.md#current-experiment)
-records the next test.
+or ranking was adjusted after the comparison. The [next comparison](../agreement/README.md)
+tested the frozen reader directly on both writers' descriptions.
