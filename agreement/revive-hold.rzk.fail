@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define revive-hold : keep-agreement check-u3-remote-c second-check-u3-remote-c =_{Decision} second-check-u3-remote-c := refl
