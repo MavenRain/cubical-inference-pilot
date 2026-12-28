@@ -1,0 +1,48 @@
+#lang rzk-1
+
+-- Both occurrences are about Paste 2. The reply restricts sources
+-- separately and the restriction persists across both updates.
+#define determined-A (p d : Inclusion) (no : any-A p d =_{Inclusion} omit)
+  : evolve (read-A p d) =_{Timeline} extended-A :=
+  apply History Timeline evolve (read-A p d) saved-before-A-nn (after-no p d no)
+
+-- A yes alone does not say which comment supports the role.
+#define supports-either : Σ (_ : any-A keep omit =_{Inclusion} keep) ,
+    any-A omit keep =_{Inclusion} keep := (refl , refl)
+#define single-leaves-both : single-A =_{Timeline} two-branches-A := refl
+
+-- These paths quantify over the payload type, value and original slot.
+#define recovered-A (X : U) (v : X) (j : Slot)
+  : observe X (j , v) extended-A =_{Report X} moved X v j :=
+  ind-Slot (\ k -> observe X (k , v) extended-A =_{Report X} moved X v k) refl refl j
+#define held-A (X : U) (v : X) (j : Slot)
+  : observe X (j , v) single-A =_{Report X} withheld X :=
+  ind-Slot (\ k -> observe X (k , v) single-A =_{Report X} withheld X) refl refl j
+#define repeated-F (X : U) (v : X) (j : Slot)
+  : observe X (j , v) extended-F =_{Report X} moved X v j :=
+  ind-Slot (\ k -> observe X (k , v) extended-F =_{Report X} moved X v k) refl refl j
+#define same-F : single-F =_{Timeline} extended-F := refl
+
+-- The ordinary label leaves the dispute open. The targeted correction
+-- permits two distinct surviving histories with the same two answers.
+#define survivors-E : group-E-extended-corrected =_{Alternatives}
+  requireAlso saved-corrected-E-nn (onlyHistory saved-corrected-E-ny) := refl
+#define separate-E (p : saved-corrected-E-nn =_{History} saved-corrected-E-ny) : Absent :=
+  keep-cannot-be-omit
+    (apply History Inclusion allows-23 saved-corrected-E-nn saved-corrected-E-ny p)
+#define agrees-E (X : U) (x : Attachment X)
+  : transport-all X x (onlyHistory saved-corrected-E-nn) =_{Answers X}
+    transport-all X x (onlyHistory saved-corrected-E-ny) :=
+  agree-slots X x
+#define corrected-E (X : U) (v : X) (j : Slot)
+  : observe X (j , v) extended-E =_{Report X} on-correction X v j :=
+  ind-Slot (\ k -> observe X (k , v) extended-E =_{Report X} on-correction X v k) refl refl j
+#define same-E : single-E =_{Timeline} extended-E := refl
+
+-- A different dispute persists. An empty family of eligible run pairs
+-- after the label in H withholds both fields even without a dispute.
+#define separate-C (X : U) (x : Attachment X)
+  : observe X x extended-C =_{Report X} withheld X := refl
+#define empty-H (X : U) (x : Attachment X)
+  : (transport-all X x group-H-extended-label , transport-all X x group-H-extended-corrected)
+      =_{Σ (_ : Answers X) , Answers X} (no-release X , no-release X) := refl
