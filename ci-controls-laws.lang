@@ -1,0 +1,16 @@
+import "ci-controls.lang"
+import "ci-examples.lang" (attachment, keep, swap, gap, files)
+import "ci-read.lang" (decode)
+import "config-bank.lang" (on, off)
+import "config-assert.lang" (rebuilt, reused)
+import "notes-reading.lang" (reported)
+import "reuse-sheet.lang" (writeRow)
+
+def ok : Goal := pair (reported [[pair off on]]) (pair (some (pair off rebuilt)) (some (pair on reused)))
+def c : Control := pair "l" (some ok)
+def x : Json := attachment "l" [keep]
+def y : Json := attachment "l" [swap]
+def z : Json := attachment "l" [gap]
+def locked : Path (List (Option Trial)) [test c x, test c y, test c z, test (pair "l" none) x, test (pair "m" none) x] [some (pair "l" (decode "l" x)), none, none, none, some (pair "m" none)] := refl
+def summarize : Json -> Option Nat := fun (j : Json) => bind (audit j) (fun (ts : Suite) => some (listLen ts))
+def all : Path (Prod (Option Nat) (Option Nat)) (pair (summarize (writeRow Json (fun (j : Json) => j) files)) (summarize x)) (pair (some 13) none) := refl

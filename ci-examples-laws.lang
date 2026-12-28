@@ -1,0 +1,9 @@
+import "ci-examples.lang"
+import "ci-archive.lang" (reading)
+import "ci-read.lang" (Link, decode)
+import "notes-reading.lang" (Reading, reported, invalid)
+import "config-bank.lang" (on, off)
+import "reuse-sheet.lang" (resolve)
+
+def check : Text -> Option Reading := fun (id : Text) => bind (resolve Json files id) (fun (j : Json) => bind (decode id j) (fun (l : Link) => some (reading (first l))))
+def locked : Path (List (Option Reading)) [check "preserve", check "reverse", check "across", check "within", check "mixed", check "missing-row", check "wrong-source"] [some (reported [[pair off on]]), some (reported [[pair on off]]), some (reported [[pair off on], [pair on off]]), some (reported [[pair on off, pair off on]]), some (reported [[pair off on], []]), some invalid, none] := refl
