@@ -1,0 +1,8 @@
+import "config-assert.lang" (Assertion, Answer, bit, show)
+import "reuse-release.lang" (Ticket)
+
+def same : Assertion -> Assertion -> Bool := fun (x y : Assertion) => boolAnd (boolEq (bit (first x)) (bit (first y))) (textEq (show (second x)) (show (second y)))
+def retain : Answer -> Answer -> Answer := fun (a b : Answer) => bind a (fun (x : Assertion) => bind b (fun (y : Assertion) => boolIf (same x y) a none))
+
+-- An inconsistent source is an invalid comparison. A valid comparison can hold.
+def agree : Ticket -> Ticket -> Option Ticket := fun (a b : Ticket) => boolIf (textEq (first a) (first b)) (some (pair (first a) (retain (second a) (second b)))) none

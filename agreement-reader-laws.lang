@@ -1,0 +1,16 @@
+import "agreement-reader.lang"
+import "notes-reader.lang" (request, remaining)
+import "notes-archive.lang" (Readings)
+import "notes-reading.lang" (refused)
+import "probe-log.lang" (timeoutLine)
+import "ticket-reader.lang" (line)
+import "checking.lang" (objectOf)
+
+def ids : List Text := ["01", "02"]
+def twins : Json := objectOf [pair "02" (jsonText "same"), pair "01" (jsonText "same")]
+def expected : Json := objectOf [pair "01" (request "p" "same"), pair "02" (request "p" "same")]
+def anonymous : Path (List (Option Json)) [prepare ids " p " twins, prepare ["01"] "p" twins, prepare ["02", "02"] "p" twins, prepare ids " " twins] [some expected, none, none, none] := refl
+def preserveBatch : Path (List Bool) [unchanged expected "{jsonPrint expected}\n", unchanged expected (jsonPrint expected), unchanged twins "{jsonPrint expected}\n"] [true, false, false] := refl
+def one : Text := "{timeoutLine "01"}\n"
+def two : Text := "{line (pair "02" "unfinished")}\n"
+def attempts : Path (Prod (Option (List Text)) (List (Option Readings))) (pair (remaining ids one) [archive ids "{one}{two}", archive ids one, archive ids "{two}{one}", archive ids "{one}{one}"]) (pair (some ["02"]) [some [pair "01" refused, pair "02" refused], none, none, none]) := refl
