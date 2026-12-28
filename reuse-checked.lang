@@ -1,0 +1,38 @@
+import "reuse-sheet.lang" (resolve, Request, profile, turnId, Row, Answers, table)
+import "reuse-evidence.lang" (Profiles, Case, Cases, Action, withCases)
+import "config-assert.lang" (Answer, Assertion, bit, options, show)
+import "config-bank.lang" (Bank, plan)
+import "config-checked.lang" (sources, term)
+import "migration-input.lang" (inputLines, output)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "probe-freeze.lang" (Event, Check, program, trace)
+import "partial-freeze.lang" (compute)
+import "probe-encode.lang" (asRzk)
+import "frame-route.lang" (project, unique)
+import "ticket-files.lang" (collect, cancel, fail, publishJSON, withText)
+
+def Leg : Type 0 := Prod Text Profiles
+def Reading : Type 0 := Prod Text Answer
+
+-- Keep both histories in the generated term. Rzk performs the projection.
+def name : Request -> Leg -> Text := fun (r : Request) (l : Leg) => "{turnId (first r)}-{first l}"
+def ask : Text -> Text := fun (id : Text) => "check-{id}"
+def prior : Assertion -> Text := fun (x : Assertion) => textConcat (boolIf (bit (first x)) "oldOn" "oldOff") " , {show (second x)}"
+def line : Request -> Leg -> Text := fun (r : Request) (l : Leg) => "#define {ask (name r l)} : Checked (Current Expect) := for-profile Expect {profile (second (first r))}Profile ({prior (second r)}) (trial-{first (first (second l))} , trial-{first (second (second l))})"
+def lines : Case -> List Text := fun (c : Case) => project Leg Text (line (first c)) (second c)
+def flat : (Case -> List Text) -> Cases -> List Text := fun (f : Case -> List Text) (cs : Cases) => fold (fun (c : Case) (xs : List Text) => listAppend (f c) xs) nil cs
+def names : Cases -> List Text := flat (fun (c : Case) => project Leg Text (name (first c)) (second c))
+def terms : Cases -> Text := fun (cs : Cases) => asRzk (flat lines cs)
+def readEvent : Event -> Option Reading := fun (e : Event) => fold (fun (a : Answer) (rest : Option Reading) => boolIf (textEq (second e) (term a)) (some (pair (first e) a)) rest) none options
+def readings : List Text -> List Text -> Option (Row Answer) := fun (ids ls : List Text) => boolIf (unique ids) (bind (trace ask ids ls) (collect Event Reading readEvent)) none
+def perCase : Row Answer -> Case -> Option (Prod Text (Row Answer)) := fun (xs : Row Answer) (c : Case) => bind (collect Leg Reading (fun (l : Leg) => bind (resolve Answer xs (name (first c) l)) (fun (a : Answer) => some (pair (first l) a))) (second c)) (fun (rs : Row Answer) => some (pair (turnId (first (first c))) rs))
+def regroup : Cases -> Row Answer -> Option Answers := fun (cs : Cases) (xs : Row Answer) => collect Case (Prod Text (Row Answer)) (perCase xs) cs
+def valid : List Text -> Check := fun (ids ls : List Text) => option false (fun (_ : Row Answer) => true) (readings ids ls)
+def checked : (Cases -> List Text -> Script ExitCode) -> Action := fun (act : Cases -> List Text -> Script ExitCode) (b : Bank) (cs : Cases) => withText "config/frozen.rzk" (fun (s : Text) => boolIf (textEq s (plan b)) (withText "reuse/candidates.rzk" (fun (t : Text) => boolIf (textEq t (terms cs)) (act cs (names cs)) (fail "changed candidates"))) (fail "changed configuration batch"))
+def derive : Mode -> Action := fun (m : Mode) => checked (fun (_ : Cases) (ids : List Text) => compute ask ids "reuse/queries.rzk" (listAppend sources [b"reuse/profile.rzk", b"reuse/candidates.rzk"]) (valid ids) m)
+def save : Action := checked (fun (cs : Cases) (ids : List Text) => withText "reuse/answers.txt" (fun (s : Text) => option (fail "invalid source transcript") (fun (xs : Answers) => publishJSON (table xs)) (bind (readings ids (inputLines s)) (regroup cs))))
+def candidates : Entry := entryOf 33554432 0 (withCases (fun (_ : Bank) (cs : Cases) => output (terms cs))) cancel
+def queries : Entry := entryOf 33554432 0 (withCases (checked (fun (_ : Cases) (ids : List Text) => output (program ask ids)))) cancel
+def nbe : Entry := entryOf 33554432 0 (withCases (derive defaultMode)) cancel
+def classic : Entry := entryOf 33554432 0 (withCases (derive classicMode)) cancel
+def predict : Entry := entryOf 33554432 0 (withCases save) cancel

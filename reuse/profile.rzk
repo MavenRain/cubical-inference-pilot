@@ -1,0 +1,11 @@
+#lang rzk-1
+
+#data Execution := localProfile | remoteProfile
+#define Histories : U := Batch (Batch Mapping)
+#define Links : U := Σ (_ : Histories) , Histories
+
+#define in-scope (p : Execution) (rs : Links) : Histories :=
+  rec-Execution Histories (first rs) (second rs) p
+#define for-profile (X : U) (p : Execution) (x : Prior X) (rs : Links)
+  : Checked (Current X) :=
+  transfer X x (in-scope p rs)

@@ -1,0 +1,36 @@
+import "reuse-bank.lang" (Upgrade, members, identifiers, upgrades)
+import "frame-route.lang" (project)
+import "checking.lang" (fieldAt, objectOf)
+import "ticket-files.lang" (fieldsOnly, collect, withJson, fail)
+import "config-assert.lang" (Assertion, Answer, readCell, cell)
+
+def Profile : Type 0 := Sum Unit Unit
+def local : Profile := inl unit
+def remote : Profile := inr unit
+def Turn : Type 0 := Prod Upgrade Profile
+def Row : Type 0 -> Type 0 := fun (A : Type 0) => List (Prod Text A)
+def Grid : Type 0 -> Type 0 := fun (A : Type 0) => Row (Row A)
+def Answers : Type 0 := Grid Answer
+def Request : Type 0 := Prod Turn Assertion
+
+def schedule : List Upgrade -> List Turn := fun (us : List Upgrade) => fold (fun (u : Upgrade) (rs : List Turn) => cons (pair u local) (cons (pair u remote) rs)) nil us
+def turns : List Turn := schedule upgrades
+def profile : Profile -> Text := either (fun (_ : Unit) => "local") (fun (_ : Unit) => "remote")
+def target : Turn -> Text := fun (t : Turn) => first (first (first t))
+def turnId : Turn -> Text := fun (t : Turn) => "{target t}-{profile (second t)}"
+def turnIds : List Turn -> List Text := project Turn Text turnId
+def sources : Turn -> List Text := fun (t : Turn) => identifiers (members (second (first t)))
+def required : Json -> Option Assertion := fun (j : Json) => bind (readCell j) (fun (a : Answer) => a)
+def requests : List Turn -> Json -> Option (List Request) := fun (ts : List Turn) (j : Json) => boolIf (fieldsOnly (turnIds ts) j) (collect Turn Request (fun (t : Turn) => bind (required (fieldAt j (turnId t))) (fun (x : Assertion) => some (pair t x))) ts) none
+
+def readRow : (A : Type 0) -> (Json -> Option A) -> List Text -> Json -> Option (Row A) := fun (A : Type 0) (parse : Json -> Option A) (ids : List Text) (j : Json) => boolIf (fieldsOnly ids j) (collect Text (Prod Text A) (fun (id : Text) => bind (parse (fieldAt j id)) (fun (x : A) => some (pair id x))) ids) none
+def answers : List Turn -> Json -> Option Answers := fun (ts : List Turn) (j : Json) => boolIf (fieldsOnly (turnIds ts) j) (collect Turn (Prod Text (Row Answer)) (fun (t : Turn) => bind (readRow Answer readCell (sources t) (fieldAt j (turnId t))) (fun (rs : Row Answer) => some (pair (turnId t) rs))) ts) none
+def writeRow : (A : Type 0) -> (A -> Json) -> Row A -> Json := fun (A : Type 0) (encode : A -> Json) (xs : Row A) => objectOf (project (Prod Text A) (Prod Text Json) (fun (x : Prod Text A) => pair (first x) (encode (second x))) xs)
+def table : Answers -> Json := writeRow (Row Answer) (writeRow Answer cell)
+def withAnswers : Text -> (Answers -> Script ExitCode) -> Script ExitCode := fun (path : Text) (act : Answers -> Script ExitCode) => withJson path (fun (j : Json) => option (fail "source assertions") act (answers turns j))
+
+-- A missing or ambiguous key is never a valid lookup, even when two
+-- duplicate values happen to agree.
+def onlyOne : Nat -> Bool := fun (n : Nat) => intEq (natToInt n) 1
+def single : (A : Type 0) -> List A -> Option A := fun (A : Type 0) (xs : List A) => boolIf (onlyOne (listLen xs)) (listGet xs 0) none
+def resolve : (A : Type 0) -> Row A -> Text -> Option A := fun (A : Type 0) (rs : Row A) (id : Text) => single A (fold (fun (r : Prod Text A) (xs : List A) => boolIf (textEq id (first r)) (cons (second r) xs) xs) nil rs)

@@ -1,0 +1,22 @@
+import "reuse-evidence.lang"
+import "reuse-sheet.lang" (local, remote, Row)
+import "reuse-bank.lang" (u1)
+import "config-bank.lang" (Trial, Logs, on, off, ash, bay, Table, choose)
+import "config-assert.lang" (Answer, rebuilt, reused)
+import "checking.lang" (objectOf)
+
+def keep : Trial := pair "s1" [[ash]]
+def flipFlag : Trial := pair "s2" [[bay]]
+def missing : Trial := pair "s0" [[]]
+def scope : Profiles := pair keep flipFlag
+def dataFor : Json -> Json -> Json := fun (a b : Json) => objectOf [pair "local" a, pair "remote" b]
+def sample : Json := dataFor (jsonText "s1") (jsonText "s2")
+def strict : Path (List (Option Profiles)) [profiles [keep, flipFlag] sample, profiles [keep] sample, profiles [keep, flipFlag] (dataFor jsonNull (jsonText "s1")), profiles [keep] (objectOf [pair "local" (jsonText "s1")]), profiles [keep] (objectOf [pair "local" (jsonText "s1"), pair "remote" (jsonText "s1"), pair "x" jsonNull])] [some scope, none, none, none, none] := refl
+def one : Json -> Json := fun (j : Json) => objectOf [pair "u1" j]
+def paired : Json := one (objectOf [pair "h" sample, pair "a" sample, pair "b" sample])
+def row : Row Profiles := [pair "h" scope, pair "a" scope, pair "b" scope]
+def coverage : Path (List (Option Cases)) [joinCases [u1] [keep, flipFlag] paired [pair (pair u1 local) (pair on reused)], joinCases [u1] [keep, flipFlag] (one (objectOf [pair "h" sample, pair "a" sample])) [], joinCases [u1] [keep] paired [], joinCases [] [keep, flipFlag] paired []] [some [pair (pair (pair u1 local) (pair on reused)) row], none, none, none] := refl
+def keepBoth : Table := pair off on
+def invert : Table := pair on off
+def logs : Logs := choose Table keepBoth invert keepBoth invert
+def projected : Path (List (Row Answer)) [direct logs (pair (pair (pair u1 local) (pair off reused)) row), direct logs (pair (pair (pair u1 remote) (pair on rebuilt)) [pair "b" scope, pair "a" (pair keep missing)])] [[pair "h" (some (pair off reused)), pair "a" (some (pair off reused)), pair "b" (some (pair off reused))], [pair "b" (some (pair off rebuilt)), pair "a" none]] := refl

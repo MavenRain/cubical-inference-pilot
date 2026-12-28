@@ -1,0 +1,19 @@
+import "reuse-checked.lang"
+import "reuse-sheet.lang" (local, remote, Request, Row, Answers)
+import "reuse-evidence.lang" (Case, Profiles)
+import "reuse-bank.lang" (u1)
+import "config-assert.lang" (Answer, rebuilt, reused)
+import "config-bank.lang" (on, off, ash, bay)
+
+def sample : Profiles := pair (pair "s1" [[ash]]) (pair "s2" [[bay]])
+def before : Request := pair (pair u1 local) (pair off reused)
+def after : Request := pair (pair u1 remote) (pair on rebuilt)
+def old : Case := pair before [pair "b" sample]
+def new : Case := pair after [pair "b" sample, pair "a" sample]
+def written : Path (Prod (List Text) (List Text)) (pair (names [old, new]) (lines old)) (pair ["u1-local-b", "u1-remote-b", "u1-remote-a"] ["#define check-u1-local-b : Checked (Current Expect) := for-profile Expect localProfile (oldOff , reused) (trial-s1 , trial-s2)"]) := refl
+def other : Path Text (line after (pair "a" sample)) "#define check-u1-remote-a : Checked (Current Expect) := for-profile Expect remoteProfile (oldOn , rebuilt) (trial-s1 , trial-s2)" := refl
+def event : Text := "Computing NF for check-u1-local-b"
+def moved : Text := "ready (Σ (setting : NewSetting), Expect) (newOff, reused)"
+def held : Text := "held (Σ (setting : NewSetting), Expect)"
+def parsed : Path (List (Option (Row Answer))) [readings ["u1-local-b"] [event, moved], readings ["u1-local-b"] [event, held], readings ["u1-remote-b"] [event, held], readings ["u1-local-b"] [event, moved, event, held], readings ["u1-local-b"] [event, "held"], readings ["u1-local-b", "u1-local-b"] [event, held, event, held]] [some [pair "u1-local-b" (some (pair off reused))], some [pair "u1-local-b" none], none, none, none, none] := refl
+def grid : Path (List (Option Answers)) [regroup [new] [pair "u1-remote-a" none, pair "u1-remote-b" (some (pair off rebuilt))], regroup [new] [pair "u1-remote-b" none], regroup [old] [pair "u1-remote-b" none]] [some [pair "u1-remote" [pair "b" (some (pair off rebuilt)), pair "a" none]], none, none] := refl

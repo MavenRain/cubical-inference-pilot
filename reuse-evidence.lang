@@ -1,0 +1,29 @@
+import "reuse-bank.lang" (Upgrade, upgrades, members, identifiers)
+import "reuse-sheet.lang" (resolve, Profile, Request, turns, requests, target, turnId, readRow, table, Row, Grid)
+import "config-bank.lang" (Logs, Bank, Trial, Evidence, Table, withBank)
+import "config-assert.lang" (Answer, keys, bit)
+import "config-ordinary.lang" (lookup)
+import "checking.lang" (fieldAt)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (fieldsOnly, collect, fail, cancel, publishJSON, withJson)
+
+def Profiles : Type 0 := Prod Trial Trial
+def Case : Type 0 := Prod Request (Row Profiles)
+def Cases : Type 0 := List Case
+
+def named : List Trial -> Json -> Option Trial := fun (ts : List Trial) (j : Json) => bind (jsonAsText j) (fun (id : Text) => bind (resolve Evidence ts id) (fun (hs : Evidence) => some (pair id hs)))
+def profiles : List Trial -> Json -> Option Profiles := fun (ts : List Trial) (j : Json) => boolIf (fieldsOnly ["local", "remote"] j) (bind (named ts (fieldAt j "local")) (fun (a : Trial) => bind (named ts (fieldAt j "remote")) (fun (b : Trial) => some (pair a b)))) none
+def reading : List Trial -> Json -> Upgrade -> Option (Prod Text (Row Profiles)) := fun (ts : List Trial) (j : Json) (u : Upgrade) => bind (readRow Profiles (profiles ts) (identifiers (members (second u))) (fieldAt j (first (first u)))) (fun (rs : Row Profiles) => some (pair (first (first u)) rs))
+def attach : Grid Profiles -> Request -> Option Case := fun (gs : Grid Profiles) (r : Request) => bind (resolve (Row Profiles) gs (target (first r))) (fun (rs : Row Profiles) => some (pair r rs))
+def joinCases : List Upgrade -> List Trial -> Json -> List Request -> Option Cases := fun (us : List Upgrade) (ts : List Trial) (j : Json) (rs : List Request) => boolIf (fieldsOnly (project Upgrade Text (fun (u : Upgrade) => first (first u)) us) j) (bind (collect Upgrade (Prod Text (Row Profiles)) (reading ts j) us) (fun (gs : Grid Profiles) => collect Request Case (attach gs) rs)) none
+def Action : Type 0 := Bank -> Cases -> Script ExitCode
+def loadCases : Action -> Bank -> Script ExitCode := fun (act : Action) (b : Bank) => withJson "reuse/requests.json" (fun (j : Json) => option (fail "regression requests") (fun (rs : List Request) => withJson "reuse/readings.json" (fun (m : Json) => option (fail "scoped histories") (act b) (joinCases upgrades (second b) m rs))) (requests turns j))
+def withCases : Action -> Script ExitCode := fun (act : Action) => withJson "config/keys.json" (fun (j : Json) => boolIf (keys j) (withBank (loadCases act)) (fail "migration keys"))
+
+-- Table lookup projects the requested column directly. It never reads
+-- the checked decisions or selects an evidence history by its outcome.
+def selectTrial : Profile -> Profiles -> Trial := either (fun (_ : Unit) (p : Profiles) => first p) (fun (_ : Unit) (p : Profiles) => second p)
+def plain : Logs -> Request -> Profiles -> Answer := fun (rs : Logs) (r : Request) (ps : Profiles) => lookup (fun (t : Table) => boolIf (bit (first (second r))) (second t) (first t)) rs (second (selectTrial (second (first r)) ps)) (second (second r))
+def direct : Logs -> Case -> Row Answer := fun (rs : Logs) (c : Case) => project (Prod Text Profiles) (Prod Text Answer) (fun (p : Prod Text Profiles) => pair (first p) (plain rs (first c) (second p))) (second c)
+def predict : Action := fun (b : Bank) (cs : Cases) => publishJSON (table (project Case (Prod Text (Row Answer)) (fun (c : Case) => pair (turnId (first (first c))) (direct (first b) c)) cs))
+def ordinary : Entry := entryOf 33554432 0 (withCases predict) cancel

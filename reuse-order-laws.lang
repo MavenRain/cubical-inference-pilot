@@ -1,0 +1,19 @@
+import "reuse-order.lang"
+import "reuse-sheet.lang" (local, remote, Row, Answers)
+import "reuse-bank.lang" (u1)
+import "config-assert.lang" (Answer, rebuilt, reused)
+import "config-bank.lang" (on, off)
+
+def yes : Similarity -> Priority := fun (n : Similarity) => pair true n
+def no : Similarity -> Priority := fun (n : Similarity) => pair false n
+def lower : Similarity := intSub 0 1
+def boundaries : Path (List Bool) [before (no 0) (no 0), before (yes 0) (yes 0), before (no lower) (no 0), before (yes lower) (yes 0), before (no 0) (no lower), before (yes 0) (yes lower), before (yes lower) (no 1), before (no 1) (yes lower), before (yes 0) (no 0), before (no 0) (yes 0)] [true, true, false, false, true, true, true, false, true, false] := refl
+def scores : Row Similarity := [pair "a" 10, pair "b" lower, pair "h" 10, pair "x" 100]
+def offered : Row Answer := [pair "a" none, pair "b" (some (pair on reused)), pair "h" none]
+def noneLeft : Row Answer := [pair "b" none, pair "a" none, pair "h" none]
+def two : Row Answer := [pair "a" (some (pair off rebuilt)), pair "b" (some (pair on reused)), pair "h" none]
+def pool : List Text := ["h", "a", "b"]
+def selected : Path (List (Option Text)) [select scores none pool, select scores (some offered) pool, select scores (some noneLeft) pool, select scores (some two) pool, select scores none ["a", "h", "b"], select scores none ["b", "h", "a"], select scores none [], select scores (some []) pool, select scores (some offered) ["x"], select [] none pool] [some "h", some "b", some "h", some "a", some "a", some "h", none, none, none, none] := refl
+def readings : Answers := [pair "u1-local" offered, pair "u1-remote" two]
+def matrix : Scores := [pair "u1" scores]
+def fixed : Path (List (Option Choices)) [rank [pair u1 local, pair u1 remote] matrix none, rank [pair u1 local, pair u1 remote] matrix (some readings), rank [pair u1 local] matrix (some []), rank [pair u1 remote] [] (some readings)] [some [pair "u1-local" "h", pair "u1-remote" "h"], some [pair "u1-local" "b", pair "u1-remote" "a"], none, none] := refl

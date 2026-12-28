@@ -1,0 +1,18 @@
+import "reuse-sheet.lang"
+import "reuse-bank.lang" (u1, u2)
+import "config-assert.lang" (Assertion, item, rebuilt, reused)
+import "config-bank.lang" (on, off)
+import "checking.lang" (objectOf)
+
+def small : List Turn := [pair u1 local, pair u1 remote]
+def ids : Path (Prod (List Text) (List Text)) (pair (turnIds (schedule [u1, u2])) (sources (pair u1 remote))) (pair ["u1-local", "u1-remote", "u2-local", "u2-remote"] ["h", "a", "b"]) := refl
+def good : Json := objectOf [pair "u1-local" (item (pair on reused)), pair "u1-remote" (item (pair off rebuilt))]
+def reqs : Path (List (Option (List Request))) [requests small good, requests [] good, requests [pair u2 local] good, requests [pair u1 local] (objectOf [pair "u1-local" jsonNull]), requests small jsonNull] [some [pair (pair u1 local) (pair on reused), pair (pair u1 remote) (pair off rebuilt)], none, none, none, none] := refl
+def one : Json -> Json := fun (j : Json) => objectOf [pair "u1-local" j]
+def cells : Json := one (objectOf [pair "a" (item (pair on rebuilt)), pair "h" jsonNull, pair "b" jsonNull])
+def decoded : Answers := [pair "u1-local" [pair "h" none, pair "a" (some (pair on rebuilt)), pair "b" none]]
+def strict : Path (List (Option Answers)) [answers [pair u1 local] cells, answers small cells, answers [pair u1 remote] cells, answers [pair u1 local] (one (objectOf [pair "a" jsonNull, pair "b" jsonNull])), answers [pair u1 local] (one (objectOf [pair "a" jsonNull, pair "b" jsonNull, pair "h" jsonNull, pair "x" jsonNull])), answers [pair u1 local] (one (objectOf [pair "a" (jsonBool false), pair "b" jsonNull, pair "h" jsonNull])), answers [pair u1 local] (table decoded)] [some decoded, none, none, none, none, none, some decoded] := refl
+
+def atMostOne : Path (List (Option Assertion)) [resolve Assertion [pair "b" (pair on reused), pair "h" (pair off rebuilt)] "h", resolve Assertion [] "a", resolve Assertion [pair "a" (pair off rebuilt)] "b", resolve Assertion [pair "b" (pair on reused), pair "b" (pair off rebuilt)] "b", resolve Assertion [pair "a" (pair on reused), pair "a" (pair on reused)] "a"] [some (pair off rebuilt), none, none, none, none] := refl
+
+def singletonCount : Path (List Bool) [onlyOne 0, onlyOne 1, onlyOne 2] [false, true, false] := refl
