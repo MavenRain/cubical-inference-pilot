@@ -1,0 +1,20 @@
+import "positive.lang" (Center, AtRefl, fromCenter, unitMap, glueLine)
+import "config-bank.lang" (Setting, off, on, Table)
+
+def Polarity : Type 0 := Sum Unit Unit
+def preserves : Polarity := inl unit
+def reverses : Polarity := inr unit
+
+-- The nontrivial equivalence is its own inverse.
+def toggle : Setting -> Setting := either (fun (u : Unit) => inr u) (fun (u : Unit) => inl u)
+def twice : (s : Setting) -> Path Setting (toggle (toggle s)) s := elim (fun (s : Setting) => Path Setting (toggle (toggle s)) s) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)
+def center : Center Setting toggle := elim (fun (s : Setting) => fiber Setting Setting toggle s) (fun (u : Unit) => pack (inr u) refl) (fun (u : Unit) => pack (inl u) refl)
+def toggleBase : (s : Setting) -> AtRefl Setting toggle center s := elim (AtRefl Setting toggle center) (fun (_ : Unit) => refl) (fun (_ : Unit) => refl)
+def action : Polarity -> Equiv Setting Setting := either (fun (_ : Unit) => unitMap Setting) (fun (_ : Unit) => fromCenter Setting toggle center toggleBase)
+def settingLine : Polarity -> Path Type 0 Setting Setting := fun (d : Polarity) => glueLine Setting (action d)
+def arrive : Polarity -> Setting -> Setting := fun (d : Polarity) => transport Setting Setting (settingLine d)
+def endpoints : Polarity -> Table := fun (d : Polarity) => pair (arrive d off) (arrive d on)
+
+-- Lift the assertion through the same line. Its payload stays fixed.
+def through : (d : Polarity) -> (s : Setting) -> PathP (fun (i : I) => settingLine d @ i) s (arrive d s) := fun (d : Polarity) (s : Setting) (i : I) => transp (fun (j : I) => settingLine d @ (i /\ j)) ~i s
+def transfer : (d : Polarity) -> (X : Type 0) -> (x : Prod Setting X) -> PathP (fun (i : I) => Prod (settingLine d @ i) X) x (pair (arrive d (first x)) (second x)) := fun (d : Polarity) (X : Type 0) (x : Prod Setting X) (i : I) => pair (through d (first x) @ i) (second x)

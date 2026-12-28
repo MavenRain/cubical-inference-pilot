@@ -1,0 +1,5 @@
+import "config-glue.lang"
+import "config-bank.lang" (Setting, off, on, Table)
+
+def tables : Path (Prod Table Table) (pair (endpoints preserves) (endpoints reverses)) (pair (pair off on) (pair on off)) := refl
+def carryPayload : (d : Polarity) -> (X : Type 0) -> (x : Prod Setting X) -> PathP (fun (i : I) => Prod (settingLine d @ i) X) x (pair (transport Setting Setting (settingLine d) (first x)) (second x)) := fun (d : Polarity) (X : Type 0) (x : Prod Setting X) => transfer d X x
