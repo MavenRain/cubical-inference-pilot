@@ -1,0 +1,20 @@
+import "scan-route.lang"
+import "scan-order.lang" (Order, encode)
+import "reuse-sheet.lang" (Request, local, remote)
+import "reuse-bank.lang" (u1)
+import "config-bank.lang" (off)
+import "config-assert.lang" (rebuilt)
+import "checking.lang" (objectOf, asObject)
+
+def r : Request := pair (pair u1 local) (pair off rebuilt)
+def s : Request := pair (pair u1 remote) (pair off rebuilt)
+def a : Order := pair "b" (pair "a" "h")
+def b : Order := pair "h" (pair "b" "a")
+def one : Task := pair r (pair cosine a)
+def two : Task := pair r (pair model b)
+def orders : Json := encode (pair a b)
+def document : Json := objectOf [pair "u1-local" orders, pair "u1-remote" orders]
+def inputs : Path (List (Option Tasks)) [plan [r, s] document, plan [r] document, plan [s] (objectOf []), plan [r] (objectOf [pair "u1-local" (encode (pair a (pair "a" (pair "a" "b"))))])] [some [one, two, pair s (pair cosine a), pair s (pair model b)], none, none, none] := refl
+def scopes : Path (List (Option Order)) [readOrder ["a", "b", "h"] (asObject "[\"h\",\"b\",\"a\"]"), readOrder ["a", "b", "h"] (asObject "[\"x\",\"a\",\"b\"]"), readOrder ["a", "b", "h"] (asObject "[\"a\",\"b\",\"h\",\"a\"]"), readOrder ["a", "b", "h"] (asObject "[\"b\",\"a\"]")] [some b, none, none, none] := refl
+def jobs : Visits := [pair initial one, pair follow one, pair initial two, pair follow two]
+def names : Path (Prod (List Text) (List Text)) (pair (visitIds jobs) (links jobs)) (pair ["u1-local-cosine-first-b", "u1-local-cosine-second-a", "u1-local-model-first-h", "u1-local-model-second-b"] ["u1/b", "u1/a", "u1/h", "u1/b"]) := refl
