@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define invent-answer : bounded ticket-g ticket-d inspect-u4-local-model-first-g inspect-u4-local-model-second-d =_{Receipt} atSecond ticket-g ticket-d (ready (Current Expect) (newOff , rebuilt)) := refl

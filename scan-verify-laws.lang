@@ -1,0 +1,12 @@
+import "scan-verify.lang"
+import "migration-run.lang" (defaultMode, classicMode)
+import "config-verify.lang" (modes)
+
+def location : Bytes := b"scan/after-success.rzk.fail (line 3, column 1):"
+def issue : Bytes := bytesConcat b"Type Error:\ncannot unify term\n  bounded ticket-b ticket-a inspect-u1-local-model-first-b (held (Current Expect))\nwith term\n  atSecond ticket-b ticket-a (held (Current Expect))\n" location
+def reduced : Bytes := bytesConcat b"Type Error:\ncannot unify term\n  atFirst\nwith term\n  atSecond ticket-b\n" location
+def wrong : Bytes := bytesConcat b"Type Error:\nundefined variable: bounded ticket-b ticket-a inspect-u1-local-model-first-b (held (Current Expect))\n" location
+def which : Bytes := b"Checking #define after-success\n"
+def rejects : Path (List Bool) [rejected defaultMode afterSuccess 1 issue which, rejected classicMode afterSuccess 1 reduced which, rejected defaultMode afterSuccess 0 issue which, rejected defaultMode afterSuccess 2 issue which, rejected defaultMode afterSuccess 1 issue b"", rejected defaultMode afterSuccess 1 wrong which, rejected defaultMode afterSuccess 1 reduced which, rejected classicMode afterSuccess 1 issue which, rejected classicMode dropSecond 1 reduced which, rejected defaultMode afterSuccess 1 (bytesConcat issue b"PANIC!") which, rejected defaultMode afterSuccess 1 issue (bytesConcat which b"PANIC!")] [true, true, false, false, false, false, false, false, false, false, false] := refl
+def coverage : Path (Prod Nat (Prod Nat Int)) (pair (listLen checks) (pair (listLen modes) faultCount)) (pair 19 (pair 2 16)) := refl
+def singleRun : Path (Prod (List Text) Nat) (pair (tasks ["u1-local", "u1-remote"]) (listLen allTasks)) (pair ["u1-local-cosine", "u1-local-model", "u1-remote-cosine", "u1-remote-model"] 32) := refl
