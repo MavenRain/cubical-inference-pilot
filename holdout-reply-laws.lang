@@ -1,0 +1,8 @@
+import "holdout-reply.lang"
+import "grouped-ask-laws.lang" (x)
+import "grouped-ask.lang" (logJson)
+import "clarify-ask.lang" (Study)
+import "grouped-reply.lang" (Records)
+import "checking.lang" (objectOf)
+def pinned : Path (List (Option Study)) [confirm [x] (logJson [x]), confirm [x] (logJson []), confirm [] (logJson [x]), confirm [x] jsonNull] [some [x], none, none, none] := refl
+def misplaced : Path (List (Option Records)) [recover [x] (logJson [x]) (objectOf []), recover [] (logJson []) (objectOf []), recover [] (logJson [x]) (objectOf [])] [none, some nil, none] := refl

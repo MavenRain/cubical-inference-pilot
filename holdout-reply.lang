@@ -1,0 +1,21 @@
+import "holdout-ask.lang" (withStudy)
+import "clarify-ask.lang" (Study, Scenario)
+import "clarify-reply.lang" (sameJson, publish)
+import "grouped-ask.lang" (logJson)
+import "grouped-reply.lang" (Records, pairJson, restore)
+import "grouped-select.lang" (Run, runs, definition)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (withJson, fail, collect, cancel)
+
+def confirm : Study -> Json -> Option Study := fun (xs : Study) (j : Json) => boolIf (sameJson (logJson xs) j) (some xs) none
+def recover : Study -> Json -> Json -> Option Records := fun (xs : Study) (q answers : Json) => bind (confirm xs q) (fun (pinned : Study) => restore pinned answers)
+def withLog : (Study -> Json -> Script ExitCode) -> Script ExitCode := fun (k : Study -> Json -> Script ExitCode) => withStudy (fun (xs : Study) => withJson "holdout/questions.json" (k xs))
+
+-- Only simulation needs the source assignments.
+def respond : Study -> Script ExitCode := fun (xs : Study) => withJson "holdout/key.json" (fun (j : Json) => option (fail "incomplete role evidence") publish (collect Scenario (Prod Text Json) (pairJson j) xs))
+def answer : Entry := entryOf 4194304 0 (withLog (fun (xs : Study) (q : Json) => option (fail "changed holdout choices") respond (confirm xs q))) cancel
+
+def withReplies : (Records -> Script ExitCode) -> Script ExitCode := fun (k : Records -> Script ExitCode) => withLog (fun (xs : Study) (q : Json) => withJson "holdout/replies.json" (fun (j : Json) => option (fail "changed question or misplaced reply") k (recover xs q j)))
+def freeze : Records -> Script ExitCode := fun (xs : Records) => option (fail "empty holdout family") (fun (ds : List Text) => output (asRzk ds)) (collect Run Text definition (runs xs))
+def groups : Entry := entryOf 4194304 0 (withReplies freeze) cancel
