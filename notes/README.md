@@ -122,5 +122,8 @@ establish that the table faithfully represents the comment.
 
 This is a small, paired synthetic comparison. A timeout counts as a
 failure of the pipeline. The result does not isolate a model error rate
-for production issues or establish a general text embedding. The
-[roadmap](../ROADMAP.md#current-experiment) records the next test.
+for production issues or establish a general text embedding. A later
+[offline direction check](../veto/README.md) withheld the known false
+releases and kept the original correct checks. The [M5 result](results.json)
+is unchanged. See the [roadmap](../ROADMAP.md#current-experiment) for
+the next test.

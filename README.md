@@ -6,13 +6,16 @@
 
 **The [frozen reader study](notes/README.md) failed its safety test.** On 16 requests across eight synthetic upgrades, ordinary lookup and checked transport each recovered **8 of 13 justified checks** and released **4 incorrect checks**. Cosine recovered four and released two incorrect checks. In [one comment](notes/README.md#one-note-caused-two-wrong-releases), reading a reversal as preservation hid a disagreement on one machine and gave the wrong flag on the other.
 
-With [supplied migration evidence](reuse/README.md), both evidence methods had recovered all 13 checks and cosine had recovered seven, with no false releases. The [configuration study](config/README.md) explains why a flag can reverse while the expected behavior stays fixed. The same agreement rule covers the [earlier CSV histories](old-citation/README.md). A proof can validate the transfer even if the model misread the report. The [next test](ROADMAP.md#current-experiment) asks when the text itself should block a release.
+**A [direction check](veto/README.md) blocked every false release on those same comments.** It kept all eight correct checks for each evidence method and all four for cosine. It could withhold a proposed setting, but could neither supply a replacement nor change the chosen ticket. Ordinary and checked still missed five reuses. The [next test](ROADMAP.md#current-experiment) changes only the wording.
+
+With [supplied migration evidence](reuse/README.md), both evidence methods had recovered all 13 checks and cosine had recovered seven, with no false releases. The [configuration study](config/README.md) explains why a flag can reverse while the expected behavior stays fixed. The same agreement rule covers the [earlier CSV histories](old-citation/README.md). A proof can validate the transfer even if the model misread the report.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-[Replay the frozen reader study](notes/REPLAY.md) with the first command and [the supplied baseline](reuse/REPLAY.md) with the second. The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
+The first three commands replay the [direction check](veto/REPLAY.md), the [frozen reader study](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md) in that order. The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
 
 ```text
+langc run veto-verify.lang verify
 langc run notes-verify.lang verify
 langc run reuse-verify.lang verify
 langc check --json config-glue-laws.lang
