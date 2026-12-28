@@ -1,0 +1,11 @@
+import "ci-witness.lang"
+import "ci-match.lang" (Run)
+import "config-bank.lang" (off, on, ash, bay)
+
+def a : Run := pair "p" (pair (pair (pair "K" "k") (pair "k" "K")) (pair on off))
+def b : Run := pair "q" (pair (pair (pair "A" "B") (pair "A" "B")) (pair off on))
+def fixed : Text := "from-trace log-ash (ciGrid differs matches matches differs) (reverseFlag , refl)"
+def other : Text := "from-trace log-bay (ciGrid matches differs differs matches) (preserve , refl)"
+def matrix : Path (Prod Text Text) (pair (run ash a) (run bay b)) (pair fixed other) := refl
+def boundaries : Path (List Text) [batch none, batch (some []), batch (some [[]]), batch (some [[a, b], []])] ["noItems (Batch Mapping)", "noItems (Batch Mapping)", "addItem (Batch Mapping) (noItems Mapping) (noItems (Batch Mapping))", "addItem (Batch Mapping) (addItem Mapping ({fixed}) (addItem Mapping ({other}) (noItems Mapping))) (addItem (Batch Mapping) (noItems Mapping) (noItems (Batch Mapping)))"] := refl
+def named : Path Text (declaration "u8/h" "remote" (some [])) "#define second-trial-u8-h-remote : Histories := noItems (Batch Mapping)" := refl

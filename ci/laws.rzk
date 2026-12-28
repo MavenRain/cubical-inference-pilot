@@ -1,0 +1,20 @@
+#lang rzk-1
+
+#define ci-same : CIGrid := ciGrid matches differs differs matches
+#define ci-opposite : CIGrid := ciGrid differs matches matches differs
+#define ci-off-table
+  : from-trace log-ash ci-same (preserve , refl)
+    =_{Mapping} logged log-ash newOff newOn := refl
+#define ci-on-table
+  : from-trace log-bay ci-opposite (reverseFlag , refl)
+    =_{Mapping} logged log-bay newOn newOff := refl
+
+-- Any two witnesses of the same four observations specify the same action.
+#define ci-deterministic (g : CIGrid) (a b : Correspondence g) (s : OldSetting)
+  : move-setting (first a) s =_{NewSetting} move-setting (first b) s :=
+  apply Change NewSetting (\ c -> move-setting c s)
+    (first a) (first b) (unique-direction g a b)
+
+#define ci-route (g : CIGrid) (w : Correspondence g) (k : LogId)
+  : decode-map (from-trace k g w) =_{Checked Change} ready Change (first w) :=
+  decode-log k (first w)
