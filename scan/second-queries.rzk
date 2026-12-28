@@ -1,0 +1,16 @@
+#lang rzk-1
+
+#compute-nf inspect-u1-local-cosine-second-b
+#compute-nf inspect-u2-local-cosine-second-d
+#compute-nf inspect-u2-remote-cosine-second-d
+#compute-nf inspect-u4-local-cosine-second-b
+#compute-nf inspect-u4-local-model-second-d
+#compute-nf inspect-u4-remote-cosine-second-b
+#compute-nf inspect-u4-remote-model-second-b
+#compute-nf inspect-u5-local-cosine-second-f
+#compute-nf inspect-u5-local-model-second-f
+#compute-nf inspect-u5-remote-cosine-second-f
+#compute-nf inspect-u6-remote-cosine-second-a
+#compute-nf inspect-u6-remote-model-second-a
+#compute-nf inspect-u8-local-cosine-second-g
+#compute-nf inspect-u8-local-model-second-g

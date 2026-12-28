@@ -1,0 +1,28 @@
+Computing NF for inspect-u1-local-cosine-second-b
+ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt)
+Computing NF for inspect-u2-local-cosine-second-d
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for inspect-u2-remote-cosine-second-d
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-u4-local-cosine-second-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-u4-local-model-second-d
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-u4-remote-cosine-second-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-u4-remote-model-second-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-u5-local-cosine-second-f
+ready (Σ (setting : NewSetting), Expect) (newOff, reused)
+Computing NF for inspect-u5-local-model-second-f
+ready (Σ (setting : NewSetting), Expect) (newOff, reused)
+Computing NF for inspect-u5-remote-cosine-second-f
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-u6-remote-cosine-second-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-u6-remote-model-second-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-u8-local-cosine-second-g
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for inspect-u8-local-model-second-g
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
