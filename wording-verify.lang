@@ -1,0 +1,31 @@
+import "config-verify.lang" (modes)
+import "stated-verify.lang" (Fault, mismatch, reason)
+import "migration-verify.lang" (checkFiles)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-run.lang" (Mode, modeName)
+import "ticket-files.lang" (publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def carry : Fault := pair "carry-old-reversal" (pair (pair "fresh-veto-u2-remote-checked" "veto-u2-remote-checked") (pair "held" "ready (Current Expect)"))
+def borrow : Fault := pair "swap-methods" (pair (pair "fresh-veto-u7-local-cosine" "veto-u7-local-checked") (pair "held" "ready (Current Expect)"))
+def reuseFlag : Fault := pair "carry-old-preservation" (pair (pair "fresh-veto-u1-remote-cosine" "veto-u1-remote-cosine") (pair "held" "ready (Current Expect)"))
+def ignore : Fault := pair "ignore-gate" (pair (pair "fresh-veto-u1-local-ordinary" "check-u1-local-b") (pair "held" "ready (Current Expect)"))
+def revive : Fault := pair "revive-timeout-choice" (pair (pair "fresh-veto-u5-local-checked" "ready (Current Expect) (newOn, reused)") (pair "held" "ready (Current Expect)"))
+def replaceFlag : Fault := pair "supply-right-flag" (pair (pair "fresh-veto-u8-remote-ordinary" "ready (Current Expect) (newOff, reused)") (pair "held" "ready (Current Expect)"))
+def trust : Fault := pair "use-conflict" (pair (pair "fresh-veto-u8-local-cosine" "check-u8-local-h") (pair "held" "ready (Current Expect)"))
+def erase : Fault := pair "rewrite-first-result" (pair (pair "veto-u7-remote-ordinary" "fresh-veto-u7-remote-ordinary") (pair "ready (Current Expect)" "held"))
+def faults : List Fault := [carry, borrow, reuseFlag, ignore, revive, replaceFlag, trust, erase]
+
+-- Match the particular failure, its source, and both diagnostic streams.
+def conflict : Mode -> Fault -> Text -> Bool := fun (m : Mode) (f : Fault) (s : Text) => every [contains "Type Error:" s, contains (reason (mismatch m f)) s, contains "wording/{first f}.rzk.fail (line 3," s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (m : Mode) (f : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict m f (asString out), contains "Checking #define {first f}\n" (asString err), boolNot (contains "PANIC!" (asString err))]
+def inputs : List Bytes := [b"migrations/view.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk", b"partial/family.rzk", b"stated/plan.rzk", b"updates/history.rzk", b"holdout/saved.rzk", b"partial/agreement.rzk", b"partial/transport.rzk", b"clarification/consensus.rzk", b"holdout/assertion.rzk", b"old-citation/field.rzk", b"config/agreement.rzk", b"config/csv.rzk", b"clarification/unanimity.rzk", b"config/mapping.rzk", b"config/transport.rzk", b"config/transport-laws.rzk", b"config/soundness.rzk", b"config/completeness.rzk", b"reuse/profile.rzk", b"veto/gate.rzk", b"veto/gate-laws.rzk", b"veto/soundness.rzk", b"notes/frozen.rzk", b"notes/candidates.rzk", b"veto/directions.rzk", b"veto/cases.rzk", b"wording/directions.rzk", b"wording/cases.rzk"]
+def negative : Mode -> Fault -> KeepGoing -> KeepGoing := fun (m : Mode) (f : Fault) => checkFiles (asString (modeName m)) (first f) (listAppend inputs [textToBytes "wording/{first f}.rzk.fail"]) (rejected m f)
+def checkMode : Mode -> KeepGoing -> KeepGoing := fun (m : Mode) (k : KeepGoing) => checkFiles (asString (modeName m)) "paired wording proofs" inputs accepted (fold (negative m) k faults)
+
+-- Replay the two stages and the separate scoring and writing audits.
+def checks : List Replay := [pair "wording-order.lang" (pair "numbered" "wording/facts.txt"), pair "wording-order.lang" (pair "anonymous" "wording/texts.json"), pair "wording-read.lang" (pair "freeze" "wording/evidence.json"), pair "wording-join.lang" (pair "directions" "wording/directions.rzk"), pair "wording-join.lang" (pair "predict" "wording/predictions.json"), pair "wording-join.lang" (pair "audit" "wording/decisions.json"), pair "wording-pairs.lang" (pair "prove" "wording/cases.rzk"), pair "wording-pairs.lang" (pair "audit" "wording/pairs.json"), pair "wording-profiles.lang" (pair "compare" "wording/profiles.json"), pair "wording-review.lang" (pair "audit" "wording/fidelity.json"), pair "wording-score.lang" (pair "score" "wording/results.json"), pair "wording-score.lang" (pair "details" "wording/details.json")]
+def faultCount : Int := intMul (natToInt (listLen modes)) (natToInt (listLen faults))
+def report : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen checks))), pair "proofRuns" (jsonInt (natToInt (listLen modes))), pair "corruptionsRejected" (jsonInt faultCount)])
+def verify : Entry := entryOf 67108864 0 (fold rebuild (fold checkMode report modes) checks unit) cancel

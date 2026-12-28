@@ -1,0 +1,98 @@
+#lang rzk-1
+
+#define fresh-veto-u1-local-cosine : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u1-a check-u1-local-a
+#define wording-u1-local-cosine : (veto-u1-local-cosine , fresh-veto-u1-local-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u1-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u1-b check-u1-local-b
+#define wording-u1-local-ordinary : (veto-u1-local-ordinary , fresh-veto-u1-local-ordinary) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u1-local-checked : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u1-b check-u1-local-b
+#define wording-u1-local-checked : (veto-u1-local-checked , fresh-veto-u1-local-checked) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u1-remote-cosine : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u1-a check-u1-remote-a
+#define wording-u1-remote-cosine : (veto-u1-remote-cosine , fresh-veto-u1-remote-cosine) =_{BeforeAfter} (ready (Current Expect) (newOn , reused) , held (Current Expect)) := refl
+#define fresh-veto-u1-remote-ordinary : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u1-a check-u1-remote-a
+#define wording-u1-remote-ordinary : (veto-u1-remote-ordinary , fresh-veto-u1-remote-ordinary) =_{BeforeAfter} (ready (Current Expect) (newOn , reused) , held (Current Expect)) := refl
+#define fresh-veto-u1-remote-checked : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u1-a check-u1-remote-a
+#define wording-u1-remote-checked : (veto-u1-remote-checked , fresh-veto-u1-remote-checked) =_{BeforeAfter} (ready (Current Expect) (newOn , reused) , held (Current Expect)) := refl
+#define fresh-veto-u2-local-cosine : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u2-b check-u2-local-b
+#define wording-u2-local-cosine : (veto-u2-local-cosine , fresh-veto-u2-local-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u2-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u2-d check-u2-local-d
+#define wording-u2-local-ordinary : (veto-u2-local-ordinary , fresh-veto-u2-local-ordinary) =_{BeforeAfter} (ready (Current Expect) (newOn , reused) , held (Current Expect)) := refl
+#define fresh-veto-u2-local-checked : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u2-d check-u2-local-d
+#define wording-u2-local-checked : (veto-u2-local-checked , fresh-veto-u2-local-checked) =_{BeforeAfter} (ready (Current Expect) (newOn , reused) , held (Current Expect)) := refl
+#define fresh-veto-u2-remote-cosine : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u2-b check-u2-remote-b
+#define wording-u2-remote-cosine : (veto-u2-remote-cosine , fresh-veto-u2-remote-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u2-remote-ordinary : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u2-c check-u2-remote-c
+#define wording-u2-remote-ordinary : (veto-u2-remote-ordinary , fresh-veto-u2-remote-ordinary) =_{BeforeAfter} (ready (Current Expect) (newOn , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u2-remote-checked : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u2-c check-u2-remote-c
+#define wording-u2-remote-checked : (veto-u2-remote-checked , fresh-veto-u2-remote-checked) =_{BeforeAfter} (ready (Current Expect) (newOn , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u3-local-cosine : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u3-c check-u3-local-c
+#define wording-u3-local-cosine : (veto-u3-local-cosine , fresh-veto-u3-local-cosine) =_{BeforeAfter} (ready (Current Expect) (newOn , reused) , held (Current Expect)) := refl
+#define fresh-veto-u3-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u3-c check-u3-local-c
+#define wording-u3-local-ordinary : (veto-u3-local-ordinary , fresh-veto-u3-local-ordinary) =_{BeforeAfter} (ready (Current Expect) (newOn , reused) , held (Current Expect)) := refl
+#define fresh-veto-u3-local-checked : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u3-c check-u3-local-c
+#define wording-u3-local-checked : (veto-u3-local-checked , fresh-veto-u3-local-checked) =_{BeforeAfter} (ready (Current Expect) (newOn , reused) , held (Current Expect)) := refl
+#define fresh-veto-u3-remote-cosine : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u3-c check-u3-remote-c
+#define wording-u3-remote-cosine : (veto-u3-remote-cosine , fresh-veto-u3-remote-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u3-remote-ordinary : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u3-c check-u3-remote-c
+#define wording-u3-remote-ordinary : (veto-u3-remote-ordinary , fresh-veto-u3-remote-ordinary) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u3-remote-checked : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u3-c check-u3-remote-c
+#define wording-u3-remote-checked : (veto-u3-remote-checked , fresh-veto-u3-remote-checked) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u4-local-cosine : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u4-d check-u4-local-d
+#define wording-u4-local-cosine : (veto-u4-local-cosine , fresh-veto-u4-local-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u4-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u4-g check-u4-local-g
+#define wording-u4-local-ordinary : (veto-u4-local-ordinary , fresh-veto-u4-local-ordinary) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u4-local-checked : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u4-g check-u4-local-g
+#define wording-u4-local-checked : (veto-u4-local-checked , fresh-veto-u4-local-checked) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u4-remote-cosine : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u4-d check-u4-remote-d
+#define wording-u4-remote-cosine : (veto-u4-remote-cosine , fresh-veto-u4-remote-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u4-remote-ordinary : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u4-d check-u4-remote-d
+#define wording-u4-remote-ordinary : (veto-u4-remote-ordinary , fresh-veto-u4-remote-ordinary) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u4-remote-checked : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u4-d check-u4-remote-d
+#define wording-u4-remote-checked : (veto-u4-remote-checked , fresh-veto-u4-remote-checked) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u5-local-cosine : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u5-e check-u5-local-e
+#define wording-u5-local-cosine : (veto-u5-local-cosine , fresh-veto-u5-local-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u5-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u5-e check-u5-local-e
+#define wording-u5-local-ordinary : (veto-u5-local-ordinary , fresh-veto-u5-local-ordinary) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u5-local-checked : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u5-e check-u5-local-e
+#define wording-u5-local-checked : (veto-u5-local-checked , fresh-veto-u5-local-checked) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u5-remote-cosine : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u5-e check-u5-remote-e
+#define wording-u5-remote-cosine : (veto-u5-remote-cosine , fresh-veto-u5-remote-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u5-remote-ordinary : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u5-h check-u5-remote-h
+#define wording-u5-remote-ordinary : (veto-u5-remote-ordinary , fresh-veto-u5-remote-ordinary) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u5-remote-checked : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u5-h check-u5-remote-h
+#define wording-u5-remote-checked : (veto-u5-remote-checked , fresh-veto-u5-remote-checked) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u6-local-cosine : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u6-f check-u6-local-f
+#define wording-u6-local-cosine : (veto-u6-local-cosine , fresh-veto-u6-local-cosine) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u6-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u6-f check-u6-local-f
+#define wording-u6-local-ordinary : (veto-u6-local-ordinary , fresh-veto-u6-local-ordinary) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u6-local-checked : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u6-f check-u6-local-f
+#define wording-u6-local-checked : (veto-u6-local-checked , fresh-veto-u6-local-checked) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u6-remote-cosine : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u6-f check-u6-remote-f
+#define wording-u6-remote-cosine : (veto-u6-remote-cosine , fresh-veto-u6-remote-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u6-remote-ordinary : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u6-f check-u6-remote-f
+#define wording-u6-remote-ordinary : (veto-u6-remote-ordinary , fresh-veto-u6-remote-ordinary) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u6-remote-checked : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u6-f check-u6-remote-f
+#define wording-u6-remote-checked : (veto-u6-remote-checked , fresh-veto-u6-remote-checked) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u7-local-cosine : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u7-g check-u7-local-g
+#define wording-u7-local-cosine : (veto-u7-local-cosine , fresh-veto-u7-local-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u7-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u7-d check-u7-local-d
+#define wording-u7-local-ordinary : (veto-u7-local-ordinary , fresh-veto-u7-local-ordinary) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u7-local-checked : Checked (Current Expect) := gate Expect localProfile (oldOff , rebuilt) fresh-evidence-u7-d check-u7-local-d
+#define wording-u7-local-checked : (veto-u7-local-checked , fresh-veto-u7-local-checked) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u7-remote-cosine : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u7-g check-u7-remote-g
+#define wording-u7-remote-cosine : (veto-u7-remote-cosine , fresh-veto-u7-remote-cosine) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u7-remote-ordinary : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u7-g check-u7-remote-g
+#define wording-u7-remote-ordinary : (veto-u7-remote-ordinary , fresh-veto-u7-remote-ordinary) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u7-remote-checked : Checked (Current Expect) := gate Expect remoteProfile (oldOff , rebuilt) fresh-evidence-u7-g check-u7-remote-g
+#define wording-u7-remote-checked : (veto-u7-remote-checked , fresh-veto-u7-remote-checked) =_{BeforeAfter} (ready (Current Expect) (newOff , rebuilt) , held (Current Expect)) := refl
+#define fresh-veto-u8-local-cosine : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u8-h check-u8-local-h
+#define wording-u8-local-cosine : (veto-u8-local-cosine , fresh-veto-u8-local-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u8-local-ordinary : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u8-h check-u8-local-h
+#define wording-u8-local-ordinary : (veto-u8-local-ordinary , fresh-veto-u8-local-ordinary) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u8-local-checked : Checked (Current Expect) := gate Expect localProfile (oldOn , reused) fresh-evidence-u8-h check-u8-local-h
+#define wording-u8-local-checked : (veto-u8-local-checked , fresh-veto-u8-local-checked) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u8-remote-cosine : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u8-h check-u8-remote-h
+#define wording-u8-remote-cosine : (veto-u8-remote-cosine , fresh-veto-u8-remote-cosine) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u8-remote-ordinary : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u8-h check-u8-remote-h
+#define wording-u8-remote-ordinary : (veto-u8-remote-ordinary , fresh-veto-u8-remote-ordinary) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
+#define fresh-veto-u8-remote-checked : Checked (Current Expect) := gate Expect remoteProfile (oldOn , reused) fresh-evidence-u8-h check-u8-remote-h
+#define wording-u8-remote-checked : (veto-u8-remote-checked , fresh-veto-u8-remote-checked) =_{BeforeAfter} (held (Current Expect) , held (Current Expect)) := refl
