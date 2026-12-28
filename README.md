@@ -4,15 +4,16 @@
 
 **GitHub issue triage.** Three CSV exports each have two columns named `tag`. Which column should inherit a regression assertion, and which export can a maintainer cite? Sometimes every possible migration moves the assertion to the same column even though the citation is uncertain.
 
-[One question about five claims](grouped/README.md) recovered three column moves and two citations. The extended policy got 84/84 field decisions right on two known synthetic issues, up from [79/84 with single questions](clarification/README.md). It asked the same six questions and showed ten claims instead of six. The replies were simulated.
+[A list question on a fresh issue](holdout/README.md) recovered three column moves and two citations that single questions missed. Both policies asked two questions. Showing three claims in total instead of two gave **48/48 correct field decisions**, up from **43/48**, with no wrong releases. All five gains followed one simulated no. This repeats the [earlier result on two known issues](grouped/README.md).
 
-All five gains came from [one pair of comments](grouped/README.md#the-one-question-that-changed). The move was justified immediately. The citation had to wait for a later label. At 12 of 42 stages, at least one surviving history differed from the reference even though both field decisions were correct. The [next test](ROADMAP.md#current-experiment) uses an independently worded issue.
+A correct move and citation can still leave the old run uncertain. At [three of 24 stages](holdout/README.md#what-the-scores-leave-open), some surviving histories differed from the reference. The [next test](ROADMAP.md#current-experiment) asks which old export a maintainer can cite from the saved histories without rereading the issue.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-[Replay the new study](grouped/REPLAY.md) or check the full sequence with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+[Replay the new study](holdout/REPLAY.md) or check the full sequence with the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
 
 ```text
+langc run holdout-verify.lang verify
 langc run grouped-verify.lang verify
 langc run clarify-verify.lang verify
 langc run ground-verify.lang verify

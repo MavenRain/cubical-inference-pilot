@@ -164,4 +164,4 @@ a maintainer would answer one.
 
 [Results](results.json) · [First issue](disputes-details.json) ·
 [Second issue](grounding-details.json) · [Offline replay](REPLAY.md) ·
-[Next test](../ROADMAP.md#current-experiment)
+[Fresh issue follow-up](../holdout/README.md) · [Next test](../ROADMAP.md#current-experiment)
