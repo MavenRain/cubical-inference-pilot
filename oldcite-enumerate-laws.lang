@@ -1,0 +1,12 @@
+import "oldcite-enumerate.lang"
+import "oldcite-archive.lang" (State)
+import "update-state.lang" (opened, disputed, declined, invalid)
+import "partial-reference.lang" (Citation)
+import "select-pair.lang" (one, two, three, p12, p13, p21, p23, p31, p32)
+
+def a : State := pair "a" (opened [p12, p13])
+def b : State := pair "b" (opened [p13])
+def c : State := pair "c" (opened [p23])
+def d : State := pair "d" (opened [p31, p32])
+def stages : Path (List Citation) [vote (opened [p12]), vote (opened [p13]), vote (opened [p21]), vote (opened [p23]), vote (opened [p31]), vote (opened [p32]), vote (opened [p13, p23]), vote (opened []), vote (disputed one [p13]), vote declined, vote invalid] [some one, some one, some two, some two, some three, some three, none, none, none, none, none] := refl
+def unanimous : Path (List Citation) [direct (pair a [b]), direct (pair b [c]), direct (pair a [pair "bad" invalid]), direct (pair (pair "x" (opened [])) [a]), direct (pair a [pair "p" (disputed three [p13]), b]), direct (pair d []), direct (pair b [a, b])] [some one, none, none, none, none, some three, some one] := refl

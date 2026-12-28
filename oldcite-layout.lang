@@ -1,0 +1,26 @@
+import "grouped-ask.lang" (Policy, policies)
+import "grouped-select.lang" (key)
+import "clarify-stages.lang" (stages)
+import "update-sequence.lang" (Stage, stageName)
+import "partial-transfer.lang" (Answer, variants)
+import "partial-reference.lang" (Citation, advice, citation)
+import "select-pair.lang" (Block, one, two, three)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+
+def Trial : Type 0 := Prod Text Stage
+def Run : Type 0 := Prod Trial Policy
+def Prediction : Type 0 := Prod Answer Citation
+def Record : Type 0 := Prod Run Prediction
+
+def ids : List Text := ["A", "B", "C", "D", "E", "F", "G", "H"]
+def trials : List Trial := fold (fun (s : Text) (rest : List Trial) => listAppend (project Stage Trial (fun (t : Stage) => pair s t) stages) rest) nil ids
+def runs : List Run := fold (fun (t : Trial) (rest : List Run) => listAppend (project Policy Run (fun (p : Policy) => pair t p) policies) rest) nil trials
+def name : Run -> Text := fun (r : Run) => key (first (first r)) (second (first r)) (second r)
+def names : List Text := project Run Text name runs
+def json : Prediction -> Json := fun (p : Prediction) => objectOf [pair "previous" (advice (first p)), pair "old" (citation (second p))]
+def row : Record -> Prod Text Json := fun (r : Record) => pair (name (first r)) (json (second r))
+def table : List Record -> Json := fun (xs : List Record) => objectOf (project Record (Prod Text Json) row xs)
+def options : List Citation := [none, some one, some two, some three]
+def combinations : List Prediction := fold (fun (a : Answer) (rest : List Prediction) => listAppend (project Citation Prediction (fun (b : Citation) => pair a b) options) rest) nil variants
+def restore : Json -> Option Prediction := fun (j : Json) => fold (fun (p : Prediction) (rest : Option Prediction) => boolIf (textEq (jsonPrint j) (jsonPrint (json p))) (some p) rest) none combinations

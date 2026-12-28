@@ -1,0 +1,22 @@
+import "oldcite-archive.lang" (State, States, Family, Group, survivors, readStates, readGroups)
+import "oldcite-layout.lang" (name)
+import "update-state.lang" (History, permitted, status)
+import "partial-facts.lang" (references, sameBlock)
+import "partial-reference.lang" (Citation, citation)
+import "select-pair.lang" (PairId, Block)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (withText, publishJSON, cancel, fail)
+import "checking.lang" (objectOf, every)
+
+-- Read only the old coordinate. An empty mask has no witness to start
+-- the vote. Keep the two levels separate so a held vote cannot vanish.
+def agrees : Block -> PairId -> Bool := fun (p : Block) (r : PairId) => sameBlock p (first r)
+def source : List PairId -> Citation := fun (xs : List PairId) => bind (listGet xs 0) (fun (r : PairId) => boolIf (every (project PairId Bool (agrees (first r)) xs)) (some (first r)) none)
+def vote : History -> Citation := fun (h : History) => source (permitted h)
+def supports : Block -> State -> Bool := fun (p : Block) (h : State) => option false (sameBlock p) (vote (second h))
+def direct : Family -> Citation := fun (f : Family) => bind (vote (second (first f))) (fun (p : Block) => boolIf (every (project State Bool (supports p) (second f))) (some p) none)
+def item : State -> Json := fun (h : State) => objectOf [pair "history" (jsonText (first h)), pair "status" (status (second h)), pair "eligiblePairs" (references (permitted (second h))), pair "old" (citation (vote (second h)))]
+def row : Group -> Prod Text Json := fun (g : Group) => pair (name (first g)) (objectOf [pair "old" (citation (direct (second g))), pair "survivors" (jsonArray (project State Json item (survivors (second g))))])
+def emit : List Group -> Script ExitCode := fun (gs : List Group) => publishJSON (objectOf (project Group (Prod Text Json) row gs))
+def read : Text -> Text -> Script ExitCode := fun (s g : Text) => option (fail "invalid saved states or families") emit (bind (readStates s) (fun (hs : States) => readGroups hs g))
+def enumerate : Entry := entryOf 16777216 0 (withText "holdout/states.rzk" (fun (s : Text) => withText "holdout/groups.rzk" (read s))) cancel

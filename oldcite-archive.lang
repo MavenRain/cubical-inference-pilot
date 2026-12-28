@@ -1,0 +1,38 @@
+import "oldcite-layout.lang" (Run, name, runs)
+import "clarify-select.lang" (nonempty)
+import "clarify-ask.lang" (byId)
+import "update-state.lang" (History, printed, decode)
+import "update-sequence.lang" (stageName)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (inputLines)
+import "ticket-schema.lang" (element)
+import "ticket-files.lang" (collect)
+import "frame-route.lang" (project, unique, has)
+import "checking.lang" (every)
+
+def State : Type 0 := Prod Text History
+def States : Type 0 := List State
+def Family : Type 0 := Prod State States
+def Group : Type 0 := Prod Run Family
+
+-- Read the small canonical grammar emitted by the prior study. A
+-- round trip binds all declarations to their exact order and spelling.
+def declarations : Text -> List Text := fun (s : Text) => filter (fun (line : Text) => textStartsWith "#define " line) (inputLines s)
+def stateName : State -> Text := fun (v : State) => first v
+def stateLine : State -> Text := fun (v : State) => "#define {first v} : History := {printed (second v)}"
+def readState : Text -> Option State := fun (s : Text) => bind (decode (element (textSplit " := " s) 1)) (fun (h : History) => some (pair (element (textSplit " " s) 1) h))
+def validName : State -> Bool := fun (h : State) => textStartsWith "saved-" (first h)
+def readStates : Text -> Option States := fun (s : Text) => bind (collect Text State readState (declarations s)) (fun (xs : States) => boolIf (every [intLt 0 (natToInt (listLen xs)), every (project State Bool validName xs), unique (project State Text stateName xs), textEq s (asRzk (project State Text stateLine xs))]) (some xs) none)
+
+def headline : Run -> Text := fun (r : Run) => "#define group-{name r} : Alternatives := "
+def stagePrefix : Run -> Text := fun (r : Run) => "saved-{stageName (second (first r))}-{first (first r)}-"
+def references : Text -> List Text := fun (s : Text) => filter (fun (w : Text) => textStartsWith "saved-" w) (textSplit " " (textReplace ")" "" s))
+def resolve : States -> Run -> Text -> Option State := fun (hs : States) (r : Run) (id : Text) => boolIf (textStartsWith (stagePrefix r) id) (bind (byId History hs id) (fun (h : History) => some (pair id h))) none
+def prepend : State -> Option Family -> Option Family := fun (h : State) (rest : Option Family) => some (pair h (option nil (fun (t : Family) => cons (first t) (second t)) rest))
+def survivors : Family -> States := fun (f : Family) => cons (first f) (second f)
+def groupBody : List Text -> Text := fun (ids : List Text) => option "" (fun (s : Text) => s) (nonempty ids)
+def validate : States -> Run -> Text -> List Text -> Option Family := fun (hs : States) (r : Run) (s : Text) (ids : List Text) => boolIf (boolAnd (unique ids) (textEq s "{headline r}{groupBody ids}")) (bind (collect Text State (resolve hs r) ids) (fun (xs : States) => fold prepend none xs)) none
+def readFamily : States -> Run -> Text -> Option Family := fun (hs : States) (r : Run) (s : Text) => validate hs r s (references s)
+def renderGroup : Group -> Text := fun (g : Group) => "{headline (first g)}{groupBody (project State Text stateName (survivors (second g)))}"
+def locate : States -> List Text -> Run -> Option Group := fun (hs : States) (ls : List Text) (r : Run) => bind (listGet (filter (fun (s : Text) => textStartsWith (headline r) s) ls) 0) (fun (s : Text) => bind (readFamily hs r s) (fun (f : Family) => some (pair r f)))
+def readGroups : States -> Text -> Option (List Group) := fun (hs : States) (s : Text) => bind (collect Run Group (locate hs (declarations s)) runs) (fun (xs : List Group) => boolIf (textEq s (asRzk (project Group Text renderGroup xs))) (some xs) none)

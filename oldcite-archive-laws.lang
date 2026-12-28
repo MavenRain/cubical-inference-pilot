@@ -1,0 +1,18 @@
+import "oldcite-archive.lang"
+import "oldcite-layout.lang" (Run)
+import "grouped-ask.lang" (singleOnly)
+import "update-state.lang" (opened, disputed)
+import "select-pair.lang" (one, p12, p13)
+import "update-sequence.lang" (before)
+import "probe-encode.lang" (asRzk)
+
+def sample : Run := pair (pair "A" before) singleOnly
+def h : State := pair "saved-before-A-n" (opened [p12, p13])
+def j : State := pair "saved-before-A-y" (disputed one [p13])
+def foreign : State := pair "saved-label-A-n" (opened [p12])
+def states : States := [h, j, foreign]
+def firstLine : Text := "#define saved-before-A-n : History := openRuns (mask keep keep omit omit omit omit)"
+def lines : Path (List (Option States)) [readStates (asRzk [firstLine]), readStates (asRzk [firstLine, firstLine]), readStates (asRzk [firstLine, "noise"]), readStates (asRzk [textReplace "omit" "invalid" firstLine])] [some [h], none, none, none] := refl
+def prefix : Text := "#define group-A-single-before : Alternatives := "
+def good : Text := "{prefix}requireAlso saved-before-A-n (onlyHistory saved-before-A-y)"
+def strict : Path (List (Option Family)) [readFamily states sample good, readFamily states sample "{prefix}onlyHistory saved-before-A-n", readFamily states sample prefix, readFamily [h] sample good, readFamily states sample (textReplace "before-A-y" "label-A-n" good), readFamily states sample (textReplace "before-A-y" "before-A-n" good), readFamily states sample (textReplace "single" "extended" good), readFamily states sample "{good} "] [some (pair h [j]), some (pair h []), none, none, none, none, none, none] := refl

@@ -1,0 +1,30 @@
+import "oldcite-layout.lang" (Run, Record, name, runs, table)
+import "holdout-transfer.lang" (withAnswers)
+import "grouped-ask.lang" (method)
+import "clarify-ask.lang" (byId)
+import "partial-transfer.lang" (Answer, Findings)
+import "partial-reference.lang" (Citation, advice)
+import "migration-baseline.lang" (Position)
+import "select-pair.lang" (Block, one, two, three)
+import "ticket-files.lang" (fail, collect, publishJSON, cancel)
+import "checking.lang" (objectOf)
+import "frame-route.lang" (project)
+
+-- The old assertion starts on the right. A left move crosses between
+-- Paste 3 and either other paste. A right move stays between 1 and 2.
+def crossed : Block -> Citation := either (fun (_ : Unit) => some three) (either (fun (_ : Unit) => some three) (fun (_ : Unit) => none))
+def stayed : Block -> Citation := either (fun (_ : Unit) => some two) (either (fun (_ : Unit) => some one) (fun (_ : Unit) => none))
+def source : Position -> Block -> Citation := either (fun (_ : Unit) => crossed) (fun (_ : Unit) => stayed)
+def recover : Answer -> Citation := fun (a : Answer) => bind (first a) (fun (p : Position) => bind (second a) (source p))
+
+def attach : Run -> Answer -> Record := fun (r : Run) (a : Answer) => pair r (pair a (recover a))
+def readOne : Findings -> Run -> Option Record := fun (xs : Findings) (r : Run) => bind (byId Answer xs (name r)) (fun (a : Answer) => some (attach r a))
+def withRows : (List Record -> Json) -> Script ExitCode := fun (f : List Record -> Json) => withAnswers (fun (xs : Findings) => option (fail "missing previous answer") (fun (rs : List Record) => publishJSON (f rs)) (collect Run Record (readOne xs) runs))
+
+-- Use the policy only to separate the two independent comparisons.
+def equivalent : Record -> Record -> Bool := fun (a b : Record) => boolAnd (textEq (method (second (first a))) (method (second (first b)))) (textEq (jsonPrint (advice (first (second a)))) (jsonPrint (advice (first (second b)))))
+def key : Record -> Text := fun (x : Record) => name (first x)
+def members : List Record -> Record -> List Text := fun (xs : List Record) (r : Record) => project Record Text key (filter (equivalent r) xs)
+def partition : List Record -> Json := fun (xs : List Record) => objectOf (project Record (Prod Text Json) (fun (r : Record) => pair (key r) (jsonArray (project Text Json jsonText (members xs r)))) xs)
+def predict : Entry := entryOf 4194304 0 (withRows table) cancel
+def classes : Entry := entryOf 8388608 0 (withRows partition) cancel
