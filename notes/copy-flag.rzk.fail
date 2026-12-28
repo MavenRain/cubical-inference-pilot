@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define copy-flag : check-u2-remote-c =_{Checked (Current Expect)} ready (Current Expect) (newOff , rebuilt) := refl

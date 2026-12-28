@@ -1,5 +1,6 @@
 import "notes-decision.lang"
-import "reuse-score.lang" (cosine, ordinary, checked)
+import "reuse-score.lang" (Arm, cosine, ordinary, checked)
+import "reuse-release.lang" (methods)
 import "reuse-grade.lang" (Grade, Review)
 import "config-bank.lang" (off, on)
 import "config-assert.lang" (Answer, rebuilt)
@@ -15,3 +16,8 @@ def traded : Review := [pair "p" (pair hit (pair hit miss)), pair "q" (pair miss
 def unsafe : Review := [pair "p" (pair miss (pair hit falseHit)), pair "q" (pair miss (pair hit hit))]
 def diffs : Path (List Wins) [lost cosine checked baseline drift, lost ordinary ordinary baseline recovered, lost checked checked baseline recovered, lost cosine checked recovered traded, lost cosine checked baseline unsafe, lost checked cosine drift baseline] [["p"], ["q"], [], ["p"], ["p"], ["q"]] := refl
 def gate : Path (List Bool) [passes checked baseline recovered, passes ordinary baseline recovered, passes checked baseline drift, passes checked [] traded, passes checked [] unsafe, passes checked [] [], passes ordinary baseline baseline, specific recovered, specific baseline, specific traded, specific unsafe] [true, false, false, false, false, false, true, true, false, false, false] := refl
+
+-- The report must be definitionally equal to the frozen expression for
+-- every supplied and inferred review, including any losses or errors.
+def original : Review -> Review -> Json := fun (supplied inferred : Review) => methods Arm (comparison supplied inferred) (pair cosine (pair ordinary checked))
+def serialization : Path (Review -> Review -> Json) changes original := refl

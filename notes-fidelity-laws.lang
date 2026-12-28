@@ -1,0 +1,22 @@
+import "notes-fidelity.lang"
+import "notes-reading.lang" (Pairing, reported, invalid, unsure)
+import "notes-links.lang" (Link, Sheet)
+import "reuse-sheet.lang" (local, remote)
+import "config-bank.lang" (Table, on, off)
+
+def a : Table := pair off on
+def b : Table := pair on off
+def x : Pairing := pair (reported [[b, a], [a]]) (reported [[]])
+def y : Pairing := pair (reported [[b], [a, a]]) (reported [])
+def z : Pairing := pair invalid unsure
+def l : Link := pair "F" "u1/a"
+def m : Link := pair "B" "u2/d"
+def ref : Sheet := [pair "F" x, pair "B" y]
+def test : Book := [pair l (pair x x), pair m (pair y z)]
+def pairing : Path (List (Option Book)) [align [l, m] ref [pair "B" z, pair "F" x], align [l] [] ref, align [l] ref [], align [l] ref [pair "F" x, pair "F" x]] [some test, none, none, none] := refl
+def categories : Path (List Mark) [judge (pair (first x) (first x)), judge (pair (first x) (first y)), judge (pair (second x) (second y)), judge (pair (first x) (reported [[a, b], [a]])), judge (pair (first x) (reported [[b, a], [a, a]])), judge (pair (second y) invalid), judge (pair (second y) unsure)] [exact, different, different, different, different, malformed, uncertain] := refl
+def findings : Path (Prod (List Text) (List Observation)) (pair (whole test) (errors (expand test))) (pair ["F"] [pair m (pair local (pair (first y) invalid)), pair m (pair remote (pair (second y) unsure))]) := refl
+def frequencies : Path (List Nat) [total exact (expand test), total malformed (expand test), total uncertain (expand test), total different (expand test), total different (expand [pair l (pair x y)])] [2, 1, 1, 0, 2] := refl
+
+def half : Book := [pair l (pair x (pair (first x) unsure)), pair m (pair y (pair invalid (second y)))]
+def partialNotes : Path (Prod (List Text) (List Observation)) (pair (whole half) (errors (expand half))) (pair [] [pair l (pair remote (pair (second x) unsure)), pair m (pair local (pair (first y) invalid))]) := refl
