@@ -1,0 +1,32 @@
+import "agreement-link.lang" (rename, linked)
+import "notes-checked.lang" (Action, cases, onCases)
+import "notes-input.lang" (Examples, plan, late, predict)
+import "notes-links.lang" (Sheet)
+import "reuse-evidence.lang" (Cases)
+import "reuse-sheet.lang" (Answers, Row, table)
+import "reuse-checked.lang" (Reading, ask, terms, readEvent, regroup)
+import "config-assert.lang" (Answer, keys)
+import "probe-freeze.lang" (Event, Check, program, trace)
+import "partial-freeze.lang" (compute)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "migration-input.lang" (inputLines, output)
+import "frame-route.lang" (unique)
+import "ticket-files.lang" (collect, withJson, withText, publishJSON, fail, cancel)
+
+-- Reuse the original terms and trace decoder, with disjoint Rzk names.
+def question : Text -> Text := fun (id : Text) => rename (ask id)
+def candidatesFor : Cases -> Text := fun (cs : Cases) => rename (terms cs)
+def parseAnswers : List Text -> List Text -> Option (Row Answer) := fun (ids ls : List Text) => boolIf (unique ids) (bind (trace question ids ls) (collect Event Reading readEvent)) none
+def valid : List Text -> Check := fun (ks ls : List Text) => option false (fun (_ : Row Answer) => true) (parseAnswers ks ls)
+def execute : (Sheet -> Examples -> Script ExitCode) -> Script ExitCode := fun (act : Sheet -> Examples -> Script ExitCode) => withJson "config/keys.json" (fun (j : Json) => boolIf (keys j) (linked (late act)) (fail "flag names"))
+def frozen : Action -> Sheet -> Examples -> Script ExitCode := fun (act : Action) (xs : Sheet) (es : Examples) => withText "agreement/frozen.rzk" (fun (s : Text) => boolIf (textEq s (rename (plan xs))) (onCases act (cases es)) (fail "changed reader declaration"))
+def checked : Action -> Action := fun (act : Action) (cs : Cases) (ks : List Text) => withText "agreement/candidates.rzk" (fun (s : Text) => boolIf (textEq s (candidatesFor cs)) (act cs ks) (fail "changed candidate terms"))
+def sources : List Bytes := [b"migrations/view.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk", b"partial/family.rzk", b"partial/agreement.rzk", b"config/agreement.rzk", b"config/mapping.rzk", b"config/transport.rzk", b"reuse/profile.rzk", b"agreement/frozen.rzk", b"agreement/candidates.rzk"]
+def derive : Mode -> Action := fun (m : Mode) (_ : Cases) (ks : List Text) => compute question ks "agreement/queries.rzk" sources (valid ks) m
+def save : Action := fun (cs : Cases) (ks : List Text) => withText "agreement/answers.txt" (fun (s : Text) => option (fail "second reading transcript") (fun (xs : Answers) => publishJSON (table xs)) (bind (parseAnswers ks (inputLines s)) (regroup cs)))
+def candidates : Entry := entryOf 33554432 0 (execute (frozen (fun (cs : Cases) (_ : List Text) => output (candidatesFor cs)))) cancel
+def queries : Entry := entryOf 33554432 0 (execute (frozen (checked (fun (_ : Cases) (ks : List Text) => output (program question ks))))) cancel
+def nbe : Entry := entryOf 33554432 0 (execute (frozen (checked (derive defaultMode)))) cancel
+def classic : Entry := entryOf 33554432 0 (execute (frozen (checked (derive classicMode)))) cancel
+def checkedAnswers : Entry := entryOf 33554432 0 (execute (frozen (checked save))) cancel
+def ordinary : Entry := entryOf 33554432 0 (execute predict) cancel
