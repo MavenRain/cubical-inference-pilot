@@ -116,4 +116,6 @@ synthetic facts and the same model read both descriptions. The comments
 and first results were already known. This is one paired diagnostic,
 with no estimate of a real-world failure rate or evidence of a
 path-specific retrieval advantage. Stop here under the protocol.
-The [roadmap](../ROADMAP.md#current-experiment) records the next test.
+The [CI comparison](../ci/README.md) then tested proposals against
+separate run observations. The [roadmap](../ROADMAP.md#current-experiment)
+records the current test.
