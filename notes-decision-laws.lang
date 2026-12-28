@@ -1,0 +1,17 @@
+import "notes-decision.lang"
+import "reuse-score.lang" (cosine, ordinary, checked)
+import "reuse-grade.lang" (Grade, Review)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (Answer, rebuilt)
+
+def x : Answer := some (pair off rebuilt)
+def hit : Grade := pair (pair "a" x) (pair true x)
+def miss : Grade := pair (pair "b" none) (pair true none)
+def falseHit : Grade := pair (pair "a" (some (pair on rebuilt))) (pair true x)
+def baseline : Review := [pair "p" (pair hit (pair hit hit)), pair "q" (pair miss (pair hit hit))]
+def recovered : Review := [pair "q" (pair miss (pair miss hit)), pair "p" (pair hit (pair hit hit))]
+def drift : Review := [pair "p" (pair miss (pair miss miss)), pair "q" (pair miss (pair hit hit))]
+def traded : Review := [pair "p" (pair hit (pair hit miss)), pair "q" (pair miss (pair hit hit))]
+def unsafe : Review := [pair "p" (pair miss (pair hit falseHit)), pair "q" (pair miss (pair hit hit))]
+def diffs : Path (List Wins) [lost cosine checked baseline drift, lost ordinary ordinary baseline recovered, lost checked checked baseline recovered, lost cosine checked recovered traded, lost cosine checked baseline unsafe, lost checked cosine drift baseline] [["p"], ["q"], [], ["p"], ["p"], ["q"]] := refl
+def gate : Path (List Bool) [passes checked baseline recovered, passes ordinary baseline recovered, passes checked baseline drift, passes checked [] traded, passes checked [] unsafe, passes checked [] [], passes ordinary baseline baseline, specific recovered, specific baseline, specific traded, specific unsafe] [true, false, false, false, false, false, true, true, false, false, false] := refl

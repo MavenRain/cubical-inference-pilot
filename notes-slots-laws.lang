@@ -1,0 +1,11 @@
+import "notes-slots.lang"
+import "notes-reading.lang" (reported, invalid, unsure, Histories)
+import "config-bank.lang" (Table, ash, bay, cedar, dune, on, off)
+
+def keep : Table := pair off on
+def flipFlag : Table := pair on off
+def mixed : Histories := [[flipFlag, keep], [keep, keep]]
+def written : Slots := [[pair ash flipFlag, pair bay keep], [pair cedar keep, pair dune keep]]
+def indexing : Path (List Slots) [slots (reported mixed), slots (reported [[], [flipFlag]]), slots (reported [[keep], []]), slots (reported []), slots unsure, slots invalid] [written, [[], [pair cedar flipFlag]], [[pair ash keep], []], [], [], []] := refl
+def lossless : Path (List (Option Histories)) [unpackRuns (tag written), unpackRuns (tag [[pair ash flipFlag], []]), unpackRuns (tag [[], [pair cedar keep]]), unpackRuns (tag []), unpackRuns (tag [[]])] [some mixed, some [[flipFlag], []], none, none, none] := refl
+def checked : Path (List Text) [asBatch [], asBatch [[]], asBatch [[], [pair cedar flipFlag]], asBatch [[pair ash keep, pair bay flipFlag]]] ["noItems (Batch Mapping)", "addItem (Batch Mapping) (noItems Mapping) (noItems (Batch Mapping))", "addItem (Batch Mapping) (noItems Mapping) (addItem (Batch Mapping) (addItem Mapping (logged log-cedar newOn newOff) (noItems Mapping)) (noItems (Batch Mapping)))", "addItem (Batch Mapping) (addItem Mapping (logged log-ash newOff newOn) (addItem Mapping (logged log-bay newOn newOff) (noItems Mapping))) (noItems (Batch Mapping))"] := refl

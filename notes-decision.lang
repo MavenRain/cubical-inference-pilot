@@ -1,0 +1,24 @@
+import "reuse-grade.lang" (Triple, Review, judge, is, reuse, withReview)
+import "reuse-score.lang" (Arm, cosine, ordinary, checked, ids, size, listed, summary, detailsFor, advantage)
+import "reuse-release.lang" (readPredictions, methods)
+import "reuse-bank.lang" (upgrades)
+import "reuse-sheet.lang" (Answers, turns, turnIds, withAnswers)
+import "frame-route.lang" (has)
+import "checking.lang" (objectOf)
+import "ticket-files.lang" (cancel, withJson, fail, publishJSON)
+
+def Wins : Type 0 := List Text
+
+def wins : Arm -> Review -> Wins := fun (f : Arm) => ids (fun (x : Triple) => is reuse (f x))
+def difference : Wins -> Wins -> Wins := fun (xs ys : Wins) => fold (fun (id : Text) (ds : Wins) => boolIf (has id ys) ds (cons id ds)) nil xs
+def lost : Arm -> Arm -> Review -> Review -> Wins := fun (a b : Arm) (supplied inferred : Review) => difference (wins a supplied) (wins b inferred)
+def retains : Wins -> Bool := fun (xs : Wins) => intEq (size xs) 0
+def passes : Arm -> Review -> Review -> Bool := fun (f : Arm) (supplied inferred : Review) => boolAnd (advantage cosine f inferred) (retains (lost cosine f supplied inferred))
+def specific : Review -> Bool := advantage ordinary checked
+def comparison : Review -> Review -> Arm -> Json := fun (supplied inferred : Review) (f : Arm) => objectOf [pair "lostFromM4" (listed (lost f f supplied inferred)), pair "gainedFromM4" (listed (lost f f inferred supplied)), pair "lostFromM4Cosine" (listed (lost cosine f supplied inferred))]
+def result : Review -> Review -> Json -> Json := fun (supplied inferred : Review) (stats : Json) => objectOf [pair "inferred" stats, pair "changes" (methods Arm (comparison supplied inferred) (pair cosine (pair ordinary checked))), pair "ordinaryPasses" (jsonBool (passes ordinary supplied inferred)), pair "checkedPasses" (jsonBool (passes checked supplied inferred)), pair "pathAdvantage" (jsonBool (specific inferred))]
+
+def grade : (Review -> Script ExitCode) -> Script ExitCode := fun (go : Review -> Script ExitCode) => withAnswers "reuse/expected.json" (fun (gs : Answers) => withJson "notes/predictions.json" (fun (j : Json) => option (fail "incomplete prediction or key") go (bind (readPredictions turns j) (judge (turnIds turns) gs))))
+def scored : Review -> Review -> Script ExitCode := fun (supplied inferred : Review) => option (fail "unpaired upgrade") (fun (j : Json) => publishJSON (result supplied inferred j)) (summary upgrades inferred)
+def score : Entry := entryOf 67108864 0 (withReview (fun (supplied : Review) => grade (scored supplied))) cancel
+def details : Entry := entryOf 33554432 0 (grade (fun (inferred : Review) => publishJSON (detailsFor inferred))) cancel

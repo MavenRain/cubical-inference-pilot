@@ -1,0 +1,13 @@
+import "notes-facts.lang"
+import "notes-reading.lang" (reported)
+import "config-bank.lang" (off, on, Table, Logs, ash, bay, choose)
+
+import "notes-links.lang" (Sheet)
+
+def same : Table := pair off on
+def reverseFlag : Table := pair on off
+def logs : Logs := choose Table same reverseFlag same reverseFlag
+def sample : Block := pair "u1" [pair "b" (pair (pair "x" [[ash, bay], []]) (pair "y" [])), pair "a" (pair (pair "z" [[]]) (pair "w" [[bay], [bay]]))]
+def lookupLaw : Path Sheet (flatten logs [sample]) [pair "u1/b" (pair (reported [[same, reverseFlag], []]) (reported [])), pair "u1/a" (pair (reported [[]]) (reported [[reverseFlag], [reverseFlag]]))] := refl
+def ordered : Path (List (Option Sheet)) [shuffle [pair "A" "u1/a"] (flatten logs [sample]), shuffle [pair "A" "u1/c"] (flatten logs [sample])] [some [pair "A" (pair (reported [[]]) (reported [[reverseFlag], [reverseFlag]]))], none] := refl
+def brief : Path Text (facts (flatten logs [sample])) "u1/b L (off>off on>on, off>on on>off) () R -\nu1/a L () R (off>on on>off) (off>on on>off)" := refl

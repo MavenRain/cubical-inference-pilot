@@ -1,0 +1,24 @@
+import "notes-reader.lang" (cards)
+import "notes-reading.lang" (Pairing, restore, encode)
+import "reuse-sheet.lang" (Row, readRow, writeRow, resolve)
+import "reuse-bank.lang" (Upgrade, upgrades, identifiers, members)
+import "ticket-files.lang" (collect, withJson, fail)
+import "frame-route.lang" (project, unique, has)
+import "checking.lang" (every)
+
+def Link : Type 0 := Prod Text Text
+def Index : Type 0 := Row Text
+def Sheet : Type 0 := Row Pairing
+def Labeled : Type 0 := Prod Text Pairing
+
+def linkId : Text -> Text -> Text := fun (u s : Text) => "{u}/{s}"
+def linksFor : List Upgrade -> List Text := fun (us : List Upgrade) => fold (fun (u : Upgrade) (rest : List Text) => listAppend (project Text Text (linkId (first (first u))) (identifiers (members (second u)))) rest) nil us
+def positionsOf : Index -> List Text := project Link Text (fun (l : Link) => second l)
+def included : List Text -> List Text -> Bool := fun (xs ys : List Text) => every (project Text Bool (fun (s : Text) => has s ys) xs)
+def covers : List Text -> List Text -> Bool := fun (xs ys : List Text) => every [unique xs, unique ys, included xs ys, included ys xs]
+def parseIndex : List Text -> List Text -> Json -> Option Index := fun (ids positions : List Text) (j : Json) => bind (readRow Text jsonAsText ids j) (fun (xs : Index) => boolIf (covers positions (positionsOf xs)) (some xs) none)
+def assign : Index -> Sheet -> Option Sheet := fun (ix : Index) (xs : Sheet) => collect Link Labeled (fun (l : Link) => bind (resolve Pairing xs (first l)) (fun (x : Pairing) => some (pair (second l) x))) ix
+def render : Sheet -> Json := writeRow Pairing encode
+def withIndex : (Index -> Script ExitCode) -> Script ExitCode := fun (go : Index -> Script ExitCode) => withJson "notes/links.json" (fun (j : Json) => option (fail "invalid link permutation") go (parseIndex cards (linksFor upgrades) j))
+def withSheet : Text -> (Sheet -> Script ExitCode) -> Script ExitCode := fun (path : Text) (go : Sheet -> Script ExitCode) => withJson path (fun (j : Json) => option (fail "invalid frozen readings") go (readRow Pairing restore cards j))
+def inferred : (Sheet -> Script ExitCode) -> Script ExitCode := fun (go : Sheet -> Script ExitCode) => withIndex (fun (ix : Index) => withSheet "notes/readings.json" (fun (xs : Sheet) => option (fail "missing scope") go (assign ix xs)))

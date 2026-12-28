@@ -1,0 +1,15 @@
+import "notes-reader.lang" (cards)
+import "notes-reading.lang" (Pairing, refused, encode, decode)
+import "ticket-reader.lang" (Record, Transcript)
+import "probe-reader.lang" (transcript)
+import "ticket-files.lang" (withText, cancel, fail, publishJSON)
+import "checking.lang" (objectOf)
+import "frame-route.lang" (project)
+
+def EntryRow : Type 0 := Prod Text Pairing
+def Readings : Type 0 := List EntryRow
+
+def readOne : Record -> EntryRow := fun (r : Record) => pair (first r) (option refused decode (jsonDecode (second r)))
+def extract : List Text -> Text -> Option Readings := fun (ids : List Text) (s : Text) => bind (transcript ids s) (fun (xs : Transcript) => some (project Record EntryRow readOne xs))
+def report : Readings -> Json := fun (xs : Readings) => objectOf (project EntryRow (Prod Text Json) (fun (x : EntryRow) => pair (first x) (encode (second x))) xs)
+def freeze : Entry := entryOf 16777216 0 (withText "notes/replies.jsonl" (fun (s : Text) => option (fail "missing, repeated or out-of-order attempt") (fun (xs : Readings) => publishJSON (report xs)) (extract cards s))) cancel

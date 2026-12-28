@@ -1,0 +1,26 @@
+import "config-bank.lang" (LogId, Logs, Table, Evidence, ash, bay, cedar, dune, choose, source, display)
+import "notes-reading.lang" (History, Histories, Reading, evidence)
+import "frame-route.lang" (project)
+
+-- A slot is local to one ticket pair and one execution profile.
+def Run : Type 0 := Prod LogId Table
+def Group : Type 0 := List Run
+def Slots : Type 0 := List Group
+def Tagged : Type 0 := Prod Logs Evidence
+
+def slot : LogId -> Option Table -> Group -> Group := fun (id : LogId) (t : Option Table) (xs : Group) => option xs (fun (m : Table) => cons (pair id m) xs) t
+def group : LogId -> LogId -> Option History -> Slots -> Slots := fun (x y : LogId) (h : Option History) (xs : Slots) => option xs (fun (rs : History) => cons (slot x (listGet rs 0) (slot y (listGet rs 1) nil)) xs) h
+def slots : Reading -> Slots := fun (r : Reading) => group ash bay (listGet (evidence r) 0) (group cedar dune (listGet (evidence r) 1) nil)
+def ids : Slots -> Evidence := project Group (List LogId) (project Run LogId (fun (x : Run) => first x))
+
+-- Every indexed lookup has a table. A missing first run blocks
+-- agreement immediately. Unused slots never appear in the input list.
+def at : Slots -> Nat -> Nat -> Option Table := fun (xs : Slots) (i j : Nat) => bind (listGet xs i) (fun (rs : Group) => bind (listGet rs j) (fun (r : Run) => some (second r)))
+def fill : Table -> Option Table -> Table := fun (a : Table) => option a (fun (b : Table) => b)
+def tag : Slots -> Option Tagged := fun (xs : Slots) => bind (at xs 0 0) (fun (a : Table) => some (pair (choose Table a (fill a (at xs 0 1)) (fill a (at xs 1 0)) (fill a (at xs 1 1))) (ids xs)))
+def unpackRuns : Option Tagged -> Option Histories := fun (x : Option Tagged) => bind x (fun (t : Tagged) => some (project (List LogId) History (project LogId Table (first t)) (second t)))
+
+-- The checked arm gets the two observed settings themselves.
+def mapping : Run -> Text := fun (r : Run) => "logged log-{source (first r)} {display (first (second r))} {display (second (second r))}"
+def asGroup : Group -> Text := fun (rs : Group) => fold (fun (r : Run) (s : Text) => "addItem Mapping ({mapping r}) ({s})") "noItems Mapping" rs
+def asBatch : Slots -> Text := fun (xs : Slots) => fold (fun (g : Group) (s : Text) => "addItem (Batch Mapping) ({asGroup g}) ({s})") "noItems (Batch Mapping)" xs

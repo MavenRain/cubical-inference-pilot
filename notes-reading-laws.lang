@@ -1,0 +1,22 @@
+import "notes-reading.lang"
+import "config-bank.lang" (Table, off, on)
+import "checking.lang" (objectOf)
+
+def keep : Table := pair off on
+def flipFlag : Table := pair on off
+def a : Json := objectOf [pair "off" (jsonBool false), pair "on" (jsonBool true)]
+def b : Json := objectOf [pair "on" (jsonBool false), pair "off" (jsonBool true)]
+def collapsed : Json := objectOf [pair "off" (jsonBool true), pair "on" (jsonBool true)]
+def ill : Json := objectOf [pair "off" (jsonInt 0), pair "on" (jsonInt 1)]
+def strict : Path (List (Option Table)) [run a, run b, run collapsed, run ill, run jsonNull, run (objectOf [pair "off" (jsonBool false)]), run (objectOf [pair "off" (jsonBool false), pair "on" (jsonBool true), pair "id" jsonNull])] [some keep, some flipFlag, none, none, none, none, none] := refl
+def alpha : Json := jsonArray [a]
+def beta : Json := jsonArray [a, b]
+def vacant : Json := jsonArray []
+def mix : Json := jsonArray [beta, vacant]
+def split : Json := jsonArray [alpha, jsonArray [b]]
+def decodeScopes : Path (List Reading) [scope jsonNull, scope vacant, scope (jsonArray [vacant]), scope mix, scope split, scope (jsonArray [alpha, alpha]), scope (jsonArray [alpha, alpha, vacant]), scope (jsonArray [jsonArray [a, b, b]]), scope (jsonArray [alpha, jsonArray [collapsed]]), scope (jsonArray [a]), scope (jsonArray [jsonNull])] [unsure, reported [], reported [[]], reported [[keep, flipFlag], []], reported [[keep], [flipFlag]], reported [[keep], [keep]], invalid, invalid, invalid, invalid, invalid] := refl
+def both : Json -> Json -> Json := fun (a b : Json) => objectOf [pair "local" a, pair "remote" b]
+def mixed : Pairing := pair (reported [[keep, flipFlag], []]) unsure
+def sides : Path (List Pairing) [decode (both mix jsonNull), decode (both a mix), decode (objectOf [pair "local" mix]), decode (objectOf [pair "local" mix, pair "remote" mix, pair "test" jsonNull]), decode jsonNull, decode (encode mixed)] [mixed, pair invalid (first mixed), refused, refused, refused, mixed] := refl
+def stored : Path (List (Option Pairing)) [restore (encode mixed), restore (encode refused), restore (both a b), restore jsonNull, restore (encode (pair unsure (reported [[]])))] [some mixed, some refused, none, none, some (pair unsure (reported [[]]))] := refl
+def capacity : Path (List Bool) [inBounds 0, inBounds 1, inBounds 2, inBounds 3] [true, true, true, false] := refl

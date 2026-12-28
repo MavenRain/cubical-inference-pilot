@@ -1,0 +1,17 @@
+#lang rzk-1
+
+-- No proposed target has support in every reported history.
+#define excluded-reading (X : U) (x : Prior X) (hs : Histories) : U :=
+  (z : NewSetting) ->
+    supported (Batch Mapping) (supported Mapping (endorses X x z)) hs -> Absent
+
+#define withhold-excluded (X : U) (x : Prior X) (hs : Histories)
+  (exclude : excluded-reading X x hs)
+  : transfer X x hs =_{Checked (Current X)} held (Current X) :=
+  ind-Checked (Current X)
+    (\ v -> release-law X x hs v -> v =_{Checked (Current X)} held (Current X))
+    (\ _ -> refl)
+    (\ y q -> rec-Absent
+      (ready (Current X) y =_{Checked (Current X)} held (Current X))
+      (exclude (first y) (second q)))
+    (transfer X x hs) (transfer-sound X x hs)

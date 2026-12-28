@@ -1,0 +1,38 @@
+import "notes-reading.lang" (Reading, Pairing, Histories, evidence, reported, saved)
+import "notes-slots.lang" (slots, tag, Tagged, asBatch, unpackRuns)
+import "notes-links.lang" (linkId, Sheet, Labeled, inferred)
+import "reuse-sheet.lang" (Profile, Turn, target, local, remote, profile, sources, requests, Request, turns, turnId, resolve, table, Row)
+import "config-assert.lang" (Answer, keys, bit)
+import "config-bank.lang" (Table)
+import "config-ordinary.lang" (lookup)
+import "frame-route.lang" (project)
+import "probe-encode.lang" (asRzk)
+import "migration-input.lang" (output)
+import "ticket-files.lang" (collect, cancel, fail, withJson, publishJSON)
+
+def Scope : Type 0 := Prod Text Reading
+def Pool : Type 0 := Row Pairing
+def Example : Type 0 := Prod Request Pool
+def Examples : Type 0 := List Example
+
+def select : Profile -> Pairing -> Reading := either (fun (_ : Unit) (p : Pairing) => first p) (fun (_ : Unit) (p : Pairing) => second p)
+def scoped : Text -> Pairing -> Profile -> Scope := fun (key : Text) (p : Pairing) (s : Profile) => pair "{textReplace "/" "-" key}-{profile s}" (select s p)
+def declaration : Scope -> Text := fun (s : Scope) => "#define trial-{first s} : Histories := {asBatch (slots (second s))}"
+def declarations : Labeled -> List Text := fun (l : Labeled) => cons (declaration (scoped (first l) (second l) local)) (cons (declaration (scoped (first l) (second l) remote)) nil)
+def plan : Sheet -> Text := fun (xs : Sheet) => asRzk (fold (fun (l : Labeled) (rs : List Text) => listAppend (declarations l) rs) nil xs)
+def freeze : Entry := entryOf 33554432 0 (inferred (fun (xs : Sheet) => output (plan xs))) cancel
+
+-- Late inputs first enter here, after all 48 scopes have been fixed.
+def attach : Sheet -> Turn -> Text -> Option Labeled := fun (xs : Sheet) (t : Turn) (s : Text) => bind (resolve Pairing xs (linkId (target t) s)) (fun (q : Pairing) => some (pair s q))
+def example : Sheet -> Request -> Option Example := fun (xs : Sheet) (r : Request) => bind (collect Text Labeled (attach xs (first r)) (sources (first r))) (fun (rs : Pool) => some (pair r rs))
+def assemble : Sheet -> List Request -> Option Examples := fun (xs : Sheet) (rs : List Request) => collect Request Example (example xs) rs
+def late : (Sheet -> Examples -> Script ExitCode) -> Sheet -> Script ExitCode := fun (act : Sheet -> Examples -> Script ExitCode) (xs : Sheet) => withJson "reuse/requests.json" (fun (j : Json) => option (fail "late requests or links") (act xs) (bind (requests turns j) (assemble xs)))
+def execute : (Sheet -> Examples -> Script ExitCode) -> Script ExitCode := fun (act : Sheet -> Examples -> Script ExitCode) => withJson "config/keys.json" (fun (j : Json) => boolIf (keys j) (inferred (late act)) (fail "flag names"))
+
+-- The ordinary arm must reconstruct every input run before lookup.
+def consult : Request -> Tagged -> Answer := fun (r : Request) (t : Tagged) => lookup (fun (m : Table) => boolIf (bit (first (second r))) (second m) (first m)) (first t) (second t) (second (second r))
+def transfer : Request -> Reading -> Answer := fun (r : Request) (s : Reading) => bind (tag (slots s)) (fun (t : Tagged) => bind (unpackRuns (some t)) (fun (hs : Histories) => boolIf (textEq (jsonPrint (saved (reported hs))) (jsonPrint (saved (reported (evidence s))))) (consult r t) none))
+def plain : Request -> Pairing -> Answer := fun (r : Request) (p : Pairing) => transfer r (select (second (first r)) p)
+def direct : Example -> Row Answer := fun (x : Example) => project Labeled (Prod Text Answer) (fun (l : Labeled) => pair (first l) (plain (first x) (second l))) (second x)
+def predict : Sheet -> Examples -> Script ExitCode := fun (_ : Sheet) (xs : Examples) => publishJSON (table (project Example (Prod Text (Row Answer)) (fun (x : Example) => pair (turnId (first (first x))) (direct x)) xs))
+def ordinary : Entry := entryOf 33554432 0 (execute predict) cancel

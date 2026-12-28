@@ -1,0 +1,17 @@
+import "notes-checked.lang"
+import "notes-input.lang" (Example)
+import "notes-reading.lang" (reported, unsure)
+import "notes-links.lang" (Labeled)
+import "reuse-bank.lang" (u1)
+import "reuse-sheet.lang" (local, remote)
+import "reuse-checked.lang" (Leg, line, names)
+import "config-assert.lang" (rebuilt, reused)
+import "config-bank.lang" (on, off, ash, bay, cedar)
+
+def x : Labeled := pair "a" (pair (reported [[pair on off, pair off on], [pair off on]]) unsure)
+def a : Example := pair (pair (pair u1 local) (pair on reused)) [x]
+def b : Example := pair (pair (pair u1 remote) (pair off rebuilt)) [x]
+def refs : Leg := pair "a" (pair (pair "u1-a-local" [[ash, bay], [cedar]]) (pair "u1-a-remote" []))
+def fixed : Path (Prod (List Leg) (List Text)) (pair [leg (pair u1 local) x, leg (pair u1 remote) x] (names (cases [a, b]))) (pair [refs, refs] ["u1-local-a", "u1-remote-a"]) := refl
+def statement : Path Text (line (first b) (leg (pair u1 remote) x)) "#define check-u1-remote-a : Checked (Current Expect) := for-profile Expect remoteProfile (oldOff , rebuilt) (trial-u1-a-local , trial-u1-a-remote)" := refl
+def planGuard : Path (List Bool) [matches [x] "old", matches [] "#lang rzk-1\n\n\n"] [false, true] := refl

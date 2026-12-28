@@ -1,0 +1,21 @@
+import "notes-input.lang"
+import "notes-reading.lang" (reported, unsure, invalid, Pairing)
+import "notes-links.lang" (Sheet)
+import "reuse-bank.lang" (u1)
+import "reuse-sheet.lang" (local, remote, Request, Row)
+import "config-bank.lang" (on, off, Table)
+import "config-assert.lang" (Answer, rebuilt, reused)
+
+def a : Table := pair off on
+def b : Table := pair on off
+def x : Pairing := pair (reported [[b, b]]) (reported [[a]])
+def y : Pairing := pair (reported [[], [b]]) unsure
+def z : Pairing := pair invalid (reported [[b], [a]])
+def test : Sheet := [pair "u1/b" x, pair "u1/a" y, pair "u1/h" z]
+def pool : Pool := [pair "h" z, pair "a" y, pair "b" x]
+def l : Request := pair (pair u1 local) (pair on reused)
+def r : Request := pair (pair u1 remote) (pair off rebuilt)
+def alignment : Path (List (Option Examples)) [assemble test [l, r], assemble [] [l], assemble [pair "u1/b" x, pair "u1/b" y, pair "u1/h" z] [l]] [some [pair l pool, pair r pool], none, none] := refl
+def ballots : Path (List (Row Answer)) [direct (pair l pool), direct (pair r pool)] [[pair "h" none, pair "a" none, pair "b" (some (pair off reused))], [pair "h" none, pair "a" none, pair "b" (some (pair off rebuilt))]] := refl
+def refusals : Path (List Answer) [plain l (pair (reported [[a, b]]) unsure), plain l (pair (reported [[b], []]) unsure), plain l (pair (reported []) unsure), plain l (pair (reported [[b, b], [b]]) unsure)] [none, none, none, some (pair off reused)] := refl
+def layout : Path (List Text) (declarations (pair "u1/b" x)) ["#define trial-u1-b-local : Histories := addItem (Batch Mapping) (addItem Mapping (logged log-ash newOn newOff) (addItem Mapping (logged log-bay newOn newOff) (noItems Mapping))) (noItems (Batch Mapping))", "#define trial-u1-b-remote : Histories := addItem (Batch Mapping) (addItem Mapping (logged log-ash newOff newOn) (noItems Mapping)) (noItems (Batch Mapping))"] := refl

@@ -1,0 +1,12 @@
+import "notes-reader.lang"
+import "checking.lang" (objectOf, fieldAt)
+import "ticket-reader.lang" (line)
+import "probe-log.lang" (timeoutLine)
+
+def ids : List Text := ["A", "B"]
+def notes : Json := objectOf [pair "B" (jsonText "second"), pair "A" (jsonText "first")]
+def record : Json := objectOf [pair "model" (jsonText "qwen3:4b-instruct-2507-q4_K_M"), pair "prompt" (jsonText "precise\nComment\nfirst"), pair "format" (jsonText "json"), pair "options" (objectOf [pair "temperature" (jsonInt 0), pair "seed" (jsonInt 11), pair "num_ctx" (jsonInt 4096), pair "num_predict" (jsonInt 448)]), pair "stream" (jsonBool false), pair "keep_alive" (jsonText "60s")]
+def isolated : Path Json (fieldAt (batch ids "precise" notes) "A") record := refl
+def accepted : Path (List Bool) [valid ids "p" notes, valid ids " " notes, valid ["A"] "p" notes, valid ["A", "A"] "p" notes, valid ids "p" (objectOf [pair "A" jsonNull, pair "B" (jsonText "second")]), valid ids "p" (objectOf [pair "A" (jsonText "first"), pair "B" (jsonText " ")])] [true, false, false, false, false, false] := refl
+def sent : Text := "{line (pair "A" "not json")}\n"
+def partial : Path (List (Option (List Text))) [remaining ids sent, remaining ids "{sent}{timeoutLine "B"}\n", remaining ids "{sent}{sent}", remaining ids "{timeoutLine "B"}\n", remaining ids ""] [some ["B"], some [], none, none, none] := refl

@@ -1,0 +1,31 @@
+import "notes-input.lang" (Example, Examples, Scope, plan, scoped, execute)
+import "notes-slots.lang" (slots, ids)
+import "notes-links.lang" (Sheet, Labeled, linkId)
+import "reuse-sheet.lang" (Turn, target, local, remote, Answers, table)
+import "reuse-evidence.lang" (Case, Cases)
+import "reuse-checked.lang" (Leg, ask, names, terms, valid, readings, regroup)
+import "config-bank.lang" (Trial)
+import "probe-freeze.lang" (program)
+import "partial-freeze.lang" (compute)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "migration-input.lang" (inputLines, output)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (fail, cancel, withText, publishJSON)
+
+def Action : Type 0 := Cases -> List Text -> Script ExitCode
+
+def trial : Scope -> Trial := fun (s : Scope) => pair (first s) (ids (slots (second s)))
+def leg : Turn -> Labeled -> Leg := fun (t : Turn) (l : Labeled) => pair (first l) (pair (trial (scoped (linkId (target t) (first l)) (second l) local)) (trial (scoped (linkId (target t) (first l)) (second l) remote)))
+def cases : Examples -> Cases := project Example Case (fun (x : Example) => pair (first x) (project Labeled Leg (leg (first (first x))) (second x)))
+def matches : Sheet -> Text -> Bool := fun (xs : Sheet) (s : Text) => textEq s (plan xs)
+def onCases : Action -> Cases -> Script ExitCode := fun (act : Action) (cs : Cases) => act cs (names cs)
+def frozen : Action -> Sheet -> Examples -> Script ExitCode := fun (act : Action) (xs : Sheet) (es : Examples) => withText "notes/frozen.rzk" (fun (s : Text) => boolIf (matches xs s) (onCases act (cases es)) (fail "changed reader declaration"))
+def checked : Action -> Action := fun (act : Action) (cs : Cases) (ks : List Text) => withText "notes/candidates.rzk" (fun (s : Text) => boolIf (textEq s (terms cs)) (act cs ks) (fail "changed candidate terms"))
+def sources : List Bytes := [b"migrations/view.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk", b"partial/family.rzk", b"partial/agreement.rzk", b"config/agreement.rzk", b"config/mapping.rzk", b"config/transport.rzk", b"reuse/profile.rzk", b"notes/frozen.rzk", b"notes/candidates.rzk"]
+def derive : Mode -> Action := fun (m : Mode) (_ : Cases) (ks : List Text) => compute ask ks "notes/queries.rzk" sources (valid ks) m
+def save : Action := fun (cs : Cases) (ks : List Text) => withText "notes/answers.txt" (fun (s : Text) => option (fail "reader transcript") (fun (xs : Answers) => publishJSON (table xs)) (bind (readings ks (inputLines s)) (regroup cs)))
+def candidates : Entry := entryOf 33554432 0 (execute (frozen (fun (cs : Cases) (_ : List Text) => output (terms cs)))) cancel
+def queries : Entry := entryOf 33554432 0 (execute (frozen (checked (fun (_ : Cases) (ks : List Text) => output (program ask ks))))) cancel
+def nbe : Entry := entryOf 33554432 0 (execute (frozen (checked (derive defaultMode)))) cancel
+def classic : Entry := entryOf 33554432 0 (execute (frozen (checked (derive classicMode)))) cancel
+def predict : Entry := entryOf 33554432 0 (execute (frozen (checked save))) cancel
