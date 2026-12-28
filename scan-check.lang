@@ -1,0 +1,58 @@
+import "scan-route.lang" (Tasks, initial, follow, start, withPlan, Pass, Visit, Visits, visitId, visitIds, stage, request)
+import "scan-open.lang" (Observation, Observations, Reply, Replies, withReads, extend, files, fetch)
+import "ci-witness.lang" (batch)
+import "ci-archive.lang" (reading)
+import "notes-input.lang" (transfer)
+import "reuse-sheet.lang" (Row, resolve)
+import "reuse-checked.lang" (prior, Reading, readEvent)
+import "config-assert.lang" (Answer)
+import "config-checked.lang" (term)
+import "probe-encode.lang" (asRzk)
+import "probe-freeze.lang" (Event, Check, trace, program, run, validated)
+import "migration-input.lang" (inputLines, output)
+import "migration-run.lang" (Mode, defaultMode, classicMode, modeName)
+import "ticket-verify.lang" (KeepGoing, attempt)
+import "ticket-files.lang" (collect, withText, fail, cancel)
+import "frame-route.lang" (unique, project)
+
+-- Derive each query solely from its request and the profile just read.
+def name : Text -> Text := fun (id : Text) => "inspect-{id}"
+def declaration : Observation -> Text := fun (x : Observation) => "#define {name (visitId (first x))} : Checked (Current Expect) := transfer Expect ({prior (second (request (first x)))}) ({batch (second x)})"
+def terms : Observations -> Text := fun (xs : Observations) => asRzk (project Observation Text declaration xs)
+def ids : Observations -> List Text := fun (xs : Observations) => visitIds (project Observation Visit (fun (x : Observation) => first x) xs)
+def queries : Observations -> Text := fun (xs : Observations) => program name (ids xs)
+def plain : Observation -> Answer := fun (x : Observation) => transfer (request (first x)) (reading (second x))
+def attach : Row Answer -> Observation -> Option Reply := fun (rs : Row Answer) (x : Observation) => bind (resolve Answer rs (visitId (first x))) (fun (a : Answer) => boolIf (textEq (term a) (term (plain x))) (some (pair x a)) none)
+def parse : Observations -> List Text -> Option Replies := fun (xs : Observations) (ls : List Text) => boolIf (unique (ids xs)) (bind (trace name (ids xs) ls) (fun (es : List Event) => bind (collect Event Reading readEvent es) (fun (rs : Row Answer) => collect Observation Reply (attach rs) xs))) none
+def valid : Observations -> Check := fun (xs : Observations) (ls : List Text) => option false (fun (_ : Replies) => true) (parse xs ls)
+
+def sources : List Bytes := [b"migrations/view.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk", b"partial/family.rzk", b"partial/agreement.rzk", b"config/agreement.rzk", b"config/mapping.rzk", b"config/transport.rzk", b"reuse/profile.rzk", b"ci/witness.rzk"]
+def args : Pass -> List Bytes := fun (s : Pass) => listAppend sources [textToBytes "scan/{stage s}.rzk", textToBytes "scan/{stage s}-queries.rzk"]
+def prepared : Pass -> Observations -> KeepGoing -> Script ExitCode := fun (s : Pass) (xs : Observations) (go : KeepGoing) => withText "scan/{stage s}.rzk" (fun (d : Text) => withText "scan/{stage s}-queries.rzk" (fun (q : Text) => boolIf (boolAnd (textEq d (terms xs)) (textEq q (queries xs))) go (fun (_ : Unit) => fail "changed declarations or queries") unit))
+def compute : Mode -> Pass -> Observations -> Script ExitCode := fun (m : Mode) (s : Pass) (xs : Observations) => prepared s xs (fun (_ : Unit) => run (valid xs) m (args s))
+
+-- Recheck the frozen transcript in both evaluators before it can
+-- authorize an inspection. Unknown or missing results abort the run.
+def same : Observations -> Text -> Nat -> Bytes -> Bytes -> Bool := fun (xs : Observations) (t : Text) (n : Nat) (out err : Bytes) => option false (textEq t) (validated (valid xs) n out err)
+def attest : Pass -> Observations -> Text -> Mode -> KeepGoing -> KeepGoing := fun (s : Pass) (xs : Observations) (t : Text) (m : Mode) (go : KeepGoing) (_ : Unit) => attempt "unverified {stage s} answers" (listAppend [b"rzk", b"typecheck", b"--checker", modeName m] (args s)) (same xs t) go
+def replay : Pass -> (Replies -> Script ExitCode) -> Observations -> Script ExitCode := fun (s : Pass) (go : Replies -> Script ExitCode) (xs : Observations) => withText "scan/{stage s}.txt" (fun (t : Text) => prepared s xs (attest s xs t defaultMode (attest s xs t classicMode (fun (_ : Unit) => option (fail "invalid {stage s} reply") go (parse xs (inputLines t))))))
+def confirmed : Pass -> Visits -> (Replies -> Script ExitCode) -> Script ExitCode := fun (s : Pass) (vs : Visits) (go : Replies -> Script ExitCode) => withReads s vs (replay s go)
+
+-- Stage two derives its input list from freshly verified first results.
+def Action : Type 0 := Pass -> Observations -> Script ExitCode
+def declarations : Action := fun (_ : Pass) (xs : Observations) => output (terms xs)
+def questions : Action := fun (_ : Pass) (xs : Observations) => output (queries xs)
+def firstBatch : Action -> Script ExitCode := fun (act : Action) => withPlan (fun (ts : Tasks) => withReads initial (start ts) (act initial))
+def withFirst : (Replies -> Script ExitCode) -> Script ExitCode := fun (go : Replies -> Script ExitCode) => withPlan (fun (ts : Tasks) => confirmed initial (start ts) go)
+def secondBatch : Action -> Script ExitCode := fun (act : Action) => withFirst (fun (rs : Replies) => withReads follow (extend rs) (act follow))
+def withBoth : (Replies -> Replies -> Script ExitCode) -> Script ExitCode := fun (go : Replies -> Replies -> Script ExitCode) => withFirst (fun (rs : Replies) => confirmed follow (extend rs) (go rs))
+def manifest : Entry := entryOf 67108864 0 (withFirst (fun (rs : Replies) => files (extend rs))) cancel
+def capture : Entry := entryOf 67108864 0 (withFirst (fun (rs : Replies) => fetch (extend rs))) cancel
+def firstDeclarations : Entry := entryOf 67108864 0 (firstBatch declarations) cancel
+def firstQueries : Entry := entryOf 67108864 0 (firstBatch questions) cancel
+def firstNbe : Entry := entryOf 67108864 0 (firstBatch (compute defaultMode)) cancel
+def firstClassic : Entry := entryOf 67108864 0 (firstBatch (compute classicMode)) cancel
+def secondDeclarations : Entry := entryOf 67108864 0 (secondBatch declarations) cancel
+def secondQueries : Entry := entryOf 67108864 0 (secondBatch questions) cancel
+def secondNbe : Entry := entryOf 67108864 0 (secondBatch (compute defaultMode)) cancel
+def secondClassic : Entry := entryOf 67108864 0 (secondBatch (compute classicMode)) cancel

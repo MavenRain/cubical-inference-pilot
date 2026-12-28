@@ -1,0 +1,21 @@
+import "scan-check.lang"
+import "scan-route.lang" (initial, follow, model, Task)
+import "scan-open.lang" (Observation, Replies)
+import "ci-match.lang" (Run)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (rebuilt, reused)
+import "reuse-sheet.lang" (local)
+import "reuse-bank.lang" (u1)
+
+def t : Task := pair (pair (pair u1 local) (pair on rebuilt)) (pair model (pair "a" (pair "b" "h")))
+def r : Run := pair "p" (pair (pair (pair "A" "B") (pair "B" "A")) (pair on off))
+def a : Observation := pair (pair initial t) (some [[]])
+def b : Observation := pair (pair follow t) (some [[r]])
+def promptA : Text := "Computing NF for inspect-u1-local-model-first-a"
+def promptB : Text := "Computing NF for inspect-u1-local-model-second-b"
+def expected : Replies := [pair a none, pair b (some (pair off rebuilt))]
+def no : Text := "held (Σ (setting : NewSetting), Expect)"
+def yes : Text := "ready (Σ (setting : NewSetting), Expect) (newOff, rebuilt)"
+def other : Text := "ready (Σ (setting : NewSetting), Expect) (newOff, reused)"
+def bindAll : Path (List (Option Replies)) [parse [a, b] [promptA, no, promptB, yes], parse [a, b] [promptB, no, promptA, yes], parse [a] [promptA, yes], parse [b] [promptB, no], parse [b] [promptB, other], parse [b] [promptB, yes, promptA, no], parse [a, a] [promptA, no, promptA, no], parse [a] [], parse [] []] [some expected, none, none, none, none, none, none, none, some []] := refl
+def termA : Path Text (declaration a) "#define inspect-u1-local-model-first-a : Checked (Current Expect) := transfer Expect (oldOn , rebuilt) (addItem (Batch Mapping) (noItems Mapping) (noItems (Batch Mapping)))" := refl
