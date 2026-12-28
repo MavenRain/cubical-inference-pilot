@@ -2,17 +2,19 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** Three CSV exports each have two columns named `tag`. Which column should inherit a regression assertion, and which export can a maintainer cite? Sometimes every possible migration moves the assertion to the same column even though the citation is uncertain.
+**GitHub issue triage.** Can a maintainer reuse a regression assertion when an upgrade changes what a configuration flag means? In the [preview cache issue](config/README.md), an old setting of off must still rebuild the preview. Depending on the build, the new setting has to be off or on. Both migrations use the same key names.
 
-[Which export came from the old importer?](old-citation/README.md) We added this question after saving the histories on [one synthetic GitHub issue](holdout/README.md). Without rereading the issue, the histories recovered **9 of 12** justified citations with single questions and **11 of 12** when a list was allowed. Both withheld all 12 unsafe citations. A rule seeing just the two previous answers could safely recover only one.
+We froze the mappings before attaching that assertion. The [checked rule](config/transport.rzk) and [ordinary table lookup](config-ordinary.lang) each made **24 correct transfers and 62 correct holds**, with no false releases. Names alone recovered no transfers. This is one synthetic issue with supplied mappings. The [proofs](config/README.md#what-the-proofs-establish) explain when every surviving run supports the result.
 
-In cases B and G the old answers were identical, left column and paste 3. The original failing exports were different. [Keeping the run pairs](old-citation/enumerated.json) was enough to match every checked decision. The [next test](ROADMAP.md#current-experiment) asks whether the same transfer rule works on a configuration migration.
+The same agreement rule covers the [earlier CSV histories](old-citation/README.md), where retaining the run pairs let us cite the original failing export without rereading the issue. Both studies tied ordinary structured data. The [next test](ROADMAP.md#current-experiment) asks which past issue can supply a reusable regression check.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-[Replay the old citation study](old-citation/REPLAY.md) with the first command. It only needs saved evidence. The remaining commands replay earlier studies. Use the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
+[Replay the configuration study](config/REPLAY.md) with the first two commands. The remaining commands replay earlier studies. Use the pinned Errand compiler and Rzk 0.11.5 on `PATH`.
 
 ```text
+langc check --json config-glue-laws.lang
+langc run config-verify.lang verify
 langc run oldcite-verify.lang verify
 langc run holdout-verify.lang verify
 langc run grouped-verify.lang verify

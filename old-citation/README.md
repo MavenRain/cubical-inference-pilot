@@ -112,4 +112,6 @@ to the survivors. The proof takes the recorded evidence as given.
 It cannot establish that a reader extracted the right evidence from
 the report. The remaining ambiguity in E shows why that matters.
 
-See the [roadmap](../ROADMAP.md#current-experiment) for the next test.
+The [configuration study](../config/README.md) subsequently reused
+the agreement rule with a different kind of migration. The [roadmap](../ROADMAP.md#current-experiment)
+tracks the next test.
