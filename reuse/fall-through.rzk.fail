@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define fall-through : check-u1-local-a =_{Checked (Current Expect)} check-u1-local-b := refl

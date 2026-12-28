@@ -1,0 +1,43 @@
+import "reuse-bank.lang" (Upgrade, upgrades)
+import "reuse-sheet.lang" (Row, local, remote, turnId, writeRow, resolve)
+import "reuse-release.lang" (describe, methods)
+import "reuse-grade.lang" (Grade, Triple, Review, possible, wanted, selectionError, transferError, outcome, is, label, reuse, hold, miss, falseRelease, withReview)
+import "config-assert.lang" (cell)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+import "ticket-files.lang" (collect, publishJSON, cancel, fail)
+
+def Arm : Type 0 := Triple -> Grade
+def Rate : Type 0 := Grade -> Bool
+def Totals : Type 0 := Prod (Prod Int Int) (Prod (Prod Int Int) (Prod Int Int))
+def Switch : Type 0 := Prod Text (Prod Text Text)
+def Comparison : Type 0 := Prod (List Text) (Prod (List Text) (List Text))
+
+def cosine : Arm := fun (x : Triple) => first x
+def ordinary : Arm := fun (x : Triple) => first (second x)
+def checked : Arm := fun (x : Triple) => second (second x)
+def source : Arm -> Triple -> Text := fun (f : Arm) (x : Triple) => first (first (f x))
+def ids : (Triple -> Bool) -> Review -> List Text := fun (p : Triple -> Bool) (xs : Review) => fold (fun (x : Prod Text Triple) (rs : List Text) => boolIf (p (second x)) (cons (first x) rs) rs) nil xs
+def size : List Text -> Int := fun (xs : List Text) => natToInt (listLen xs)
+def count : Arm -> Rate -> Review -> Int := fun (f : Arm) (p : Rate) (xs : Review) => size (ids (fun (x : Triple) => p (f x)) xs)
+def totals : Arm -> Review -> Totals := fun (f : Arm) (xs : Review) => pair (pair (count f (is reuse) xs) (count f (is hold) xs)) (pair (pair (count f (is miss) xs) (count f (is falseRelease) xs)) (pair (count f selectionError xs) (count f transferError xs)))
+def changed : Arm -> Arm -> Triple -> Bool := fun (a b : Arm) (x : Triple) => boolNot (textEq (source a x) (source b x))
+def recovered : Arm -> Arm -> Triple -> Bool := fun (a b : Arm) (x : Triple) => boolAnd (boolNot (is reuse (a x))) (is reuse (b x))
+def compare : Arm -> Arm -> Review -> Comparison := fun (a b : Arm) (xs : Review) => pair (ids (changed a b) xs) (pair (ids (recovered a b) xs) (ids (recovered b a) xs))
+def passes : Int -> Int -> Int -> Bool := fun (gains losses unsafe : Int) => boolAnd (intLt 0 gains) (boolAnd (intEq losses 0) (intEq unsafe 0))
+def advantage : Arm -> Arm -> Review -> Bool := fun (a b : Arm) (xs : Review) => passes (size (ids (recovered a b) xs)) (size (ids (recovered b a) xs)) (count b (is falseRelease) xs)
+def profilePair : Arm -> Review -> Upgrade -> Option Switch := fun (f : Arm) (xs : Review) (u : Upgrade) => bind (resolve Triple xs (turnId (pair u local))) (fun (l : Triple) => bind (resolve Triple xs (turnId (pair u remote))) (fun (r : Triple) => some (pair (first (first u)) (pair (source f l) (source f r)))))
+def changedOnly : List Switch -> List Switch := fun (xs : List Switch) => fold (fun (x : Switch) (rs : List Switch) => boolIf (textEq (first (second x)) (second (second x))) rs (cons x rs)) nil xs
+def switches : Arm -> List Upgrade -> Review -> Option (List Switch) := fun (f : Arm) (us : List Upgrade) (xs : Review) => bind (collect Upgrade Switch (profilePair f xs) us) (fun (rs : List Switch) => some (changedOnly rs))
+
+def counts : Totals -> Json := fun (t : Totals) => objectOf [pair "correctReuse" (jsonInt (first (first t))), pair "correctHolds" (jsonInt (second (first t))), pair "misses" (jsonInt (first (first (second t)))), pair "falseReleases" (jsonInt (second (first (second t)))), pair "selectionErrors" (jsonInt (first (second (second t)))), pair "transferErrors" (jsonInt (second (second (second t))))]
+def listed : List Text -> Json := fun (xs : List Text) => jsonArray (project Text Json jsonText xs)
+def contrast : Comparison -> Bool -> Json := fun (c : Comparison) (ok : Bool) => objectOf [pair "changed" (listed (first c)), pair "recovered" (listed (first (second c))), pair "lost" (listed (second (second c))), pair "passes" (jsonBool ok)]
+def relative : Arm -> Arm -> Review -> Json := fun (a b : Arm) (xs : Review) => contrast (compare a b xs) (advantage a b xs)
+def profileDiff : List Switch -> Json := writeRow (Prod Text Text) (fun (x : Prod Text Text) => objectOf [pair "local" (jsonText (first x)), pair "remote" (jsonText (second x))])
+def result : Review -> List Switch -> List Switch -> List Switch -> Json := fun (xs : Review) (a b c : List Switch) => objectOf [pair "requests" (jsonInt (natToInt (listLen xs))), pair "answerable" (jsonInt (count cosine possible xs)), pair "methods" (methods Totals counts (pair (totals cosine xs) (pair (totals ordinary xs) (totals checked xs)))), pair "ordinaryVsCosine" (relative cosine ordinary xs), pair "checkedVsCosine" (relative cosine checked xs), pair "checkedVsOrdinary" (relative ordinary checked xs), pair "profileSwitches" (methods (List Switch) profileDiff (pair a (pair b c)))]
+def summary : List Upgrade -> Review -> Option Json := fun (us : List Upgrade) (xs : Review) => bind (switches cosine us xs) (fun (a : List Switch) => bind (switches ordinary us xs) (fun (b : List Switch) => bind (switches checked us xs) (fun (c : List Switch) => some (result xs a b c))))
+def detail : Grade -> Json := fun (g : Grade) => objectOf [pair "choice" (describe (first g)), pair "expectedForChoice" (cell (wanted g)), pair "outcome" (jsonText (label (outcome g))), pair "selectionError" (jsonBool (selectionError g)), pair "transferError" (jsonBool (transferError g))]
+def detailsFor : Review -> Json := writeRow Triple (methods Grade detail)
+def score : Entry := entryOf 33554432 0 (withReview (fun (xs : Review) => option (fail "unpaired upgrade") publishJSON (summary upgrades xs))) cancel
+def details : Entry := entryOf 33554432 0 (withReview (fun (xs : Review) => publishJSON (detailsFor xs))) cancel

@@ -1,0 +1,13 @@
+import "reuse-audit.lang"
+import "reuse-sheet.lang" (Answers)
+import "config-assert.lang" (Answer, rebuilt, reused)
+import "config-bank.lang" (off, on)
+
+def x : Answer := some (pair off rebuilt)
+def y : Answer := some (pair on reused)
+def expected : Answers := [pair "one" [pair "x" x, pair "y" none], pair "two" [pair "x" y]]
+def switched : Answers := [pair "two" [pair "x" x], pair "one" [pair "y" y, pair "x" x]]
+def lost : Answers := [pair "one" [pair "x" none, pair "y" none], pair "two" [pair "x" y]]
+def items : List Question := [pair "one" (pair "x" x), pair "one" (pair "y" none), pair "two" (pair "x" y)]
+def checks : Path (List (Option Audit)) [review expected expected expected, review expected switched lost, review expected switched [], review expected [] expected] [some (pair items (pair [] [])), some (pair items (pair ["one/y", "two/x"] ["one/x"])), none, none] := refl
+def denominator : Path (Prod Nat Nat) (pair (listLen (eligible items)) (listLen (eligible []))) (pair 2 0) := refl

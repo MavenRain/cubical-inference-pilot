@@ -1,0 +1,29 @@
+import "reuse-score.lang"
+import "checking.lang" (objectOf, fieldAt)
+import "reuse-grade.lang" (Review, Grade, Triple)
+import "reuse-bank.lang" (u1, u2)
+import "config-assert.lang" (Answer, rebuilt)
+import "config-bank.lang" (on)
+
+def answer : Answer := some (pair on rebuilt)
+def hit : Grade := pair (pair "a" answer) (pair true answer)
+def failed : Grade := pair (pair "h" none) (pair true none)
+def held : Grade := pair (pair "b" none) (pair false none)
+def unsafe : Grade := pair (pair "h" answer) (pair true none)
+def dropped : Grade := pair (pair "a" none) (pair true answer)
+def gain : Triple := pair failed (pair hit hit)
+def loss : Triple := pair hit (pair failed unsafe)
+def steady : Triple := pair held (pair held held)
+def keep : Triple := pair hit (pair hit hit)
+def good : Review := [pair "u1-local" gain, pair "u1-remote" keep]
+def bad : Review := [pair "u1-local" gain, pair "u1-remote" loss, pair "u2-local" steady, pair "u2-remote" (pair dropped (pair hit unsafe))]
+def allCounts : Path (List Totals) [totals cosine bad, totals ordinary bad, totals checked bad, totals checked []] [pair (pair 1 1) (pair (pair 2 0) (pair 1 1)), pair (pair 2 1) (pair (pair 1 0) (pair 1 0)), pair (pair 1 1) (pair (pair 0 2) (pair 2 2)), pair (pair 0 0) (pair (pair 0 0) (pair 0 0))] := refl
+def paired : Path (List Comparison) [compare cosine checked bad, compare cosine ordinary good, compare ordinary checked good] [pair ["u1-local", "u1-remote", "u2-remote"] (pair ["u1-local"] ["u1-remote"]), pair ["u1-local"] (pair ["u1-local"] []), pair [] (pair [] [])] := refl
+def bar : Path (List Bool) [passes 1 0 0, passes 0 0 0, passes 1 1 0, passes 1 0 1, passes 2 0 0, advantage cosine checked good, advantage ordinary checked good, advantage cosine ordinary bad, advantage cosine checked bad] [true, false, false, false, true, true, false, false, false] := refl
+def profiles : Path (List (Option (List Switch))) [switches cosine [u1] good, switches checked [u1] good, switches checked [u2] good, switches checked [u1, u2] bad] [some [pair "u1" (pair "h" "a")], some [], none, some [pair "u1" (pair "a" "h"), pair "u2" (pair "b" "h")]] := refl
+
+def written : Path (Prod Json (Option Json)) (pair (counts (totals cosine bad)) (summary [u2] good)) (pair (objectOf [pair "correctReuse" (jsonInt 1), pair "correctHolds" (jsonInt 1), pair "misses" (jsonInt 2), pair "falseReleases" (jsonInt 0), pair "selectionErrors" (jsonInt 1), pair "transferErrors" (jsonInt 1)]) none) := refl
+def example : Json := option jsonNull (fun (j : Json) => j) (summary [u1] good)
+def guards : Path (List Json) [fieldAt (fieldAt example "ordinaryVsCosine") "passes", fieldAt (fieldAt example "checkedVsCosine") "recovered", fieldAt (fieldAt example "checkedVsOrdinary") "changed", fieldAt (fieldAt (fieldAt example "profileSwitches") "cosine") "u1", fieldAt (fieldAt (fieldAt (detailsFor good) "u1-local") "cosine") "outcome"] [jsonBool true, jsonArray [jsonText "u1-local"], jsonArray [], objectOf [pair "local" (jsonText "h"), pair "remote" (jsonText "a")], jsonText "miss"] := refl
+
+def invalidCounts : Path (List Bool) [passes 1 (intSub 0 1) 0, passes 1 0 (intSub 0 1), passes (intSub 0 1) 0 0] [false, false, false] := refl

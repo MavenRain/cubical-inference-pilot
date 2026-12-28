@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define invent-source : check-u4-remote-d =_{Checked (Current Expect)} ready (Current Expect) (newOff , rebuilt) := refl

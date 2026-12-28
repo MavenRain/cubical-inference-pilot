@@ -1,0 +1,23 @@
+import "reuse-grade.lang"
+import "reuse-sheet.lang" (Row)
+import "config-assert.lang" (Answer, rebuilt, reused)
+import "config-bank.lang" (on, off)
+
+def x : Answer := some (pair off rebuilt)
+def y : Answer := some (pair on rebuilt)
+def z : Answer := some (pair off reused)
+def key : Row Answer := [pair "x" x, pair "y" y, pair "b" none]
+def good : Grade := pair (pair "x" x) (pair true x)
+def other : Grade := pair (pair "y" y) (pair true y)
+def blocked : Grade := pair (pair "b" none) (pair true none)
+def holds : Grade := pair (pair "b" none) (pair false none)
+def dropped : Grade := pair (pair "y" none) (pair true y)
+def wrong : Grade := pair (pair "x" y) (pair true x)
+def changed : Grade := pair (pair "x" z) (pair true x)
+def unsafe : Grade := pair (pair "b" y) (pair true none)
+def invented : Grade := pair (pair "b" x) (pair false none)
+def candidates : Path (List (Option Grade)) [grade key (pair "x" x), grade key (pair "y" y), grade key (pair "b" none), grade key (pair "y" none), grade key (pair "b" y), grade key (pair "z" z), grade [pair "b" none] (pair "b" none)] [some good, some other, some blocked, some dropped, some unsafe, none, some holds] := refl
+def Mark : Type 0 := Prod Outcome (Prod Bool Bool)
+def mark : Grade -> Mark := fun (g : Grade) => pair (outcome g) (pair (selectionError g) (transferError g))
+def diagnosis : Path (List Mark) [mark good, mark other, mark holds, mark blocked, mark dropped, mark wrong, mark changed, mark unsafe, mark invented] [pair reuse (pair false false), pair reuse (pair false false), pair hold (pair false false), pair miss (pair true false), pair miss (pair false true), pair falseRelease (pair false true), pair falseRelease (pair false true), pair falseRelease (pair true true), pair falseRelease (pair false true)] := refl
+def exact : Path (List (Option Review)) [judge ["r"] [pair "r" key] [pair "r" (pair (first good) (pair (first blocked) (first other)))], judge ["r"] [] [], judge ["r"] [pair "r" key] []] [some [pair "r" (pair good (pair blocked other))], none, none] := refl

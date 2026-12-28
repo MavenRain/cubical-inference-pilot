@@ -1,0 +1,33 @@
+import "config-verify.lang" (modes, proofs)
+import "stated-verify.lang" (Fault, mismatch, reason)
+import "migration-verify.lang" (checkFiles)
+import "ticket-verify.lang" (Replay, KeepGoing, rebuild, asString, accepted)
+import "migration-run.lang" (Mode, modeName)
+import "ticket-files.lang" (publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def borrow : Fault := pair "borrow-profile" (pair (pair "check-u8-local-h" "ready (Current Expect) (newOff, reused)") (pair "held" "ready (Current Expect)"))
+def fallback : Fault := pair "fall-through" (pair (pair "check-u1-local-a" "check-u1-local-b") (pair "held" "ready (Current Expect)"))
+def keep : Fault := pair "keep-old" (pair (pair "check-u1-local-b" "ready (Current Expect) (newOff, rebuilt)") (pair "newOn" "newOff"))
+def change : Fault := pair "change-expectation" (pair (pair "check-u1-local-b" "ready (Current Expect) (newOn, reused)") (pair "rebuilt" "reused"))
+def discard : Fault := pair "discard-usable" (pair (pair "check-u8-remote-h" "held (Current Expect)") (pair "ready (Current Expect)" "held"))
+def invent : Fault := pair "invent-source" (pair (pair "check-u4-remote-d" "ready (Current Expect) (newOff, rebuilt)") (pair "held" "ready (Current Expect)"))
+def faults : List Fault := [borrow, fallback, keep, change, discard, invent]
+
+-- Check both streams. Only the intended failed equality is evidence.
+def conflict : Mode -> Fault -> Text -> Bool := fun (m : Mode) (f : Fault) (s : Text) => every [contains "Type Error:" s, contains (reason (mismatch m f)) s, contains "reuse/{first f}.rzk.fail (line 3," s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (m : Mode) (f : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict m f (asString out), contains "Checking #define {first f}\n" (asString err), boolNot (contains "PANIC!" (asString err))]
+def inputs : List Bytes := listAppend proofs [b"reuse/profile.rzk", b"reuse/profile-laws.rzk", b"reuse/candidates.rzk"]
+def negative : Mode -> Fault -> KeepGoing -> KeepGoing := fun (m : Mode) (f : Fault) => checkFiles (asString (modeName m)) (first f) (listAppend inputs [textToBytes "reuse/{first f}.rzk.fail"]) (rejected m f)
+def checkMode : Mode -> KeepGoing -> KeepGoing := fun (m : Mode) (k : KeepGoing) => checkFiles (asString (modeName m)) "profile proofs" inputs accepted (fold (negative m) k faults)
+
+def check : Text -> Text -> Text -> Replay := fun (src op file : Text) => pair "reuse-{src}.lang" (pair op "reuse/{file}")
+def frozen : List Replay := [check "bank" "tickets" "tickets.json", check "bank" "request" "request.json", check "vectors" "seal" "binding.json", check "vectors" "cosines" "cosines.json", pair "config-bank.lang" (pair "freeze" "config/frozen.rzk")]
+def candidateChecks : List Replay := [check "evidence" "ordinary" "ordinary.json", check "checked" "candidates" "candidates.rzk", check "checked" "queries" "queries.rzk", check "checked" "nbe" "answers.txt", check "checked" "classic" "answers.txt", check "checked" "predict" "checked.json"]
+def predictions : List Replay := [check "rank" "cosine" "by-cosine.json", check "rank" "ordinary" "by-ordinary.json", check "rank" "checked" "by-checked.json", check "release" "predict" "predictions.json"]
+def grading : List Replay := [check "score" "score" "results.json", check "score" "details" "details.json", check "audit" "audit" "audit.json"]
+def checks : List Replay := listAppend frozen (listAppend candidateChecks (listAppend predictions grading))
+def faultCount : Int := intMul (natToInt (listLen modes)) (natToInt (listLen faults))
+def report : KeepGoing := fun (_ : Unit) => publishJSON (objectOf [pair "comparisons" (jsonInt (natToInt (listLen checks))), pair "proofRuns" (jsonInt (natToInt (listLen modes))), pair "corruptionsRejected" (jsonInt faultCount)])
+def verify : Entry := entryOf 67108864 0 (fold rebuild (fold checkMode report modes) checks unit) cancel

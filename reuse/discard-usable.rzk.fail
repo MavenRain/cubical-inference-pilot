@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define discard-usable : check-u8-remote-h =_{Checked (Current Expect)} held (Current Expect) := refl
