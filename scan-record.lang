@@ -1,0 +1,44 @@
+import "scan-check.lang" (withFirst, withBoth)
+import "scan-open.lang" (Reply, Replies, extend)
+import "scan-route.lang" (Visit, Visits, visitId, visitIds, taskId, stage, source, request, orderOf)
+import "scan-order.lang" (order)
+import "reuse-order.lang" (available)
+import "reuse-sheet.lang" (Row, writeRow, resolve, turns, turnIds)
+import "reuse-release.lang" (Ticket, Results, Predictions, describe, report)
+import "config-assert.lang" (cell, item)
+import "checking.lang" (objectOf, every)
+import "frame-route.lang" (project, unique)
+import "ticket-files.lang" (collect, fail, publishJSON, cancel)
+
+def Record : Type 0 := Prod Reply (Option Reply)
+def Log : Type 0 := List Record
+
+def visit : Reply -> Visit := fun (r : Reply) => first (first r)
+def label : Reply -> Text := fun (r : Reply) => taskId (second (visit r))
+def decision : Reply -> Ticket := fun (r : Reply) => pair (source (visit r)) (second r)
+def last : Record -> Reply := fun (x : Record) => option (first x) (fun (r : Reply) => r) (second x)
+def result : Record -> Prod Ticket Text := fun (x : Record) => pair (decision (last x)) (boolIf (available (second (last x))) "supported" "budget-exhausted")
+def index : Replies -> Row Reply := project Reply (Prod Text Reply) (fun (r : Reply) => pair (visitId (visit r)) r)
+def key : Visit -> Json := fun (v : Visit) => objectOf [pair "id" (jsonText (visitId v)), pair "order" (order (orderOf (second v))), pair "request" (item (second (request v)))]
+def signature : Visits -> Text := fun (vs : Visits) => jsonPrint (jsonArray (project Visit Json key vs))
+def initialOnly : Reply -> Bool := fun (r : Reply) => either (fun (_ : Unit) => true) (fun (_ : Unit) => false) (first (visit r))
+def wrap : Reply -> Record := fun (r : Reply) => pair r none
+def connect : Row Reply -> Reply -> Option Record := fun (rs : Row Reply) (r : Reply) => option (some (wrap r)) (fun (v : Visit) => bind (resolve Reply rs (visitId v)) (fun (y : Reply) => some (pair r (some y)))) (listGet (extend [r]) 0)
+def join : Replies -> Replies -> Option Log := fun (xs ys : Replies) => boolIf (every [unique (project Reply Text label xs), every (project Reply Bool initialOnly xs), textEq (signature (extend xs)) (signature (project Reply Visit visit ys))]) (collect Reply Record (connect (index ys)) xs) none
+
+def ticket : Record -> Prod Text Ticket := fun (x : Record) => pair (label (first x)) (decision (last x))
+def choices : Row Ticket -> Text -> Option (Prod Text Results) := fun (ts : Row Ticket) (id : Text) => bind (resolve Ticket ts "{id}-cosine") (fun (a : Ticket) => bind (resolve Ticket ts "{id}-model") (fun (b : Ticket) => some (pair id (pair a (pair b b)))))
+def predictions : Log -> Option Predictions := fun (xs : Log) => collect Text (Prod Text Results) (choices (project Record (Prod Text Ticket) ticket xs)) (turnIds turns)
+
+-- The visit ID identifies the exact requested profile in its evidence
+-- file. A hold names the last consulted source for auditing only.
+def entry : Reply -> Json := fun (r : Reply) => objectOf [pair "evidence" (jsonText "{stage (first (visit r))}.json"), pair "visit" (jsonText (visitId (visit r))), pair "source" (jsonText (source (visit r))), pair "answer" (cell (second r))]
+def path : Record -> List Json := fun (x : Record) => cons (entry (first x)) (option nil (fun (r : Reply) => ([entry r])) (second x))
+def detail : Record -> Json := fun (x : Record) => objectOf [pair "order" (order (orderOf (second (visit (first x))))), pair "request" (item (second (request (visit (first x))))), pair "inspections" (jsonArray (path x)), pair "stop" (jsonText (second (result x))), pair "choice" (describe (first (result x)))]
+def records : Log -> Json := fun (xs : Log) => writeRow Record detail (project Record (Prod Text Record) (fun (x : Record) => pair (label (first x)) x) xs)
+def prefix : Replies -> Log := project Reply Record wrap
+def complete : (Log -> Script ExitCode) -> Script ExitCode := fun (act : Log -> Script ExitCode) => withBoth (fun (xs ys : Replies) => option (fail "unexpected second inspection") act (join xs ys))
+def write : Log -> Script ExitCode := fun (xs : Log) => publishJSON (records xs)
+def singleRead : Entry := entryOf 67108864 0 (withFirst (fun (xs : Replies) => write (prefix xs))) cancel
+def twoReads : Entry := entryOf 67108864 0 (complete write) cancel
+def baseline : Entry := entryOf 67108864 0 (withFirst (fun (xs : Replies) => option (fail "incomplete first round") (fun (ps : Predictions) => publishJSON (report ps)) (predictions (prefix xs)))) cancel
