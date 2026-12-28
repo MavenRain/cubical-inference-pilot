@@ -118,5 +118,7 @@ demonstrates recovery and reuse in a bounded simulation. It provides
 no estimate for real GitHub reports and no accuracy advantage for
 checked transport over ordinary lookup.
 
-The [roadmap](../ROADMAP.md#current-experiment) records the decision
-and the next test.
+The [bounded search experiment](../scan/README.md) let each order try
+a second source after a hold. It recovered both remaining checks for
+the model order. The [roadmap](../ROADMAP.md#current-experiment)
+records the next test.

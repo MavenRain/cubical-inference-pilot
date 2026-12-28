@@ -2,21 +2,22 @@
 
 [Current experiment](ROADMAP.md#current-experiment) · [Five research milestones](ROADMAP.md#milestones-in-order) · [Try it offline](#try-it-offline)
 
-**GitHub issue triage.** A maintainer wants to reuse a regression check after a flag migration. Which previous ticket applies, which setting reproduces the old preview, and when should the system hold the check?
+**GitHub issue triage.** A maintainer wants to reuse a regression check after a flag migration. Which earlier ticket has the evidence, which new setting reproduces the old preview, and when should the system withhold the check?
 
-**A [saved CI trace](ci/README.md) answered more requests on its own.** We encoded 24 synthetic attachments before introducing the 16 requests. With the same source tickets, ordinary lookup and checked transport each recovered **11 of 13 justified checks** from the trace alone. Requiring the original Qwen proposal to agree reduced that to **8 of 13**. Cosine went from seven to four. Both policies made **zero false releases**. The [two remaining misses](ci/details.json) for the evidence methods came from selecting the wrong source.
+**[Use Qwen to order the tickets and the CI trace to decide the answer.](scan/README.md)** With up to two attachments per request, the model order recovered **13 of 13 justified checks in 21 reads**. Cosine recovered **11 in 25 reads**. Both correctly withheld the other three requests and made zero false releases. This was a replay on 16 known synthetic requests. The [read counts](scan/results.json) exclude the cost of producing the frozen model replies and vectors.
 
-The earlier [frozen model](notes/README.md) had released four incorrect checks per evidence method. A [direction check](veto/README.md) blocked them but [withheld everything on new wording](wording/README.md). [Reading two descriptions with Qwen](agreement/README.md) repeated three of the four errors. The new [run evidence](ci/attachments/u1-b.json) lets us check the model independently.
+For `u2-remote`, cosine looked at `b` and `d`, then stopped. Qwen put `c` first. Its [remote trace](ci/attachments/u2-c.json) supported changing the flag from off to on while keeping the rebuild expectation. On `u5-local` both orders needed a [second attachment](ci/attachments/u5-f.json), even though Qwen had proposed no answer for any source.
 
-The traces were generated from [supplied facts](reuse/README.md). Ordinary lookup and checked transport agreed on every candidate. The [proof](ci/witness.rzk) establishes a unique flag change given the comparison grid. Real CI coverage and the meaning of the preview IDs remain assumptions. The [next test](ROADMAP.md#current-experiment) limits each request to two attachments and uses the model only to choose where to look first.
+The [model readings](notes/README.md) can be wrong. A [direction check](veto/README.md) blocked the known errors but [withheld everything on new wording](wording/README.md). [Two descriptions](agreement/README.md) repeated three errors. [Requiring a proposal to agree with a complete trace](ci/README.md) lost three correct answers. In the latest test, ordinary lookup and checked transport agreed on every inspected profile. The [next test](ROADMAP.md#current-experiment) asks whether the ordering helps on fresh issues with independently established answers.
 
-The [configuration study](config/README.md) explains why the flag can reverse while the expected behavior stays fixed. The same agreement rule covers the [earlier CSV histories](old-citation/README.md). A proof can validate the transfer even if the model misread the report.
+The [configuration study](config/README.md) explains why a flag can reverse while the expected behavior stays fixed. The same agreement rule covers [CSV histories](old-citation/README.md). A proof can validate a transfer even when the starting evidence is mistaken.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-The first six commands replay the [CI trace comparison](ci/REPLAY.md), the [two readings](agreement/REPLAY.md), the [wording comparison](wording/REPLAY.md), the [direction check](veto/REPLAY.md), the [frozen reader study](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md) in that order. The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
+The first seven commands replay [bounded search](scan/REPLAY.md), the [CI trace comparison](ci/REPLAY.md), [two readings](agreement/REPLAY.md), the [wording comparison](wording/REPLAY.md), the [direction check](veto/REPLAY.md), the [frozen reader](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md). The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
 
 ```text
+langc run scan-verify.lang verify
 langc run ci-verify.lang verify
 langc run agreement-verify.lang verify
 langc run wording-verify.lang verify
