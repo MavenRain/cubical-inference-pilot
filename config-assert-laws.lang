@@ -1,0 +1,11 @@
+import "config-assert.lang"
+import "config-bank.lang" (off, on)
+import "checking.lang" (objectOf)
+
+def keysFor : Text -> Text -> Json := fun (a b : Text) => objectOf [pair "from" (jsonText a), pair "to" (jsonText b)]
+def endpoints : Path (List Bool) [keys (keysFor "preview.flag" "render.flag"), keys (keysFor "render.flag" "preview.flag"), keys (keysFor "preview.flag" "preview.flag"), keys jsonNull] [true, false, false, false] := refl
+def inputs : Path (List (Option Checks)) [readChecks (objectOf [pair "off" (jsonText "rebuilt"), pair "on" (jsonText "reused")]), readChecks (objectOf [pair "off" (jsonText "reused"), pair "on" (jsonText "rebuilt")]), readChecks (objectOf [pair "off" (jsonText "unknown"), pair "on" (jsonText "reused")]), readChecks (objectOf [pair "on" (jsonText "reused")])] [some (pair rebuilt reused), some (pair reused rebuilt), none, none] := refl
+def sample : Answer := some (pair on rebuilt)
+def other : Answer := some (pair off reused)
+def decoded : Path (List (Option Pairing)) [parseRow (row (pair sample other)), parseRow (row (pair none sample)), parseRow (row (pair none none)), parseRow jsonNull, parseRow (objectOf [pair "off" jsonNull]), parseRow (objectOf [pair "off" jsonNull, pair "on" (jsonBool false)])] [some (pair sample other), some (pair none sample), some (pair none none), none, none, none] := refl
+def withoutMapping : Path (List Pairing) [namesOnly (pair rebuilt reused), namesOnly (pair reused rebuilt)] [pair none none, pair none none] := refl
