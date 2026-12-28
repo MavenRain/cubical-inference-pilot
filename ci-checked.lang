@@ -1,0 +1,32 @@
+import "ci-archive.lang" (sheet, withArchive)
+import "ci-read.lang" (Bank)
+import "ci-witness.lang" (terms)
+import "agreement-checked.lang" (question, candidatesFor, valid, parseAnswers)
+import "notes-checked.lang" (Action, cases, onCases)
+import "notes-input.lang" (Examples, late, predict)
+import "notes-links.lang" (Sheet, render)
+import "reuse-evidence.lang" (Cases)
+import "reuse-sheet.lang" (Answers, table)
+import "reuse-checked.lang" (regroup)
+import "config-assert.lang" (keys)
+import "probe-freeze.lang" (program)
+import "partial-freeze.lang" (compute)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "migration-input.lang" (inputLines, output)
+import "ticket-files.lang" (withJson, withText, publishJSON, fail, cancel)
+
+-- Both projections must refer to this one archived bank before loading requests.
+def consistent : Bank -> Json -> Text -> Option Sheet := fun (b : Bank) (j : Json) (s : Text) => boolIf (boolAnd (textEq (jsonPrint j) (jsonPrint (render (sheet b)))) (textEq s (terms b))) (some (sheet b)) none
+def attach : (Sheet -> Examples -> Script ExitCode) -> Bank -> Script ExitCode := fun (act : Sheet -> Examples -> Script ExitCode) (b : Bank) => withJson "ci/readings.json" (fun (j : Json) => withText "ci/frozen.rzk" (fun (s : Text) => option (fail "changed trace declarations") (late act) (consistent b j s)))
+def execute : (Sheet -> Examples -> Script ExitCode) -> Script ExitCode := fun (act : Sheet -> Examples -> Script ExitCode) => withJson "config/keys.json" (fun (j : Json) => boolIf (keys j) (withArchive (attach act)) (fail "flag names"))
+def frozen : Action -> Sheet -> Examples -> Script ExitCode := fun (act : Action) (_ : Sheet) (es : Examples) => onCases act (cases es)
+def checked : Action -> Action := fun (act : Action) (cs : Cases) (ks : List Text) => withText "ci/candidates.rzk" (fun (s : Text) => boolIf (textEq s (candidatesFor cs)) (act cs ks) (fail "changed candidate terms"))
+def sources : List Bytes := [b"migrations/view.rzk", b"migrations/chart.rzk", b"migrations/lift.rzk", b"partial/family.rzk", b"partial/agreement.rzk", b"config/agreement.rzk", b"config/mapping.rzk", b"config/transport.rzk", b"reuse/profile.rzk", b"ci/witness.rzk", b"ci/frozen.rzk", b"ci/candidates.rzk"]
+def derive : Mode -> Action := fun (m : Mode) (_ : Cases) (ks : List Text) => compute question ks "ci/queries.rzk" sources (valid ks) m
+def save : Action := fun (cs : Cases) (ks : List Text) => withText "ci/answers.txt" (fun (s : Text) => option (fail "CI transcript") (fun (xs : Answers) => publishJSON (table xs)) (bind (parseAnswers ks (inputLines s)) (regroup cs)))
+def candidates : Entry := entryOf 67108864 0 (execute (frozen (fun (cs : Cases) (_ : List Text) => output (candidatesFor cs)))) cancel
+def queries : Entry := entryOf 67108864 0 (execute (frozen (checked (fun (_ : Cases) (ks : List Text) => output (program question ks))))) cancel
+def nbe : Entry := entryOf 67108864 0 (execute (frozen (checked (derive defaultMode)))) cancel
+def classic : Entry := entryOf 67108864 0 (execute (frozen (checked (derive classicMode)))) cancel
+def checkedAnswers : Entry := entryOf 67108864 0 (execute (frozen (checked save))) cancel
+def ordinary : Entry := entryOf 67108864 0 (execute predict) cancel
