@@ -1,0 +1,19 @@
+import "ci-score.lang"
+import "agreement-score.lang" (Reviews)
+import "reuse-score.lang" (checked)
+import "reuse-grade.lang" (Grade, Triple, Review)
+import "config-assert.lang" (Answer, reused)
+import "config-bank.lang" (on, off)
+import "veto-score.lang" (Requests)
+
+def yes : Answer := some (pair on reused)
+def no : Answer := some (pair off reused)
+def ticket : Text -> Answer -> Grade := fun (s : Text) (a : Answer) => pair (pair s a) (pair true yes)
+def sample : Text -> Grade -> Prod Text Triple := fun (s : Text) (g : Grade) => pair s (pair g (pair g g))
+def a : Review := [sample "x" (ticket "a" yes), sample "y" (ticket "b" no), sample "z" (ticket "c" none)]
+def b : Review := [sample "x" (ticket "a" yes), sample "y" (ticket "b" yes), sample "z" (ticket "c" yes)]
+def c : Review := [sample "x" (ticket "a" yes), sample "y" (ticket "b" none), sample "z" (ticket "c" none)]
+def d : Review := [sample "x" (ticket "b" yes), sample "y" (ticket "b" none), sample "z" (ticket "c" none)]
+def compare : Review -> Review -> Reviews := fun (t u : Review) => pair a (pair t u)
+def losses : Path (Prod Requests Requests) (pair (lost checked (compare b c)) (lost checked (compare c c))) (pair ["y", "z"] []) := refl
+def contract : Path (List Bool) [meets checked 1 (compare b c), meets checked 1 (compare b a), meets checked 1 (compare b d), meets checked 1 (compare c b), meets checked 2 (compare b c)] [true, false, false, false, false] := refl

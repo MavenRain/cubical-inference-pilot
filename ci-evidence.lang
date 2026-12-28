@@ -1,0 +1,41 @@
+import "ci-read.lang" (Bank)
+import "ci-archive.lang" (sheet, withArchive)
+import "notes-audit.lang" (replay)
+import "notes-reading.lang" (Reading, Pairing, saved, History, Histories, evidence)
+import "notes-links.lang" (Index, Sheet, Labeled, withSheet, withIndex, assign)
+import "notes-decision.lang" (difference)
+import "reuse-sheet.lang" (Answers, withAnswers, turns, requests, resolve)
+import "reuse-audit.lang" (Question, flatten, eligible, mismatches)
+import "reuse-score.lang" (listed, size)
+import "checking.lang" (objectOf, every)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (withJson, cancel, publishJSON, fail)
+
+def Ids : Type 0 := List Text
+def Candidates : Type 0 := Prod Ids (Prod Ids (Prod Ids Ids))
+
+-- Compare every profile including empty histories. The reference sheet
+-- was saved before this experiment and uses the original shuffled names.
+def differing : Text -> Reading -> Reading -> Ids := fun (id : Text) (a b : Reading) => boolIf (textEq (jsonPrint (saved a)) (jsonPrint (saved b))) [] [id]
+def both : Text -> Pairing -> Pairing -> Ids := fun (id : Text) (a b : Pairing) => listAppend (differing "{id}/local" (first a) (first b)) (differing "{id}/remote" (second a) (second b))
+def disputed : Sheet -> Sheet -> Ids := fun (gs xs : Sheet) => fold (fun (g : Labeled) (rest : Ids) => listAppend (option ["{first g}/local", "{first g}/remote"] (both (first g) (second g)) (resolve Pairing xs (first g))) rest) nil gs
+def profiles : Sheet -> List Reading := fun (xs : Sheet) => fold (fun (x : Labeled) (rest : List Reading) => cons (first (second x)) (cons (second (second x)) rest)) nil xs
+def histories : Sheet -> Histories := fun (xs : Sheet) => fold (fun (r : Reading) (rest : Histories) => listAppend (evidence r) rest) nil (profiles xs)
+def runs : Sheet -> History := fun (xs : Sheet) => fold (fun (h rest : History) => listAppend h rest) nil (histories xs)
+
+-- A lost check requires a qualified key, a correct trace and a proposal
+-- that either held or gave a different assertion for the same candidate.
+def candidates : Answers -> Answers -> Answers -> Answers -> Option Candidates := fun (key model trace ref : Answers) => bind (mismatches (flatten key) model) (fun (a : Ids) => bind (mismatches (flatten key) trace) (fun (b : Ids) => bind (mismatches (flatten ref) trace) (fun (c : Ids) => bind (mismatches (eligible (flatten key)) model) (fun (d : Ids) => some (pair a (pair b (pair c (difference d b))))))))
+def Audit : Type 0 := Prod Sheet (Prod Ids (Prod (List Question) Candidates))
+def compare : Answers -> Sheet -> Sheet -> Answers -> Answers -> Answers -> Option Audit := fun (key : Answers) (gold xs : Sheet) (ref model trace : Answers) => bind (candidates key model trace ref) (fun (cs : Candidates) => some (pair xs (pair (disputed gold xs) (pair (flatten key) cs))))
+def review : Answers -> (Audit -> Script ExitCode) -> Sheet -> Sheet -> Answers -> Script ExitCode := fun (key : Answers) (go : Audit -> Script ExitCode) (gs xs : Sheet) (ref : Answers) => withAnswers "notes/checked.json" (fun (a : Answers) => withAnswers "ci/checked.json" (fun (b : Answers) => option (fail "incomplete candidates") go (compare key gs xs ref a b)))
+def consult : Answers -> (Audit -> Script ExitCode) -> Sheet -> Sheet -> Script ExitCode := fun (key : Answers) (go : Audit -> Script ExitCode) (gs xs : Sheet) => withJson "reuse/requests.json" (fun (j : Json) => option (fail "candidate replay") (review key go gs xs) (bind (requests turns j) (replay xs)))
+def connect : Answers -> (Audit -> Script ExitCode) -> Sheet -> Index -> Sheet -> Script ExitCode := fun (key : Answers) (go : Audit -> Script ExitCode) (xs : Sheet) (ix : Index) (gs : Sheet) => option (fail "reference index") (fun (ys : Sheet) => consult key go ys xs) (assign ix gs)
+def withEvidence : Answers -> (Audit -> Script ExitCode) -> Script ExitCode := fun (key : Answers) (go : Audit -> Script ExitCode) => withArchive (fun (b : Bank) => withIndex (fun (ix : Index) => withSheet "notes/reference.json" (connect key go (sheet b) ix)))
+
+def consistent : Ids -> Candidates -> Bool := fun (ds : Ids) (cs : Candidates) => every [intEq (size ds) 0, intEq (size (first (second cs))) 0, intEq (size (first (second (second cs)))) 0]
+def losses : Candidates -> Ids := fun (c : Candidates) => second (second (second c))
+def total : (A : Type 0) -> List A -> Json := fun (A : Type 0) (xs : List A) => jsonInt (natToInt (listLen xs))
+def summary : Sheet -> Ids -> List Question -> Candidates -> Json := fun (xs : Sheet) (ds : Ids) (qs : List Question) (cs : Candidates) => objectOf [pair "exact" (jsonBool (consistent ds cs)), pair "attachments" (total Labeled xs), pair "profiles" (total Reading (profiles xs)), pair "histories" (total History (histories xs)), pair "runs" (jsonInt (natToInt (listLen (runs xs)))), pair "historyMismatches" (listed ds), pair "candidates" (total Question qs), pair "qualified" (total Question (eligible qs)), pair "proposalErrors" (listed (first cs)), pair "traceErrors" (listed (first (second cs))), pair "traceReplayErrors" (listed (first (second (second cs)))), pair "lostWithProposal" (listed (losses cs)), pair "lostCount" (jsonInt (size (losses cs)))]
+def record : Audit -> Json := fun (a : Audit) => summary (first a) (first (second a)) (first (second (second a))) (second (second (second a)))
+def audit : Entry := entryOf 67108864 0 (withAnswers "reuse/expected.json" (fun (key : Answers) => withEvidence key (fun (a : Audit) => publishJSON (record a)))) cancel

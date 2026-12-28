@@ -1,0 +1,22 @@
+import "reuse-release.lang" (readPredictions)
+import "agreement-score.lang" (Reviews, reading, distinctErrors)
+import "reuse-grade.lang" (Review, judge)
+import "reuse-score.lang" (Arm, checked, ordinary, cosine, listed, size, detailsFor)
+import "reuse-sheet.lang" (Answers, withAnswers, turns, turnIds)
+import "notes-decision.lang" (wins, difference)
+import "veto-score.lang" (Requests, names, onlyBlocks, passes)
+import "checking.lang" (objectOf, every)
+import "ticket-files.lang" (cancel, withJson, publishJSON, fail)
+
+-- Use the original nominations and the two frozen outputs. Check
+-- source identity even for holds, including against the trace arm.
+def lost : Arm -> Reviews -> Requests := fun (f : Arm) (rs : Reviews) => difference (wins f (first (second rs))) (wins f (second (second rs)))
+def meets : Arm -> Int -> Reviews -> Bool := fun (f : Arm) (n : Int) (rs : Reviews) => boolAnd (passes f n (first rs) (second (second rs))) (onlyBlocks f (first (second rs)) (second (second rs)))
+def report : Arm -> Int -> Reviews -> Json := fun (f : Arm) (n : Int) (rs : Reviews) => objectOf [pair "meetsTarget" (jsonBool (meets f n rs)), pair "onlyBlocksProposals" (jsonBool (onlyBlocks f (first rs) (second (second rs)))), pair "onlyBlocksTrace" (jsonBool (onlyBlocks f (first (second rs)) (second (second rs)))), pair "proposal" (reading f (first rs)), pair "trace" (reading f (first (second rs))), pair "confirmed" (reading f (second (second rs))), pair "lostWithProposal" (listed (lost f rs)), pair "lostCount" (jsonInt (size (lost f rs)))]
+def targets : Reviews -> Bool := fun (rs : Reviews) => every [meets cosine 4 rs, meets ordinary 8 rs, meets checked 8 rs]
+def result : Reviews -> Json := fun (rs : Reviews) => objectOf [pair "nominationTargetsMet" (jsonBool (targets rs)), pair "requests" (jsonInt (size (names (first rs)))), pair "distinctProposalErrors" (listed (distinctErrors (first rs))), pair "distinctTraceErrors" (listed (distinctErrors (first (second rs)))), pair "distinctConfirmedErrors" (listed (distinctErrors (second (second rs)))), pair "cosine" (report cosine 4 rs), pair "ordinary" (report ordinary 8 rs), pair "checked" (report checked 8 rs)]
+def breakdown : Reviews -> Json := fun (rs : Reviews) => objectOf [pair "proposal" (detailsFor (first rs)), pair "trace" (detailsFor (first (second rs))), pair "confirmed" (detailsFor (second (second rs)))]
+def assess : Answers -> Text -> (Review -> Script ExitCode) -> Script ExitCode := fun (gs : Answers) (path : Text) (go : Review -> Script ExitCode) => withJson path (fun (j : Json) => option (fail "incomplete predictions {path}") go (bind (readPredictions turns j) (judge (turnIds turns) gs)))
+def evaluate : (Reviews -> Json) -> Answers -> Script ExitCode := fun (show : Reviews -> Json) (gs : Answers) => assess gs "notes/predictions.json" (fun (a : Review) => assess gs "ci/trace.json" (fun (b : Review) => assess gs "ci/predictions.json" (fun (c : Review) => publishJSON (show (pair a (pair b c))))))
+def score : Entry := entryOf 67108864 0 (withAnswers "reuse/expected.json" (evaluate result)) cancel
+def details : Entry := entryOf 67108864 0 (withAnswers "reuse/expected.json" (evaluate breakdown)) cancel
