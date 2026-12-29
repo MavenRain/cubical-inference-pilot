@@ -4,19 +4,22 @@
 
 **GitHub issue triage.** A maintainer wants to reuse a regression check after a flag migration. Which earlier ticket has the evidence, which new setting reproduces the old preview, and when should the system withhold the check?
 
+**[A flag migration can preserve the page and break the test.](cache-transfer/README.md)** Changing the old flag from on to off rebuilt the preview twice. Applying the saved mapping to each call gave off then on. The second call reused a result, even though the rendered text matched. Both scoped lookup and checked transport released the two constant tests and held both switches. [Scores](cache-transfer/results.json) · [Traces](cache-transfer/traces.json) · [Replay](cache-transfer/REPLAY.md).
+
 **[Let Qwen order the tickets and the CI trace decide the answer.](fresh/README.md)** On eight fresh synthetic issues, the model order recovered **10 of 13 justified checks in 22 reads**. Cosine recovered **7 in 27 reads**. Both held the three requests with no supported source, and neither released an incorrect answer. [Scores](fresh/results.json) · [Model costs](fresh/timing.json) · [Replay](fresh/REPLAY.md).
 
 For `j1-remote`, the old flag was off. Qwen put the only usable source first but suggested leaving the flag off. Both histories in [the remote trace](fresh/attachments/j1-b.json) show that the new flag has to be **on** to preserve cache reuse. All three gains over cosine involved correcting the model's proposed flag.
 
-The [earlier benchmark](scan/README.md) used familiar issues. The [fresh test](fresh/README.md#what-changed-in-this-test) used independently written reports and an executable reference. The [proposal audit](fresh/audit.json) found six exact answers among 18 proposed assertions. Checked transport and ordinary lookup agreed. The [next test](ROADMAP.md#current-experiment) asks when a saved migration can safely carry a regression test across a change of cache state.
+The [earlier benchmark](scan/README.md) used familiar issues. The [fresh test](fresh/README.md#what-changed-in-this-test) used independently written reports and an executable reference. The [proposal audit](fresh/audit.json) found six exact answers among 18 proposed assertions. Checked transport and ordinary lookup agreed. The [next test](ROADMAP.md#current-experiment) asks whether recording what each call leaves in the cache can justify a switch.
 
 The [configuration study](config/README.md) explains why a flag can reverse while the expected behavior stays fixed. The same agreement rule covers [CSV histories](old-citation/README.md). A proof can validate a transfer even when the starting evidence is mistaken.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-The first eight commands replay the [fresh issue study](fresh/REPLAY.md), [bounded search](scan/REPLAY.md), the [CI trace comparison](ci/REPLAY.md), [two readings](agreement/REPLAY.md), the [wording comparison](wording/REPLAY.md), the [direction check](veto/REPLAY.md), the [frozen reader](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md). The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
+The first nine commands replay the [two-call test](cache-transfer/REPLAY.md), the [fresh issue study](fresh/REPLAY.md), [bounded search](scan/REPLAY.md), the [CI trace comparison](ci/REPLAY.md), [two readings](agreement/REPLAY.md), the [wording comparison](wording/REPLAY.md), the [direction check](veto/REPLAY.md), the [frozen reader](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md). The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
 
 ```text
+langc run cache-verify.lang verify
 langc run fresh-verify.lang verify
 langc run scan-verify.lang verify
 langc run ci-verify.lang verify

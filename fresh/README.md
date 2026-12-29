@@ -117,5 +117,6 @@ establish duplicate detection or performance on real repositories.
 
 Proofs check the transfer under the recorded assumptions. Agreement with
 ordinary lookup leaves the practical advantage of a path representation
-open. Pause reader changes and [test whether the saved evidence also
-supports a change of cache state](../ROADMAP.md#current-experiment).
+open. The [two-call follow-up](../cache-transfer/README.md) reused the
+remote evidence for ticket `b` on issue `j1`. Independently mapping each
+call broke one regression test even though all rendered text matched.
