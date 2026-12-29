@@ -1,0 +1,16 @@
+01 After updating the editor, reopening a notebook cell preview makes the same math equation repaint twice.
+02 When the color theme changes, a pinned code sample in the book preview briefly switches back to the old colors.
+03 With two windows on the same project, reopening the preview of an unchanged map tile leaves it blank until zoom changes.
+04 Since upgrading, an unchanged audio clip opens at the start again after returning to its waveform preview.
+05 Open the print view of a receipt, close it and open it again. The total is duplicated in the preview until the page reloads.
+06 After the upgrade, toggling a narrow layout in the docs pane shows an old syntax highlighting theme on the second pass.
+07 Reopen an unchanged notebook cell with an equation. Its preview loses the formula until the next edit.
+08 After a client update, leave the map view and return to the same tile. A blank rectangle replaces the tile in the inspector.
+09 Reopening a preview of a compressed folder lists files twice after using the sort control.
+10 After the release update, reopen a receipt in print preview. The totals line flashes twice while the file is unchanged.
+11 In the timeline, switch away from a paused audio sample and reopen it. Its waveform preview forgets the paused position.
+12 Since the migration, opening a saved diagram preview for the second time swaps its labels for boxes.
+13 Reopen the same calendar invite in the message preview. Its time is displayed in UTC until the next refresh.
+14 After upgrading the archive browser, return to a compressed folder preview without changing its contents. The file listing duplicates.
+15 When a diagram preview opens again after closing its panel, node captions are replaced by empty squares.
+16 After updating the desktop app, open the same invite twice in the inbox. The second preview shows the wrong time zone.
