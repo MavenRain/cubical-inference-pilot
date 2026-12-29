@@ -1,0 +1,41 @@
+import "fresh-inspect.lang" (withPlan, files, fetch)
+import "scan-route.lang" (Tasks, Visits, stage, Pass, initial, follow, start)
+import "scan-open.lang" (Observation, Observations, Reply, Replies, restore, extend)
+import "scan-check.lang" (terms, ids, name, valid, parse, sources)
+import "scan-record.lang" (Log, join, prefix, write)
+import "scan-proof.lang" (matches, initialLog, cases)
+import "probe-freeze.lang" (validated)
+import "migration-run.lang" (Mode, modeName, defaultMode, classicMode)
+import "migration-input.lang" (inputLines, output)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (fail, cancel, withText, withJson)
+
+def ResultLog : Type 0 := Text -> Replies -> Script ExitCode
+def Next : Type 0 := Replies -> Script ExitCode
+
+-- Both evaluators see exactly the same generated declarations and queries.
+-- The existing trace decoder also checks the result of ordinary transfer.
+def question : Text -> Text := fun (id : Text) => "#compute-nf {name id}\n"
+def program : Observations -> Text := fun (xs : Observations) => textConcat (terms xs) (textJoin "" (project Text Text question (ids xs)))
+def agree : Observations -> Text -> Text -> Option Replies := fun (xs : Observations) (a b : Text) => boolIf (textEq a b) (parse xs (inputLines a)) none
+def decoded : Observations -> ProcResult -> Option Text := fun (xs : Observations) (r : ProcResult) => fold (validated (valid xs)) (fun (_ : Nat) (_ _ : Bytes) => none) (fun (_ : FsErr) => none) (fun (_ _ : Bytes) => none) none r
+def run : Mode -> Observations -> (Text -> Script ExitCode) -> Script ExitCode := fun (m : Mode) (xs : Observations) (go : Text -> Script ExitCode) => option (fail "checker arguments") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp (textToBytes (program xs))) (fun (r : ProcResult) => option (fail "unconfirmed inspections") go (decoded xs r))) (cmdSpec (listAppend [b"rzk", b"typecheck", b"--checker", modeName m] (listAppend sources [b"/dev/stdin"])) (durationOf 120000000000) 131072 131072)
+def check : ResultLog -> Observations -> Script ExitCode := fun (go : ResultLog) (xs : Observations) => run defaultMode xs (fun (a : Text) => run classicMode xs (fun (b : Text) => option (fail "different inspection results") (go a) (agree xs a b)))
+def evaluate : Pass -> Visits -> ResultLog -> Script ExitCode := fun (s : Pass) (vs : Visits) (go : ResultLog) => withJson "fresh/{stage s}.json" (fun (j : Json) => option (fail "unexpected inspection") (check go) (restore vs j))
+def emit : ResultLog := fun (t : Text) (_ : Replies) => output t
+def verify : Pass -> Next -> ResultLog := fun (s : Pass) (go : Next) (t : Text) (rs : Replies) => withText "fresh/{stage s}.txt" (fun (saved : Text) => boolIf (textEq t saved) go (fun (_ : Replies) => fail "changed inspection answers") rs)
+def begin : ResultLog -> Script ExitCode := fun (go : ResultLog) => withPlan (fun (ts : Tasks) => evaluate initial (start ts) go)
+def withFirst : Next -> Script ExitCode := fun (go : Next) => begin (verify initial go)
+def withBoth : (Replies -> Replies -> Script ExitCode) -> Script ExitCode := fun (go : Replies -> Replies -> Script ExitCode) => withFirst (fun (rs : Replies) => evaluate follow (extend rs) (verify follow (go rs)))
+def complete : (Log -> Script ExitCode) -> Script ExitCode := fun (go : Log -> Script ExitCode) => withBoth (fun (xs ys : Replies) => option (fail "unexpected second inspection") go (join xs ys))
+def locked : Log -> (Log -> Script ExitCode) -> Script ExitCode := fun (xs : Log) (go : Log -> Script ExitCode) => withText "fresh/one.json" (fun (a : Text) => withText "fresh/two.json" (fun (b : Text) => boolIf (boolAnd (matches (initialLog xs) a) (matches xs b)) go (fun (_ : Log) => fail "changed inspection log") xs))
+def allReads : Replies -> Replies -> Script ExitCode := fun (xs ys : Replies) => output (terms (project Reply Observation (fun (r : Reply) => first r) (listAppend xs ys)))
+
+def firstAnswers : Entry := entryOf 67108864 0 (begin emit) cancel
+def one : Entry := entryOf 67108864 0 (withFirst (fun (rs : Replies) => write (prefix rs))) cancel
+def manifest : Entry := entryOf 67108864 0 (withFirst (fun (rs : Replies) => files (extend rs))) cancel
+def capture : Entry := entryOf 67108864 0 (withFirst (fun (rs : Replies) => fetch (extend rs))) cancel
+def secondAnswers : Entry := entryOf 67108864 0 (withFirst (fun (rs : Replies) => evaluate follow (extend rs) emit)) cancel
+def two : Entry := entryOf 67108864 0 (complete write) cancel
+def inspections : Entry := entryOf 67108864 0 (withBoth allReads) cancel
+def prove : Entry := entryOf 67108864 0 (complete (fun (xs : Log) => locked xs (fun (ys : Log) => output (cases ys)))) cancel
