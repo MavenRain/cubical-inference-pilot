@@ -1,0 +1,47 @@
+#lang rzk-1
+
+-- No special payload or choice of histories can justify crossing the gap.
+#define off-to-on-held (X : U) (x : X) (hs : Histories)
+  : attempt-repeat X oldOff oldOn x hs
+      =_{Checked (RepeatedTest X oldOff oldOn x hs)}
+    held (RepeatedTest X oldOff oldOn x hs) := refl
+#define on-to-off-held (X : U) (x : X) (hs : Histories)
+  : attempt-repeat X oldOn oldOff x hs
+      =_{Checked (RepeatedTest X oldOn oldOff x hs)}
+    held (RepeatedTest X oldOn oldOff x hs) := refl
+
+#define retain-both (X : U) (a b : OldSetting) (x : X)
+    (hs : Histories) (t : RepeatedTest X a b x hs)
+  : Σ (_ : a =_{OldSetting} b) ,
+      second (first (first (second t))) =_{X} x :=
+  (first t , second (first (second t)))
+
+#define flip-one : Histories :=
+  addItem (Batch Mapping)
+    (addItem Mapping (as-log log-ash reverseFlag) (noItems Mapping))
+    (noItems (Batch Mapping))
+#define constant-off (X : U) (x : X)
+  : attempt-repeat X oldOff oldOff x flip-one
+      =_{Checked (RepeatedTest X oldOff oldOff x flip-one)}
+    ready (RepeatedTest X oldOff oldOff x flip-one) (refl , (((newOn , x) , refl) , refl)) := refl
+#define constant-on (X : U) (x : X)
+  : attempt-repeat X oldOn oldOn x flip-one
+      =_{Checked (RepeatedTest X oldOn oldOn x flip-one)}
+    ready (RepeatedTest X oldOn oldOn x flip-one) (refl , (((newOff , x) , refl) , refl)) := refl
+
+-- Exercise the interface that feeds the executor, including the order
+-- of its two assertions. The first event need not be rebuilt here.
+#define report-pair
+  : propose-test oldOff oldOff reused rebuilt flip-one
+      =_{TestOutcome} repeatWith newOn reused rebuilt := refl
+#define report-hold (hs : Histories)
+  : propose-test oldOn oldOff rebuilt rebuilt hs
+      =_{TestOutcome} noTransfer := refl
+#define report-missing
+  : propose-test oldOn oldOn rebuilt rebuilt (noItems (Batch Mapping))
+      =_{TestOutcome} noTransfer := refl
+#define report-disagreement
+  : propose-test oldOff oldOff rebuilt reused
+      (addItem (Batch Mapping)
+        (addItem Mapping (as-log log-bay preserve) (noItems Mapping)) flip-one)
+      =_{TestOutcome} noTransfer := refl

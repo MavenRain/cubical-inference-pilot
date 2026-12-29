@@ -1,0 +1,8 @@
+Computing NF for probe-off-off
+repeatWith newOn rebuilt reused
+Computing NF for probe-off-on
+noTransfer
+Computing NF for probe-on-off
+noTransfer
+Computing NF for probe-on-on
+repeatWith newOff rebuilt rebuilt

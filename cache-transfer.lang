@@ -1,0 +1,40 @@
+import "config-bank.lang" (Setting, off, on, Table)
+import "config-assert.lang" (Checks, bit, rebuilt, reused)
+import "ci-read.lang" (History, Profile, Link, decode)
+import "ci-match.lang" (Run)
+import "frame-route.lang" (project)
+import "checking.lang" (every)
+
+-- A script sets the flag on both calls. A scoped target has one setting
+-- for both calls, so its second call cannot choose a different flag.
+def Schedule : Type 0 := Prod Setting Setting
+def Regression : Type 0 := Prod Schedule Checks
+def Decision : Type 0 := Option Regression
+def Repeated : Type 0 := Prod Setting Checks
+def Scoped : Type 0 := Option Repeated
+def Comparison : Type 0 := Prod Decision Scoped
+def Mapping : Type 0 := Option Table
+def Bank : Type 0 := List Regression
+def Reports : Type 0 := List History
+
+-- These are the supplied source tests, in lexicographic flag order.
+def input : Text := "line 1\nline 2"
+def markup : Text := "<pre>line 1\nline 2</pre>"
+def missTwice : Checks := pair rebuilt rebuilt
+def requests : Bank := [pair (pair off off) (pair rebuilt reused), pair (pair off on) missTwice, pair (pair on off) missTwice, pair (pair on on) missTwice]
+
+def column : Table -> Setting -> Setting := fun (m : Table) => either (fun (_ : Unit) => first m) (fun (_ : Unit) => second m)
+def substitute : Table -> Schedule -> Schedule := fun (m : Table) (s : Schedule) => pair (column m (first s)) (column m (second s))
+def stable : Schedule -> Bool := fun (s : Schedule) => boolEq (bit (first s)) (bit (second s))
+def lookup : Table -> Regression -> Scoped := fun (m : Table) (t : Regression) => boolIf (stable (first t)) (some (pair (column m (first (first t))) (second t))) none
+def compare : Table -> Regression -> Comparison := fun (m : Table) (t : Regression) => pair (some (pair (substitute m (first t)) (second t))) (lookup m t)
+def compareAll : Table -> Bank -> List Comparison := fun (m : Table) => project Regression Comparison (compare m)
+
+-- Validate each nonempty history against a single table. A missing or
+-- dissenting observation cannot be rescued by another history.
+def table : Run -> Table := fun (r : Run) => second (second r)
+def matches : Table -> Run -> Bool := fun (m : Table) (r : Run) => boolAnd (boolEq (bit (first m)) (bit (first (table r)))) (boolEq (bit (second m)) (bit (second (table r))))
+def complete : Table -> History -> Bool := fun (m : Table) (h : History) => boolAnd (intLt 0 (natToInt (listLen h))) (every (project Run Bool (matches m) h))
+def agree : Reports -> Mapping := fun (hs : Reports) => bind (listGet hs 0) (fun (h : History) => bind (listGet h 0) (fun (r : Run) => boolIf (every (project History Bool (complete (table r)) hs)) (some (table r)) none))
+def remote : Text -> Profile := fun (s : Text) => bind (jsonDecode s) (fun (j : Json) => bind (decode "j1/b" j) (fun (l : Link) => second l))
+def readRemote : Text -> Mapping := fun (s : Text) => bind (remote s) agree

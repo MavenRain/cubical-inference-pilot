@@ -1,0 +1,42 @@
+#lang rzk-1
+
+-- The recorder used one setting twice. A released test carries an
+-- equality of its two old flags and a single target for both calls.
+-- Pin the carried value to the result computed from these histories.
+#define RepeatedTest (X : U) (a b : OldSetting) (x : X) (hs : Histories) : U :=
+  Σ (_ : a =_{OldSetting} b) , Σ (image : Carried X (a , x)) ,
+    decide X (a , x) hs =_{Checked (Carried X (a , x))}
+      ready (Carried X (a , x)) image
+
+#define same-flag (a b : OldSetting) : Checked (a =_{OldSetting} b) :=
+  ind-OldSetting (\ u -> (v : OldSetting) -> Checked (u =_{OldSetting} v))
+    (ind-OldSetting (\ v -> Checked (oldOff =_{OldSetting} v))
+      (ready (oldOff =_{OldSetting} oldOff) refl)
+      (held (oldOff =_{OldSetting} oldOn)))
+    (ind-OldSetting (\ v -> Checked (oldOn =_{OldSetting} v))
+      (held (oldOn =_{OldSetting} oldOff))
+      (ready (oldOn =_{OldSetting} oldOn) refl)) a b
+
+-- decide computes the image via the two dependent edges of each
+-- CI route, retaining both levels of agreement.
+#define attempt-repeat (X : U) (a b : OldSetting) (x : X) (hs : Histories)
+    : Checked (RepeatedTest X a b x hs) :=
+  bind (a =_{OldSetting} b) (RepeatedTest X a b x hs) (same-flag a b)
+    (\ eq -> ind-Checked (Carried X (a , x))
+      (\ v -> (decide X (a , x) hs =_{Checked (Carried X (a , x))} v)
+          -> Checked (RepeatedTest X a b x hs))
+      (\ _ -> held (RepeatedTest X a b x hs))
+      (\ image proof -> ready (RepeatedTest X a b x hs) (eq , (image , proof)))
+      (decide X (a , x) hs) refl)
+
+-- The executable comparison has a fixed input and markup. Its variable
+-- payload is the ordered pair of cache assertions from the old test.
+#define CacheEvents : U := Σ (_ : Expect) , Expect
+#data TestOutcome := noTransfer | repeatWith (flag : NewSetting) (one two : Expect)
+#define print-test (y : Current CacheEvents) : TestOutcome :=
+  repeatWith (first y) (first (second y)) (second (second y))
+#define propose-test (a b : OldSetting) (one two : Expect) (hs : Histories)
+    : TestOutcome :=
+  rec-Checked (RepeatedTest CacheEvents a b (one , two) hs) TestOutcome
+    noTransfer (\ t -> print-test (first (first (second t))))
+    (attempt-repeat CacheEvents a b (one , two) hs)

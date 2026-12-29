@@ -1,0 +1,22 @@
+import "cache-propose.lang"
+import "cache-transfer.lang" (Regression, Decision)
+import "config-bank.lang" (on, off)
+import "config-assert.lang" (Checks, rebuilt, reused)
+
+def hit : Checks := pair rebuilt reused
+def sameFlag : Regression := pair (pair off off) hit
+def switching : Regression := pair (pair on off) (pair rebuilt rebuilt)
+def swapped : Text := "repeatWith newOn reused rebuilt"
+def lines : List Text := ["Computing NF for probe-off-off", "repeatWith newOn rebuilt reused", "Computing NF for probe-on-off", "noTransfer"]
+def query : Path Text (testTerm sameFlag) "#define probe-off-off : TestOutcome := propose-test oldOff oldOff rebuilt reused saved-migration" := refl
+def trace : Path (Option Readings) (parse [sameFlag, switching] lines) (some [pair sameFlag (some (pair on hit)), pair switching none]) := refl
+def framing : Path (List (Option Readings)) [parse [sameFlag] lines, parse [sameFlag, switching] ["Computing NF for probe-off-off", "noTransfer"], parse [switching, sameFlag] lines, parse [sameFlag] ["Computing NF for probe-off-off", "timeout"], parse [sameFlag] ["Computing NF for probe-off-off", swapped]] [none, none, none, none, none] := refl
+def values : Path (List Answer) [readResult hit "noTransfer", readResult hit "repeatWith newOff rebuilt reused", readResult hit "repeatWith newOn rebuilt reused", readResult hit "repeatWith newOff rebuilt reused ", readResult hit "repeatWith newOff rebuilt rebuilt"] [some none, some (some (pair off hit)), some (some (pair on hit)), none, none] := refl
+def targets : Path (List Decision) [expand none, expand (some (pair on hit)), expand (some (pair off hit))] [none, some (pair (pair on on) hit), some sameFlag] := refl
+def pinned : Path (Prod Bool Bool) (pair (unchanged "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" "abc") (unchanged "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" "abd")) (pair true false) := refl
+
+-- An independent checker input must survive even if it disagrees with
+-- ordinary lookup. No method may silently stand in for another.
+def independent : Path Proposals (combine (pair on off) [pair sameFlag (some (pair off hit)), pair switching none]) [pair sameFlag (pair (pair (some (pair (pair on on) hit)) (some (pair on hit))) (some (pair off hit))), pair switching (pair (pair (some (pair (pair off on) (pair rebuilt rebuilt))) none) none)] := refl
+def printed : Path (Prod Text Text) (pair (jsonPrint (destination none)) (jsonPrint (destination (some sameFlag)))) (pair "null" "\{\"events\":[\"rebuilt\",\"reused\"],\"flags\":[false,false]}") := refl
+def invalid : Path (List Bool) [valid [], valid lines, valid (listAppend lines lines)] [false, false, false] := refl
