@@ -1,0 +1,17 @@
+import "fresh-propose.lang"
+import "fresh-roster.lang" (upgrade)
+import "notes-input.lang" (plan, Examples)
+import "notes-links.lang" (Sheet)
+import "notes-reading.lang" (Pairing, unsure, reported)
+import "reuse-sheet.lang" (Turn, local, remote)
+import "config-assert.lang" (reused)
+import "config-bank.lang" (on, off)
+import "checking.lang" (asObject)
+
+def t : Turn := pair (upgrade (fun (s : Text) => s) (pair "j1" (pair "b" (pair "a" "d")))) local
+def one : Pairing := pair (reported [[pair on off]]) unsure
+def other : Pairing := pair unsure (reported [[pair off on]])
+def s : Sheet := [pair "j1/d" other, pair "j1/a" one, pair "j1/b" other]
+def j : Json := asObject "\{\"j1-local\":\{\"flag\":true,\"expect\":\"reused\"}}"
+def only : Examples := [pair (pair t (pair on reused)) [pair "b" other, pair "a" one, pair "d" other]]
+def frozenInputs : Path (List (Option Examples)) [attach [t] s (plan s) j, attach [t] s "changed" j, attach [t] [] (plan []) j, attach [pair (first t) remote] s (plan s) j, attach [t] s (plan s) jsonNull] [some only, none, none, none, none] := refl

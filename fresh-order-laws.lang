@@ -1,0 +1,16 @@
+import "fresh-order.lang"
+import "fresh-roster.lang" (upgrade)
+import "scan-order.lang" (Order, Schedule)
+import "reuse-order.lang" (Scores)
+import "reuse-sheet.lang" (Turn, local, remote, Answers)
+import "config-assert.lang" (reused)
+import "config-bank.lang" (off)
+
+def j : Turn := pair (upgrade (fun (s : Text) => s) (pair "j1" (pair "b" (pair "a" "d")))) local
+def k : Turn := pair (first j) remote
+def scores : Scores := [pair "j1" [pair "a" 20, pair "b" 20, pair "d" 4]]
+def valid : Answers := [pair "j1-remote" [pair "a" none, pair "b" none, pair "d" none], pair "j1-local" [pair "b" none, pair "a" (some (pair off reused)), pair "d" (some (pair off reused))]]
+def normal : Order := pair "b" (pair "a" "d")
+def proposed : Order := pair "a" (pair "d" "b")
+def runs : Schedule := [pair "j1-local" (pair normal proposed), pair "j1-remote" (pair normal normal)]
+def separate : Path (List (Option Schedule)) [rank [j, k] scores valid, rank [j] [] valid, rank [j] scores [], rank [j, k] scores (listAppend valid valid)] [some runs, none, none, none] := refl
