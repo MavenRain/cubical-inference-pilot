@@ -4,6 +4,8 @@
 
 **GitHub issue triage.** After an upgrade, which parts of an earlier regression test can a maintainer reuse? What evidence justifies that decision, and when should the system withhold a check?
 
+**[Infer a changed command from two manuals.](option-map/README.md)** Qwen replaced Ruff’s `--show-source` with `--output-format full` in one reading. Literal copying failed. Ordinary and checked transfer both reproduced the diagnostic on a new input and held an unsupported request for exactly three lines above it. Dropping the flag also worked on the new release. [Mapping](option-map/mapping.json) · [Scores](option-map/results.json) · [Replay](option-map/REPLAY.md).
+
 **[One real issue, one reading, a different input.](real-issue/README.md)** A maintainer’s new Angular template worked on Prettier 3.0.3, failed on 3.1.0 and worked again on 3.2.0. The two successful versions produced different bytes. Given one frozen Qwen reading, ordinary and checked transfer both carried the successful-exit check and withheld exact output preservation. The maintainer’s snapshot confirmed the new layout. [Decisions](real-issue/answers.json) · [Runs](real-issue/runs.json) · [Replay](real-issue/REPLAY.md).
 
 **[Which flag switches preserve the test?](cache-state/README.md)** Two workers rendered identical previews and passed the same constant-setting checks. One saved a result that the other discarded. Recording what each call left in the cache recovered **three more valid transfers**. Ordinary composition and checked transport each released all seven valid checks and withheld the one failure. [Scores](cache-state/results.json) · [Traces](cache-state/traces.json) · [Replay](cache-state/REPLAY.md).
@@ -14,15 +16,16 @@
 
 For `j1-remote`, the old flag was off. Qwen put the only usable source first but suggested leaving the flag off. Both histories in [the remote trace](fresh/attachments/j1-b.json) show that the new flag has to be **on** to preserve cache reuse. All three gains over cosine involved correcting the model's proposed flag.
 
-The [earlier benchmark](scan/README.md) used familiar issues. The [fresh test](fresh/README.md#what-changed-in-this-test) used independently written reports and an executable reference. The [proposal audit](fresh/audit.json) found six exact answers among 18 proposed assertions. Checked transport and ordinary lookup agreed. The [next test](ROADMAP.md#current-experiment) asks whether the system can infer a changed command-line option from release evidence.
+The [earlier benchmark](scan/README.md) used familiar issues. The [fresh test](fresh/README.md#what-changed-in-this-test) used independently written reports and an executable reference. The [proposal audit](fresh/audit.json) found six exact answers among 18 proposed assertions. Checked transport and ordinary lookup agreed. The [next test](ROADMAP.md#current-experiment) will compare a proposed replacement with both copying and omitting the old option.
 
 The [configuration study](config/README.md) explains why a flag can reverse while the expected behavior stays fixed. The same agreement rule covers [CSV histories](old-citation/README.md). A proof can validate a transfer even when the starting evidence is mistaken.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-The first eleven commands replay the [real issue](real-issue/REPLAY.md), the [cache-state comparison](cache-state/REPLAY.md), the [two-call test](cache-transfer/REPLAY.md), the [fresh issue study](fresh/REPLAY.md), [bounded search](scan/REPLAY.md), the [CI trace comparison](ci/REPLAY.md), [two readings](agreement/REPLAY.md), the [wording comparison](wording/REPLAY.md), the [direction check](veto/REPLAY.md), the [frozen reader](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md). The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
+The first twelve commands replay the [Ruff migration](option-map/REPLAY.md), the [Prettier issue](real-issue/REPLAY.md), the [cache-state comparison](cache-state/REPLAY.md), the [two-call test](cache-transfer/REPLAY.md), the [fresh issue study](fresh/REPLAY.md), [bounded search](scan/REPLAY.md), the [CI trace comparison](ci/REPLAY.md), [two readings](agreement/REPLAY.md), the [wording comparison](wording/REPLAY.md), the [direction check](veto/REPLAY.md), the [frozen reader](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md). The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
 
 ```text
+langc run option-verify.lang verify
 langc run issue-verify.lang verify
 langc run state-verify.lang verify
 langc run cache-verify.lang verify

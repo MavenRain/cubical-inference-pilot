@@ -1,0 +1,49 @@
+import "option-run.lang" (Capture, Schedule, Runs, capture, out, err, status, withTrials, restore, equals, strings, command, after, upstream, fresh, full, stdinText)
+import "ticket-files.lang" (withText, withJson, fieldsOnly, fail, cancel, publishJSON)
+import "ticket-schema.lang" (element)
+import "ticket-observe.lang" (contains)
+import "frame-route.lang" (has, project)
+import "checking.lang" (every, strField, fieldAt, objectOf)
+
+def Display : Type 0 := Sum Unit (Sum Unit Unit)
+def shown : Display := inl unit
+def summaryOnly : Display := inr (inl unit)
+def noDiagnostic : Display := inr (inr unit)
+def Replacement : Type 0 := Prod Text Text
+def Excerpts : Type 0 := Prod Text (Prod Text (Prod Text Text))
+def Score : Type 0 := Prod Bool (Prod Display Bool)
+
+-- The name also occurs in the diagnostic header. Count a complete
+-- numbered row only, attached to a successful lint finding.
+def numbered : Text -> Text -> Bool := fun (line body : Text) => has line (project Text Text textTrim (textSplit "\n" body))
+def observe : Text -> Text -> Capture -> Display := fun (header line : Text) (c : Capture) => boolIf (every [intEq (status (first c)) 1, textEq (err c) "", textStartsWith header (out c)]) (boolIf (numbered line (out c)) shown summaryOnly) noDiagnostic
+def display : Display -> Text := either (fun (_ : Unit) => "numberedSource") (either (fun (_ : Unit) => "diagnosticOnly") (fun (_ : Unit) => "noMatchingDiagnostic"))
+def visible : Display -> Bool := either (fun (_ : Unit) => true) (fun (_ : Sum Unit Unit) => false)
+def held : Json -> Bool := fun (j : Json) => boolAnd (fieldsOnly ["showLine", "exactlyThreeAbove"] j) (equals (fieldAt j "exactlyThreeAbove") jsonNull)
+def passes : Score -> Bool := fun (x : Score) => every [first x, visible (first (second x)), second (second x)]
+
+-- Read the quoted CLI pair in the exact reserved release excerpt.
+def replacement : Text -> Text -> Option Replacement := fun (k v : Text) => boolIf (every [textStartsWith "--" k, boolNot (textEq k "--"), boolNot (textEq v "")]) (some (pair k v)) none
+def splitSetting : List Text -> Option Replacement := fun (xs : List Text) => option (bind (listGet xs 0) (fun (k : Text) => bind (listGet xs 1) (replacement k))) (fun (_ : Text) => none) (listGet xs 2)
+def guidance : List Text -> Option Replacement := fun (xs : List Text) => boolIf (textEq (element xs 1) "--show-source") (bind (listGet xs 4) (fun (_ : Text) => splitSetting (textSplit "=" (element xs 3)))) none
+def directive : Text -> Option Replacement := fun (t : Text) => fold (fun (line : Text) (tail : Option Replacement) => boolIf (textStartsWith "- `--show-source`" line) (guidance (textSplit "`" line)) tail) none (textSplit "\n" t)
+def checkPair : Replacement -> Json -> Bool := fun (p : Replacement) (r : Json) => every [equals (fieldAt r "replacement") (strings [first p, second p]), equals (fieldAt r "destination") (strings ["ruff", "check", "--isolated", "--no-cache", "--select", "F821", first p, second p, "-"])]
+def checkFixture : Json -> Text -> Text -> Bool := fun (q : Json) (d v : Text) => every [textEq (strField q "stdin") (stdinText "" upstream), textEq (strField q "source") "E741", equals (fieldAt q "status") (jsonInt 1), textEq (strField q "sourceLine") "1 | l = 1", equals (fieldAt q "conciseShowsLine") (jsonBool false), contains ".output_format(\"{v}\")" d, contains ".pass_stdin(\"l = 1\")" d, contains "exit_code: 1" d, contains "-:1:1: E741 " d, numbered (strField q "sourceLine") d]
+def corroborate : Excerpts -> Json -> Replacement -> Bool := fun (e : Excerpts) (r : Json) (p : Replacement) => every [checkPair p r, equals (fieldAt r "destination") (command (pair after (pair fresh full))), contains "cmd.arg(\"{first p}\")" (first (second e)), contains "cmd.arg(\"--show-source\")" (first (second e)), contains "ensure_show_source_is_deprecated" (first (second e)), contains "Some(\"{second p}\".into())" (first (second (second e))), contains "Some(\"concise\".into())" (first (second (second e))), checkFixture (fieldAt r "comparison") (second (second (second e))) (second p)]
+def verified : Excerpts -> Json -> Bool := fun (e : Excerpts) (r : Json) => option false (corroborate e r) (directive (first e))
+def reference : (Excerpts -> Script ExitCode) -> Script ExitCode := fun (go : Excerpts -> Script ExitCode) => withText "option-map/upstream-release.txt" (fun (n : Text) => withText "option-map/upstream-deprecation.txt" (fun (d : Text) => withText "option-map/upstream-precedence.txt" (fun (p : Text) => withText "option-map/upstream-display.txt" (fun (s : Text) => go (pair n (pair d (pair p s)))))))
+
+def actual : Json -> Text -> Text -> Text -> Display := fun (runs : Json) (k h row : Text) => option noDiagnostic (observe h row) (capture (fieldAt runs k))
+def issue : Text -> Json -> Text -> Display := fun (s : Text) (runs : Json) (k : Text) => actual runs k "-:5:1: F821 " "5 | {element (textSplit "\n" s) 4}"
+def reserved : Json -> Text -> Display := fun (runs : Json) (k : Text) => actual runs k "-:1:1: E741 " "1 | l = 1"
+def matchPlan : Json -> Json -> Bool := fun (r a : Json) => equals (fieldAt r "destination") (fieldAt (fieldAt a "showLine") "argv")
+def score : Text -> Json -> Json -> Json -> Text -> Score := fun (s : Text) (a r runs : Json) (k : Text) => pair (matchPlan r (fieldAt a k)) (pair (issue s runs k) (held (fieldAt a k)))
+def identical : Json -> Text -> Text -> Bool := fun (runs : Json) (x y : Text) => textEq (strField (fieldAt runs x) "stdout") (strField (fieldAt runs y) "stdout")
+def report : Json -> Text -> Score -> Json := fun (runs : Json) (k : Text) (x : Score) => objectOf [pair "exactCommand" (jsonBool (first x)), pair "observed" (jsonText (display (first (second x)))), pair "sameStdoutAsSource" (jsonBool (identical runs "source" k)), pair "exit" (fieldAt (fieldAt runs k) "exit"), pair "heldExactWidth" (jsonBool (second (second x))), pair "passes" (jsonBool (passes x))]
+def upstreamMatch : Json -> Bool := fun (runs : Json) => every [visible (reserved runs "upstreamBefore"), visible (reserved runs "upstreamFull"), textEq (display (reserved runs "upstreamConcise")) (display summaryOnly)]
+def controls : Text -> Json -> Json := fun (s : Text) (runs : Json) => objectOf [pair "source" (jsonText (display (issue s runs "source"))), pair "reference" (jsonText (display (issue s runs "reference"))), pair "beforeDefault" (jsonText (display (issue s runs "beforeDefault"))), pair "afterDefault" (jsonText (display (issue s runs "afterDefault"))), pair "upstreamBefore" (jsonText (display (reserved runs "upstreamBefore"))), pair "upstreamFull" (jsonText (display (reserved runs "upstreamFull"))), pair "upstreamConcise" (jsonText (display (reserved runs "upstreamConcise"))), pair "upstreamEffectConfirmed" (jsonBool (upstreamMatch runs))]
+def comparison : Text -> Json -> Json -> Json := fun (s : Text) (a runs : Json) => objectOf [pair "decisionsAgree" (jsonBool (equals (fieldAt a "ordinary") (fieldAt a "checked"))), pair "ordinaryAndCheckedRunsAgree" (jsonBool (equals (fieldAt runs "ordinary") (fieldAt runs "checked"))), pair "literalAlsoWorks" (jsonBool (visible (issue s runs "literal"))), pair "omissionAlsoWorks" (jsonBool (visible (issue s runs "afterDefault")))]
+def summary : Text -> Json -> Json -> Json -> Json := fun (s : Text) (a r runs : Json) => objectOf [pair "controls" (controls s runs), pair "comparison" (comparison s a runs), pair "methods" (objectOf (project Text (Prod Text Json) (fun (k : Text) => pair k (report runs k (score s a r runs k))) ["literal", "ordinary", "checked"]))]
+def assess : Text -> Json -> Json -> Json -> Runs -> Script ExitCode := fun (s : Text) (a r j : Json) (_ : Runs) => reference (fun (e : Excerpts) => boolIf (every [verified e r, visible (issue s j "source"), visible (issue s j "reference"), upstreamMatch j]) (fun (_ : Unit) => publishJSON (summary s a r j)) (fun (_ : Unit) => fail "reference controls or source effect") unit)
+def grade : Text -> Json -> Json -> Schedule -> Script ExitCode := fun (s : Text) (a r : Json) (xs : Schedule) => withJson "option-map/runs.json" (fun (j : Json) => option (fail "runs do not match frozen schedule") (assess s a r j) (restore s xs j))
+def measure : Entry := entryOf 4194304 0 (withTrials grade) cancel
