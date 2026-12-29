@@ -1,0 +1,17 @@
+import "contrast-cosine.lang" (sealFor, matches, evaluate)
+import "bench-sim.lang" (readAsset, Shape)
+import "hybrid-vectors.lang" (readJson, emitJSON, digest)
+import "bench-input.lang" (cancelledRun)
+import "output.lang" (stopWith)
+
+-- The original request is regenerated from the 8 + 8 frozen reports on replay.
+def pinned : Text := "c43cac6e964b1efe8f979ceb719aae74e4d9f72e8e43adaabd78380d49b6538a"
+def shape : Shape := pair 8 8
+
+def bindTo : Text -> Bytes -> Bytes -> Json -> Option Shape := fun (expected : Text) (q v : Bytes) (stamp : Json) => boolIf (boolAnd (textEq (digest q) expected) (matches q v stamp)) (some shape) none
+def files : (Bytes -> Bytes -> Script ExitCode) -> Script ExitCode := fun (k : Bytes -> Bytes -> Script ExitCode) => readAsset b"fresh/request.json" (fun (q : Bytes) => readAsset b"fresh/nomic.json" (k q))
+def check : Bytes -> Bytes -> Json -> (Shape -> Script ExitCode) -> Script ExitCode := fun (q v : Bytes) (stamp : Json) (go : Shape -> Script ExitCode) => option (stopWith "unmatched-fresh-vectors") go (bindTo pinned q v stamp)
+def bindFiles : Bytes -> Bytes -> Script ExitCode := fun (q v : Bytes) => check q v (sealFor q v) (fun (_ : Shape) => emitJSON (sealFor q v))
+def calculate : Bytes -> Bytes -> Script ExitCode := fun (q v : Bytes) => readJson b"fresh/binding.json" (fun (stamp : Json) => check q v stamp (fun (s : Shape) => option (stopWith "invalid-encoding") (evaluate s) (bytesToText v)))
+def seal : Entry := entryOf 16777216 4 (files bindFiles) cancelledRun
+def cosines : Entry := entryOf 33554432 4 (files calculate) cancelledRun

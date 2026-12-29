@@ -1,0 +1,10 @@
+import "fresh-vectors.lang"
+import "bench-sim.lang" (Shape)
+import "contrast-cosine.lang" (sealFor)
+import "hybrid-vectors.lang" (digest)
+
+def sent : Bytes := b"ordered sixteen"
+def vectors : Bytes := b"coordinates"
+def stamp : Json := sealFor sent vectors
+def expected : Text := digest sent
+def attached : Path (List (Option Shape)) [bindTo expected sent vectors stamp, bindTo "different" sent vectors stamp, bindTo expected sent b"changed" stamp, bindTo expected b"other" vectors (sealFor b"other" vectors), bindTo expected sent vectors jsonNull] [some (pair 8 8), none, none, none, none] := refl
