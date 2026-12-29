@@ -1,0 +1,61 @@
+import "ticket-schema.lang" (Order, orderCode, parseOrder)
+import "ticket-files.lang" (fieldsOnly, withText, withJson, fail, cancel, publishJSON)
+import "checking.lang" (every, strField, fieldAt, objectOf)
+
+def Parser : Type 0 := Sum Unit (Sum Unit Unit)
+def Construct : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def Intent : Type 0 := Sum Unit (Sum Unit Unit)
+def Observed : Type 0 := Sum Unit (Sum Unit Unit)
+def Topic : Type 0 := Prod Parser Construct
+def Account : Type 0 := Prod Order (Prod Topic (Prod Intent Observed))
+def Build : Type 0 := Sum Unit (Sum Unit Unit)
+def Releases : Type 0 := Prod Build (Prod Build Build)
+def Snapshot : Type 0 := Prod Releases Account
+
+def angular : Parser := inl unit
+def html : Parser := inr (inl unit)
+def vue : Parser := inr (inr unit)
+def plural : Construct := inl (inl unit)
+def attributes : Construct := inl (inr unit)
+def flowBlock : Construct := inr (inl unit)
+def interpolation : Construct := inr (inr unit)
+def accept : Intent := inl unit
+def preserveBytes : Intent := inr (inl unit)
+def reject : Intent := inr (inr unit)
+def syntaxError : Observed := inl unit
+def rendered : Observed := inr (inl unit)
+def otherError : Observed := inr (inr unit)
+def before : Build := inl unit
+def broken : Build := inr (inl unit)
+def after : Build := inr (inr unit)
+def versions : Releases := pair before (pair broken after)
+def model : Text := "qwen3:4b-instruct-2507-q4_K_M"
+
+def three : Text -> Text -> Text -> Sum Unit (Sum Unit Unit) -> Text := fun (a b c : Text) => either (fun (_ : Unit) => a) (either (fun (_ : Unit) => b) (fun (_ : Unit) => c))
+def parserName : Parser -> Text := three "angular" "html" "vue"
+def featureName : Construct -> Text := either (either (fun (_ : Unit) => "icuPlural") (fun (_ : Unit) => "attributes")) (either (fun (_ : Unit) => "controlFlow") (fun (_ : Unit) => "interpolation"))
+def intentName : Intent -> Text := three "accept" "preserveBytes" "reject"
+def resultName : Observed -> Text := three "syntaxError" "rendered" "otherError"
+def version : Build -> Text := three "3.0.3" "3.1.0" "3.2.0"
+def buildName : Build -> Text := three "baseBuild" "reportedBuild" "nextBuild"
+
+def select : (X : Type 0) -> (X -> Text) -> List X -> Text -> Option X := fun (X : Type 0) (name : X -> Text) (choices : List X) (s : Text) => fold (fun (x : X) (rest : Option X) => boolIf (textEq s (name x)) (some x) rest) none choices
+def parseParser : Text -> Option Parser := select Parser parserName [angular, html, vue]
+def parseFeature : Text -> Option Construct := select Construct featureName [plural, attributes, flowBlock, interpolation]
+def parseIntent : Text -> Option Intent := select Intent intentName [accept, preserveBytes, reject]
+def parseResult : Text -> Option Observed := select Observed resultName [syntaxError, rendered, otherError]
+def readTopic : Json -> Option Topic := fun (j : Json) => bind (parseParser (strField j "parser")) (fun (p : Parser) => bind (parseFeature (strField j "feature")) (fun (f : Construct) => some (pair p f)))
+def readBehavior : Json -> Option (Prod Intent Observed) := fun (j : Json) => bind (parseIntent (strField j "intent")) (fun (i : Intent) => bind (parseResult (strField j "observed")) (fun (o : Observed) => some (pair i o)))
+def parts : Json -> Option Account := fun (j : Json) => bind (parseOrder (strField j "order")) (fun (l : Order) => bind (readTopic j) (fun (t : Topic) => bind (readBehavior j) (fun (b : Prod Intent Observed) => some (pair l (pair t b)))))
+def readAccount : Json -> Option Account := fun (j : Json) => boolIf (fieldsOnly ["parser", "feature", "intent", "observed", "order"] j) (parts j) none
+def reading : Account -> Json := fun (a : Account) => objectOf [pair "order" (jsonText (orderCode (first a))), pair "parser" (jsonText (parserName (first (first (second a))))), pair "feature" (jsonText (featureName (second (first (second a))))), pair "intent" (jsonText (intentName (first (second (second a))))), pair "observed" (jsonText (resultName (second (second (second a)))))]
+def releases : Releases -> Json := fun (v : Releases) => objectOf [pair "baseline" (jsonText (version (first v))), pair "reported" (jsonText (version (first (second v)))), pair "candidate" (jsonText (version (second (second v))))]
+def saved : Snapshot -> Json := fun (r : Snapshot) => objectOf [pair "versions" (releases (first r)), pair "report" (reading (second r))]
+def restore : Json -> Option Snapshot := fun (j : Json) => bind (readAccount (fieldAt j "report")) (fun (a : Account) => boolIf (textEq (jsonPrint j) (jsonPrint (saved (pair versions a)))) (some (pair versions a)) none)
+
+def decode : Json -> Option Account := fun (j : Json) => boolIf (every [textEq (strField j "model") model, textEq (strField j "done_reason") "stop", textEq (jsonPrint (fieldAt j "done")) "true", textEq (strField (fieldAt j "message") "role") "assistant"]) (bind (jsonDecode (strField (fieldAt j "message") "content")) readAccount) none
+def given : Json -> Text -> Bool := fun (j : Json) (s : Text) => option false (fun (ms : List Json) => option false (fun (u : Json) => every [intEq (natToInt (listLen ms)) 2, option false (fun (h : Json) => textEq (strField h "role") "system") (listGet ms 0), textEq (strField j "model") model, textEq (strField u "role") "user", textEq (strField u "content") s]) (listGet ms 1)) (jsonAsArray (fieldAt j "messages"))
+def encode : Text -> Json -> Json -> Json -> Option Snapshot := fun (s : Text) (q p r : Json) => boolIf (boolAnd (given q s) (textEq (jsonPrint (fieldAt p "versions")) (jsonPrint (releases versions)))) (bind (decode r) (fun (a : Account) => some (pair versions a))) none
+def publish : Text -> Json -> Json -> Json -> Script ExitCode := fun (s : Text) (q p r : Json) => option (fail "unusable model reading or version assignment") (fun (x : Snapshot) => publishJSON (saved x)) (encode s q p r)
+def freeze : Entry := entryOf 524288 0 (withText "real-issue/report.txt" (fun (s : Text) => withJson "real-issue/request.json" (fun (q : Json) => withJson "real-issue/provenance.json" (fun (p : Json) => withJson "real-issue/reply.json" (publish s q p))))) cancel
+def withReading : (Snapshot -> Script ExitCode) -> Script ExitCode := fun (go : Snapshot -> Script ExitCode) => withJson "real-issue/reading.json" (fun (r : Json) => option (fail "saved issue reading") go (restore r))

@@ -1,0 +1,21 @@
+import "issue-reading.lang"
+import "checking.lang" (objectOf)
+import "ticket-schema.lang" (toe)
+
+def scope : Topic := pair angular plural
+def report : Account := pair toe (pair scope (pair accept syntaxError))
+def record : Snapshot := pair versions report
+def sample : Json := objectOf [pair "parser" (jsonText "angular"), pair "feature" (jsonText "icuPlural"), pair "intent" (jsonText "accept"), pair "observed" (jsonText "syntaxError"), pair "order" (jsonText "toe")]
+def preserves : Path (Prod (Option Account) (Option Snapshot)) (pair (readAccount sample) (restore (saved record))) (pair (some report) (some record)) := refl
+def unknown : Path (Option Account) (readAccount (objectOf [pair "parser" (jsonText "angular"), pair "feature" (jsonText "unknown"), pair "intent" (jsonText "accept"), pair "observed" (jsonText "syntaxError"), pair "order" (jsonText "toe")])) none := refl
+def misplaced : Path (Option Snapshot) (restore (saved (pair (pair before (pair after broken)) report))) none := refl
+def response : Text -> Text -> Bool -> Json := fun (m finish : Text) (d : Bool) => objectOf [pair "model" (jsonText m), pair "done" (jsonBool d), pair "done_reason" (jsonText finish), pair "message" (objectOf [pair "role" (jsonText "assistant"), pair "content" (jsonText (jsonPrint sample))])]
+def answers : Path (List (Option Account)) [decode (response model "stop" true), decode (response model "length" true), decode (response model "stop" false), decode (response "different" "stop" true)] [some report, none, none, none] := refl
+
+def message : Text -> Text -> Json := fun (role content : Text) => objectOf [pair "role" (jsonText role), pair "content" (jsonText content)]
+def prompt : Text -> List Json -> Text -> Bool := fun (m : Text) (xs : List Json) => given (objectOf [pair "model" (jsonText m), pair "messages" (jsonArray xs)])
+def system : Json := message "system" "extract"
+def user : Json := message "user" "body"
+def packet : Path (List Bool) [prompt model [system, user] "body", prompt model [system, user] "changed", prompt model [system, user, user] "body", prompt model [user, system] "extract", prompt "alternate" [system, user] "body", prompt model [user, user] "body"] [true, false, false, false, false, false] := refl
+
+def absent : Path (Prod Bool Bool) (pair (given (objectOf []) "body") (prompt model [system] "body")) (pair false false) := refl

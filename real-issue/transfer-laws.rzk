@@ -1,0 +1,31 @@
+#lang rzk-1
+
+-- These laws hold for arbitrary attachments, before selecting a fixture.
+#define trial (l : Layout) (i : Intent) (s : Observed) : Desk :=
+  (l , (sweep l teo , ((baseBuild , (nextBuild , (angular , icuPlural))) , (i , s))))
+#define test-input (X : U) (x : X) (c : Criterion) : Invocation X :=
+  (baseBuild , (angular , (icuPlural , (x , c))))
+#define accept-new (X : U) (x : X) :
+  propose X (trial toe accept syntaxError) (test-input X x exitZero)
+    =_{Choice X} transfer X nextBuild angular icuPlural x exitZero := refl
+#define refuse-stronger (X : U) (x : X) :
+  propose X (trial toe accept syntaxError) (test-input X x sameOutput)
+    =_{Choice X} withhold X := refl
+#define explicit-bytes (X : U) (x : X) :
+  propose X (trial ote preserveBytes syntaxError) (test-input X x sameOutput)
+    =_{Choice X} transfer X nextBuild angular icuPlural x sameOutput := refl
+#define refuse-version (X : U) (x : X) :
+  propose X (trial toe accept syntaxError) (reportedBuild , second (test-input X x exitZero))
+    =_{Choice X} withhold X := refl
+#define refuse-parser (X : U) (x : X) :
+  propose X (trial teo accept syntaxError) (baseBuild , (html , (icuPlural , (x , exitZero))))
+    =_{Choice X} withhold X := refl
+#define refuse-construct (X : U) (x : X) :
+  propose X (trial eto accept syntaxError) (baseBuild , (angular , (attributes , (x , exitZero))))
+    =_{Choice X} withhold X := refl
+#define refuse-observation (X : U) (x : X) :
+  propose X (trial eot accept rendered) (test-input X x exitZero)
+    =_{Choice X} withhold X := refl
+#define refuse-intent (X : U) (x : X) :
+  propose X (trial oet reject syntaxError) (test-input X x exitZero)
+    =_{Choice X} withhold X := refl

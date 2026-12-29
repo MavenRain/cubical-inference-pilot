@@ -1,0 +1,79 @@
+#lang rzk-1
+
+#data Build := baseBuild | reportedBuild | nextBuild
+#data Parser := angular | html | vue
+#data Construct := icuPlural | attributes | controlFlow | interpolation
+#data Intent := accept | preserveBytes | reject
+#data Observed := syntaxError | rendered | otherError
+#data Criterion := exitZero | sameOutput
+#data Permission := supported | insufficient
+#data Choice (X : U) := transfer (b : Build) (p : Parser) (f : Construct) (x : X) (c : Criterion) | withhold
+
+-- Only the version may change in a released request.
+#define Payload (X : U) : U :=
+  Σ (p : Parser) , Σ (feature : Construct) , Σ (attachment : X) , Criterion
+#define Invocation (X : U) : U := Σ (v : Build) , Payload X
+#define Columns (X : U) : Role -> U := rec-Role U (Invocation X) Intent Observed
+#define Route : U := Σ (origin : Build) , Σ (target : Build) , Σ (p : Parser) , Construct
+#define Desk : U :=
+  Σ (l : Layout) , Σ (line : Witness l teo) , Σ (r : Route) , Σ (i : Intent) , Observed
+
+#define require (p q : Permission) : Permission :=
+  rec-Permission Permission q insufficient p
+#define same-build : Build -> Build -> Permission :=
+  rec-Build (Build -> Permission)
+    (rec-Build Permission supported insufficient insufficient)
+    (rec-Build Permission insufficient supported insufficient)
+    (rec-Build Permission insufficient insufficient supported)
+#define same-parser : Parser -> Parser -> Permission :=
+  rec-Parser (Parser -> Permission)
+    (rec-Parser Permission supported insufficient insufficient)
+    (rec-Parser Permission insufficient supported insufficient)
+    (rec-Parser Permission insufficient insufficient supported)
+#define same-family : Construct -> Construct -> Permission :=
+  rec-Construct (Construct -> Permission)
+    (rec-Construct Permission supported insufficient insufficient insufficient)
+    (rec-Construct Permission insufficient supported insufficient insufficient)
+    (rec-Construct Permission insufficient insufficient supported insufficient)
+    (rec-Construct Permission insufficient insufficient insufficient supported)
+#define covers : Intent -> Criterion -> Permission :=
+  rec-Intent (Criterion -> Permission)
+    (rec-Criterion Permission supported insufficient)
+    (\ _ -> supported) (\ _ -> insufficient)
+#define reported-failure : Observed -> Permission :=
+  rec-Observed Permission supported insufficient insufficient
+#define authorize (X : U) (r : Route) (a : Row (Columns X) teo) : Permission :=
+  require (same-build (first r) (first (first a)))
+  (require (same-parser (first (second (second r))) (first (second (first a))))
+  (require (same-family (second (second (second r))) (first (second (second (first a)))))
+  (require (reported-failure (second (second a)))
+           (covers (first (second a)) (second (second (second (second (first a)))))))))
+
+-- The released invocation has the selected destination, the original
+-- payload, and permission for this particular check.
+#define Certificate (X : U) (b : Build) (x : Invocation X) (p : Permission) : U :=
+  Σ (y : Invocation X) , Σ (_ : first y =_{Build} b) ,
+    Σ (_ : second y =_{Payload X} second x) , p =_{Permission} supported
+#data Checked (A : U) := approved (cert : A) | withheld
+#define issue (X : U) (b : Build) (x : Invocation X) (p : Permission)
+  : Checked (Certificate X b x p) :=
+  ind-Permission (\ v -> Checked (Certificate X b x v))
+    (approved (Certificate X b x supported) ((b , second x) , (refl , (refl , refl))))
+    (withheld (Certificate X b x insufficient)) p
+#define project (X : U) (v : Invocation X) : Choice X :=
+  transfer X (first v) (first (second v)) (first (second (second v)))
+    (first (second (second (second v)))) (second (second (second (second v))))
+#define publish (X : U) (b : Build) (x : Invocation X) (p : Permission)
+    : Choice X :=
+  rec-Checked (Certificate X b x p) (Choice X)
+    (\ c -> project X (first c)) (withhold X) (issue X b x p)
+#define evaluate (X : U) (r : Route) (a : Row (Columns X) teo) : Choice X :=
+  publish X (first (second r)) (first a) (authorize X r a)
+
+-- Instantiate the existing ticket PathP with the new request type.
+-- The proof does not decide whether the prose was read correctly.
+#define recover (X : U) (d : Desk) (x : Invocation X) : Row (Columns X) teo :=
+  cross (Columns X) (first (second d))
+    (display (Columns X) (first d) (x , second (second (second d))))
+#define propose (X : U) (d : Desk) (x : Invocation X) : Choice X :=
+  evaluate X (first (second (second d))) (recover X d x)

@@ -1,0 +1,1 @@
+{"report":{"feature":"icuPlural","intent":"accept","observed":"syntaxError","order":"toe","parser":"angular"},"versions":{"baseline":"3.0.3","candidate":"3.2.0","reported":"3.1.0"}}

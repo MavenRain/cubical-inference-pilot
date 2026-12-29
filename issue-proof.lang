@@ -1,0 +1,43 @@
+import "issue-reading.lang" (Snapshot, Account, Parser, Construct, Build, Topic, parseParser, parseFeature, buildName, parserName, featureName, intentName, resultName, withReading, before, broken, after, select)
+import "issue-transfer.lang" (Work, Property, Request, Decision, Decisions, ordinary, results, withRequest, withWork, property, exitZero, sameOutput)
+import "ticket-schema.lang" (orderCode, element)
+import "ticket-files.lang" (withText, fail, cancel, publishJSON)
+import "checking.lang" (every, objectOf)
+import "probe-encode.lang" (asRzk)
+import "probe-freeze.lang" (trace, Trace, run)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "migration-input.lang" (inputLines, output)
+
+def frozen : Text := "real-issue/reading.rzk"
+def arguments : Text := "real-issue/requests.rzk"
+def inputs : List Bytes := [b"tickets/view.rzk", b"tickets/lift.rzk", b"real-issue/transfer.rzk", b"real-issue/transfer-laws.rzk", textToBytes frozen, textToBytes arguments]
+
+def subject : Topic -> Text := fun (t : Topic) => "({parserName (first t)} , {featureName (second t)})"
+def route : Snapshot -> Text := fun (s : Snapshot) => "({buildName (first (first s))} , ({buildName (second (second (first s)))} , {subject (first (second (second s)))}))"
+def observation : Account -> Text := fun (a : Account) => "({intentName (first (second (second a)))} , {resultName (second (second (second a)))})"
+def desk : Snapshot -> Text := fun (s : Snapshot) => "({orderCode (first (second s))} , (sweep {orderCode (first (second s))} teo , ({route s} , {observation (second s)})))"
+def archive : Snapshot -> Text := fun (s : Snapshot) => asRzk ["#define archived : Desk := {desk s}"]
+def document : Request -> Text := fun (x : Request) => "sample-{second x}"
+def invoke : Request -> Text := fun (x : Request) => "({buildName (first (first x))} , ({parserName (first (second (first x)))} , ({featureName (second (second (first x)))} , ({document x} , c))))"
+def program : Request -> Text := fun (x : Request) => asRzk ["#data Document := {document x} | differentFile", "#define start (c : Criterion) : Invocation Document := {invoke x}", "#define first-answer : Choice Document := propose Document archived (start exitZero)", "#define second-answer : Choice Document := propose Document archived (start sameOutput)", "#compute-nf first-answer", "#compute-nf second-answer"]
+
+-- The checked result supplies every output field. The input digest
+-- has to name the very document that generated the request.
+def readBuild : Text -> Option Build := select Build buildName [before, broken, after]
+def readCheck : Text -> Option Property := select Property property [exitZero, sameOutput]
+def readOrigin : List Text -> Option (Prod Build Topic) := fun (xs : List Text) => bind (readBuild (element xs 2)) (fun (b : Build) => bind (parseParser (element xs 3)) (fun (p : Parser) => bind (parseFeature (element xs 4)) (fun (f : Construct) => some (pair b (pair p f)))))
+def release : Request -> List Text -> Decision := fun (x : Request) (xs : List Text) => boolIf (every [intEq (natToInt (listLen xs)) 7, textEq (element xs 0) "transfer", textEq (element xs 1) "Document", textEq (element xs 5) (document x)]) (bind (readOrigin xs) (fun (o : Prod Build Topic) => bind (readCheck (element xs 6)) (fun (p : Property) => some (pair (pair o (second x)) p)))) none
+def response : Request -> Text -> Option Decision := fun (x : Request) (s : Text) => boolIf (textEq s "withhold Document") (some none) (bind (release x (textSplit " " s)) (fun (a : Prod Request Property) => some (some a)))
+def at : Request -> Trace -> Nat -> Option Decision := fun (x : Request) (ts : Trace) (i : Nat) => bind (listGet ts i) (fun (t : Prod Text Text) => response x (second t))
+def parse : Request -> List Text -> Option Decisions := fun (x : Request) (ls : List Text) => bind (trace (fun (n : Text) => n) ["first-answer", "second-answer"] ls) (fun (ts : Trace) => bind (at x ts 0) (fun (a : Decision) => bind (at x ts 1) (fun (b : Decision) => some (pair a b))))
+def valid : Request -> List Text -> Bool := fun (x : Request) (ls : List Text) => option false (fun (_ : Decisions) => true) (parse x ls)
+def guard : Text -> Text -> (Unit -> Script ExitCode) -> Script ExitCode := fun (f want : Text) (go : Unit -> Script ExitCode) => withText f (fun (s : Text) => boolIf (textEq s want) go (fun (_ : Unit) => fail "changed {f}") unit)
+def compute : Mode -> Work -> Script ExitCode := fun (m : Mode) (w : Work) => guard frozen (archive (first w)) (fun (_ : Unit) => guard arguments (program (second w)) (fun (_ : Unit) => run (valid (second w)) m inputs))
+def merged : Decisions -> Decisions -> Json := fun (a b : Decisions) => objectOf [pair "ordinary" (results a), pair "typed" (results b)]
+def withPair : Work -> (Decisions -> Decisions -> Script ExitCode) -> Script ExitCode := fun (w : Work) (go : Decisions -> Decisions -> Script ExitCode) => guard "real-issue/ordinary.json" "{jsonPrint (results (ordinary w))}\n" (fun (_ : Unit) => withText "real-issue/normal-forms.txt" (fun (s : Text) => option (fail "proof transcript") (go (ordinary w)) (parse (second w) (inputLines s))))
+def combine : Work -> Script ExitCode := fun (w : Work) => withPair w (fun (a b : Decisions) => publishJSON (merged a b))
+def save : Entry := entryOf 262144 0 (withReading (fun (s : Snapshot) => output (archive s))) cancel
+def freeze : Entry := entryOf 524288 0 (withRequest (fun (x : Request) => output (program x))) cancel
+def nbe : Entry := entryOf 2097152 0 (withWork (compute defaultMode)) cancel
+def classic : Entry := entryOf 2097152 0 (withWork (compute classicMode)) cancel
+def compare : Entry := entryOf 1048576 0 (withWork combine) cancel

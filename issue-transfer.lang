@@ -1,0 +1,41 @@
+import "issue-reading.lang" (Snapshot, Build, Account, Topic, Parser, Construct, Intent, Observed, versions, version, parserName, featureName, before, angular, plural, withReading)
+import "checking.lang" (every, objectOf)
+import "ticket-files.lang" (withText, withJson, fail, publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+
+def Property : Type 0 := Sum Unit Unit
+def exitZero : Property := inl unit
+def sameOutput : Property := inr unit
+def Origin : Type 0 := Prod Build Topic
+def Request : Type 0 := Prod Origin Text
+def Answer : Type 0 := Prod Request Property
+def Decision : Type 0 := Option Answer
+def Decisions : Type 0 := Prod Decision Decision
+def Work : Type 0 := Prod Snapshot Request
+
+def asked : Origin := pair before (pair angular plural)
+
+def property : Property -> Text := either (fun (_ : Unit) => "exitZero") (fun (_ : Unit) => "sameOutput")
+def digest : Text -> Text := fun (s : Text) => hexEncode (sha256ToBytes (sha256 (textToBytes s)))
+def compact : Text -> Text := fun (s : Text) => fold (fun (c t : Text) => textReplace c "" t) s [" ", "\n", "\t", "\r"]
+-- The upstream directory supplies the parser and family. This check
+-- catches a missing plural marker. It does not parse Angular templates.
+def attach : Text -> Option Request := fun (s : Text) => boolIf (contains ",plural," (compact s)) (some (pair asked (digest s))) none
+def fields : Request -> List (Prod Text Json) := fun (x : Request) => ([pair "version" (jsonText (version (first (first x)))), pair "parser" (jsonText (parserName (first (second (first x))))), pair "feature" (jsonText (featureName (second (second (first x))))), pair "sha256" (jsonText (second x))])
+def manifest : Request -> Json := fun (x : Request) => objectOf (cons (pair "checks" (jsonArray [jsonText (property exitZero), jsonText (property sameOutput)])) (fields x))
+def validate : Text -> Json -> Option Request := fun (s : Text) (j : Json) => bind (attach s) (fun (x : Request) => boolIf (textEq (jsonPrint j) (jsonPrint (manifest x))) (some x) none)
+def outcome : Decision -> Json := option jsonNull (fun (a : Answer) => objectOf (cons (pair "check" (jsonText (property (second a)))) (fields (first a))))
+def results : Decisions -> Json := fun (ds : Decisions) => objectOf [pair "exitZero" (outcome (first ds)), pair "sameOutput" (outcome (second ds))]
+
+def matches : Topic -> Topic -> Bool := fun (x y : Topic) => boolAnd (textEq (parserName (first x)) (parserName (first y))) (textEq (featureName (second x)) (featureName (second y)))
+def parseFailure : Observed -> Bool := either (fun (_ : Unit) => true) (fun (_ : Sum Unit Unit) => false)
+def permits : Intent -> Property -> Bool := fun (i : Intent) (p : Property) => either (fun (_ : Unit) => either (fun (_ : Unit) => true) (fun (_ : Unit) => false) p) (either (fun (_ : Unit) => true) (fun (_ : Unit) => false)) i
+def eligible : Snapshot -> Origin -> Property -> Bool := fun (s : Snapshot) (o : Origin) (p : Property) => every [textEq (version (first (first s))) (version (first o)), matches (first (second (second s))) (second o), parseFailure (second (second (second (second s)))), permits (first (second (second (second s)))) p]
+def carry : Snapshot -> Request -> Property -> Decision := fun (s : Snapshot) (x : Request) (p : Property) => boolIf (eligible s (first x) p) (some (pair (pair (pair (second (second (first s))) (second (first x))) (second x)) p)) none
+def ordinary : Work -> Decisions := fun (w : Work) => pair (carry (first w) (second w) exitZero) (carry (first w) (second w) sameOutput)
+
+def fixture : Text := "real-issue/basic-plural-02.html"
+def source : Entry := entryOf 262144 0 (withText fixture (fun (s : Text) => option (fail "missing plural marker") (fun (x : Request) => publishJSON (manifest x)) (attach s))) cancel
+def withRequest : (Request -> Script ExitCode) -> Script ExitCode := fun (go : Request -> Script ExitCode) => withText fixture (fun (s : Text) => withJson "real-issue/source.json" (fun (j : Json) => option (fail "fixture or source assertion") go (validate s j)))
+def withWork : (Work -> Script ExitCode) -> Script ExitCode := fun (go : Work -> Script ExitCode) => withReading (fun (r : Snapshot) => withRequest (fun (x : Request) => go (pair r x)))
+def propose : Entry := entryOf 524288 0 (withWork (fun (w : Work) => publishJSON (results (ordinary w)))) cancel

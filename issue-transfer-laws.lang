@@ -1,0 +1,17 @@
+import "issue-transfer.lang"
+import "issue-reading.lang" (Account, Intent, Observed, angular, html, plural, attributes, syntaxError, rendered, accept, preserveBytes, reject, versions, before, broken, after)
+import "ticket-schema.lang" (toe)
+
+def account : Intent -> Observed -> Account := fun (i : Intent) (o : Observed) => pair toe (pair (pair angular plural) (pair i o))
+def old : Request := pair asked "attached"
+def updated : Request := pair (pair after (pair angular plural)) "attached"
+def lost : Decisions := pair none none
+def released : Decision := some (pair updated exitZero)
+def submit : Intent -> Observed -> Request -> Decisions := fun (i : Intent) (o : Observed) (x : Request) => ordinary (pair (pair versions (account i o)) x)
+def candidate : Request -> Decisions := submit accept syntaxError
+def criteria : Path (List Decisions) [candidate old, submit preserveBytes syntaxError old, submit reject syntaxError old, submit accept rendered old] [pair released none, pair released (some (pair updated sameOutput)), lost, lost] := refl
+def wrong : Path (List Decisions) [candidate (pair (pair broken (pair angular plural)) "attached"), candidate (pair (pair before (pair html plural)) "attached"), candidate (pair (pair before (pair angular attributes)) "attached")] [lost, lost, lost] := refl
+def example : Text := "\{n,\n plural, other \{hello}}"
+def boundaries : Path (List (Option Request)) [attach example, attach "\{n, select, other \{hello}}", attach "plural"] [some (pair asked (digest example)), none, none] := refl
+def changed : Path (Option Request) (validate "\{n, plural, other \{bye}}" (manifest (pair asked (digest example)))) none := refl
+def same : Path (Option Request) (validate example (manifest (pair asked (digest example)))) (some (pair asked (digest example))) := refl

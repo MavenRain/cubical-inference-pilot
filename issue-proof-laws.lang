@@ -1,0 +1,17 @@
+import "issue-proof.lang"
+import "issue-reading.lang" (Snapshot, versions, angular, plural, accept, syntaxError, after)
+import "issue-transfer.lang" (Request, Decision, Decisions, asked, exitZero)
+import "ticket-schema.lang" (toe)
+
+def capture : Snapshot := pair versions (pair toe (pair (pair angular plural) (pair accept syntaxError)))
+def id : Request := pair asked "abc"
+def header : Path Text (desk capture) "(toe , (sweep toe teo , ((baseBuild , (nextBuild , (angular , icuPlural))) , (accept , syntaxError))))" := refl
+def apply : Path Text (invoke id) "(baseBuild , (angular , (icuPlural , (sample-abc , c))))" := refl
+def positive : Text := "transfer Document nextBuild angular icuPlural sample-abc exitZero"
+def negative : Text := "withhold Document"
+def left : Text := "Computing NF for first-answer"
+def right : Text := "Computing NF for second-answer"
+def answer : Decision := some (pair (pair (pair after (pair angular plural)) "abc") exitZero)
+def pairLog : Path (Option Decisions) (parse id [left, positive, right, negative]) (some (pair answer none)) := refl
+def badLogs : Path (List (Option Decisions)) [parse id [left, positive, right], parse id [right, positive, left, negative], parse id [left, negative, left, negative], parse id [left, positive, right, negative, positive]] [none, none, none, none] := refl
+def badValue : Path (List (Option Decision)) [response id "transfer Document nextBuild angular icuPlural sample-def exitZero", response id "transfer Document nextBuild angular icuPlural sample-abc", response id "{positive} extra", response id "withhold", response id "transfer Document futureBuild angular icuPlural sample-abc exitZero"] [none, none, none, none, none] := refl
