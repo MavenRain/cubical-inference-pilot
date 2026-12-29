@@ -1,0 +1,17 @@
+import "state-data.lang"
+import "cache-transfer.lang" (input, markup)
+import "config-assert.lang" (rebuilt, reused)
+import "checking.lang" (objectOf)
+
+def miss : Response := pair wrapped rebuilt
+def hit : Response := pair wrapped reused
+def refill : Step := pair miss warm
+def cleared : Step := pair miss cold
+def cached : Step := pair hit warm
+def example : Grid := pair (pair refill cleared) (pair cached (pair (pair unwrapped reused) cold))
+def sample : Records := pair example (pair (pair (pair cleared cleared) (pair refill cached)) (pair (pair cached cached) (pair refill cleared)))
+def positions : Path (Option Records) (readRecords (writeRecords sample)) (some sample) := refl
+def fields : Path (Prod (List (Option State)) (List (Option Form))) (pair [readState "empty", readState "cached", readState "", readState "unknown"] [readForm markup, readForm input, readForm "wrong"]) (pair [some cold, some warm, none, none] [some wrapped, some unwrapped, none]) := refl
+def field : Text -> Text -> Text -> Json := fun (s e t : Text) => objectOf [pair "markup" (jsonText s), pair "event" (jsonText e), pair "next" (jsonText t)]
+def invalid : Path (List (Option Step)) [readStep (field markup "rebuilt" "empty"), readStep (field input "reused" "cached"), readStep (field "?" "rebuilt" "empty"), readStep (field markup "fail" "cached"), readStep (field markup "rebuilt" "unknown"), readStep jsonNull] [some cleared, some (pair (pair unwrapped reused) warm), none, none, none, none] := refl
+def absent : Path (Option Records) (readRecords (objectOf [pair "old" (writeGrid example)])) none := refl

@@ -1,0 +1,29 @@
+import "cache-run.lang" (Program, Controls, workers)
+import "fresh-preview.lang" (old, current, noStore, through, switch, twice, Rendered, Run, same)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (show)
+import "cache-transfer.lang" (input)
+import "checking.lang" (objectOf)
+import "ticket-files.lang" (fail, publishJSON, cancel)
+
+def Programs : Type 0 := Prod Program (Prod Program Program)
+def Fixed : Type 0 := Prod Run Run
+def Qualification : Type 0 := Prod Fixed Fixed
+
+-- Only the disabled branch differs. Both enabled branches use through.
+def discard : Program := switch noStore through
+def configured : Controls -> Programs := fun (c : Controls) => pair (old (first c)) (pair (current (second c)) discard)
+def programs : Option Programs := bind workers (fun (c : Controls) => some (configured c))
+
+-- This qualification sees only repeated flags and no private cache.
+def fixed : Program -> Fixed := fun (p : Program) => pair (twice (p off) input) (twice (p on) input)
+def equalFixed : Fixed -> Fixed -> Bool := fun (x y : Fixed) => boolAnd (same (first x) (first y)) (same (second x) (second y))
+def identical : Fixed -> Fixed -> Option Qualification := fun (x y : Fixed) => boolIf (equalFixed x y) (some (pair x y)) none
+def qualify : Program -> Program -> Option Qualification := fun (p q : Program) => identical (fixed p) (fixed q)
+def qualified : Option Qualification := bind programs (fun (ps : Programs) => qualify (first (second ps)) (second (second ps)))
+
+def output : Rendered -> Json := fun (r : Rendered) => objectOf [pair "markup" (jsonText (first r)), pair "event" (jsonText (show (second r)))]
+def calls : Run -> Json := fun (r : Run) => jsonArray [output (first r), output (second r)]
+def both : Fixed -> Json := fun (f : Fixed) => objectOf [pair "off" (calls (first f)), pair "on" (calls (second f))]
+def comparison : Qualification -> Json := fun (q : Qualification) => objectOf [pair "store" (both (first q)), pair "discard" (both (second q))]
+def constants : Entry := entryOf 8388608 0 (option (fail "constant-setting observations differ") (fun (q : Qualification) => publishJSON (comparison q)) qualified) cancel

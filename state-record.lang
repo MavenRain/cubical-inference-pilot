@@ -1,0 +1,19 @@
+import "state-worker.lang" (Programs, programs)
+import "cache-run.lang" (Program)
+import "cache-transfer.lang" (input, markup)
+import "config-bank.lang" (off, on)
+import "fresh-preview.lang" (Cache, EntryData, PreviewStep, Preview)
+import "state-data.lang" (State, cold, warm, Form, readForm, Step, Starts, Grid, Records, writeRecords)
+import "ticket-files.lang" (fail, publishJSON, cancel)
+
+def seeded : Cache := some (pair input markup)
+def recognize : Cache -> Option State := option (some cold) (fun (e : EntryData) => boolIf (boolAnd (textEq input (first e)) (textEq markup (second e))) (some warm) none)
+def inspect : PreviewStep -> Option Step := fun (x : PreviewStep) => bind (readForm (first (first x))) (fun (f : Form) => bind (recognize (second x)) (fun (s : State) => some (pair (pair f (second (first x))) s)))
+
+-- Each call receives a fresh prescribed cache. Neither call supplies the
+-- initial state for another observation.
+def observe : Preview -> Option Starts := fun (p : Preview) => bind (inspect (p none input)) (fun (x : Step) => bind (inspect (p seeded input)) (fun (y : Step) => some (pair x y)))
+def grid : Program -> Option Grid := fun (p : Program) => bind (observe (p off)) (fun (a : Starts) => bind (observe (p on)) (fun (b : Starts) => some (pair a b)))
+def snapshot : Programs -> Option Records := fun (ps : Programs) => bind (grid (first ps)) (fun (a : Grid) => bind (grid (first (second ps))) (fun (b : Grid) => bind (grid (second (second ps))) (fun (c : Grid) => some (pair a (pair b c)))))
+def observations : Option Records := bind programs snapshot
+def record : Entry := entryOf 8388608 0 (option (fail "out of scope single call") (fun (rs : Records) => publishJSON (writeRecords rs)) observations) cancel

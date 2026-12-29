@@ -1,0 +1,32 @@
+import "config-assert.lang" (Expect, rebuilt, reused, show, readExpect)
+import "cache-transfer.lang" (input, markup)
+import "checking.lang" (fieldAt, strField, objectOf)
+
+-- A populated cache holds precisely this input and its expected markup.
+def State : Type 0 := Sum Unit Unit
+def cold : State := inl unit
+def warm : State := inr unit
+def Form : Type 0 := Sum Unit Unit
+def wrapped : Form := inl unit
+def unwrapped : Form := inr unit
+def Response : Type 0 := Prod Form Expect
+def Step : Type 0 := Prod Response State
+def Starts : Type 0 := Prod Step Step
+def Grid : Type 0 := Prod Starts Starts
+def Records : Type 0 := Prod Grid (Prod Grid Grid)
+
+def stateName : State -> Text := either (fun (_ : Unit) => "empty") (fun (_ : Unit) => "cached")
+def readState : Text -> Option State := fun (s : Text) => boolIf (textEq s "empty") (some cold) (boolIf (textEq s "cached") (some warm) none)
+def textOf : Form -> Text := either (fun (_ : Unit) => markup) (fun (_ : Unit) => input)
+def readForm : Text -> Option Form := fun (s : Text) => boolIf (textEq s markup) (some wrapped) (boolIf (textEq s input) (some unwrapped) none)
+def writeStep : Step -> Json := fun (s : Step) => objectOf [pair "markup" (jsonText (textOf (first (first s)))), pair "event" (jsonText (show (second (first s)))), pair "next" (jsonText (stateName (second s)))]
+def writeStarts : Starts -> Json := fun (p : Starts) => objectOf [pair "empty" (writeStep (first p)), pair "cached" (writeStep (second p))]
+def writeGrid : Grid -> Json := fun (g : Grid) => objectOf [pair "off" (writeStarts (first g)), pair "on" (writeStarts (second g))]
+def seed : Json := objectOf [pair "input" (jsonText input), pair "markup" (jsonText markup)]
+def writeRecords : Records -> Json := fun (rs : Records) => objectOf [pair "cached" seed, pair "old" (writeGrid (first rs)), pair "store" (writeGrid (first (second rs))), pair "discard" (writeGrid (second (second rs)))]
+
+def readStep : Json -> Option Step := fun (j : Json) => bind (readForm (strField j "markup")) (fun (f : Form) => bind (readExpect (strField j "event")) (fun (e : Expect) => bind (readState (strField j "next")) (fun (s : State) => some (pair (pair f e) s))))
+def readStarts : Json -> Option Starts := fun (j : Json) => bind (readStep (fieldAt j "empty")) (fun (x : Step) => bind (readStep (fieldAt j "cached")) (fun (y : Step) => some (pair x y)))
+def readGrid : Json -> Option Grid := fun (j : Json) => bind (readStarts (fieldAt j "off")) (fun (x : Starts) => bind (readStarts (fieldAt j "on")) (fun (y : Starts) => some (pair x y)))
+def strict : Json -> Records -> Option Records := fun (j : Json) (xs : Records) => boolIf (textEq (jsonPrint j) (jsonPrint (writeRecords xs))) (some xs) none
+def readRecords : Json -> Option Records := fun (j : Json) => bind (readGrid (fieldAt j "old")) (fun (a : Grid) => bind (readGrid (fieldAt j "store")) (fun (b : Grid) => bind (readGrid (fieldAt j "discard")) (fun (c : Grid) => strict j (pair a (pair b c)))))
