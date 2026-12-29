@@ -1,0 +1,9 @@
+#lang rzk-1
+
+#data Document := stdin-bfe15cef117a6f9b64744c3c43ea63937c67fb4d2cdba820f178c503339a00f7 | otherInput
+#data Frame := frame-4b5bceef0d5dcdc006e5390f85ad46b5765bf8c954d1ea294d7d791a79063428 | otherFrame
+#define start (c : Criterion) : Start Frame Document recorded-map := (before-8eaa0d2339405670814ed2ad51744fb369d6d7d0d787e36dba5c8bc4728e7637 , (refl , (frame-4b5bceef0d5dcdc006e5390f85ad46b5765bf8c954d1ea294d7d791a79063428 , (stdin-bfe15cef117a6f9b64744c3c43ea63937c67fb4d2cdba820f178c503339a00f7 , c))))
+#define line-answer : Choice Frame Document := propose Frame Document recorded-map (start showLine)
+#define width-answer : Choice Frame Document := propose Frame Document recorded-map (start exactlyThreeAbove)
+#compute-nf line-answer
+#compute-nf width-answer

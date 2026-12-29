@@ -1,0 +1,19 @@
+import "option-transfer.lang"
+import "option-ground.lang" (source, Warrant, Fragment, excerpt, threeAbove, Coverage)
+import "option-reader.lang" (Snapshot, saved)
+
+def sample : Input := pair "command-id" "stdin-id"
+def flag : Fragment := inl source
+def modifier : Fragment := inr (pair "--style" "wide")
+def note : Fragment -> Coverage -> Warrant := fun (f : Fragment) (c : Coverage) => pair "citation" (pair f c)
+def snapshot : Coverage -> Coverage -> Snapshot := fun (a b : Coverage) => pair (note flag a) (some (note modifier b))
+def basic : Snapshot := snapshot excerpt excerpt
+def unanswered : Snapshot := pair (note flag excerpt) none
+def request : Fragment -> Criterion -> Decision := fun (f : Fragment) (c : Criterion) => some (pair f (pair sample c))
+def comparison : Path (Prod Pairing Pairing) (pair (copyPlan (pair basic sample)) (ordinary (pair basic sample))) (pair (pair (request flag diagnostic) none) (pair (request modifier diagnostic) none)) := refl
+def missing : Path (Prod Pairing Pairing) (pair (copyPlan (pair unanswered sample)) (ordinary (pair unanswered sample))) (pair (pair (request flag diagnostic) none) (pair none none)) := refl
+def oneSided : Path (Prod Pairing Pairing) (pair (ordinary (pair (snapshot excerpt threeAbove) sample)) (ordinary (pair (snapshot threeAbove excerpt) sample))) (pair (pair (request modifier diagnostic) none) (pair (request modifier diagnostic) none)) := refl
+def explicit : Path Pairing (ordinary (pair (snapshot threeAbove threeAbove) sample)) (pair (request modifier diagnostic) (request modifier context)) := refl
+def retained : Path (Prod (Option Snapshot) (Option Snapshot)) (pair (restore (saved basic)) (restore (saved unanswered))) (pair (some basic) (some unanswered)) := refl
+def badOrigin : Path (Option Snapshot) (restore (saved (pair (note modifier excerpt) none))) none := refl
+def unknown : Path (Option Snapshot) (restore jsonNull) none := refl

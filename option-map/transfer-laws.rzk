@@ -1,0 +1,24 @@
+#lang rzk-1
+
+-- Quantify over spellings, fixed arguments and future inputs.
+#define trial (F X : U) (m : Archive) (f : F) (x : X) (c : Criterion) : Start F X m :=
+  (first m , (refl , (f , (x , c))))
+#define result (F X : U) (a : Coverage) (t : Target) (f : F) (x : X) (c : Criterion) : Choice F X :=
+  propose F X (otherSource , (a , t)) (trial F X (otherSource , (a , t)) f x c)
+#define switch-to-setting (F X : U) (k : Key) (v : Argument) (f : F) (x : X) :
+  result F X sourceLine (mapped valued (k , v) sourceLine) f x showLine
+    =_{Choice F X} sendPair F X k v f x showLine := refl
+#define switch-to-switch (F X : U) (s : Flag) (f : F) (x : X) :
+  result F X sourceLine (mapped switchForm s sourceLine) f x showLine
+    =_{Choice F X} sendFlag F X s f x showLine := refl
+#define no-replacement (F X : U) (f : F) (x : X) :
+  result F X sourceLine unmapped f x showLine =_{Choice F X} withhold F X := refl
+#define need-source (F X : U) (s : Form) (p : Spelling s) (f : F) (x : X) :
+  result F X sourceLine (mapped s p sourceLineAndExactlyThreeAbove) f x exactlyThreeAbove
+    =_{Choice F X} withhold F X := refl
+#define need-target (F X : U) (s : Form) (p : Spelling s) (f : F) (x : X) :
+  result F X sourceLineAndExactlyThreeAbove (mapped s p sourceLine) f x exactlyThreeAbove
+    =_{Choice F X} withhold F X := refl
+#define when-licensed (F X : U) (k : Key) (v : Argument) (f : F) (x : X) :
+  result F X sourceLineAndExactlyThreeAbove (mapped valued (k , v) sourceLineAndExactlyThreeAbove) f x exactlyThreeAbove
+    =_{Choice F X} sendPair F X k v f x exactlyThreeAbove := refl

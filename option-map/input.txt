@@ -1,0 +1,9 @@
+# fixture head
+# preceding three
+# preceding two
+# preceding one
+undelivered_ticket_total
+# following one
+# following two
+# following three
+# fixture tail

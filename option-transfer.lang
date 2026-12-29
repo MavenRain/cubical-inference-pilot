@@ -1,0 +1,42 @@
+import "option-docs.lang" (fingerprint, Digest)
+import "option-ground.lang" (Warrant, Fragment, Coverage, excerpt, threeAbove, label, tokens, strings, old, new, source, entries)
+import "option-reader.lang" (Snapshot, command, saved)
+import "checking.lang" (every, strField, fieldAt, objectOf)
+import "ticket-files.lang" (withText, fail, cancel, publishJSON)
+
+def Criterion : Type 0 := Sum Unit Unit
+def diagnostic : Criterion := inl unit
+def context : Criterion := inr unit
+def FrameId : Type 0 := Digest
+def StdinId : Type 0 := Digest
+def Input : Type 0 := Prod FrameId StdinId
+def Request : Type 0 := Prod Input Criterion
+def Plan : Type 0 := Prod Fragment Request
+def Decision : Type 0 := Option Plan
+def Pairing : Type 0 := Prod Decision Decision
+def Work : Type 0 := Prod Snapshot Input
+
+-- Decode only the saved, content-addressed pair. No manual or model
+-- response is needed to answer another request.
+def textAt : List Json -> Nat -> Option Text := fun (xs : List Json) (i : Nat) => bind (listGet xs i) jsonAsText
+def fragment : List Json -> Option Fragment := fun (xs : List Json) => bind (textAt xs 0) (fun (s : Text) => boolIf (intEq (natToInt (listLen xs)) 1) (some (inl s)) (bind (textAt xs 1) (fun (v : Text) => some (inr (pair s v)))))
+def citation : Json -> Option Warrant := fun (j : Json) => bind (fragment (entries j "tokens")) (fun (f : Fragment) => some (pair (strField j "citation") (pair f (boolIf (textEq (strField j "coverage") (label excerpt)) excerpt threeAbove))))
+def canonical : Json -> Snapshot -> Bool := fun (j : Json) (s : Snapshot) => boolAnd (textEq (jsonPrint (saved s)) (jsonPrint j)) (textEq (jsonPrint (strings (tokens (first (second (first s)))))) (jsonPrint (strings (cons source nil))))
+def restore : Json -> Option Snapshot := fun (j : Json) => bind (citation (fieldAt j old)) (fun (a : Warrant) => bind (some (pair a (citation (fieldAt j new)))) (fun (s : Snapshot) => boolIf (canonical j s) (some s) none))
+def withSnapshot : (Snapshot -> Script ExitCode) -> Script ExitCode := fun (go : Snapshot -> Script ExitCode) => withText "option-map/mapping.json" (fun (s : Text) => option (fail "changed or invalid frozen mapping") go (boolIf (textEq (fingerprint s) "8cda426ab0c346a49d19ab9851e07c553b3cea41449b72b82340e38401398438") (bind (jsonDecode s) restore) none))
+def frame : FrameId := fingerprint (jsonPrint (strings (cons old (cons new (command ["<slot>"])))))
+def attach : Text -> Input := fun (s : Text) => pair frame (fingerprint s)
+def withWork : (Work -> Script ExitCode) -> Script ExitCode := fun (go : Work -> Script ExitCode) => withSnapshot (fun (m : Snapshot) => withText "option-map/input.txt" (fun (s : Text) => go (pair m (attach s))))
+
+def name : Criterion -> Text := either (fun (_ : Unit) => "showLine") (fun (_ : Unit) => "exactlyThreeAbove")
+def covers : Coverage -> Criterion -> Bool := fun (c : Coverage) => either (fun (_ : Unit) => true) (fun (_ : Unit) => either (fun (_ : Unit) => false) (fun (_ : Unit) => true) c)
+def change : Warrant -> Warrant -> Input -> Criterion -> Decision := fun (a b : Warrant) (x : Input) (c : Criterion) => boolIf (boolAnd (covers (second (second a)) c) (covers (second (second b)) c)) (some (pair (first (second b)) (pair x c))) none
+def both : (Criterion -> Decision) -> Pairing := fun (f : Criterion -> Decision) => pair (f diagnostic) (f context)
+def copyPlan : Work -> Pairing := fun (w : Work) => both (change (first (first w)) (first (first w)) (second w))
+def ordinary : Work -> Pairing := fun (w : Work) => option (pair none none) (fun (b : Warrant) => both (change (first (first w)) b (second w))) (second (first w))
+
+def describe : Text -> Plan -> Json := fun (version : Text) (p : Plan) => objectOf [pair "version" (jsonText version), pair "argv" (strings (command (tokens (first p)))), pair "frameSha256" (jsonText (first (first (second p)))), pair "stdinSha256" (jsonText (second (first (second p)))), pair "assert" (jsonText (name (second (second p))))]
+def outcome : Decision -> Json := option jsonNull (describe new)
+def results : Pairing -> Json := fun (p : Pairing) => objectOf [pair (name diagnostic) (outcome (first p)), pair (name context) (outcome (second p))]
+def baselines : Work -> Json := fun (w : Work) => objectOf [pair "source" (describe old (pair (inl source) (pair (second w) diagnostic))), pair "literal" (results (copyPlan w)), pair "ordinary" (results (ordinary w))]
+def freeze : Entry := entryOf 524288 0 (withWork (fun (w : Work) => publishJSON (baselines w))) cancel

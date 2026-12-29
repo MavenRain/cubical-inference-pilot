@@ -1,0 +1,69 @@
+#lang rzk-1
+
+#data Criterion := showLine | exactlyThreeAbove
+#data Coverage := sourceLine | sourceLineAndExactlyThreeAbove
+#data Permission := warranted | insufficient
+#data Form := switchForm | valued
+#define Spelling : Form -> U := rec-Form U Flag (Σ (key : Key) , Argument)
+#data Target := unmapped | mapped (s : Form) (p : Spelling s) (b : Coverage)
+#define Archive : U := Σ (origin : Original) , Σ (a : Coverage) , Target
+#define Payload (F X : U) : U := Σ (frame : F) , Σ (stdin : X) , Criterion
+#define Start (F X : U) (m : Archive) : U :=
+  Σ (s : Original) , Σ (_ : s =_{Original} first m) , Payload F X
+#data Choice (F X : U) :=
+    sendFlag (s : Flag) (f : F) (x : X) (c : Criterion)
+  | sendPair (k : Key) (v : Argument) (f : F) (x : X) (c : Criterion)
+  | withhold
+
+#define covers : Coverage -> Criterion -> Permission :=
+  rec-Coverage (Criterion -> Permission)
+    (rec-Criterion Permission warranted insufficient)
+    (\ _ -> warranted)
+#define both (a b : Coverage) (c : Criterion) : Permission :=
+  rec-Permission Permission (covers b c) insufficient (covers a c)
+
+-- A point keeps the command frame, stdin and observation throughout.
+-- Its spelling is visible at the boundary. The left face takes one
+-- original switch and the right face takes the cited destination form.
+#define Section (F X : U) (s : Form) (i : II) : U :=
+  Σ (kept : Payload F X) ,
+    (k : II | (i === 0_I) \/ (i === 1_I)) ->
+      recOR (i === 0_I |-> Original , i === 1_I |-> Spelling s)
+#define Crossing (F X : U) (s : Form) (o : Original) (d : Spelling s)
+    (x y : Payload F X) : U :=
+  PathP (Section F X s) (x , \ _ -> o) (y , \ _ -> d)
+#define carry (F X : U) (s : Form) (o : Original) (d : Spelling s)
+    (x : Payload F X) : Crossing F X s o d x x :=
+  \ i -> (x , \ k -> recOR (i === 0_I |-> o , i === 1_I |-> d))
+
+-- The path alone could connect an arbitrary pair of boundary words.
+-- Pin its right endpoint to the actual lookup and require both grants.
+#define Certificate (F X : U) (s : Form) (o : Original) (d : Spelling s)
+    (x : Payload F X) (g : Permission) : U :=
+  Σ (out : Spelling s) , Σ (y : Payload F X) ,
+  Σ (_ : out =_{Spelling s} d) , Σ (_ : y =_{Payload F X} x) ,
+  Σ (_ : g =_{Permission} warranted) , Crossing F X s o out x y
+#data Review (A : U) := approved (proof : A) | held
+#define check (F X : U) (s : Form) (o : Original) (d : Spelling s)
+    (x : Payload F X) (g : Permission) : Review (Certificate F X s o d x g) :=
+  ind-Permission (\ u -> Review (Certificate F X s o d x u))
+    (approved (Certificate F X s o d x warranted)
+      (d , (x , (refl , (refl , (refl , carry F X s o d x))))))
+    (held (Certificate F X s o d x insufficient)) g
+
+#define emit (F X : U) : (s : Form) -> Spelling s -> Payload F X -> Choice F X :=
+  ind-Form (\ s -> Spelling s -> Payload F X -> Choice F X)
+    (\ toggle x -> sendFlag F X toggle (first x) (first (second x)) (second (second x)))
+    (\ kv x -> sendPair F X (first kv) (second kv) (first x) (first (second x)) (second (second x)))
+#define read-right (F X : U) (s : Form) (p : Section F X s 1_I) : Choice F X :=
+  emit F X s ((second p) 1_I) (first p)
+#define release (F X : U) (s : Form) (o : Original) (d : Spelling s)
+    (x : Payload F X) (g : Permission) : Choice F X :=
+  rec-Review (Certificate F X s o d x g) (Choice F X)
+    (\ cert -> read-right F X s ((second (second (second (second (second cert))))) 1_I))
+    (withhold F X) (check F X s o d x g)
+#define propose (F X : U) (m : Archive) (r : Start F X m) : Choice F X :=
+  rec-Target (Choice F X) (withhold F X)
+    (\ s d b -> release F X s (first r) d (second (second r))
+      (both (first (second m)) b (second (second (second (second r))))))
+    (second (second m))
