@@ -1,0 +1,34 @@
+Computing NF for inspect-j1-remote-cosine-second-d
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j2-remote-cosine-second-c
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j2-remote-model-second-c
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j3-local-cosine-second-f
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j3-local-model-second-d
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j3-remote-cosine-second-f
+ready (Σ (setting : NewSetting), Expect) (newOn, reused)
+Computing NF for inspect-j4-local-cosine-second-e
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j5-local-cosine-second-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j5-remote-cosine-second-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j5-remote-model-second-a
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j6-remote-cosine-second-h
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j6-remote-model-second-f
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j7-remote-cosine-second-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j7-remote-model-second-b
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j8-local-cosine-second-c
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j8-local-model-second-h
+held (Σ (setting : NewSetting), Expect)
+Computing NF for inspect-j8-remote-cosine-second-c
+ready (Σ (setting : NewSetting), Expect) (newOn, rebuilt)
