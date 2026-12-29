@@ -1,0 +1,14 @@
+import "logging-proof.lang"
+import "logging-case.lang" (Reading, Work, Decision, Answers, Input, warnings, events, source, channel)
+
+def row : Input := pair "command" "attachment"
+def missing : Work := pair (pair (pair source events) none) row
+def bound : Work := pair (pair (pair source events) (some (pair "--topic" events))) row
+def left : Text := "Computing NF for event-answer"
+def right : Text := "Computing NF for wording-answer"
+def deny : Text := "withhold Frame Document"
+def grant : Text := "send Frame Document {newKey "--topic"} level-warn frame-command file-attachment warningOnly"
+def expected : Decision := some (pair (some (pair "--topic" warnings)) (pair row channel))
+def approved : Path (Option Answers) (parse bound [left, grant, right, deny]) (some (pair expected none)) := refl
+def noRoute : Path (Prod (Option Answers) (Option Answers)) (pair (parse missing [left, deny, right, deny]) (parse missing [left, grant, right, deny])) (pair (some (pair none none)) none) := refl
+def changed : Path (List (Option Answers)) [parse bound [right, grant, left, deny], parse bound [left, grant, right], parse bound [left, grant, right, grant], parse bound [left, grant, right, deny, deny], parse bound [left, textReplace "level-warn" "level-log" grant, right, deny], parse bound [left, textReplace "frame-command" "frame-alt" grant, right, deny], parse bound [left, textReplace "file-attachment" "file-alt" grant, right, deny], parse bound [left, textReplace (newKey "--topic") (newKey "--other") grant, right, deny]] [none, none, none, none, none, none, none, none] := refl

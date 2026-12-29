@@ -1,0 +1,61 @@
+#lang rzk-1
+
+#data Level := level-warn | level-error | level-log | level-debug | level-silent
+#data Scope := warningChannel | exactWording
+#data Claim := warningOnly | sameBytes
+#data Permission := allowed | denied
+#data Destination := missing | paired (key : NewKey) (coverage : Scope)
+#define Source : U := Σ (key : OldKey) , Level
+#define Archive : U := Σ (source : Source) , Σ (scope : Scope) , Destination
+#define Payload (F X : U) : U := Σ (frame : F) , Σ (input : X) , Claim
+#define Stable (F X : U) : U := Σ (level : Level) , Payload F X
+#define Start (F X : U) (m : Archive) : U :=
+  Σ (source : Source) , Σ (_ : source =_{Source} first m) , Payload F X
+#data Choice (F X : U) :=
+    send (key : NewKey) (level : Level) (frame : F) (input : X) (c : Claim)
+  | withhold
+
+#define covers : Scope -> Claim -> Permission :=
+  rec-Scope (Claim -> Permission)
+    (rec-Claim Permission allowed denied) (\ _ -> allowed)
+#define joint (a b : Scope) (c : Claim) : Permission :=
+  rec-Permission Permission (covers b c) denied (covers a c)
+
+-- The key changes its type at the boundary. A shared field contains
+-- the argument, command frame, input identity and requested observation.
+#define Section (F X : U) (i : II) : U :=
+  Σ (p : Stable F X) , (k : II | (i === 0_I) \/ (i === 1_I)) ->
+    recOR (i === 0_I |-> OldKey , i === 1_I |-> NewKey)
+#define Crossing (F X : U) (a : OldKey) (b : NewKey) (x y : Stable F X) : U :=
+  PathP (Section F X) (x , \ _ -> a) (y , \ _ -> b)
+#define carry (F X : U) (a : OldKey) (b : NewKey) (x : Stable F X)
+    : Crossing F X a b x x :=
+  \ i -> (x , \ k -> recOR (i === 0_I |-> a , i === 1_I |-> b))
+
+-- Endpoint visibility alone would admit any key. Bind the right face
+-- to the cited key and the payload to its exact initial value.
+#define Certificate (F X : U) (a : OldKey) (b : NewKey) (x : Stable F X)
+    (g : Permission) : U :=
+  Σ (key : NewKey) , Σ (p : Stable F X) ,
+    Σ (_ : key =_{NewKey} b) , Σ (_ : p =_{Stable F X} x) ,
+    Σ (_ : g =_{Permission} allowed) , Crossing F X a key x p
+#data Review (T : U) := approved (cert : T) | held
+#define check (F X : U) (a : OldKey) (b : NewKey) (x : Stable F X)
+    (g : Permission) : Review (Certificate F X a b x g) :=
+  ind-Permission (\ u -> Review (Certificate F X a b x u))
+    (approved (Certificate F X a b x allowed)
+      (b , (x , (refl , (refl , (refl , carry F X a b x))))))
+    (held (Certificate F X a b x denied)) g
+#define endpoint-choice (F X : U) (v : Section F X 1_I) : Choice F X :=
+  send F X ((second v) 1_I) (first (first v)) (first (second (first v)))
+    (first (second (second (first v)))) (second (second (second (first v))))
+#define release (F X : U) (a : OldKey) (b : NewKey) (x : Stable F X)
+    (g : Permission) : Choice F X :=
+  rec-Review (Certificate F X a b x g) (Choice F X)
+    (\ c -> endpoint-choice F X ((second (second (second (second (second c))))) 1_I))
+    (withhold F X) (check F X a b x g)
+#define propose (F X : U) (m : Archive) (r : Start F X m) : Choice F X :=
+  rec-Destination (Choice F X) (withhold F X)
+    (\ b scope -> release F X (first (first r)) b (second (first r) , second (second r))
+      (joint (first (second m)) scope (second (second (second (second r))))))
+    (second (second m))

@@ -1,0 +1,23 @@
+#lang rzk-1
+
+#define trial (F X : U) (m : Archive) (f : F) (x : X) (c : Claim) : Start F X m :=
+  (first m , (refl , (f , (x , c))))
+#define decision (F X : U) (src : Source) (a : Scope) (dst : Destination)
+    (f : F) (x : X) (c : Claim) : Choice F X :=
+  propose F X (src , (a , dst)) (trial F X (src , (a , dst)) f x c)
+
+-- Keep the actual argument, even when another value is the default.
+#define rename (F X : U) (s : Source) (k : NewKey) (f : F) (x : X) :
+  decision F X s warningChannel (paired k warningChannel) f x warningOnly
+    =_{Choice F X} send F X k (second s) f x warningOnly := refl
+#define no-route (F X : U) (s : Source) (a : Scope) (f : F) (x : X) (c : Claim) :
+  decision F X s a missing f x c =_{Choice F X} withhold F X := refl
+#define need-both (F X : U) (s : Source) (k : NewKey) (f : F) (x : X) :
+  decision F X s exactWording (paired k warningChannel) f x sameBytes
+    =_{Choice F X} withhold F X := refl
+#define no-upgrade (F X : U) (s : Source) (k : NewKey) (f : F) (x : X) :
+  decision F X s warningChannel (paired k exactWording) f x sameBytes
+    =_{Choice F X} withhold F X := refl
+#define full-contract (F X : U) (s : Source) (k : NewKey) (f : F) (x : X) :
+  decision F X s exactWording (paired k exactWording) f x sameBytes
+    =_{Choice F X} send F X k (second s) f x sameBytes := refl

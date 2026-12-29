@@ -1,0 +1,9 @@
+#lang rzk-1
+
+#data Document := file-85afd7414b6281c33c0dafed10b67e910848e76b77194d1b02c76f3f5b16a637 | otherInput
+#data Frame := frame-00cc536cf8e67a5eb37ea2a7c43b62d906401dd56b7f71d284ba7f7fd2d69e73 | otherFrame
+#define start (c : Claim) : Start Frame Document recorded-map := ((before-dbdfe60057140267e3fc1c10e8cc3872bc01d1dcda5c7aef901c7a80224812f7 , level-warn) , (refl , (frame-00cc536cf8e67a5eb37ea2a7c43b62d906401dd56b7f71d284ba7f7fd2d69e73 , (file-85afd7414b6281c33c0dafed10b67e910848e76b77194d1b02c76f3f5b16a637 , c))))
+#define event-answer : Choice Frame Document := propose Frame Document recorded-map (start warningOnly)
+#define wording-answer : Choice Frame Document := propose Frame Document recorded-map (start sameBytes)
+#compute-nf event-answer
+#compute-nf wording-answer

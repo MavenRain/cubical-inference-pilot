@@ -1,0 +1,42 @@
+import "logging-docs.lang" (digest)
+import "logging-case.lang" (Reading, Setting, Destination, Level, Scope, Input, Claim, Decision, Answers, Work, level, original, asSetting, promise, channel, wording, goal, results, commands, withReading, withWork)
+import "checking.lang" (objectOf)
+import "ticket-files.lang" (withText, fail, cancel, publishJSON)
+import "probe-encode.lang" (asRzk)
+import "probe-freeze.lang" (trace, Trace, run)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "migration-input.lang" (inputLines, output)
+
+def termsFile : Text := "logging/terms.rzk"
+def routeFile : Text := "logging/mapping.rzk"
+def requestFile : Text := "logging/requests.rzk"
+def inputs : List Bytes := [b"tickets/view.rzk", textToBytes termsFile, b"logging/transfer.rzk", b"logging/transfer-laws.rzk", textToBytes routeFile, textToBytes requestFile]
+
+-- The interpreter can name only the checked target, if any. All
+-- untrusted CLI strings become hashes or closed level constructors.
+def oldKey : Reading -> Text := fun (r : Reading) => "before-{digest (first (original r))}"
+def newKey : Text -> Text := fun (s : Text) => "after-{digest s}"
+def argument : Reading -> Text := fun (r : Reading) => "level-{level (second (original r))}"
+def constructor : Destination -> Text := fun (d : Destination) => " | {newKey (first d)}"
+def target : Destination -> Text := fun (d : Destination) => "paired {newKey (first d)} {promise (second d)}"
+def terms : Reading -> Text := fun (r : Reading) => asRzk ["#data OldKey := {oldKey r} | otherOld", "#data NewKey := otherNew{option "" constructor (second r)}"]
+def sourcePair : Reading -> Text := fun (r : Reading) => "({oldKey r} , {argument r})"
+def archive : Reading -> Text := fun (r : Reading) => asRzk ["#define recorded-map : Archive := ({sourcePair r} , ({promise (second (first r))} , {option "missing" target (second r)}))"]
+def material : Input -> Text := fun (x : Input) => "(frame-{first x} , (file-{second x} , c))"
+def program : Work -> Text := fun (w : Work) => asRzk ["#data Document := file-{second (second w)} | otherInput", "#data Frame := frame-{first (second w)} | otherFrame", "#define start (c : Claim) : Start Frame Document recorded-map := ({sourcePair (first w)} , (refl , {material (second w)}))", "#define event-answer : Choice Frame Document := propose Frame Document recorded-map (start warningOnly)", "#define wording-answer : Choice Frame Document := propose Frame Document recorded-map (start sameBytes)", "#compute-nf event-answer", "#compute-nf wording-answer"]
+def expectedLine : Work -> Destination -> Claim -> Text := fun (w : Work) (d : Destination) (c : Claim) => "send Frame Document {newKey (first d)} {argument (first w)} frame-{first (second w)} file-{second (second w)} {goal c}"
+def response : Work -> Claim -> Text -> Option Decision := fun (w : Work) (c : Claim) (s : Text) => boolIf (textEq s "withhold Frame Document") (some none) (bind (second (first w)) (fun (d : Destination) => boolIf (textEq s (expectedLine w d c)) (some (some (pair (some (asSetting (first w) d)) (pair (second w) c)))) none))
+def at : Work -> Trace -> Nat -> Claim -> Option Decision := fun (w : Work) (ts : Trace) (i : Nat) (c : Claim) => bind (listGet ts i) (fun (t : Prod Text Text) => response w c (second t))
+def parse : Work -> List Text -> Option Answers := fun (w : Work) (ls : List Text) => bind (trace (fun (n : Text) => n) ["event-answer", "wording-answer"] ls) (fun (ts : Trace) => bind (at w ts 0 channel) (fun (a : Decision) => bind (at w ts 1 wording) (fun (b : Decision) => some (pair a b))))
+def valid : Work -> List Text -> Bool := fun (w : Work) (ls : List Text) => option false (fun (_ : Answers) => true) (parse w ls)
+def guard : Text -> Text -> (Unit -> Script ExitCode) -> Script ExitCode := fun (f want : Text) (go : Unit -> Script ExitCode) => withText f (fun (s : Text) => boolIf (textEq s want) go (fun (_ : Unit) => fail "changed {f}") unit)
+def compute : Mode -> Work -> Script ExitCode := fun (m : Mode) (w : Work) => guard termsFile (terms (first w)) (fun (_ : Unit) => guard routeFile (archive (first w)) (fun (_ : Unit) => guard requestFile (program w) (fun (_ : Unit) => run (valid w) m inputs)))
+def merged : Work -> Answers -> Json := fun (w : Work) (p : Answers) => objectOf (cons (pair "checked" (results p)) (commands w))
+def withPair : Work -> (Answers -> Script ExitCode) -> Script ExitCode := fun (w : Work) (go : Answers -> Script ExitCode) => guard "logging/baselines.json" "{jsonPrint (objectOf (commands w))}\n" (fun (_ : Unit) => withText "logging/normal-forms.txt" (fun (s : Text) => option (fail "proof transcript") go (parse w (inputLines s))))
+def combine : Work -> Script ExitCode := fun (w : Work) => withPair w (fun (p : Answers) => publishJSON (merged w p))
+def alphabet : Entry := entryOf 524288 0 (withReading (fun (s : Reading) => output (terms s))) cancel
+def save : Entry := entryOf 524288 0 (withReading (fun (s : Reading) => output (archive s))) cancel
+def freeze : Entry := entryOf 524288 0 (withWork (fun (w : Work) => output (program w))) cancel
+def nbe : Entry := entryOf 2097152 0 (withWork (compute defaultMode)) cancel
+def classic : Entry := entryOf 2097152 0 (withWork (compute classicMode)) cancel
+def compare : Entry := entryOf 1048576 0 (withWork combine) cancel
