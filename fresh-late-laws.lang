@@ -1,0 +1,14 @@
+import "fresh-late.lang"
+import "fresh-plan.lang" (Bank, m, r, shortR)
+import "fresh-preview.lang" (cache)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (rebuilt, reused)
+import "checking.lang" (asObject)
+
+def example : Bank := [pair "j-local" (pair cache [pair "c" [[shortR]], pair "d" [[m]], pair "e" [[r]]])]
+def read : Text -> Option Key := fun (s : Text) => select example (asObject s)
+def enabled : Key := [pair "j-local" (pair (pair on reused) [pair "c" none, pair "d" (some (pair on reused)), pair "e" (some (pair off reused))])]
+def disabled : Key := [pair "j-local" (pair (pair off rebuilt) [pair "c" none, pair "d" (some (pair off rebuilt)), pair "e" (some (pair on rebuilt))])]
+def late : Path (List (Option Key)) [read "\{\"j-local\":true}", read "\{\"j-local\":false}", read "\{\"j-local\":1}", read "\{}", read "\{\"j-local\":true,\"extra\":true}"] [some enabled, some disabled, none, none, none] := refl
+def projected : Path Text (jsonPrint (public enabled)) "\{\"j-local\":\{\"expect\":\"reused\",\"flag\":true}}" := refl
+def exactFile : Path (Prod Bool Bool) (pair (sameBytes "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" "") (sameBytes "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" " ")) (pair true false) := refl

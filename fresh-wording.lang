@@ -1,0 +1,20 @@
+import "fresh-roster.lang" (labels, slots, pools)
+import "notes-links.lang" (Link, Index, parseIndex)
+import "notes-reader.lang" (cards)
+import "reuse-sheet.lang" (writeRow, resolve)
+import "ticket-reader.lang" (ordered)
+import "ticket-files.lang" (collect, withJson, withText, fail, publishJSON, cancel)
+import "select-reader.lang" (nonempty)
+import "frame-route.lang" (project, unique)
+import "checking.lang" (every)
+
+def numbers : List Text := ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16"]
+
+def row : List Text -> Option Link := fun (xs : List Text) => bind (listGet xs 0) (fun (id : Text) => bind (listGet xs 1) (fun (s : Text) => boolIf (every [intEq (natToInt (listLen xs)) 2, nonempty id, nonempty s]) (some (pair id s)) none))
+def line : Link -> Text := fun (x : Link) => textJoin "\t" [first x, second x]
+def decode : List Text -> Text -> Option Index := fun (ids : List Text) (s : Text) => bind (collect Text Link (fun (t : Text) => row (textSplit "\t" t)) (textSplit "\n" (textTrim s))) (fun (xs : Index) => boolIf (every [unique ids, ordered ids xs, textEq s (textConcat (textJoin "\n" (project Link Text line xs)) "\n")]) (some xs) none)
+def select : Index -> Link -> Option Link := fun (xs : Index) (l : Link) => bind (resolve Text xs (first l)) (fun (s : Text) => some (pair (second l) s))
+def extract : Index -> Index -> Option Json := fun (ix xs : Index) => bind (collect Link Link (select xs) ix) (fun (ys : Index) => some (writeRow Text jsonText ys))
+def emit : Index -> Script ExitCode := fun (ix : Index) => withText "fresh/wording.tsv" (fun (s : Text) => option (fail "invalid writing sheet") publishJSON (bind (decode (listAppend numbers cards) s) (extract ix)))
+def comments : Entry := entryOf 16777216 0 (emit (project Text Link (fun (id : Text) => pair id id) cards)) cancel
+def reports : Entry := entryOf 16777216 0 (withJson "fresh/report-index.json" (fun (j : Json) => option (fail "invalid report index") emit (parseIndex numbers (labels slots pools) j))) cancel

@@ -1,0 +1,8 @@
+import "fresh-reader.lang"
+import "notes-reader.lang" (request)
+import "notes-links.lang" (Index)
+import "checking.lang" (asObject, objectOf)
+
+def sample : Json := asObject "\{\"M\":\"test note\"}"
+def requestsMatch : Path (List (Option Json)) [build ["M"] "  read\n" sample, build ["M"] " " sample, build ["N"] "read" sample, build ["M", "N"] "read" sample] [some (objectOf [pair "M" (request "read" "test note")]), none, none, none] := refl
+def ids : Path (List (Option Index)) [index ["M"] "\{\"M\":\"u1/b\"}", index ["M"] "\{\"M\":\"j1/b\"}", index ["M"] "\{}"] [none, none, none] := refl
