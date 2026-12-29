@@ -1,0 +1,27 @@
+import "reuse-bank.lang" (Issue, Upgrade, Corpus, valid, manifest, embedding)
+import "reuse-sheet.lang" (Row, Turn, schedule, turnIds, resolve, readRow)
+import "frame-route.lang" (project, unique)
+import "ticket-files.lang" (withJson, publishJSON, fail, cancel)
+
+def Trio : Type 0 := Prod Text (Prod Text Text)
+def Roster : Type 0 := Row Trio
+def slots : List Text := ["a", "b", "c", "d", "e", "f", "g", "h"]
+def pools : Roster := [pair "j1" (pair "b" (pair "a" "d")), pair "j2" (pair "c" (pair "e" "b")), pair "j3" (pair "c" (pair "d" "f")), pair "j4" (pair "g" (pair "d" "e")), pair "j5" (pair "e" (pair "f" "a")), pair "j6" (pair "g" (pair "h" "f")), pair "j7" (pair "g" (pair "h" "b")), pair "j8" (pair "c" (pair "h" "a"))]
+
+def issue : (Text -> Text) -> Text -> Issue := fun (f : Text -> Text) (id : Text) => pair id (f id)
+def upgrade : (Text -> Text) -> Prod Text Trio -> Upgrade := fun (f : Text -> Text) (t : Prod Text Trio) => pair (issue f (first t)) (pair (issue f (first (second t))) (pair (issue f (first (second (second t)))) (issue f (second (second (second t))))))
+def assemble : List Text -> Roster -> (Text -> Text) -> Corpus := fun (ss : List Text) (rs : Roster) (f : Text -> Text) => pair (project Text Issue (issue f) ss) (project (Prod Text Trio) Upgrade (upgrade f) rs)
+
+-- Only IDs and pool order are needed outside embedding. The reference
+-- can operate before any natural-language reports exist.
+def roster : Corpus := assemble slots pools (fun (s : Text) => s)
+def turns : List Turn := schedule (second roster)
+def ids : List Text := turnIds turns
+def labels : List Text -> Roster -> List Text := fun (ss : List Text) (rs : Roster) => listAppend ss (project (Prod Text Trio) Text (fun (x : Prod Text Trio) => first x) rs)
+def reportText : Json -> Option Text := fun (j : Json) => bind (jsonAsText j) (fun (s : Text) => boolIf (textEq (textTrim s) "") none (some s))
+def accept : Corpus -> Option Corpus := fun (c : Corpus) => boolIf (valid c) (some c) none
+def fill : List Text -> Roster -> Json -> Option Corpus := fun (ss : List Text) (rs : Roster) (j : Json) => bind (readRow Text reportText (labels ss rs) j) (fun (xs : Row Text) => boolIf (unique (project Issue Text (fun (x : Issue) => textTrim (second x)) xs)) (accept (assemble ss rs (fun (s : Text) => option "" (fun (body : Text) => body) (resolve Text xs s)))) none)
+def withReports : (Corpus -> Script ExitCode) -> Script ExitCode := fun (go : Corpus -> Script ExitCode) => withJson "fresh/reports.json" (fun (j : Json) => option (fail "invalid report bank") go (fill slots pools j))
+def emit : (Corpus -> Json) -> Script ExitCode := fun (f : Corpus -> Json) => withReports (fun (c : Corpus) => publishJSON (f c))
+def tickets : Entry := entryOf 33554432 0 (emit manifest) cancel
+def request : Entry := entryOf 33554432 0 (emit embedding) cancel

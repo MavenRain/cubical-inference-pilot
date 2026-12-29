@@ -1,0 +1,32 @@
+import "fresh-preview.lang" (OldControl, NewControl, Run, twice, old, current, identify, reusedCache)
+import "fresh-plan.lang" (Experiment, Histories, History, ProfilePlan, Bank, configured)
+import "config-bank.lang" (Setting, off, on)
+import "config-assert.lang" (Answer, Assertion, item, cell, bit)
+import "reuse-sheet.lang" (Row, writeRow)
+import "checking.lang" (every, objectOf)
+import "frame-route.lang" (project)
+import "ticket-files.lang" (publishJSON, cancel)
+
+-- Keep direct agreement visible even when a dropped row bars reuse.
+def Evidence : Type 0 := Prod Bool Answer
+def Reference : Type 0 := Prod Assertion (Row Evidence)
+
+def fixture : Text := "line 1\nline 2"
+def before : OldControl -> Setting -> Run := fun (v : OldControl) (s : Setting) => twice (old v s) fixture
+def after : NewControl -> Setting -> Run := fun (v : NewControl) (s : Setting) => twice (current v s) fixture
+def direct : Run -> Experiment -> Answer := fun (x : Run) (p : Experiment) => identify x (after (first p) off) (after (first p) on)
+def recorded : Experiment -> Bool := fun (p : Experiment) => either (fun (_ : Unit) => true) (fun (_ : Unit) => false) (second p)
+def covers : History -> Bool := fun (h : History) => boolAnd (intLe 1 (natToInt (listLen h))) (every (project Experiment Bool recorded h))
+def complete : Histories -> Bool := fun (hs : Histories) => boolAnd (intLe 1 (natToInt (listLen hs))) (every (project History Bool covers hs))
+def flatten : Histories -> History := fun (hs : Histories) => fold (fun (a b : History) => listAppend a b) nil hs
+def agrees : Assertion -> Answer -> Bool := fun (a : Assertion) => option false (fun (b : Assertion) => boolAnd (boolEq (bit (first a)) (bit (first b))) (boolEq (reusedCache (second a)) (reusedCache (second b))))
+def unanimous : List Answer -> Answer := fun (xs : List Answer) => bind (bind (listGet xs 0) (fun (x : Answer) => x)) (fun (a : Assertion) => boolIf (every (project Answer Bool (agrees a) xs)) (some a) none)
+def evaluate : OldControl -> Setting -> Histories -> Evidence := fun (v : OldControl) (s : Setting) (hs : Histories) => pair (complete hs) (unanimous (project Experiment Answer (direct (before v s)) (flatten hs)))
+def allowed : Evidence -> Answer := fun (e : Evidence) => boolIf (first e) (second e) none
+def reference : Setting -> ProfilePlan -> Reference := fun (s : Setting) (p : ProfilePlan) => pair (pair s (second (second (before (first p) s)))) (project (Prod Text Histories) (Prod Text Evidence) (fun (x : Prod Text Histories) => pair (first x) (evaluate (first p) s (second x))) (second p))
+
+def decision : Evidence -> Json := fun (e : Evidence) => objectOf [pair "coverage" (jsonBool (first e)), pair "direct" (cell (second e)), pair "supported" (cell (allowed e))]
+def label : Reference -> Json := fun (x : Reference) => objectOf [pair "request" (item (first x)), pair "sources" (writeRow Evidence decision (second x))]
+def both : ProfilePlan -> Json := fun (p : ProfilePlan) => objectOf [pair "off" (label (reference off p)), pair "on" (label (reference on p))]
+def report : Bank -> Json := writeRow ProfilePlan both
+def seal : Entry := entryOf 33554432 0 (configured (fun (xs : Bank) => publishJSON (report xs))) cancel

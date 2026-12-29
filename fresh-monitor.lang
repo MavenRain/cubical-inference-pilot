@@ -1,0 +1,36 @@
+import "fresh-preview.lang" (OldControl, Preview, old, current, twice, reusedCache)
+import "fresh-plan.lang" (Experiment, History, Histories, ProfilePlan, Bank, configured)
+import "fresh-roster.lang" (roster)
+import "notes-links.lang" (linksFor)
+import "reuse-sheet.lang" (resolve, single)
+import "config-bank.lang" (Setting, on, off)
+import "config-assert.lang" (bit)
+import "ci-fixture.lang" (Event, Events, weave, event)
+import "frame-route.lang" (project, has)
+import "checking.lang" (objectOf)
+import "ticket-files.lang" (fail, publishJSON, cancel, withText)
+
+def Test : Type 0 := Prod OldControl Histories
+def Tokens : Type 0 := Prod Text Text
+def p : Tokens := pair "Z8" "B2"
+def q : Tokens := pair "B2" "Z8"
+def links : List Text := linksFor (second roster)
+
+-- A run-local alias identifies the cache event of the second render.
+-- The two runs deliberately reuse the same names with opposite meanings.
+def token : Tokens -> Preview -> Text := fun (ts : Tokens) (program : Preview) => boolIf (reusedCache (second (second (twice program "line 1\nline 2")))) (second ts) (first ts)
+def row : Text -> Text -> Setting -> Text -> Event := fun (id name : Text) (s : Setting) (t : Text) => pair id (pair name (pair (bit s) t))
+def events : OldControl -> Text -> Tokens -> Experiment -> Events := fun (v : OldControl) (id : Text) (ts : Tokens) (x : Experiment) => listAppend [row id "render.flag" on (token ts (current (first x) on)), row id "preview.flag" off (token ts (old v off)), row id "render.flag" off (token ts (current (first x) off))] (either (fun (_ : Unit) => ([row id "preview.flag" on (token ts (old v on))])) (fun (_ : Unit) => nil) (second x))
+def rows : OldControl -> History -> Events := fun (v : OldControl) (h : History) => weave (option nil (events v "p" p) (listGet h 0)) (option nil (events v "q" q) (listGet h 1))
+def names : History -> List Text := fun (h : History) => option nil (fun (_ : Experiment) => option ["p"] (fun (_ : Experiment) => (["p", "q"])) (listGet h 1)) (listGet h 0)
+def history : OldControl -> History -> Json := fun (v : OldControl) (h : History) => objectOf [pair "runs" (jsonArray (project Text Json jsonText (names h))), pair "rows" (jsonArray (project Event Json event (rows v h)))]
+def profile : Test -> Json := fun (t : Test) => jsonArray (project History Json (history (first t)) (second t))
+def lookup : Bank -> Text -> Text -> Option Test := fun (xs : Bank) (id source : Text) => bind (resolve ProfilePlan xs id) (fun (x : ProfilePlan) => bind (resolve Histories (second x) source) (fun (hs : Histories) => some (pair (first x) hs)))
+def both : Bank -> Text -> Text -> Option (Prod Test Test) := fun (xs : Bank) (id src : Text) => bind (lookup xs "{id}-local" src) (fun (a : Test) => bind (lookup xs "{id}-remote" src) (fun (b : Test) => some (pair a b)))
+def pairFor : Bank -> Text -> Option (Prod Test Test) := fun (xs : Bank) (id : Text) => bind (listGet (textSplit "/" id) 0) (fun (a : Text) => bind (listGet (textSplit "/" id) 1) (fun (b : Text) => boolIf (has id links) (both xs a b) none))
+def generate : Bank -> Text -> Option Json := fun (xs : Bank) (id : Text) => bind (pairFor xs id) (fun (t : Prod Test Test) => some (objectOf [pair "source" (jsonText id), pair "local" (profile (first t)), pair "remote" (profile (second t))]))
+def path : Text -> Text := fun (id : Text) => textConcat "fresh/attachments/" (textConcat (textReplace "/" "-" id) ".json")
+def requested : List Bytes -> Option Text := fun (args : List Bytes) => bind (bind (single Bytes args) bytesToText) (fun (id : Text) => boolIf (has id links) (some id) none)
+def file : Entry := entryOf 33554432 0 (configured (fun (xs : Bank) => scriptBind (List Bytes) ExitCode argv (fun (args : List Bytes) => option (fail "unknown source") publishJSON (bind (requested args) (generate xs))))) cancel
+def verifyOne : Bank -> Text -> (Unit -> Script ExitCode) -> Unit -> Script ExitCode := fun (xs : Bank) (id : Text) (next : Unit -> Script ExitCode) (_ : Unit) => withText (path id) (fun (s : Text) => option (fail id) (fun (j : Json) => boolIf (textEq s "{jsonPrint j}\n") next (fun (_ : Unit) => fail "changed attachment {id}") unit) (generate xs id))
+def verify : Entry := entryOf 67108864 0 (configured (fun (xs : Bank) => fold (verifyOne xs) (fun (_ : Unit) => publishJSON (jsonInt (natToInt (listLen links)))) links unit)) cancel

@@ -1,0 +1,9 @@
+import "fresh-facts.lang"
+import "fresh-preview.lang" (cache, bypass)
+import "fresh-plan.lang" (r, m, shortM, shortR)
+import "notes-links.lang" (Index, parseIndex)
+import "fresh-monitor.lang" (links)
+import "notes-reader.lang" (cards)
+
+def bijective : Path (Option Index) (parseIndex cards links encoded) (some index) := refl
+def textOnly : Path (List Text) [describe (pair cache []), describe (pair bypass [[]]), describe (pair cache [[m, r], []]), describe (pair bypass [[shortM], [shortR, r]])] ["-", "()", "(off>off on>on, off>on on>off) ()", "(off>on on>?) (off>off on>?, off>off on>on)"] := refl

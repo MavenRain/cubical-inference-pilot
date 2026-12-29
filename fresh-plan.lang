@@ -1,0 +1,33 @@
+import "fresh-preview.lang" (OldControl, NewControl, cache, bypass, memoize, refresh)
+import "fresh-roster.lang" (turns)
+import "reuse-sheet.lang" (Turn, sources, turnId, Row, resolve)
+import "frame-route.lang" (project, unique)
+import "ticket-files.lang" (collect, fail)
+import "checking.lang" (every)
+
+def Coverage : Type 0 := Sum Unit Unit
+def full : Coverage := inl unit
+def missingOldOn : Coverage := inr unit
+def Experiment : Type 0 := Prod NewControl Coverage
+def History : Type 0 := List Experiment
+def Histories : Type 0 := List History
+def Cases : Type 0 := Prod Histories (Prod Histories Histories)
+def Setup : Type 0 := Prod OldControl Cases
+def ProfilePlan : Type 0 := Prod OldControl (Row Histories)
+def Bank : Type 0 := Row ProfilePlan
+
+def m : Experiment := pair memoize full
+def r : Experiment := pair refresh full
+def shortM : Experiment := pair memoize missingOldOn
+def shortR : Experiment := pair refresh missingOldOn
+def setup : OldControl -> Histories -> Histories -> Histories -> Setup := fun (old : OldControl) (a b c : Histories) => pair old (pair a (pair b c))
+
+-- Columns follow the frozen pool, never the resulting similarity order.
+def study : Row Setup := [pair "j1-local" (setup cache [[shortR]] [[m, m], [m]] [[m, r]]), pair "j1-remote" (setup bypass [[m], [m]] [[m], [r]] []), pair "j2-local" (setup cache [] [[r, m]] [[r, r]]), pair "j2-remote" (setup cache [[m, shortM]] [[m]] [[]]), pair "j3-local" (setup bypass [[m], [r]] [[shortM]] [[], [r]]), pair "j3-remote" (setup cache [[]] [[r], [r, r]] [[m, m]]), pair "j4-local" (setup bypass [[m]] [[r], []] []), pair "j4-remote" (setup bypass [[r, m]] [[r, r]] [[m], [m]]), pair "j5-local" (setup cache [] [[r]] [[], [m, m]]), pair "j5-remote" (setup bypass [[shortR]] [] [[r], [m]]), pair "j6-local" (setup cache [[m, m], [r]] [[shortM, r]] [[m], [m, m]]), pair "j6-remote" (setup cache [[r, r], [r]] [[shortR]] [[]]), pair "j7-local" (setup bypass [[r], [r]] [[m, m]] [[m, shortM]]), pair "j7-remote" (setup cache [[r, m]] [[m]] [[], []]), pair "j8-local" (setup bypass [[shortM]] [[r], [m, m]] []), pair "j8-remote" (setup bypass [[r]] [[m, r]] [[m, m], [m, m]])]
+
+def boundedHistory : Histories -> Bool := fun (xs : Histories) => boolAnd (intLe (natToInt (listLen xs)) 2) (every (project History Bool (fun (h : History) => intLe (natToInt (listLen h)) 2) xs))
+def attach : List Text -> Setup -> Option ProfilePlan := fun (ids : List Text) (x : Setup) => boolIf (every [unique ids, intEq (natToInt (listLen ids)) 3, boundedHistory (first (second x)), boundedHistory (first (second (second x))), boundedHistory (second (second (second x)))]) (bind (listGet ids 0) (fun (a : Text) => bind (listGet ids 1) (fun (b : Text) => bind (listGet ids 2) (fun (c : Text) => some (pair (first x) [pair a (first (second x)), pair b (first (second (second x))), pair c (second (second (second x)))]))))) none
+def associate : Row Setup -> Turn -> Option (Prod Text ProfilePlan) := fun (ss : Row Setup) (t : Turn) => bind (resolve Setup ss (turnId t)) (fun (u : Setup) => bind (attach (sources t) u) (fun (p : ProfilePlan) => some (pair (turnId t) p)))
+def prepare : List Turn -> Row Setup -> Option Bank := fun (ts : List Turn) (ss : Row Setup) => boolIf (intEq (natToInt (listLen ts)) (natToInt (listLen ss))) (collect Turn (Prod Text ProfilePlan) (associate ss) ts) none
+def count : Option Bank -> Option Nat := fun (xs : Option Bank) => bind xs (fun (rs : Bank) => some (listLen rs))
+def configured : (Bank -> Script ExitCode) -> Script ExitCode := fun (go : Bank -> Script ExitCode) => option (fail "invalid experiment plan") go (prepare turns study)

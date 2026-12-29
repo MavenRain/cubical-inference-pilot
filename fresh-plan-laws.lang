@@ -1,0 +1,9 @@
+import "fresh-plan.lang"
+import "fresh-preview.lang" (cache, bypass)
+import "fresh-roster.lang" (turns)
+import "reuse-sheet.lang" (Row)
+
+def ex : Setup := setup bypass [[r], [m]] [] [[shortM]]
+def expected : ProfilePlan := pair bypass [pair "z" [[r], [m]], pair "x" [], pair "y" [[shortM]]]
+def bindCases : Path (List (Option ProfilePlan)) [attach ["z", "x", "y"] ex, attach ["z", "x"] ex, attach ["z", "x", "z"] ex, attach ["z", "x", "y", "j"] ex, attach ["z", "x", "y"] (setup cache [] [[m, m, r]] []), attach ["z", "x", "y"] (setup bypass [] [] [[], [], []])] [some expected, none, none, none, none, none] := refl
+def roster : Path (List (Option Nat)) [count (prepare turns study), count (prepare turns []), count (prepare turns (cons (pair "j1-local" ex) study)), count (prepare turns (cons (pair "unknown" ex) study))] [some 16, none, none, none] := refl

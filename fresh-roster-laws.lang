@@ -1,0 +1,12 @@
+import "fresh-roster.lang"
+import "reuse-bank.lang" (Corpus, targets, identifiers)
+import "reuse-sheet.lang" (sources, turnIds, schedule, Turn)
+import "frame-route.lang" (project)
+import "checking.lang" (asObject)
+
+def small : Roster := [pair "j" (pair "b" (pair "a" "c"))]
+def x : Corpus := pair [pair "a" "one", pair "b" "two", pair "c" "three"] [pair (pair "j" "four") (pair (pair "b" "two") (pair (pair "a" "one") (pair "c" "three")))]
+def parse : Roster -> Text -> Option Corpus := fun (rs : Roster) (s : Text) => fill ["a", "b", "c"] rs (asObject s)
+def data : Text := "\{\"a\":\"one\",\"b\":\"two\",\"c\":\"three\",\"j\":\"four\"}"
+def binding : Path (List (Option Corpus)) [parse small data, parse [pair "j" (pair "a" (pair "b" "a"))] data, parse [pair "j" (pair "a" (pair "b" "d"))] data, parse small "\{\"a\":\"one\",\"b\":\"two\",\"c\":\" \",\"j\":\"four\"}", parse small "\{\"a\":\"one\",\"b\":\"two\",\"j\":\"four\"}", parse small "\{\"a\":\"one\",\"b\":\"two\",\"c\":\"three\",\"j\":\"one\"}"] [some x, none, none, none, none, none] := refl
+def names : Path (Prod (List Text) (Prod (List Text) (List (List Text)))) (pair (identifiers (targets roster)) (pair (turnIds (schedule (second x))) (project Turn (List Text) sources (schedule (second x))))) (pair ["j1", "j2", "j3", "j4", "j5", "j6", "j7", "j8"] (pair ["j-local", "j-remote"] [["b", "a", "c"], ["b", "a", "c"]])) := refl

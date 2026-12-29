@@ -1,0 +1,13 @@
+import "fresh-reference.lang"
+import "fresh-preview.lang" (cache, bypass)
+import "fresh-plan.lang" (r, m, shortR, shortM, Histories)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (rebuilt, reused, Answer)
+
+def offHit : Answer := some (pair off reused)
+def onHit : Answer := some (pair on reused)
+def test : Histories -> Evidence := evaluate cache on
+def checks : Path (List Evidence) [test [], test [[]], test [[r], []], test [[shortR]], test [[m, shortM], [m]], test [[r, m]], test [[r], [m]], test [[r], [r, r]], test [[m]], evaluate bypass off [[r]], evaluate bypass on [[m]], evaluate cache off [[r]]] [pair false none, pair false none, pair false offHit, pair false offHit, pair false onHit, pair true none, pair true none, pair true offHit, pair true onHit, pair true offHit, pair true (some (pair off rebuilt)), pair true (some (pair on rebuilt))] := refl
+def released : Path (List Answer) [allowed (test [[r]]), allowed (test [[shortR]]), allowed (test [[r], [m]]), allowed (test [[r], []])] [offHit, none, none, none] := refl
+def labels : Path Reference (reference off (pair bypass [pair "a" [[m]], pair "b" [[r, r]], pair "c" []])) (pair (pair off reused) [pair "a" (pair true onHit), pair "b" (pair true offHit), pair "c" (pair false none)]) := refl
+def agreement : Path (List Answer) [unanimous [onHit, none], unanimous [none, onHit], unanimous [onHit, some (pair on rebuilt)], unanimous [offHit, onHit], unanimous [onHit, onHit]] [none, none, none, none, onHit] := refl
