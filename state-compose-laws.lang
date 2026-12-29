@@ -1,0 +1,43 @@
+import "state-compose.lang"
+import "state-data.lang" (warm, cold, wrapped, unwrapped, Response, Grid, Records)
+import "config-assert.lang" (rebuilt, reused)
+import "config-bank.lang" (on, off, Table)
+import "cache-transfer.lang" (Schedule, Decision)
+
+def build : Response := pair wrapped rebuilt
+def reuse : Response := pair wrapped reused
+def refill : Cell := some (pair build (some warm))
+def clear : Cell := some (pair build (some cold))
+def hit : Cell := some (pair reuse (some warm))
+def incomplete : Cell := some (pair build none)
+def oldGrid : Sheet := pair (pair refill hit) (pair clear clear)
+def newGrid : Sheet := pair (pair refill refill) (pair refill hit)
+def controlGrid : Sheet := pair (pair clear clear) (pair refill hit)
+def ff : Schedule := pair off off
+def ft : Schedule := pair off on
+def tf : Schedule := pair on off
+def tt : Schedule := pair on on
+def reverse : Table := pair on off
+def failures : Path (List (Option Frames)) [follow (pair (pair incomplete hit) (pair refill refill)) ft, follow (pair (pair refill hit) (pair refill none)) ft, follow (pair (pair none hit) (pair refill refill)) ft, follow (pair (pair refill hit) (pair refill incomplete)) ft] [none, none, none, none] := refl
+def states : Path (List (Option Frames)) [follow oldGrid tf, follow newGrid ft, follow controlGrid ft, follow newGrid tf, follow oldGrid ff] [some (pair build build), some (pair build reuse), some (pair build build), some (pair build build), some (pair build reuse)] := refl
+
+def masked : Pairing := pair oldGrid newGrid
+def ablations : Path (List Pairing) [adjust masked none, adjust masked (some eraseSource), adjust masked (some eraseTarget), adjust masked (some removeNeeded), adjust masked (some removeUnused)] [masked, pair (pair (pair incomplete hit) (pair clear clear)) newGrid, pair oldGrid (pair (pair refill refill) (pair incomplete hit)), pair oldGrid (pair (pair refill none) (pair refill hit)), pair oldGrid (pair (pair none refill) (pair refill hit))] := refl
+def alternate : Cell := some (pair (pair unwrapped rebuilt) (some warm))
+def otherOutput : Sheet := pair (pair refill alternate) (pair refill hit)
+def badFirst : Sheet := pair (pair refill refill) (pair alternate hit)
+def switched : Decision := some (pair tf (pair rebuilt rebuilt))
+def repeats : Decision := some (pair tt (pair rebuilt reused))
+def composed : Path (List Decision) [ordinary reverse masked ff, ordinary reverse masked ft, ordinary reverse masked tf, ordinary reverse masked tt, ordinary reverse (pair oldGrid controlGrid) tf, ordinary (pair off on) (pair oldGrid oldGrid) ff] [repeats, switched, none, some (pair ff (pair rebuilt rebuilt)), some (pair ft (pair rebuilt rebuilt)), some (pair ff (pair rebuilt reused))] := refl
+def oldPolicy : Path (List Decision) [restricted reverse oldGrid ff, restricted reverse oldGrid ft, restricted reverse oldGrid tf, restricted reverse oldGrid tt] [repeats, none, none, some (pair ff (pair rebuilt rebuilt))] := refl
+def rejectText : Path (List Decision) [ordinary reverse (pair oldGrid otherOutput) ft, ordinary reverse (pair oldGrid badFirst) ft, ordinary reverse (pair (pair (pair alternate hit) (pair clear clear)) badFirst) ft] [none, none, none] := refl
+def maskedResults : Path (List Decision) [ordinary reverse (adjust masked (some eraseSource)) ft, ordinary reverse (adjust masked (some eraseTarget)) ft, ordinary reverse (adjust masked (some removeNeeded)) ft, ordinary reverse (adjust masked (some removeUnused)) ft] [none, none, none, switched] := refl
+
+def mainKeys : Path (List Text) (keys cases) ["store-off-off", "store-off-on", "store-on-off", "store-on-on", "discard-off-off", "discard-off-on", "discard-on-off", "discard-on-on"] := refl
+def controlKeys : Path (List Text) (keys controls) ["store-off-on-no-old-state", "store-off-on-no-new-state", "store-off-on-no-required-row", "store-off-on-no-unused-row", "discard-off-on-no-old-state", "discard-off-on-no-new-state", "discard-off-on-no-required-row", "discard-off-on-no-unused-row"] := refl
+def shape : Path (List Schedule) (schedules controls) [ft, ft, ft, ft, ft, ft, ft, ft] := refl
+def oldRows : Grid := pair (pair (pair build warm) (pair reuse warm)) (pair (pair build cold) (pair build cold))
+def storeRows : Grid := pair (pair (pair build warm) (pair build warm)) (pair (pair build warm) (pair reuse warm))
+def discardRows : Grid := pair (pair (pair build cold) (pair build cold)) (pair (pair build warm) (pair reuse warm))
+def source : Records := pair oldRows (pair storeRows discardRows)
+def select : Path (Prod Pairing Pairing) (pair (evidenceFor source (pair store (pair tf none))) (evidenceFor source (pair discard (pair ft (some removeNeeded))))) (pair masked (pair oldGrid (pair (pair clear none) (pair refill hit)))) := refl

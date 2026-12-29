@@ -1,0 +1,99 @@
+#lang rzk-1
+
+#define saved-map : Histories := addItem (Batch Mapping) (addItem Mapping (from-trace log-ash (ciGrid differs matches matches differs) (reverseFlag , refl)) (noItems Mapping)) (addItem (Batch Mapping) (addItem Mapping (from-trace log-cedar (ciGrid differs matches matches differs) (reverseFlag , refl)) (noItems Mapping)) (noItems (Batch Mapping)))
+#define infer-store-off-off : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOff
+#define infer-store-off-on : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-store-on-off : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOn oldOff
+#define infer-store-on-on : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOn oldOn
+#define infer-discard-off-off : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOff
+#define infer-discard-off-on : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-discard-on-off : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOn oldOff
+#define infer-discard-on-on : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOn oldOn
+#define infer-store-off-on-no-old-state : PlanResult :=
+  propose saved-map
+    (old-table (unknownNext (asPreview , rebuilt)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-store-off-on-no-new-state : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (unknownNext (asPreview , rebuilt)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-store-off-on-no-required-row : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , cachedNode)) missingCell (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-store-off-on-no-unused-row : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table missingCell (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-discard-off-on-no-old-state : PlanResult :=
+  propose saved-map
+    (old-table (unknownNext (asPreview , rebuilt)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-discard-off-on-no-new-state : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)) (unknownNext (asPreview , rebuilt)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-discard-off-on-no-required-row : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table (measured ((asPreview , rebuilt) , emptyNode)) missingCell (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#define infer-discard-off-on-no-unused-row : PlanResult :=
+  propose saved-map
+    (old-table (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)) (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , emptyNode)))
+    (new-table missingCell (measured ((asPreview , rebuilt) , emptyNode)) (measured ((asPreview , rebuilt) , cachedNode)) (measured ((asPreview , reused) , cachedNode)))
+    oldOff oldOn
+#compute-nf infer-store-off-off
+#compute-nf infer-store-off-on
+#compute-nf infer-store-on-off
+#compute-nf infer-store-on-on
+#compute-nf infer-discard-off-off
+#compute-nf infer-discard-off-on
+#compute-nf infer-discard-on-off
+#compute-nf infer-discard-on-on
+#compute-nf infer-store-off-on-no-old-state
+#compute-nf infer-store-off-on-no-new-state
+#compute-nf infer-store-off-on-no-required-row
+#compute-nf infer-store-off-on-no-unused-row
+#compute-nf infer-discard-off-on-no-old-state
+#compute-nf infer-discard-off-on-no-new-state
+#compute-nf infer-discard-off-on-no-required-row
+#compute-nf infer-discard-off-on-no-unused-row

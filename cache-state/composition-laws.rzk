@@ -1,0 +1,62 @@
+#lang rzk-1
+
+-- The grid can return identical observations at two starting states.
+-- The second call must still carry its actual input boundary.
+#define linked-calls (F : U) (g : StepGrid F) (a b : F)
+    (t : Journey F g a b)
+  : first (second t) =_{Node} leave (edge F g a emptyNode (first t)) :=
+  first (second (second t))
+
+#define need-next (r : Display) :
+    read-entry (unknownNext r)
+      =_{Checked (Recorded (unknownNext r))} held (Recorded (unknownNext r)) := refl
+#define need-row :
+    read-entry missingCell =_{Checked (Recorded missingCell)} held (Recorded missingCell) := refl
+
+-- The result of each field action really came from the frozen histories.
+#define recorded-image (a : OldSetting) (r : Display) (hs : Histories)
+    (w : Image a r hs)
+  : Σ (_ : second (first (first w)) =_{Display} r) ,
+      decide Display (a , r) hs =_{Checked (Carried Display (a , r))}
+        ready (Carried Display (a , r)) (first w) :=
+  (second (first w) , second w)
+
+#define reject-markup (e : Expect) :
+    matching (asPreview , e) (plainInput , e)
+      =_{Checked (Match (asPreview , e) (plainInput , e))}
+    held (Match (asPreview , e) (plainInput , e)) := refl
+#define reject-event :
+    matching (asPreview , rebuilt) (asPreview , reused)
+      =_{Checked (Match (asPreview , rebuilt) (asPreview , reused))}
+    held (Match (asPreview , rebuilt) (asPreview , reused)) := refl
+
+-- Both flags map through the same two-column migration. The target
+-- ignores the cached value on rebuild, so both initial states can give
+-- the same observable result without agreeing on the next state.
+#define test-rebuild : Display := (asPreview , rebuilt)
+#define test-hit : Display := (asPreview , reused)
+#define clear-cell : Entry := measured (test-rebuild , emptyNode)
+#define store-cell : Entry := measured (test-rebuild , cachedNode)
+#define hit-cell : Entry := measured (test-hit , cachedNode)
+#define test-grid : StepGrid NewSetting :=
+  new-table store-cell store-cell store-cell hit-cell
+#define test-old : StepGrid OldSetting :=
+  old-table store-cell hit-cell clear-cell clear-cell
+#define test-map : Histories :=
+  addItem (Batch Mapping)
+    (addItem Mapping (as-log log-ash reverseFlag) (noItems Mapping))
+    (noItems (Batch Mapping))
+#define check-valid :
+    propose test-map test-old test-grid oldOff oldOn
+      =_{PlanResult} releasePair newOn newOff rebuilt rebuilt := refl
+#define check-broken :
+    propose test-map test-old test-grid oldOn oldOff =_{PlanResult} pausePair := refl
+#define check-discard :
+    propose test-map test-old (new-table clear-cell clear-cell store-cell hit-cell) oldOn oldOff
+      =_{PlanResult} releasePair newOff newOn rebuilt rebuilt := refl
+#define check-no-history :
+    propose (noItems (Batch Mapping)) test-old test-grid oldOff oldOn
+      =_{PlanResult} pausePair := refl
+#define check-no-observation :
+    propose test-map test-old (new-table store-cell missingCell store-cell hit-cell) oldOff oldOn
+      =_{PlanResult} pausePair := refl

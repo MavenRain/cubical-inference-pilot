@@ -1,0 +1,150 @@
+#lang rzk-1
+
+-- An occupied cache contains the exact fixture input and markup.
+#data Node := emptyNode | cachedNode
+#data Appearance := asPreview | plainInput
+#define Display : U := Σ (_ : Appearance) , Expect
+#define Step : U := Σ (_ : Display) , Node
+#define leave (s : Step) : Node := second s
+#data Entry := missingCell | unknownNext (r : Display) | measured (step : Step)
+#define StepGrid (F : U) : U := F -> Node -> Entry
+#define Recorded (e : Entry) : U := Σ (x : Step) , measured x =_{Entry} e
+#define read-entry (e : Entry) : Checked (Recorded e) :=
+  ind-Entry (\ c -> Checked (Recorded c))
+    (held (Recorded missingCell))
+    (\ r -> held (Recorded (unknownNext r)))
+    (\ x -> ready (Recorded (measured x)) (x , refl)) e
+
+-- Even identical measurements at different inputs have distinct boundaries.
+#define Call (F : U) (g : StepGrid F) (a : F) (expectedStart : Node) : U :=
+  Σ (start : Node) , Σ (_ : start =_{Node} expectedStart) , Recorded (g a start)
+#define edge (F : U) (g : StepGrid F) (a : F) (s : Node)
+    (c : Call F g a s) : Step := first (second (second c))
+#define read-call (F : U) (g : StepGrid F) (a : F) (s : Node)
+    : Checked (Call F g a s) :=
+  bind (Recorded (g a s)) (Call F g a s) (read-entry (g a s))
+    (\ r -> ready (Call F g a s) (s , (refl , r)))
+
+#define After (F : U) (g : StepGrid F) (a b : F) (x : Call F g a emptyNode)
+    : U := Call F g b (leave (edge F g a emptyNode x))
+#define Journey (F : U) (g : StepGrid F) (a b : F) : U :=
+  Σ (x : Call F g a emptyNode) , After F g a b x
+#define chain (A : U) (B : A -> U) (v : Checked A) (f : (a : A) -> Checked (B a))
+    : Checked (Σ (a : A) , B a) :=
+  bind A (Σ (a : A) , B a) v (\ a ->
+    bind (B a) (Σ (u : A) , B u) (f a)
+      (\ b -> ready (Σ (u : A) , B u) (a , b)))
+#define follow-calls (F : U) (g : StepGrid F) (a b : F) : Checked (Journey F g a b) :=
+  chain (Call F g a emptyNode) (After F g a b)
+    (read-call F g a emptyNode)
+    (\ x -> read-call F g b (leave (edge F g a emptyNode x)))
+
+-- decide uses the two PathP edges of each saved flag route. Keep its
+-- exact answer alongside the proof that the display was preserved.
+#define Image (a : OldSetting) (r : Display) (hs : Histories) : U :=
+  Σ (y : Carried Display (a , r)) ,
+    decide Display (a , r) hs =_{Checked (Carried Display (a , r))}
+      ready (Carried Display (a , r)) y
+#define move-one (a : OldSetting) (r : Display) (hs : Histories)
+    : Checked (Image a r hs) :=
+  ind-Checked (Carried Display (a , r))
+    (\ v -> (decide Display (a , r) hs =_{Checked (Carried Display (a , r))} v)
+          -> Checked (Image a r hs))
+    (\ _ -> held (Image a r hs))
+    (\ y p -> ready (Image a r hs) (y , p))
+    (decide Display (a , r) hs) refl
+
+#define preview-only (v : Appearance) : Checked (v =_{Appearance} asPreview) :=
+  ind-Appearance (\ w -> Checked (w =_{Appearance} asPreview))
+    (ready (asPreview =_{Appearance} asPreview) refl)
+    (held (plainInput =_{Appearance} asPreview)) v
+
+#define same-event (x y : Expect) : Checked (x =_{Expect} y) :=
+  ind-Expect (\ a -> (b : Expect) -> Checked (a =_{Expect} b))
+    (ind-Expect (\ b -> Checked (rebuilt =_{Expect} b))
+       (ready (rebuilt =_{Expect} rebuilt) refl) (held (rebuilt =_{Expect} reused)))
+    (ind-Expect (\ b -> Checked (reused =_{Expect} b))
+       (held (reused =_{Expect} rebuilt)) (ready (reused =_{Expect} reused) refl)) x y
+#define Match (x y : Display) : U :=
+  Σ (_ : first x =_{Appearance} asPreview) ,
+    Σ (_ : first y =_{Appearance} asPreview) , second x =_{Expect} second y
+#define jointly (A B : U) (x : Checked A) (y : Checked B) : Checked (Σ (_ : A) , B) :=
+  chain A (\ _ -> B) x (\ _ -> y)
+#define matching (x y : Display) : Checked (Match x y) :=
+  jointly (first x =_{Appearance} asPreview)
+    (Σ (_ : first y =_{Appearance} asPreview) , second x =_{Expect} second y)
+    (preview-only (first x))
+    (jointly (first y =_{Appearance} asPreview) (second x =_{Expect} second y)
+      (preview-only (first y)) (same-event (second x) (second y)))
+
+-- Input order in each table is off then on, empty then cached.
+#define old-table (x y z w : Entry) : StepGrid OldSetting :=
+  rec-OldSetting (Node -> Entry) (rec-Node Entry x y) (rec-Node Entry z w)
+#define new-table (x y z w : Entry) : StepGrid NewSetting :=
+  rec-NewSetting (Node -> Entry) (rec-Node Entry x y) (rec-Node Entry z w)
+#define Displays : U := Σ (_ : Display) , Display
+#define displays (F : U) (g : StepGrid F) (a b : F) (t : Journey F g a b)
+    : Displays :=
+  (first (edge F g a emptyNode (first t)) ,
+   first (edge F g b (leave (edge F g a emptyNode (first t))) (second t)))
+
+#define Images (a b : OldSetting) (xs : Displays) (hs : Histories) : U :=
+  Σ (_ : Image a (first xs) hs) , Image b (second xs) hs
+#define move-pair (a b : OldSetting) (xs : Displays) (hs : Histories)
+    : Checked (Images a b xs hs) :=
+  jointly (Image a (first xs) hs) (Image b (second xs) hs)
+    (move-one a (first xs) hs) (move-one b (second xs) hs)
+#define planned (a : OldSetting) (x : Display) (hs : Histories)
+    (w : Image a x hs) : NewSetting := first (first (first w))
+
+#define BothMatch (xs ys : Displays) : U :=
+  Σ (_ : Match (first xs) (first ys)) , Match (second xs) (second ys)
+#define compare-displays (xs ys : Displays) : Checked (BothMatch xs ys) :=
+  jointly (Match (first xs) (first ys)) (Match (second xs) (second ys))
+    (matching (first xs) (first ys)) (matching (second xs) (second ys))
+#define Realized (g : StepGrid NewSetting) (p q : NewSetting) (xs : Displays) : U :=
+  Σ (t : Journey NewSetting g p q) , BothMatch xs (displays NewSetting g p q t)
+#define realize (g : StepGrid NewSetting) (p q : NewSetting) (xs : Displays)
+    : Checked (Realized g p q xs) :=
+  chain (Journey NewSetting g p q)
+    (\ t -> BothMatch xs (displays NewSetting g p q t))
+    (follow-calls NewSetting g p q)
+    (\ t -> compare-displays xs (displays NewSetting g p q t))
+
+-- A destination journey is indexed by the two carried flags. Its own
+-- state link can differ from the old one. Only the displays must agree.
+#define AtTarget (hs : Histories) (g : StepGrid NewSetting)
+    (a b : OldSetting) (xs : Displays) (w : Images a b xs hs) : U :=
+  Realized g (planned a (first xs) hs (first w)) (planned b (second xs) hs (second w)) xs
+#define SupportedPair (hs : Histories) (g : StepGrid NewSetting)
+    (a b : OldSetting) (xs : Displays) : U :=
+  Σ (w : Images a b xs hs) , AtTarget hs g a b xs w
+#define support-pair (hs : Histories) (g : StepGrid NewSetting)
+    (a b : OldSetting) (xs : Displays) : Checked (SupportedPair hs g a b xs) :=
+  chain (Images a b xs hs) (AtTarget hs g a b xs)
+    (move-pair a b xs hs)
+    (\ w -> realize g (planned a (first xs) hs (first w))
+                       (planned b (second xs) hs (second w)) xs)
+
+#define StateTransfer (hs : Histories) (f : StepGrid OldSetting)
+    (g : StepGrid NewSetting) (a b : OldSetting) : U :=
+  Σ (t : Journey OldSetting f a b) ,
+    SupportedPair hs g a b (displays OldSetting f a b t)
+#define transfer-state (hs : Histories) (f : StepGrid OldSetting)
+    (g : StepGrid NewSetting) (a b : OldSetting) : Checked (StateTransfer hs f g a b) :=
+  chain (Journey OldSetting f a b)
+    (\ t -> SupportedPair hs g a b (displays OldSetting f a b t))
+    (follow-calls OldSetting f a b)
+    (\ t -> support-pair hs g a b (displays OldSetting f a b t))
+
+-- Erase the proof only after the entire transfer has been constructed.
+#data PlanResult := pausePair | releasePair (p q : NewSetting) (one two : Expect)
+#define erase-pair (hs : Histories) (a b : OldSetting) (xs : Displays)
+    (w : Images a b xs hs) : PlanResult :=
+  releasePair (planned a (first xs) hs (first w))
+    (planned b (second xs) hs (second w)) (second (first xs)) (second (second xs))
+#define propose (hs : Histories) (f : StepGrid OldSetting)
+    (g : StepGrid NewSetting) (a b : OldSetting) : PlanResult :=
+  rec-Checked (StateTransfer hs f g a b) PlanResult pausePair
+    (\ z -> erase-pair hs a b (displays OldSetting f a b (first z)) (first (second z)))
+    (transfer-state hs f g a b)
