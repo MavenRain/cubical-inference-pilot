@@ -1,0 +1,8 @@
+#lang rzk-1
+
+#data Document := sample-6e8d889c78215f7dfc418da230a531a31e4225417579fba8ce2aecf2322b645f | differentFile
+#define start (c : Criterion) : Invocation Document := (baseBuild , (angular , (icuPlural , (sample-6e8d889c78215f7dfc418da230a531a31e4225417579fba8ce2aecf2322b645f , c))))
+#define first-answer : Choice Document := propose Document archived (start exitZero)
+#define second-answer : Choice Document := propose Document archived (start sameOutput)
+#compute-nf first-answer
+#compute-nf second-answer
