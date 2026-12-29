@@ -1,0 +1,71 @@
+import "fresh-roster.lang" (roster)
+import "scan-route.lang" (Method, Pass, initial, follow, method, model)
+import "reuse-release.lang" (Ticket, Results, Predictions, readTicket)
+import "reuse-grade.lang" (Review, Triple, judge, is, miss, falseRelease)
+import "reuse-sheet.lang" (Turn, Row, sources, turns, turnId, turnIds, schedule, writeRow, Answers, answers)
+import "reuse-score.lang" (Arm, checked, cosine, totals, counts, detail, ids, size, listed)
+import "notes-decision.lang" (Wins, wins, difference)
+import "frame-route.lang" (project)
+import "checking.lang" (fieldAt, objectOf, every)
+import "ticket-files.lang" (cancel, withText, withJson, fieldsOnly, collect, publishJSON, fail)
+
+def Choice : Type 0 := Prod Ticket Pass
+def Pairing : Type 0 := Prod Choice Choice
+def Snapshot : Type 0 := Row Pairing
+
+def Cost : Type 0 := Prod Wins (Prod (List Text) Int)
+def Trial : Type 0 := Prod Cost Cost
+def Verdict : Type 0 := Sum Unit (Sum Unit Method)
+def invalid : Verdict := inl unit
+def tradeoff : Verdict := inr (inl unit)
+def prefer : Method -> Verdict := fun (m : Method) => inr (inr m)
+def byCosine : Method := inl unit
+
+def Reviewed : Type 0 := Prod Snapshot Review
+def Comparison : Type 0 := Prod Reviewed Reviewed
+
+-- Reuse the frozen decision and output definitions from scan-score.
+-- The adapter charges the recorded prefix length of each sealed log.
+def visits : Json -> Option Pass := fun (j : Json) => bind (jsonAsArray j) (fun (xs : List Json) => boolIf (intEq (natToInt (listLen xs)) 1) (some initial) (boolIf (intEq (natToInt (listLen xs)) 2) (some follow) none))
+def choice : List Text -> Json -> Option Choice := fun (ss : List Text) (j : Json) => bind (readTicket ss (fieldAt j "choice")) (fun (x : Ticket) => bind (visits (fieldAt j "inspections")) (fun (p : Pass) => some (pair x p)))
+def read : Json -> Turn -> Option (Prod Text Pairing) := fun (j : Json) (t : Turn) => bind (choice (sources t) (fieldAt j "{turnId t}-cosine")) (fun (c : Choice) => bind (choice (sources t) (fieldAt j "{turnId t}-model")) (fun (m : Choice) => some (pair (turnId t) (pair c m))))
+def tasks : List Turn -> List Text := fun (ts : List Turn) => fold (fun (t : Turn) (xs : List Text) => cons "{turnId t}-cosine" (cons "{turnId t}-model" xs)) nil ts
+def snapshot : List Turn -> Json -> Option Snapshot := fun (ts : List Turn) (j : Json) => boolIf (fieldsOnly (tasks ts) j) (collect Turn (Prod Text Pairing) (read j) ts) none
+def charge : Choice -> Int := fun (x : Choice) => either (fun (_ : Unit) => 1) (fun (_ : Unit) => 2) (second x)
+def amount : Method -> Pairing -> Int := either (fun (_ : Unit) (x : Pairing) => charge (first x)) (fun (_ : Unit) (x : Pairing) => charge (second x))
+def reads : Method -> Snapshot -> Int := fun (m : Method) (xs : Snapshot) => fold (fun (x : Prod Text Pairing) (n : Int) => intAdd (amount m (second x)) n) 0 xs
+def lost : Trial -> Wins := fun (t : Trial) => difference (first (first t)) (first (second t))
+def gained : Trial -> Wins := fun (t : Trial) => difference (first (second t)) (first (first t))
+def wrong : Cost -> Wins := fun (c : Cost) => first (second c)
+def safe : Trial -> Bool := fun (t : Trial) => every [intEq (size (wrong (first t))) 0, intEq (size (wrong (second t))) 0, intEq (size (lost t)) 0]
+def dominates : Cost -> Cost -> Bool := fun (a b : Cost) => boolAnd (intLe (size (first b)) (size (first a))) (intLe (second (second a)) (second (second b)))
+def compareCost : Cost -> Cost -> Verdict := fun (c m : Cost) => boolIf (dominates c m) (prefer byCosine) (boolIf (dominates m c) (prefer model) tradeoff)
+def choose : Trial -> Trial -> Verdict := fun (c m : Trial) => boolIf (boolAnd (safe c) (safe m)) (compareCost (second c) (second m)) invalid
+def verdict : Verdict -> Text := either (fun (_ : Unit) => "invalid") (either (fun (_ : Unit) => "tradeoff") method)
+def arm : Method -> Arm := either (fun (_ : Unit) => cosine) (fun (_ : Unit) => checked)
+def errors : Method -> Review -> Wins := fun (m : Method) => ids (fun (x : Triple) => is falseRelease (arm m x))
+def cost : Method -> Reviewed -> Cost := fun (m : Method) (s : Reviewed) => pair (wins (arm m) (second s)) (pair (errors m (second s)) (reads m (first s)))
+def trial : Method -> Comparison -> Trial := fun (m : Method) (s : Comparison) => pair (cost m (first s)) (cost m (second s))
+
+def decision : Comparison -> Verdict := fun (s : Comparison) => choose (trial byCosine s) (trial model s)
+def summary : Method -> Reviewed -> Json := fun (m : Method) (r : Reviewed) => objectOf [pair "counts" (counts (totals (arm m) (second r))), pair "reads" (jsonInt (reads m (first r))), pair "correct" (listed (wins (arm m) (second r))), pair "missed" (listed (ids (fun (x : Triple) => is miss (arm m x)) (second r))), pair "wrong" (listed (errors m (second r)))]
+def report : Method -> Comparison -> Json := fun (m : Method) (s : Comparison) => objectOf [pair "one" (summary m (first s)), pair "two" (summary m (second s)), pair "gained" (listed (gained (trial m s))), pair "lost" (listed (lost (trial m s))), pair "passes" (jsonBool (safe (trial m s)))]
+def result : Comparison -> Json := fun (s : Comparison) => objectOf [pair "requests" (jsonInt (natToInt (listLen (second (first s))))), pair "cosine" (report byCosine s), pair "model" (report model s), pair "decision" (jsonText (verdict (decision s)))]
+def row : Triple -> Json := fun (x : Triple) => objectOf [pair "cosine" (detail (cosine x)), pair "model" (detail (checked x))]
+def breakdown : Comparison -> Json := fun (s : Comparison) => objectOf [pair "one" (writeRow Triple row (second (first s))), pair "two" (writeRow Triple row (second (second s)))]
+
+def rowOf : Prod Text Pairing -> Prod Text Results := fun (x : Prod Text Pairing) => pair (first x) (pair (first (first (second x))) (pair (first (second (second x))) (first (second (second x)))))
+def review : List Text -> Answers -> Snapshot -> Option Reviewed := fun (ks : List Text) (gs : Answers) (xs : Snapshot) => bind (judge ks gs (project (Prod Text Pairing) (Prod Text Results) rowOf xs)) (fun (r : Review) => some (pair xs r))
+def compareLimits : List Text -> Snapshot -> Snapshot -> Answers -> Option Comparison := fun (ks : List Text) (xs ys : Snapshot) (gs : Answers) => bind (review ks gs xs) (fun (a : Reviewed) => bind (review ks gs ys) (fun (b : Reviewed) => some (pair a b)))
+def compareFiles : List Turn -> Json -> Json -> Json -> Option Comparison := fun (ts : List Turn) (a b j : Json) => bind (snapshot ts a) (fun (xs : Snapshot) => bind (snapshot ts b) (fun (ys : Snapshot) => bind (answers ts j) (compareLimits (turnIds ts) xs ys)))
+
+-- No attachment, wording or model state reaches this boundary. Pin the
+-- three inputs committed before scoring. Replay verifies how each arose.
+def withSeal : Text -> Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (path stamp : Text) (go : Json -> Script ExitCode) => withText path (fun (s : Text) => option (fail "unsealed input {path}") go (boolIf (textEq stamp (hexEncode (sha256ToBytes (sha256 (textToBytes s))))) (jsonDecode s) none))
+def showFor : List Turn -> (Comparison -> Json) -> Json -> Json -> Json -> Script ExitCode := fun (ts : List Turn) (show : Comparison -> Json) (a b j : Json) => option (fail "incomplete review") (fun (s : Comparison) => publishJSON (show s)) (compareFiles ts a b j)
+def fresh : (Comparison -> Json) -> Script ExitCode := fun (show : Comparison -> Json) => withSeal "fresh/one.json" "d4d1a3c87df2654f10d216c62a8ccbb56f8ccaa8057bb6fd6d3afb50e8c82ebf" (fun (a : Json) => withSeal "fresh/two.json" "e2e625d7352cad9af19d9d8ffaa288c66e6ac99fb93ebdb131c66c350a3d6197" (fun (b : Json) => withSeal "fresh/expected.json" "d381463c4a63500fe5909448e92a91c780aabd3aae001c168982802a8926e32b" (showFor (schedule (second roster)) show a b)))
+def prior : (Comparison -> Json) -> Script ExitCode := fun (show : Comparison -> Json) => withJson "scan/one.json" (fun (a : Json) => withJson "scan/two.json" (fun (b : Json) => withJson "reuse/expected.json" (showFor turns show a b)))
+def priorScore : Entry := entryOf 33554432 0 (prior result) cancel
+def priorDetails : Entry := entryOf 33554432 0 (prior breakdown) cancel
+def score : Entry := entryOf 33554432 0 (fresh result) cancel
+def details : Entry := entryOf 33554432 0 (fresh breakdown) cancel

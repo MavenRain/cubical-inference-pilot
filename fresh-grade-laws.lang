@@ -1,0 +1,27 @@
+import "fresh-grade.lang"
+import "scan-route.lang" (Pass, initial, follow, model)
+import "reuse-sheet.lang" (Answers)
+import "config-bank.lang" (on, off)
+import "config-assert.lang" (reused)
+import "reuse-release.lang" (Ticket)
+import "checking.lang" (asObject)
+
+def previous : Cost := pair ["a"] (pair [] 3)
+def keep : Cost := pair ["a"] (pair [] 5)
+def gain : Cost := pair ["a", "b"] (pair [] 5)
+def cheap : Cost := pair ["a", "b"] (pair [] 4)
+def other : Cost := pair ["b", "c"] (pair [] 5)
+def unsafe : Cost := pair ["a", "b"] (pair ["c"] 5)
+def compare : Cost -> Cost -> Verdict := fun (a b : Cost) => choose (pair previous a) (pair previous b)
+def choices : Path (List Verdict) [compare keep gain, compare gain keep, compare gain cheap, compare cheap gain, compare gain gain, compare previous gain, compare gain previous] [prefer model, prefer byCosine, prefer model, prefer byCosine, prefer byCosine, tradeoff, tradeoff] := refl
+def gates : Path (List Verdict) [compare other gain, compare gain other, compare unsafe gain, compare previous unsafe, choose (pair unsafe gain) (pair previous gain), choose (pair previous gain) (pair unsafe gain)] [invalid, invalid, invalid, invalid, invalid, invalid] := refl
+
+def hit : Ticket := pair "b" (some (pair on reused))
+def early : Snapshot := [pair "u1-local" (pair (pair hit initial) (pair (pair "h" none) initial))]
+def late : Snapshot := [pair "u1-local" (pair (pair hit initial) (pair hit follow))]
+def key : Answers := [pair "u1-local" [pair "b" (some (pair on reused)), pair "a" none, pair "h" none]]
+def wrongKey : Answers := [pair "u1-local" [pair "b" (some (pair off reused)), pair "a" none, pair "h" none]]
+def outcome : List Text -> Snapshot -> Answers -> Option Verdict := fun (ks : List Text) (xs : Snapshot) (gs : Answers) => bind (compareLimits ks early xs gs) (fun (s : Comparison) => some (decision s))
+def grading : Path (List (Option Verdict)) [outcome ["u1-local"] late key, outcome ["u1-local"] late wrongKey, outcome ["j1-local"] late key, outcome ["u1-local"] [] key, outcome ["u1-local"] late []] [some (prefer byCosine), some invalid, none, none, none] := refl
+def counts : Path (List Int) [reads byCosine early, reads model early, reads byCosine late, reads model late, reads byCosine (listAppend early late), reads model (listAppend early late)] [1, 1, 1, 2, 2, 3] := refl
+def costs : Path (List (Option Pass)) [visits (asObject "[]"), visits (asObject "[1]"), visits (asObject "[1,2]"), visits (asObject "[1,2,3]"), visits jsonNull] [none, some initial, some follow, none, none] := refl
