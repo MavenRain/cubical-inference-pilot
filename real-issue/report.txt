@@ -1,0 +1,11 @@
+**Prettier 3.1.0**
+--parser angular
+
+**Input:**
+<span i18n>Updated: {minutes, plural, =0 {just now} =1 {one minute ago} other {{{minutes}} minutes ago}}</span>
+
+**Output:**
+SyntaxError
+
+**Expected behavior:**
+It should not fail when parsing templates with ICUs.

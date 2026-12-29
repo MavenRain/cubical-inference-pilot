@@ -1,0 +1,10 @@
+{
+  "name": "prettier-15650-replay",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "baseline": "npm:prettier@3.0.3",
+    "reported": "npm:prettier@3.1.0",
+    "candidate": "npm:prettier@3.2.0"
+  }
+}
