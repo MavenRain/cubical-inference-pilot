@@ -1,0 +1,41 @@
+import "cache-run.lang"
+import "cache-transfer.lang" (Regression, Schedule, input, markup)
+import "fresh-plan.lang" (r, m, shortM)
+import "fresh-preview.lang" (Cache, Rendered, Run, old, current, bypass, memoize)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (rebuilt, reused)
+
+def pairOfWorkers : Controls := pair bypass memoize
+def selection : Path (Option Controls) workers (some pairOfWorkers) := refl
+def guards : Path (List (Option Controls)) [select (pair bypass []), select (pair bypass [[], [m]]), select (pair bypass [[m]]), select (pair bypass [[m], [m, m]]), select (pair bypass [[m], [shortM]]), select (pair bypass [[m], [r]])] [none, none, none, none, none, none] := refl
+
+def emptyRun : Rendered := pair markup rebuilt
+def hit : Rendered := pair markup reused
+def warm : Cache := some (pair input markup)
+def misses : Run := pair emptyRun emptyRun
+def reuse : Run := pair emptyRun hit
+def ff : Schedule := pair off off
+def ft : Schedule := pair off on
+def tf : Schedule := pair on off
+def tt : Schedule := pair on on
+def oldTrace : Path (List Trace) [execute (old bypass) ff, execute (old bypass) ft, execute (old bypass) tf, execute (old bypass) tt] [pair reuse warm, pair misses warm, pair misses none, pair misses none] := refl
+def newTrace : Path (List Trace) [execute (current memoize) tt, execute (current memoize) tf, execute (current memoize) ft, execute (current memoize) ff] [pair reuse warm, pair misses warm, pair reuse warm, pair misses warm] := refl
+def enabled : Regression := pair ff (pair rebuilt reused)
+def switched : Regression := pair tf (pair rebuilt rebuilt)
+def source : Trial := pair enabled (pair reuse warm)
+def cold : Trial := pair switched (pair misses none)
+def altered : Run -> Trial := fun (rs : Run) => pair (pair tt (pair rebuilt reused)) (pair rs warm)
+def changed : Rendered := pair "other" rebuilt
+def rendered : Path (List Verdict) [judge source (altered reuse), judge source (altered (pair changed hit)), judge source (altered (pair emptyRun (pair "other" reused))), judge source (altered (pair hit hit)), judge source (altered misses), judge source (pair (pair tt (pair rebuilt rebuilt)) (pair reuse warm))] [pair within passes, pair within fails, pair within fails, pair within fails, pair within fails, pair within fails] := refl
+def switches : Path (List Verdict) [judge cold (pair (pair ft (pair rebuilt rebuilt)) (pair reuse warm)), judge (pair (pair ft (pair rebuilt rebuilt)) (pair misses warm)) cold] [pair beyond fails, pair beyond passes] := refl
+def retained : Path (Prod Attempt Attempt) (pair (inspect (current memoize) cold none) (inspect (current memoize) cold (some (pair ft (pair rebuilt rebuilt))))) (pair none (some (pair (pair (pair ft (pair rebuilt rebuilt)) (pair reuse warm)) (pair beyond fails)))) := refl
+def invalid : Path (List Bool) [satisfies source, satisfies cold, satisfies (pair enabled (pair misses warm)), satisfies (pair enabled (pair (pair changed hit) warm))] [true, true, false, false] := refl
+
+def trueImage : Regression := pair tt (pair rebuilt reused)
+def switchImage : Regression := pair ft (pair rebuilt rebuilt)
+def wrongImage : Attempt := some (pair (pair switchImage (pair reuse warm)) (pair beyond fails))
+def sameImage : Attempt := some (pair (pair trueImage (pair reuse warm)) (pair within passes))
+def deliberate : Path (Option Row) (evaluate pairOfWorkers (pair enabled (pair (pair (some trueImage) none) (some (pair on (pair rebuilt reused)))))) (some (pair source (pair sameImage (pair none sameImage)))) := refl
+def missing : Path (Option Row) (evaluate pairOfWorkers (pair switched (pair (pair (some switchImage) none) none))) (some (pair cold (pair wrongImage (pair none none)))) := refl
+def changedSource : Path (Option Row) (evaluate pairOfWorkers (pair (pair ff (pair rebuilt rebuilt)) (pair (pair (some trueImage) none) none))) none := refl
+def targetSwitch : Path Verdict (judge source (pair (pair tf (pair rebuilt reused)) (pair reuse warm))) (pair beyond passes) := refl
