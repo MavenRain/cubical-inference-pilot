@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define borrow-row : infer-discard-off-on-no-required-row =_{PlanResult} releasePair newOn newOff rebuilt rebuilt := refl

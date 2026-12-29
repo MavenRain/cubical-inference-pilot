@@ -1,0 +1,29 @@
+import "state-grade.lang"
+import "cache-transfer.lang" (Decision)
+import "config-bank.lang" (off, on)
+import "config-assert.lang" (rebuilt, reused)
+import "state-compose.lang" (eraseSource, eraseTarget, removeNeeded, removeUnused, store, discard, Query)
+import "state-reference.lang" (reference, Reference)
+import "state-plan.lang" (typed, plain, baseline, manifest)
+
+def target : Decision := some (pair (pair off on) (pair rebuilt reused))
+def wrongFirst : Decision := some (pair (pair on on) (pair rebuilt reused))
+def wrongLast : Decision := some (pair (pair off off) (pair rebuilt reused))
+def wrongOutput : Decision := some (pair (pair off on) (pair rebuilt rebuilt))
+def wrongStart : Decision := some (pair (pair off on) (pair reused reused))
+def classify : Path (List ResultKind) [grade target target, grade none none, grade target none, grade none target, grade target wrongFirst, grade target wrongLast, grade target wrongOutput, grade target wrongStart] [transferred, withheld, missed, incorrect, incorrect, incorrect, incorrect, incorrect] := refl
+def eligibility : Path (List Decision) [masked none target, masked (some eraseSource) target, masked (some eraseTarget) target, masked (some removeNeeded) target, masked (some removeUnused) target, masked (some removeUnused) none] [target, none, none, none, target, none] := refl
+def intended : Path (List Bool) [equal none none, equal target none, equal none target, equal target target, equal target wrongLast, equal wrongStart target] [true, false, false, true, false, false] := refl
+
+def q : Query := pair store (pair (pair on off) none)
+def r : Query := pair discard (pair (pair on off) none)
+def separated : Path (Option (Prod (Option Decision) (Option Decision))) (bind reference (fun (rs : Reference) => some (pair (key rs q) (key rs r)))) (some (pair (some none) (some wrongOutput))) := refl
+def noRow : Path (Option Decision) (key (pair [] []) q) none := refl
+def counterfeit : Path Bool (isFrozen (pair [] []) "{jsonPrint (manifest (pair [] []))}\n") false := refl
+
+def x : Row := pair (pair q (pair none (pair wrongFirst target))) target
+def y : Row := pair (pair r (pair none (pair none none))) none
+def results : Path (Prod (List ResultKind) (Prod (List ResultKind) (List ResultKind))) (pair (ratings baseline [x, y]) (pair (ratings plain [x, y]) (ratings typed [x, y]))) (pair [missed, withheld] (pair [incorrect, withheld] [transferred, withheld])) := refl
+def reportShape : Path (Prod Text Nat) (pair (jsonPrint (summary typed [x, y])) (ties [x, y])) (pair "\{\"constants\":0,\"correctHolds\":1,\"incorrectReleases\":0,\"misses\":0,\"releases\":1,\"switches\":1}" 1) := refl
+def totals : Path Text (jsonPrint (summary plain [x, y])) "\{\"constants\":0,\"correctHolds\":1,\"incorrectReleases\":1,\"misses\":0,\"releases\":1,\"switches\":0}" := refl
+def duplicates : Path (Option (Option Decision)) (bind reference (fun (rs : Reference) => some (key (pair (listAppend (first rs) (first rs)) (second rs)) q))) (some none) := refl

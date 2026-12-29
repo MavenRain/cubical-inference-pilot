@@ -1,0 +1,40 @@
+import "state-proof.lang" (inputs)
+import "state-compose.lang" (recordHash)
+import "cache-propose.lang" (evidence, unchanged)
+import "stated-verify.lang" (Fault, reason, mismatch)
+import "migration-run.lang" (Mode, modeName, defaultMode, classicMode)
+import "ticket-verify.lang" (Replay, KeepGoing, asString, rebuild, finished)
+import "ticket-observe.lang" (contains)
+import "ticket-files.lang" (fail, cancel, withText, publishJSON)
+import "checking.lang" (every, objectOf)
+
+def Stamp : Type 0 := Prod Text Text
+
+def modes : List Mode := [defaultMode, classicMode]
+def boundary : Fault := pair "wrong-boundary" (pair (pair "emptyNode" "leave (edge NewSetting test-grid newOn emptyNode (emptyNode, (refl, ((test-rebuild, cachedNode), refl))))") (pair "emptyNode" "cachedNode"))
+def guessed : Fault := pair "guess-state" (pair (pair "infer-store-off-on-no-new-state" "releasePair newOn newOff rebuilt rebuilt") (pair "pausePair" "releasePair newOn newOff rebuilt rebuilt"))
+def borrowed : Fault := pair "borrow-row" (pair (pair "infer-discard-off-on-no-required-row" "releasePair newOn newOff rebuilt rebuilt") (pair "pausePair" "releasePair newOn newOff rebuilt rebuilt"))
+def ignored : Fault := pair "ignore-event" (pair (pair "infer-store-on-off" "releasePair newOff newOn rebuilt rebuilt") (pair "pausePair" "releasePair newOff newOn rebuilt rebuilt"))
+def changed : Fault := pair "flip-destination" (pair (pair "infer-discard-on-off" "releasePair newOff newOff rebuilt rebuilt") (pair "newOn" "newOff"))
+def wrongResult : Fault := pair "change-assertion" (pair (pair "infer-store-off-off" "releasePair newOn newOn rebuilt rebuilt") (pair "reused" "rebuilt"))
+def faults : List Fault := [boundary, guessed, borrowed, ignored, changed, wrongResult]
+def conflict : Mode -> Fault -> Text -> Bool := fun (m : Mode) (f : Fault) (s : Text) => every [contains "Type Error:" s, contains (reason (mismatch m f)) s, contains "cache-state/{first f}.rzk.fail (line 3," s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (m : Mode) (f : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict m f (asString out), contains "Checking #define {first f}\n" (asString err), boolNot (contains "PANIC!" (asString err))]
+
+-- Classic can expand a full proof in a failed flag comparison. Its
+-- longest diagnostic here takes about 750 KiB. Truncation fails closed.
+def command : Mode -> Fault -> Option CmdSpec := fun (m : Mode) (f : Fault) => cmdSpec (listAppend [b"rzk", b"typecheck", b"--checker", modeName m] (listAppend inputs [textToBytes "cache-state/{first f}.rzk.fail"])) (durationOf 120000000000) 1048576 131072
+def negative : Mode -> Fault -> KeepGoing -> KeepGoing := fun (m : Mode) (f : Fault) (k : KeepGoing) (_ : Unit) => option (fail "invalid proof command") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (fun (r : ProcResult) => boolIf (finished (rejected m f) r) k (fun (_ : Unit) => fail "{asString (modeName m)} {first f}") unit)) (command m f)
+def negatives : Mode -> KeepGoing -> KeepGoing := fun (m : Mode) (k : KeepGoing) => fold (negative m) k faults
+
+def artifact : Text -> Text -> Text -> Replay := fun (file step path : Text) => pair "state-{file}.lang" (pair step "cache-state/{path}")
+def preparation : List Replay := [artifact "worker" "constants" "constants.json", artifact "record" "record" "observations.json"]
+def predictions : List Replay := [artifact "proof" "freeze" "queries.rzk", artifact "proof" "nbe" "answers.txt", artifact "proof" "classic" "answers.txt", artifact "plan" "freeze" "decisions.json"]
+def execution : List Replay := [artifact "reference" "observe" "traces.json", artifact "grade" "measure" "results.json"]
+def locked : List Stamp := [pair "fresh/attachments/j1-b.json" evidence, pair "cache-state/observations.json" recordHash, pair "cache-state/decisions.json" "4434c1b804e3c238278ae6205667694ffdabd496c2d1f6af3d679904dd0db492", pair "cache-run.lang" "9125b2e849b4ccb330b4f6e2538c7a56bd63f20561a3e656817b651f59018996", pair "cache-transfer.lang" "a0a1aaa61d4db93a0a2ab2bd61e8a44633b3c48e382441b037ff10c2f423e6ac", pair "fresh-preview.lang" "5eba6c6ab4453b02275a22b13ab69afd25edaf99a0626accca27cd73b3bd548c", pair "cache-state/PROTOCOL.md" "b8290b1a4be245377366447212f121499805984d9494d1944204b2223160b2ce", pair "state-worker.lang" "d5871d8bcce313c1f09d4300743fd5a001e2033ed4241dd76c488cb020c923af", pair "fresh-plan.lang" "7b2c9b3606e6b2bdc55622c5d47409fc742068bc1df19328a3232ef8b3465d8f", pair "fresh-roster.lang" "36e2d7f2340dc04610aedc195a9e8cbfd87bd986aefbfc079145e5da392c956c"]
+def replays : List Replay := listAppend preparation (listAppend predictions execution)
+def pin : Stamp -> KeepGoing -> KeepGoing := fun (x : Stamp) (k : KeepGoing) (_ : Unit) => withText (first x) (fun (s : Text) => boolIf (unchanged (second x) s) k (fun (_ : Unit) => fail "changed frozen file {first x}") unit)
+def receipt : Json := objectOf [pair "frozenFiles" (jsonInt (natToInt (listLen locked))), pair "replays" (jsonInt (natToInt (listLen replays))), pair "proofModes" (jsonInt (natToInt (listLen modes))), pair "falseClaimsRejected" (jsonInt (intMul (natToInt (listLen faults)) (natToInt (listLen modes))))]
+def report : KeepGoing := fun (_ : Unit) => publishJSON receipt
+def tests : KeepGoing := fold rebuild (fold rebuild (fold negatives (fold rebuild report execution) modes) predictions) preparation
+def verify : Entry := entryOf 67108864 0 (fold pin tests locked unit) cancel

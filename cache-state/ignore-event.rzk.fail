@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define ignore-event : infer-store-on-off =_{PlanResult} releasePair newOff newOn rebuilt rebuilt := refl
