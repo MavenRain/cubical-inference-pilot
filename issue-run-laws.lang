@@ -1,0 +1,12 @@
+import "issue-run.lang"
+
+def diagnostic : Text := "[error] stdin: SyntaxError: invalid data\n"
+def good : Capture := formatted "result\n"
+def bad : Capture := syntax diagnostic
+def accepted : Path (Prod (Option Capture) (Option Capture)) (pair (classify 0 "result\n" "") (classify 2 "" diagnostic)) (pair (some good) (some bad)) := refl
+def invalid : Path (List (Option Capture)) [classify 0 " " "", classify 0 "ok" "warning", classify 2 "ok" diagnostic, classify 1 "" diagnostic, classify 2 "" "missing", classify 2 "" "SyntaxError: node option"] [none, none, none, none, none, none] := refl
+def examples : Runs := pair good (pair bad good)
+def replay : Path (Prod (Option Runs) (Option Runs)) (pair (parse "fixture" (record "fixture" examples)) (parse "different" (record "fixture" examples))) (pair (some examples) none) := refl
+def identity : Path (List Text) [release baseline, release reported, release candidate] ["3.0.3", "3.1.0", "3.2.0"] := refl
+
+def rejected : Path (List (Option Capture)) [classify (intSub 0 1) "result" "", classify 2 "" "[error] config: SyntaxError: bad option", classify 2 "" "SyntaxError: invalid [error]"] [none, none, none] := refl

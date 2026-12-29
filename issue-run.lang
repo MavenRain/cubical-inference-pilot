@@ -1,0 +1,39 @@
+import "ticket-files.lang" (withText, publishJSON, cancel, fail)
+import "ticket-observe.lang" (contains)
+import "ticket-verify.lang" (attempt, exactBytes)
+import "checking.lang" (objectOf, every, fieldAt, strField)
+import "frame-route.lang" (project)
+
+-- This runner takes only the reserved HTML. It does not import the
+-- model reader, the proposal code or the plans being evaluated.
+def Package : Type 0 := Sum Unit (Sum Unit Unit)
+def baseline : Package := inl unit
+def reported : Package := inr (inl unit)
+def candidate : Package := inr (inr unit)
+def Capture : Type 0 := Sum Text Text
+def formatted : Text -> Capture := fun (s : Text) => inl s
+def syntax : Text -> Capture := fun (s : Text) => inr s
+def Runs : Type 0 := Prod Capture (Prod Capture Capture)
+def Next : Type 0 := Capture -> Script ExitCode
+
+def classify : Int -> Text -> Text -> Option Capture := fun (exit : Int) (out err : Text) => boolIf (every [intEq exit 0, boolNot (textEq (textTrim out) ""), textEq err ""]) (some (formatted out)) (boolIf (every [intEq exit 2, textEq out "", textStartsWith "[error] stdin: SyntaxError:" err]) (some (syntax err)) none)
+def result : Nat -> Bytes -> Bytes -> Option Capture := fun (n : Nat) (o e : Bytes) => bind (bytesToText o) (fun (out : Text) => bind (bytesToText e) (classify (natToInt n) out))
+def finished : ProcResult -> Option Capture := fun (r : ProcResult) => fold result (fun (_ : Nat) (_ _ : Bytes) => none) (fun (_ : FsErr) => none) (fun (_ _ : Bytes) => none) none r
+def name : Package -> Text := either (fun (_ : Unit) => "baseline") (either (fun (_ : Unit) => "reported") (fun (_ : Unit) => "candidate"))
+def release : Package -> Text := either (fun (_ : Unit) => "3.0.3") (either (fun (_ : Unit) => "3.1.0") (fun (_ : Unit) => "3.2.0"))
+def cli : Package -> List Text := fun (p : Package) => (["env", "-u", "NODE_OPTIONS", "-u", "NODE_PATH", "-u", "FORCE_COLOR", "node", "real-issue/runtime/node_modules/{name p}/bin/prettier.cjs"])
+def commandLine : Package -> List Text := fun (p : Package) => listAppend (cli p) ["--no-config", "--no-editorconfig", "--no-color", "--parser", "angular", "--print-width", "80"]
+def status : Capture -> Int := either (fun (_ : Text) => 0) (fun (_ : Text) => 2)
+def stdout : Capture -> Text := either (fun (s : Text) => s) (fun (_ : Text) => "")
+def stderr : Capture -> Text := either (fun (_ : Text) => "") (fun (s : Text) => s)
+def trial : Package -> Capture -> Json := fun (p : Package) (r : Capture) => objectOf [pair "argv" (jsonArray (project Text Json jsonText (commandLine p))), pair "version" (jsonText (release p)), pair "exit" (jsonInt (status r)), pair "stdout" (jsonText (stdout r)), pair "stderr" (jsonText (stderr r))]
+def record : Text -> Runs -> Json := fun (s : Text) (rs : Runs) => objectOf [pair "stdinSha256" (jsonText (hexEncode (sha256ToBytes (sha256 (textToBytes s))))), pair "baseline" (trial baseline (first rs)), pair "reported" (trial reported (first (second rs))), pair "candidate" (trial candidate (second (second rs)))]
+def readTrial : Json -> Option Capture := fun (j : Json) => bind (jsonAsInt (fieldAt j "exit")) (fun (n : Int) => classify n (strField j "stdout") (strField j "stderr"))
+def reconstruct : Json -> Option Runs := fun (j : Json) => bind (readTrial (fieldAt j "baseline")) (fun (a : Capture) => bind (readTrial (fieldAt j "reported")) (fun (b : Capture) => bind (readTrial (fieldAt j "candidate")) (fun (c : Capture) => some (pair a (pair b c)))))
+def parse : Text -> Json -> Option Runs := fun (s : Text) (j : Json) => bind (reconstruct j) (fun (rs : Runs) => boolIf (textEq (jsonPrint j) (jsonPrint (record s rs))) (some rs) none)
+
+def words : List Text -> List Bytes := project Text Bytes textToBytes
+def run : Package -> Text -> Next -> Script ExitCode := fun (p : Package) (s : Text) (go : Next) => option (fail "invalid command") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp (textToBytes s)) (fun (r : ProcResult) => option (fail "inconclusive CLI run for {release p}") go (finished r))) (cmdSpec (words (commandLine p)) (durationOf 30000000000) 65536 65536)
+def checked : Package -> Text -> Next -> Script ExitCode := fun (p : Package) (s : Text) (go : Next) => attempt "expected Prettier {release p}" (words (listAppend (cli p) ["--version"])) (exactBytes "{release p}\n") (fun (_ : Unit) => run p s go)
+def compare : Text -> Script ExitCode := fun (s : Text) => checked baseline s (fun (a : Capture) => checked reported s (fun (b : Capture) => checked candidate s (fun (c : Capture) => publishJSON (record s (pair a (pair b c))))))
+def observe : Entry := entryOf 4194304 0 (withText "real-issue/basic-plural-02.html" compare) cancel

@@ -1,0 +1,36 @@
+import "issue-proof.lang" (inputs)
+import "ticket-verify.lang" (KeepGoing, Replay, attempt, rebuild, accepted, asString)
+import "migration-run.lang" (Mode, defaultMode, classicMode, modeName)
+import "ticket-files.lang" (withText, fail, publishJSON, cancel)
+import "ticket-observe.lang" (contains)
+import "checking.lang" (every, objectOf)
+
+def Fault : Type 0 := Prod Text (Prod Text Text)
+def Stamp : Type 0 := Prod Text Text
+def modes : List Mode := [defaultMode, classicMode]
+
+def false1 : Fault := pair "change-input" (pair "cannot unify term\n  first-answer\nwith term\n  transfer Document nextBuild angular icuPlural differentFile exitZero\n" "cannot unify term\n  sample-6e8d889c78215f7dfc418da230a531a31e4225417579fba8ce2aecf2322b645f\nwith term\n  differentFile\n")
+def false2 : Fault := pair "change-build" (pair "cannot unify term\n  first-answer\nwith term\n  transfer Document reportedBuild angular icuPlural selected-file exitZero\n" "cannot unify term\n  nextBuild\nwith term\n  reportedBuild\n")
+def false3 : Fault := pair "change-parser" (pair "cannot unify term\n  first-answer\nwith term\n  transfer Document nextBuild html icuPlural selected-file exitZero\n" "cannot unify term\n  angular\nwith term\n  html\n")
+def false4 : Fault := pair "promise-bytes" (pair "cannot unify term\n  second-answer\nwith term\n  transfer Document nextBuild angular icuPlural selected-file sameOutput\n" "cannot unify term\n  withhold\nwith term\n  transfer Document nextBuild angular icuPlural selected-file\n")
+def false5 : Fault := pair "wrong-origin" (pair "cannot unify term\n  propose Document archived (reportedBuild, π₂ (start exitZero))\nwith term\n  transfer Document nextBuild angular icuPlural selected-file exitZero\n" "cannot unify term\n  withhold\nwith term\n  transfer Document nextBuild angular icuPlural selected-file\n")
+def false6 : Fault := pair "swap-fields" (pair "cannot unify expected type\n  Columns Document observation\nwith actual type\n  Intent\nfor term\n  accept\n" "cannot unify expected type\n  Observed\nwith actual type\n  Intent\nfor term\n  accept\n")
+def faults : List Fault := [false1, false2, false3, false4, false5, false6]
+def expectedReason : Mode -> Fault -> Text := either (fun (_ : Unit) (f : Fault) => first (second f)) (fun (_ : Unit) (f : Fault) => second (second f))
+def conflict : Mode -> Fault -> Text -> Bool := fun (m : Mode) (f : Fault) (s : Text) => every [contains "Type Error:" s, contains (expectedReason m f) s, contains "real-issue/{first f}.rzk.fail (line 3," s, boolNot (contains "PANIC!" s)]
+def rejected : Mode -> Fault -> Nat -> Bytes -> Bytes -> Bool := fun (m : Mode) (f : Fault) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 1, conflict m f (asString out), contains "Checking #define {first f}\n" (asString err), boolNot (contains "PANIC!" (asString err))]
+def proof : Mode -> List Bytes := fun (m : Mode) => listAppend [b"rzk", b"typecheck", b"--checker", modeName m] (listAppend inputs [b"real-issue/witness.rzk"])
+def refute : Mode -> Fault -> KeepGoing -> KeepGoing := fun (m : Mode) (f : Fault) (k : KeepGoing) (_ : Unit) => attempt "{asString (modeName m)} {first f}" (listAppend (proof m) [textToBytes "real-issue/{first f}.rzk.fail"]) (rejected m f) k
+def check : Mode -> KeepGoing -> KeepGoing := fun (m : Mode) (k : KeepGoing) (_ : Unit) => attempt "witness {asString (modeName m)}" (proof m) accepted (fold (refute m) k faults)
+
+def locked : List Stamp := [pair "real-issue/PROTOCOL.md" "d64cd7400d655bfb29487a9534f1b9922730464ae71c84e40c73245b1e5b92d2", pair "real-issue/report.txt" "179032c63078940856409aa592bf2d73de3efadd288a72eedd3500c9540be9b3", pair "real-issue/provenance.json" "65bb730794a1c76aef839df16b7252657fa52bd59913a8fb359fe8793a95f018", pair "real-issue/request.json" "706560401eebff4bbfaed9deb11896acc2bd019df270720eab3618a778559113", pair "real-issue/reply.json" "4c7e612f8faa2119ebd33781f5e42f879cdc9727055be88b265bf1e3664e5cc6", pair "real-issue/runtime/package-lock.json" "2fbdee1cace3d46633cb2f4abbfa9c564af6774fc950a67e7fc184c4de2041d3", pair "real-issue/runtime/package.json" "14f900f14c65397e67d006882688735df6badccebbecaf9825e7dd3fa5e94d9e", pair "real-issue/reading.json" "dd3128d916acbbca40d9997c71ef97ed25dcf32284d0def92a43657ef7e5671b", pair "real-issue/transfer.rzk" "5e0728237129c5507ca533530a3a7354630b44e7717de3d049782ff723ff746b", pair "issue-reading.lang" "369af0b42b8e69af0dde4d60add41306d285ff8b78ab2b885e36e9632a5fa8f2", pair "issue-transfer.lang" "8fc7e069a30722f5ca5686674fed7e8922fc85ee8dfcd969999fa81fa2996eda", pair "issue-proof.lang" "e410b8a2963a6a92c0b16def36a88039f32020b2b32b9f9f5b349bdb736e4721", pair "real-issue/basic-plural-02.html" "6e8d889c78215f7dfc418da230a531a31e4225417579fba8ce2aecf2322b645f", pair "real-issue/answers.json" "f64453c7ca93f4195e21aed16042d312b484d6c87e58d5c6cd2c8034462038d5", pair "real-issue/upstream/spec.txt" "c27506c375740d709c64a61828977e07e6a635e35aa40faa190b2eda5d3ef3ef", pair "real-issue/upstream/expected.snap" "a1b40ed4fa4d932e461a592f7b7930b2fca01e4065504e669aae50f34e2b5962", pair "real-issue/upstream/LICENSE" "b0f2417199889f1c0d28ec4e0244eacf1a15de5819d61f641dd7d8f45153ac9c", pair "real-issue/runs.json" "6b8983dfd760183439935dfecca0a8f37392f73f649fb8ed06a3667f16cf843b", pair "issue-run.lang" "1fd5fc8a17234a298a14a9b90a19248412617e8c7763d089b133deb31febf1f7"]
+def pin : Stamp -> KeepGoing -> KeepGoing := fun (x : Stamp) (k : KeepGoing) (_ : Unit) => withText (first x) (fun (s : Text) => boolIf (textEq (second x) (hexEncode (sha256ToBytes (sha256 (textToBytes s))))) k (fun (_ : Unit) => fail "changed frozen file {first x}") unit)
+def artifact : Text -> Text -> Text -> Replay := fun (f name target : Text) => pair "issue-{f}.lang" (pair name "real-issue/{target}")
+def plans : List Replay := [artifact "reading" "freeze" "reading.json", artifact "proof" "save" "reading.rzk", artifact "transfer" "source" "source.json", artifact "transfer" "propose" "ordinary.json", artifact "proof" "freeze" "requests.rzk", artifact "proof" "nbe" "normal-forms.txt", artifact "proof" "classic" "normal-forms.txt", artifact "proof" "compare" "answers.json"]
+def execution : Replay := artifact "run" "observe" "runs.json"
+def scores : Replay := artifact "grade" "measure" "results.json"
+def receipt : Bool -> Json := fun (run : Bool) => objectOf [pair "frozenFiles" (jsonInt (natToInt (listLen locked))), pair "proofModes" (jsonInt (natToInt (listLen modes))), pair "falseClaimsRejected" (jsonInt (intMul (natToInt (listLen faults)) (natToInt (listLen modes)))), pair "predictionSteps" (jsonInt (natToInt (listLen plans))), pair "scoresReproduced" (jsonBool true), pair "liveReleases" (jsonInt (boolIf run 3 0))]
+def finish : Bool -> KeepGoing := fun (run : Bool) => rebuild scores (fun (_ : Unit) => publishJSON (receipt run))
+def replay : Bool -> Script ExitCode := fun (run : Bool) => fold pin (fold rebuild (fold check (boolIf run (rebuild execution (finish run)) (finish run)) modes) plans) locked unit
+def verify : Entry := entryOf 16777216 0 (replay false) cancel
+def live : Entry := entryOf 16777216 0 (replay true) cancel

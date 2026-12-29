@@ -1,0 +1,44 @@
+import "issue-run.lang" (Runs, Capture, status, stdout, parse)
+import "ticket-files.lang" (withText, withJson, publishJSON, fieldsOnly, fail, cancel)
+import "ticket-schema.lang" (element)
+import "checking.lang" (every, objectOf, fieldAt)
+
+-- These are the separators in the selected upstream Jest snapshot.
+-- The file and expected output retain their own final line feeds.
+def harness : Text := "run_spec(import.meta, [\"angular\"]);\n"
+def heading : Text := "exports[`basic-plural-02.html format 1`] = `\n====================================options=====================================\nparsers: [\"angular\"]\nprintWidth: 80\n                                                                                | printWidth\n=====================================input======================================\n"
+def divider : Text := "\n=====================================output=====================================\n"
+def trailer : Text := "\n================================================================================\n`;\n"
+def Rate : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def correctTransfer : Rate := inl (inl unit)
+def correctHold : Rate := inl (inr unit)
+def miss : Rate := inr (inl unit)
+def incorrect : Rate := inr (inr unit)
+def Marks : Type 0 := Prod Rate Rate
+
+def extract : Text -> Text -> Text := fun (s full : Text) => element (textSplit trailer (element (textSplit "{heading}{s}{divider}" full) 1)) 0
+def exact : Text -> Text -> Text -> Text -> Option Text := fun (spec s full out : Text) => boolIf (every [textEq spec harness, boolNot (textEq (textTrim out) ""), textEq full "{heading}{s}{divider}{out}{trailer}"]) (some out) none
+def expected : Text -> Text -> Text -> Option Text := fun (spec s full : Text) => exact spec s full (extract s full)
+def success : Capture -> Bool := fun (r : Capture) => intEq (status r) 0
+def both : Runs -> Bool := fun (r : Runs) => boolAnd (success (first r)) (success (second (second r)))
+def confirmed : Text -> Runs -> Bool := fun (out : Text) (r : Runs) => boolAnd (both r) (textEq out (stdout (second (second r))))
+def sameBytes : Runs -> Option Bool := fun (r : Runs) => boolIf (both r) (some (textEq (stdout (first r)) (stdout (second (second r))))) none
+
+-- The reference is fixed by the study protocol and the upstream test.
+-- Never obtain the expected parser, version, input or check from a plan.
+def hash : Text -> Text := fun (s : Text) => hexEncode (sha256ToBytes (sha256 (textToBytes s)))
+def target : Text -> Json := fun (s : Text) => objectOf [pair "version" (jsonText "3.2.0"), pair "parser" (jsonText "angular"), pair "feature" (jsonText "icuPlural"), pair "sha256" (jsonText (hash s)), pair "check" (jsonText "exitZero")]
+def held : Json -> Bool := fun (j : Json) => textEq (jsonPrint j) "null"
+def rate : Json -> Json -> Rate := fun (want got : Json) => boolIf (held got) (boolIf (held want) correctHold miss) (boolIf (textEq (jsonPrint want) (jsonPrint got)) correctTransfer incorrect)
+def score : Json -> Json -> Option Marks := fun (want j : Json) => boolIf (fieldsOnly ["exitZero", "sameOutput"] j) (some (pair (rate want (fieldAt j "exitZero")) (rate jsonNull (fieldAt j "sameOutput")))) none
+def right : Rate -> Bool := either (fun (_ : Sum Unit Unit) => true) (fun (_ : Sum Unit Unit) => false)
+def wrongRelease : Rate -> Bool := either (fun (_ : Sum Unit Unit) => false) (either (fun (_ : Unit) => false) (fun (_ : Unit) => true))
+def passes : Bool -> Marks -> Bool := fun (verified : Bool) (m : Marks) => every [verified, right (first m), right (second m)]
+def mark : Rate -> Text := either (either (fun (_ : Unit) => "correctTransfer") (fun (_ : Unit) => "correctHold")) (either (fun (_ : Unit) => "miss") (fun (_ : Unit) => "incorrectRelease"))
+def prevented : Rate -> Rate -> Bool := fun (a b : Rate) => boolAnd (wrongRelease a) (right b)
+def summary : Bool -> Marks -> Json := fun (verified : Bool) (m : Marks) => objectOf [pair "exitZero" (jsonText (mark (first m))), pair "sameOutput" (jsonText (mark (second m))), pair "passed" (jsonBool (passes verified m))]
+def evidence : Text -> Runs -> Json := fun (s : Text) (r : Runs) => objectOf [pair "baselineAccepted" (jsonBool (success (first r))), pair "reportedSyntaxError" (jsonBool (boolNot (success (first (second r))))), pair "candidateAccepted" (jsonBool (success (second (second r)))), pair "expectedSha256" (jsonText (hash s)), pair "candidateSha256" (jsonText (hash (stdout (second (second r))))), pair "candidateMatchesSnapshot" (jsonBool (textEq s (stdout (second (second r))))), pair "sameSuccessfulBytes" (option jsonNull jsonBool (sameBytes r))]
+def report : Text -> Runs -> Json -> Marks -> Marks -> Json := fun (s : Text) (r : Runs) (j : Json) (a b : Marks) => objectOf [pair "evidence" (evidence s r), pair "ordinary" (summary (confirmed s r) a), pair "typed" (summary (confirmed s r) b), pair "agree" (jsonBool (textEq (jsonPrint (fieldAt j "ordinary")) (jsonPrint (fieldAt j "typed")))), pair "wrongReleasePrevented" (jsonBool (boolOr (prevented (first a) (first b)) (prevented (second a) (second b))))]
+def evaluate : Text -> Text -> Runs -> Json -> Option Json := fun (input s : Text) (r : Runs) (j : Json) => boolIf (fieldsOnly ["ordinary", "typed"] j) (bind (score (target input) (fieldAt j "ordinary")) (fun (a : Marks) => bind (score (target input) (fieldAt j "typed")) (fun (b : Marks) => some (report s r j a b)))) none
+def assess : Text -> Text -> Text -> Json -> Json -> Script ExitCode := fun (input spec snap : Text) (runs plan : Json) => option (fail "mismatched snapshot, run or answer") publishJSON (bind (expected spec input snap) (fun (s : Text) => bind (parse input runs) (fun (r : Runs) => evaluate input s r plan)))
+def measure : Entry := entryOf 1048576 0 (withText "real-issue/basic-plural-02.html" (fun (s : Text) => withText "real-issue/upstream/spec.txt" (fun (h : Text) => withText "real-issue/upstream/expected.snap" (fun (snap : Text) => withJson "real-issue/runs.json" (fun (rs : Json) => withJson "real-issue/answers.json" (assess s h snap rs)))))) cancel

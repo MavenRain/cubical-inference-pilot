@@ -1,0 +1,14 @@
+#lang rzk-1
+
+-- After the prediction freeze, audit what this saved view does even
+-- to a future payload whose type was unavailable to the reader.
+#define preserves-request (X : U) (x : Invocation X) :
+  first (recover X archived x) =_{Invocation X} x := refl
+
+#define selected-file : Document := first (second (second (second (start exitZero))))
+#define transferred : first-answer =_{Choice Document}
+  transfer Document nextBuild angular icuPlural selected-file exitZero := refl
+#define no-exact-output : second-answer =_{Choice Document} withhold Document := refl
+#define reported-is-not-source :
+  propose Document archived (reportedBuild , second (start exitZero))
+    =_{Choice Document} withhold Document := refl

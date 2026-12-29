@@ -1,0 +1,15 @@
+import "issue-grade.lang"
+import "issue-run.lang" (Runs, formatted, syntax)
+import "checking.lang" (objectOf)
+
+def sample : Text := "x\n"
+def output : Text := "a\n\nb\n"
+def snap : Text := "{heading}{sample}{divider}{output}{trailer}"
+def observed : Path (List (Option Text)) [expected harness sample snap, expected harness "x" snap, expected "other" sample snap, expected harness sample "{snap}x", expected harness sample "{heading}{sample}{divider}{trailer}"] [some output, none, none, none, none] := refl
+def archive : Runs := pair (formatted "original") (pair (syntax "error") (formatted output))
+def strict : Path (List Bool) [confirmed output archive, confirmed "a\n\nb" archive, confirmed output (pair (syntax "error") (second archive)), confirmed output (pair (first archive) (pair (first (second archive)) (syntax "error")))] [true, false, false, false] := refl
+def different : Path (List (Option Bool)) [sameBytes archive, sameBytes (pair (formatted output) (second archive)), sameBytes (pair (syntax "failure") (second archive))] [some false, some true, none] := refl
+def wanted : Json := target sample
+def pairOf : Json -> Json -> Json := fun (a b : Json) => objectOf [pair "exitZero" a, pair "sameOutput" b]
+def scores : Path (List (Option Marks)) [score wanted (pairOf wanted jsonNull), score wanted (pairOf jsonNull jsonNull), score wanted (pairOf (target "y") wanted), score wanted (objectOf [pair "exitZero" wanted])] [some (pair correctTransfer correctHold), some (pair miss correctHold), some (pair incorrect incorrect), none] := refl
+def decisive : Path (List Bool) [passes true (pair correctTransfer correctHold), passes false (pair correctTransfer correctHold), passes true (pair miss correctHold), passes true (pair correctTransfer incorrect)] [true, false, false, false] := refl
