@@ -1,10 +1,15 @@
 import "fresh-vectors.lang"
-import "bench-sim.lang" (Shape)
-import "contrast-cosine.lang" (sealFor)
-import "hybrid-vectors.lang" (digest)
+import "checking.lang" (asObject)
 
 def sent : Bytes := b"ordered sixteen"
 def vectors : Bytes := b"coordinates"
 def stamp : Json := sealFor sent vectors
 def expected : Text := digest sent
 def attached : Path (List (Option Shape)) [bindTo expected sent vectors stamp, bindTo "different" sent vectors stamp, bindTo expected sent b"changed" stamp, bindTo expected b"other" vectors (sealFor b"other" vectors), bindTo expected sent vectors jsonNull] [some (pair 8 8), none, none, none, none] := refl
+
+def unitBlock : Json := asObject "[[41,-21]]"
+def valid : Json := asObject "[[[41,-21]]]"
+def testBlock : Json -> Option Json := matrixFor ["a", "b"] ["q"]
+def decoded : Path (List (Option Json)) [testBlock valid, testBlock unitBlock, testBlock (asObject "[[[1,2]],[[3,4]]]"), testBlock (asObject "[[[1]]]"), testBlock (asObject "[[[1,1000000001]]]"), testBlock (asObject "[[[1,2],[3,4]]]"), testBlock jsonNull] [some unitBlock, none, none, none, none, none, none] := refl
+def quote : Path Bytes (scoreQuery 768 [pair 2 1] "don't" "body") b"WITH input(payload, sizes, width) AS (SELECT 'don''t', '[[2,1]]', 768),\nbody\n" := refl
+def command : Path (List (Option Json)) [sqlReply (procExited 0 b"[[[41,-21]]]\n" b""), sqlReply (procExited 1 b"[[[41,-21]]]\n" b""), sqlReply (procExited 0 b"[[[41,-21]]]\n" b"warning"), sqlReply (procExited 0 b"?" b""), sqlReply (procTimedOut b"[[[41,-21]]]" b""), sqlReply procOver] [some valid, none, none, none, none, none] := refl
