@@ -1,0 +1,18 @@
+import "fresh-inspect.lang"
+import "fresh-roster.lang" (upgrade)
+import "reuse-sheet.lang" (Turn, local)
+import "scan-route.lang" (Task, Tasks, cosine, model, initial, follow, start)
+import "scan-order.lang" (Order, encode)
+import "config-assert.lang" (reused)
+import "config-bank.lang" (on)
+import "checking.lang" (objectOf, asObject)
+
+def t : Turn := pair (upgrade (fun (s : Text) => s) (pair "j4" (pair "g" (pair "d" "e")))) local
+def a : Order := pair "d" (pair "e" "g")
+def b : Order := pair "g" (pair "d" "e")
+def x : Task := pair (pair t (pair on reused)) (pair cosine a)
+def y : Task := pair (pair t (pair on reused)) (pair model b)
+def q : Json := asObject "\{\"j4-local\":\{\"flag\":true,\"expect\":\"reused\"}}"
+def os : Json := objectOf [pair "j4-local" (encode (pair a b))]
+def inputs : Path (List (Option Tasks)) [tasks [t] q os, tasks [t] q jsonNull, tasks [t] jsonNull os, tasks [t] q (objectOf [pair "j4-local" (encode (pair a (pair "a" (pair "d" "e"))))])] [some [x, y], none, none, none] := refl
+def visits : Path (List (List Text)) [filesFor (start [x, y, x]), filesFor [pair follow x, pair follow y], filesFor []] [["fresh/attachments/j4-d.json", "fresh/attachments/j4-g.json", "fresh/attachments/j4-d.json"], ["fresh/attachments/j4-e.json", "fresh/attachments/j4-d.json"], []] := refl
