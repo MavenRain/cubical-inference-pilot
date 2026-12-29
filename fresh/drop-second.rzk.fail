@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define drop-second : bounded ticket-c ticket-f inspect-j3-remote-cosine-first-c inspect-j3-remote-cosine-second-f =_{Receipt} atFirst ticket-c (held (Current Expect)) := refl

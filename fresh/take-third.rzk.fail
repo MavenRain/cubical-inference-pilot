@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define take-third : bounded ticket-b ticket-c inspect-j2-remote-model-first-b inspect-j2-remote-model-second-c =_{Receipt} atSecond ticket-b ticket-e (held (Current Expect)) := refl
