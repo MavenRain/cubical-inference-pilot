@@ -1,0 +1,21 @@
+#lang rzk-1
+
+-- The sealed reading has no target. No future input may acquire one.
+#define held-on-this-file : event-answer =_{Choice Frame Document} withhold Frame Document := refl
+#define bytes-held : wording-answer =_{Choice Frame Document} withhold Frame Document := refl
+#define no-arbitrary-release (F X : U) (f : F) (x : X) (c : Claim) :
+  propose F X recorded-map (trial F X recorded-map f x c)
+    =_{Choice F X} withhold F X := refl
+
+-- A structural test only. otherNew is an abstract key and cannot be
+-- decoded as a CLI option from this study's missing correspondence.
+#define old-key : OldKey := first (first recorded-map)
+#define fixed : Payload Frame Document := second (second (start warningOnly))
+#define command-id : Frame := first fixed
+#define attachment : Document := first (second fixed)
+#define original : Stable Frame Document := (second (first recorded-map) , fixed)
+#define crossing : Crossing Frame Document old-key otherNew original original :=
+  carry Frame Document old-key otherNew original
+#define left-key : second (crossing 0_I) 0_I =_{OldKey} old-key := refl
+#define right-event : endpoint-choice Frame Document (crossing 1_I)
+  =_{Choice Frame Document} send Frame Document otherNew level-warn command-id attachment warningOnly := refl

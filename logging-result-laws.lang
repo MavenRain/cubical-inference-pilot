@@ -1,0 +1,17 @@
+import "logging-result.lang"
+import "logging-case.lang" (source, file, Input)
+import "logging-grade.lang" (expectedPlan)
+import "checking.lang" (objectOf)
+
+def proposed : Path (Prod Accuracy Accuracy) (pair (accuracy "--mode" (pair (first source) (pair "--mode" "log"))) (accuracy "--mode" (pair (first source) (pair "--mode" "warn")))) (pair (pair true (pair true false)) (pair true (pair true true))) := refl
+def absent : Path Json (sameExecutions (objectOf [])) jsonNull := refl
+def run : Text -> Json := fun (s : Text) => objectOf [pair "exit" (jsonInt 2), pair "stdout" (jsonText ""), pair "stderr" (jsonText s)]
+def upstream : Path (List Bool) [regression (run "[warn] option\n[error] parse"), regression (run "[warn] only"), regression (run "[error] only"), regression jsonNull] [true, false, false, false] := refl
+def agreement : Path Json (sameExecutions (objectOf [pair "ordinary" (run "a"), pair "checked" (run "b")])) (jsonBool false) := refl
+
+def asymmetric : Path (Prod Json Json) (pair (sameExecutions (objectOf [pair "ordinary" (run "a")])) (sameExecutions (objectOf [pair "checked" (run "b")]))) (pair jsonNull jsonNull) := refl
+def row : Input := pair "cmd" "input"
+def decision : Json := objectOf [pair "warningOnly" (expectedPlan row "--mode"), pair "sameBytes" jsonNull]
+def success : Json := objectOf [pair "exit" (jsonInt 1), pair "stdout" (jsonText ""), pair "stderr" (jsonText "[warn] {file}\n")]
+def plans : Json := objectOf [pair "ordinary" decision, pair "checked" decision]
+def distinct : Path (List Bool) [extra row "--mode" plans (objectOf [pair "checked" success]), extra row "--mode" plans (objectOf [pair "ordinary" success, pair "checked" success]), extra row "--mode" plans (objectOf [pair "ordinary" success]), extra row "--mode" plans (objectOf [])] [true, false, false, false] := refl

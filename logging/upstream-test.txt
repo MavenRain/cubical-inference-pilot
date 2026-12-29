@@ -1,0 +1,3 @@
+test("show errors and warnings with --log-level warn", async () => {
+  await runPrettierWithLogLevel("warn", ["[error]", "[warn]"]);
+});

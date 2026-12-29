@@ -1,0 +1,17 @@
+import "logging-docs.lang" (strings)
+import "logging-case.lang" (source, level, invocation, file, warnings, same)
+import "ticket-files.lang" (withText, fail, cancel, publishJSON)
+import "ticket-observe.lang" (contains)
+import "ticket-schema.lang" (element)
+import "checking.lang" (every, objectOf)
+
+def Excerpts : Type 0 := Prod Text (Prod Text (Prod Text Text))
+def example : List Text := ["--unknown-option", "--parser", "unknown-parser", "not-found.js"]
+
+def fixture : Text -> Text := fun (k : Text) => "\"{k}\",\n    logLevel,\n    \"--unknown-option\",\n    \"--parser\",\n    \"unknown-parser\",\n    \"not-found.js\","
+def corroborate : Text -> Excerpts -> Bool := fun (k : Text) (e : Excerpts) => every [textStartsWith "--" k, textStartsWith "#### Change `{first source}` to `{k}`" (first e), contains "runPrettierWithLogLevel(\"{level (second source)}\", [\"[error]\", \"[warn]\"])" (first (second e)), contains (fixture k) (first (second (second e))), contains "expect(result.status).toBe(2)" (first (second (second e))), contains "expect(stderr).toMatch(pattern)" (first (second (second e))), contains "Invalid {k} value." (second (second (second e))), contains "\"warn\"" (second (second (second e)))]
+def readKey : Excerpts -> Option Text := fun (e : Excerpts) => bind (listGet (textSplit "`" (first e)) 3) (fun (k : Text) => boolIf (corroborate k e) (some k) none)
+def openTest : (Text -> Script ExitCode) -> Script ExitCode := fun (go : Text -> Script ExitCode) => withText "logging/upstream-notice.txt" (fun (a : Text) => withText "logging/upstream-test.txt" (fun (b : Text) => withText "logging/upstream-helper.txt" (fun (c : Text) => withText "logging/upstream-snapshot.txt" (fun (d : Text) => option (fail "upstream notice, regression or snapshot") go (readKey (pair a (pair b (pair c d))))))))
+def exampleArgs : Text -> List Text := fun (k : Text) => cons k (cons (level (second source)) example)
+def control : Text -> Json := fun (k : Text) => objectOf [pair "key" (jsonText k), pair "value" (jsonText (level (second source))), pair "argv" (strings (invocation (some (pair k warnings)) file)), pair "upstreamArgs" (strings (exampleArgs k)), pair "upstreamExit" (jsonInt 2), pair "upstreamStderrIncludes" (strings ["[error]", "[warn]"])]
+def extract : Entry := entryOf 524288 0 (openTest (fun (k : Text) => publishJSON (control k))) cancel

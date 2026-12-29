@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define invented-scope : joint warningChannel warningChannel sameBytes =_{Permission} allowed := refl

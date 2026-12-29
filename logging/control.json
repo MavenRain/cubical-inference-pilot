@@ -1,0 +1,1 @@
+{"argv":["prettier","--no-config","--no-editorconfig","--no-color","--check","--log-level","warn","logging/fixture.json"],"key":"--log-level","upstreamArgs":["--log-level","warn","--unknown-option","--parser","unknown-parser","not-found.js"],"upstreamExit":2,"upstreamStderrIncludes":["[error]","[warn]"],"value":"warn"}
