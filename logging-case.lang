@@ -1,0 +1,63 @@
+import "logging-docs.lang" (before, after, digest, Digest, strings)
+import "ticket-files.lang" (withText, withJson, cancel, publishJSON, fail)
+import "checking.lang" (every, strField, fieldAt, objectOf)
+
+def Level : Type 0 := Sum Unit (Sum (Sum Unit Unit) (Sum Unit Unit))
+def warnings : Level := inl unit
+def errors : Level := inr (inl (inl unit))
+def normal : Level := inr (inl (inr unit))
+def debug : Level := inr (inr (inl unit))
+def silent : Level := inr (inr (inr unit))
+def Setting : Type 0 := Prod Text Level
+def source : Setting := pair "--loglevel" warnings
+def Scope : Type 0 := Sum Unit Unit
+def events : Scope := inl unit
+def verbatim : Scope := inr unit
+def Destination : Type 0 := Prod Text Scope
+def Reading : Type 0 := Prod (Prod Setting Scope) (Option Destination)
+def Claim : Type 0 := Sum Unit Unit
+def channel : Claim := inl unit
+def wording : Claim := inr unit
+def FrameId : Type 0 := Digest
+def FileId : Type 0 := Digest
+def Input : Type 0 := Prod FrameId FileId
+def Request : Type 0 := Prod Input Claim
+-- A released command with no setting is different from withholding it.
+def Plan : Type 0 := Prod (Option Setting) Request
+def Decision : Type 0 := Option Plan
+def Answers : Type 0 := Prod Decision Decision
+def Work : Type 0 := Prod Reading Input
+def file : Text := "logging/fixture.json"
+
+def same : Json -> Json -> Bool := fun (x y : Json) => textEq (jsonPrint x) (jsonPrint y)
+def level : Level -> Text := either (fun (_ : Unit) => "warn") (either (either (fun (_ : Unit) => "error") (fun (_ : Unit) => "log")) (either (fun (_ : Unit) => "debug") (fun (_ : Unit) => "silent")))
+def promise : Scope -> Text := either (fun (_ : Unit) => "warningChannel") (fun (_ : Unit) => "exactWording")
+def goal : Claim -> Text := either (fun (_ : Unit) => "warningOnly") (fun (_ : Unit) => "sameBytes")
+def permits : Scope -> Claim -> Bool := fun (s : Scope) => either (fun (_ : Unit) => true) (fun (_ : Unit) => either (fun (_ : Unit) => false) (fun (_ : Unit) => true) s)
+def flags : Option Setting -> List Text := option nil (fun (x : Setting) => cons (first x) (cons (level (second x)) nil))
+def common : List Text := ["--no-config", "--no-editorconfig", "--no-color", "--check"]
+def invocation : Option Setting -> Text -> List Text := fun (v : Option Setting) (f : Text) => cons "prettier" (listAppend common (listAppend (flags v) (cons f nil)))
+def frame : FrameId := digest (jsonPrint (strings (cons before (cons after (invocation none file)))))
+def attach : Text -> Input := fun (s : Text) => pair frame (digest s)
+def original : Reading -> Setting := fun (r : Reading) => first (first r)
+def asSetting : Reading -> Destination -> Setting := fun (r : Reading) (d : Destination) => pair (first d) (second (original r))
+def endpoint : Text -> Setting -> Scope -> Json := fun (v : Text) (x : Setting) (s : Scope) => objectOf [pair "release" (jsonText v), pair "citation" (jsonText (first x)), pair "value" (jsonText (level (second x))), pair "supports" (jsonText (promise s))]
+def save : Reading -> Json := fun (r : Reading) => objectOf [pair "source" (endpoint before (original r) (second (first r))), pair "destination" (option jsonNull (fun (d : Destination) => endpoint after (asSetting r d) (second d)) (second r))]
+-- Only event-level support is present in these manuals. Never accept
+-- a byte contract fabricated by editing the serialized reading.
+def restoreTarget : Json -> Option Destination := fun (j : Json) => boolIf (textStartsWith "--" (strField j "citation")) (some (pair (strField j "citation") events)) none
+def restore : Json -> Option Reading := fun (j : Json) => bind (some (pair (pair source events) (restoreTarget (fieldAt j "destination")))) (fun (r : Reading) => boolIf (same j (save r)) (some r) none)
+
+def decide : Scope -> Scope -> Option Setting -> Input -> Claim -> Decision := fun (a b : Scope) (v : Option Setting) (x : Input) (g : Claim) => boolIf (boolAnd (permits a g) (permits b g)) (some (pair v (pair x g))) none
+def both : (Claim -> Decision) -> Answers := fun (f : Claim -> Decision) => pair (f channel) (f wording)
+def control : Work -> Option Setting -> Answers := fun (w : Work) (v : Option Setting) => both (decide (second (first (first w))) (second (first (first w))) v (second w))
+def copyPlan : Work -> Answers := fun (w : Work) => control w (some (original (first w)))
+def omit : Work -> Answers := fun (w : Work) => control w none
+def ordinary : Work -> Answers := fun (w : Work) => option (pair none none) (fun (d : Destination) => both (decide (second (first (first w))) (second d) (some (asSetting (first w) d)) (second w))) (second (first w))
+def describe : Text -> Plan -> Json := fun (v : Text) (p : Plan) => objectOf [pair "release" (jsonText v), pair "argv" (strings (invocation (first p) file)), pair "frameSha256" (jsonText (first (first (second p)))), pair "inputSha256" (jsonText (second (first (second p)))), pair "assertion" (jsonText (goal (second (second p))))]
+def decision : Decision -> Json := option jsonNull (describe after)
+def results : Answers -> Json := fun (a : Answers) => objectOf [pair (goal channel) (decision (first a)), pair (goal wording) (decision (second a))]
+def commands : Work -> List (Prod Text Json) := fun (w : Work) => ([pair "source" (describe before (pair (some (original (first w))) (pair (second w) channel))), pair "copy" (results (copyPlan w)), pair "omit" (results (omit w)), pair "ordinary" (results (ordinary w))])
+def withReading : (Reading -> Script ExitCode) -> Script ExitCode := fun (go : Reading -> Script ExitCode) => withJson "logging/mapping.json" (fun (j : Json) => option (fail "invalid frozen correspondence") go (restore j))
+def withWork : (Work -> Script ExitCode) -> Script ExitCode := fun (go : Work -> Script ExitCode) => withReading (fun (r : Reading) => withText file (fun (s : Text) => go (pair r (attach s))))
+def freeze : Entry := entryOf 524288 0 (withWork (fun (w : Work) => publishJSON (objectOf (commands w)))) cancel

@@ -1,0 +1,18 @@
+import "logging-case.lang"
+
+def binding : Reading := pair (pair source events) (some (pair "--topic" events))
+def held : Reading := pair (pair source events) none
+def row : Input := pair "fixed" "file"
+def sample : Work := pair binding row
+def plan : Option Setting -> Claim -> Decision := fun (s : Option Setting) (c : Claim) => some (pair s (pair row c))
+def setting : Setting := pair "--topic" warnings
+def controls : Path (Prod Answers Answers) (pair (copyPlan sample) (omit sample)) (pair (pair (plan (some source) channel) none) (pair (plan none channel) none)) := refl
+def carry : Path Answers (ordinary sample) (pair (plan (some setting) channel) none) := refl
+def noGuess : Path Answers (ordinary (pair held row)) (pair none none) := refl
+def scope : Path (Prod Answers Answers) (pair (ordinary (pair (pair (pair source verbatim) (some (pair "--topic" events))) row)) (ordinary (pair (pair (pair source events) (some (pair "--topic" verbatim))) row))) (pair (pair (plan (some setting) channel) none) (pair (plan (some setting) channel) none)) := refl
+def stronger : Path Answers (ordinary (pair (pair (pair source verbatim) (some (pair "--topic" verbatim))) row)) (pair (plan (some setting) channel) (plan (some setting) wording)) := refl
+def omitted : Path (List Text) (invocation none "input.txt") ["prettier", "--no-config", "--no-editorconfig", "--no-color", "--check", "input.txt"] := refl
+def preserved : Path (List Text) (invocation (some setting) "input.txt") ["prettier", "--no-config", "--no-editorconfig", "--no-color", "--check", "--topic", "warn", "input.txt"] := refl
+def roundTrip : Path (Prod (Option Reading) (Option Reading)) (pair (restore (save binding)) (restore (save held))) (pair (some binding) (some held)) := refl
+def otherLevel : Path (Option Reading) (restore (save (pair (pair (pair "--loglevel" silent) events) none))) none := refl
+def invented : Path (Option Reading) (restore (save (pair (pair source events) (some (pair "--topic" verbatim))))) none := refl

@@ -1,0 +1,18 @@
+import "logging-reader.lang"
+import "logging-case.lang" (source, events, Reading)
+import "logging-docs.lang" (before, after, strings)
+import "checking.lang" (objectOf)
+
+def sample : Text -> Text -> List Text -> Json := fun (k d : Text) (vals : List Text) => objectOf [pair "key" (jsonText k), pair "purpose" (jsonText d), pair "bullets" (strings vals)]
+def prior : Json := sample (first source) "Select reporting." ["warn", "log"]
+def next : Json := sample "--channel" "Select reporting." ["debug", "warn"]
+def elsewhere : Json := sample "--other" "Select another behavior." ["warn"]
+def deck : List Json -> List Json -> Json := fun (a b : List Json) => objectOf [pair before (jsonArray a), pair after (jsonArray b)]
+def manual : Json := deck (cons prior nil) [next, elsewhere]
+def proposal : Proposal := pair (first source) (pair "--channel" "warn")
+def accepted : Reading := pair (pair source events) (some (pair "--channel" events))
+def lacking : Reading := pair (pair source events) none
+def verified : Path Reading (interpret manual (some proposal)) accepted := refl
+def noSearch : Path (List Reading) [interpret manual none, interpret manual (some (pair (first source) (pair "--other" "warn"))), interpret manual (some (pair (first source) (pair "--missing" "warn"))), interpret manual (some (pair "--channel" (pair (first source) "warn"))), interpret manual (some (pair (first source) (pair "--channel" "debug")))] [lacking, lacking, lacking, lacking, lacking] := refl
+def ambiguous : Path Reading (interpret (deck (cons prior nil) [next, next]) (some proposal)) lacking := refl
+def changed : Path (List Reading) [interpret (deck (cons prior nil) [sample "--channel" "Select reporting." ["warning", "log"]]) (some proposal), interpret (deck [sample (first source) "Select reporting." ["debug"]] (cons next nil)) (some proposal), interpret (deck [sample (first source) "" ["warn"]] [sample "--channel" "" ["warn"]]) (some proposal)] [lacking, lacking, lacking] := refl

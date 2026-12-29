@@ -1,0 +1,8 @@
+import "logging-docs.lang"
+
+def document : Text := "# CLI\n\n## Files\n\nIntro.\n\n## `--view`\n\nChoose a mode.\nMore words.\n\n- `long` (default)\n- `short`\n\n## `--one` and `--two`\n\nA switch.\n\nMore detail.\n"
+def view : Card := pair "--view" (pair "Choose a mode. More words." ["long", "short"])
+def toggle : Card := pair "--one" (pair "A switch." nil)
+def sections : Path Manual (extractCards document) [view, toggle] := refl
+def noChoice : Path (List Text) (bullet "- arbitrary text with `name`" ["first"]) ["first"] := refl
+def noSwitch : Path Manual (extractCards "# Heading\n\n## A note on `--other`\n\nBody") nil := refl
