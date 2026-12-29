@@ -4,19 +4,20 @@
 
 **GitHub issue triage.** A maintainer wants to reuse a regression check after a flag migration. Which earlier ticket has the evidence, which new setting reproduces the old preview, and when should the system withhold the check?
 
-**[Use Qwen to order the tickets and the CI trace to decide the answer.](scan/README.md)** With up to two attachments per request, the model order recovered **13 of 13 justified checks in 21 reads**. Cosine recovered **11 in 25 reads**. Both correctly withheld the other three requests and made zero false releases. This was a replay on 16 known synthetic requests. The [read counts](scan/results.json) exclude the cost of producing the frozen model replies and vectors.
+**[Let Qwen order the tickets and the CI trace decide the answer.](fresh/README.md)** On eight fresh synthetic issues, the model order recovered **10 of 13 justified checks in 22 reads**. Cosine recovered **7 in 27 reads**. Both held the three requests with no supported source, and neither released an incorrect answer. [Scores](fresh/results.json) · [Model costs](fresh/timing.json) · [Replay](fresh/REPLAY.md).
 
-For `u2-remote`, cosine looked at `b` and `d`, then stopped. Qwen put `c` first. Its [remote trace](ci/attachments/u2-c.json) supported changing the flag from off to on while keeping the rebuild expectation. On `u5-local` both orders needed a [second attachment](ci/attachments/u5-f.json), even though Qwen had proposed no answer for any source.
+For `j1-remote`, the old flag was off. Qwen put the only usable source first but suggested leaving the flag off. Both histories in [the remote trace](fresh/attachments/j1-b.json) show that the new flag has to be **on** to preserve cache reuse. All three gains over cosine involved correcting the model's proposed flag.
 
-The [model readings](notes/README.md) can be wrong. A [direction check](veto/README.md) blocked the known errors but [withheld everything on new wording](wording/README.md). [Two descriptions](agreement/README.md) repeated three errors. [Requiring a proposal to agree with a complete trace](ci/README.md) lost three correct answers. In the latest test, ordinary lookup and checked transport agreed on every inspected profile. The [next test](ROADMAP.md#current-experiment) asks whether the ordering helps on fresh issues with independently established answers.
+The [earlier benchmark](scan/README.md) used familiar issues. The [fresh test](fresh/README.md#what-changed-in-this-test) used independently written reports and an executable reference. The [proposal audit](fresh/audit.json) found six exact answers among 18 proposed assertions. Checked transport and ordinary lookup agreed. The [next test](ROADMAP.md#current-experiment) asks when a saved migration can safely carry a regression test across a change of cache state.
 
 The [configuration study](config/README.md) explains why a flag can reverse while the expected behavior stays fixed. The same agreement rule covers [CSV histories](old-citation/README.md). A proof can validate a transfer even when the starting evidence is mistaken.
 
 A [saved history](updates/README.md) lets us apply later evidence and move a new assertion without rereading the issue. Earlier studies explain [how the readers lost that distinction](stated/README.md), [why partial evidence can suffice](partial/README.md), [which runs to compare](selection/README.md), [how to extract the cells](probes/README.md), [why identical headers can hide different migrations](migrations/README.md) and [why a regression assertion can travel while a log stays with a CI attempt](tickets/README.md).
 
-The first seven commands replay [bounded search](scan/REPLAY.md), the [CI trace comparison](ci/REPLAY.md), [two readings](agreement/REPLAY.md), the [wording comparison](wording/REPLAY.md), the [direction check](veto/REPLAY.md), the [frozen reader](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md). The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
+The first eight commands replay the [fresh issue study](fresh/REPLAY.md), [bounded search](scan/REPLAY.md), the [CI trace comparison](ci/REPLAY.md), [two readings](agreement/REPLAY.md), the [wording comparison](wording/REPLAY.md), the [direction check](veto/REPLAY.md), the [frozen reader](notes/REPLAY.md) and the [supplied baseline](reuse/REPLAY.md). The remaining commands replay earlier studies. Use the pinned Errand compiler, Rzk 0.11.5 and SQLite on `PATH`.
 
 ```text
+langc run fresh-verify.lang verify
 langc run scan-verify.lang verify
 langc run ci-verify.lang verify
 langc run agreement-verify.lang verify

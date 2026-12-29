@@ -100,5 +100,7 @@ assume the observed preview IDs correspond within each run and the
 relevant histories were recorded. They establish properties of the
 declared evidence and search rule. They cannot certify the source of
 the logs or the interpretation of unfamiliar prose. Ordinary lookup
-gave the same answers. The [roadmap](../ROADMAP.md#current-experiment)
-calls for one fresh comparison with independent reference outcomes.
+gave the same answers. The [fresh comparison](../fresh/README.md)
+repeated this test on independently worded issues with an executable
+reference. The [roadmap](../ROADMAP.md#current-experiment) records the
+decision and the next test.
