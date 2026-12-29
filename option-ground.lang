@@ -1,0 +1,38 @@
+import "option-docs.lang" (longFlag)
+import "checking.lang" (every, strField, fieldAt, objectOf)
+import "frame-route.lang" (has, project)
+import "ticket-observe.lang" (contains)
+import "ticket-schema.lang" (element)
+
+def Citation : Type 0 := Text
+def Switch : Type 0 := Text
+def Setting : Type 0 := Prod Text Text
+def Fragment : Type 0 := Sum Switch Setting
+def Coverage : Type 0 := Sum Unit Unit
+def excerpt : Coverage := inl unit
+def threeAbove : Coverage := inr unit
+def Warrant : Type 0 := Prod Citation (Prod Fragment Coverage)
+def Proposal : Type 0 := Prod Citation (Prod Citation Text)
+def Alignment : Type 0 := Prod Warrant Warrant
+def old : Text := "0.1.15"
+def new : Text := "0.5.0"
+def source : Switch := "--show-source"
+
+def tokens : Fragment -> List Text := either (fun (s : Switch) => cons s nil) (fun (p : Setting) => cons (first p) (cons (second p) nil))
+def label : Coverage -> Text := either (fun (_ : Unit) => "sourceLine") (fun (_ : Unit) => "sourceLineAndExactlyThreeAbove")
+def strings : List Text -> Json := fun (xs : List Text) => jsonArray (project Text Json jsonText xs)
+def warrant : Warrant -> Json := fun (w : Warrant) => objectOf [pair "citation" (jsonText (first w)), pair "tokens" (strings (tokens (first (second w)))), pair "coverage" (jsonText (label (second (second w))))]
+def mapping : Alignment -> Json := fun (a : Alignment) => objectOf [pair old (warrant (first a)), pair new (warrant (second a))]
+def syntax : Json -> Text := fun (c : Json) => strField c "syntax"
+def entries : Json -> Text -> List Json := fun (j : Json) (k : Text) => option nil (fun (xs : List Json) => xs) (jsonAsArray (fieldAt j k))
+def unique : (Json -> Bool) -> List Json -> Option Json := fun (f : Json -> Bool) (xs : List Json) => bind (some (fold (fun (c : Json) (ys : List Json) => boolIf (f c) (cons c ys) ys) nil xs)) (fun (ms : List Json) => boolIf (intEq (natToInt (listLen ms)) 1) (listGet ms 0) none)
+def cite : List Json -> Citation -> Option Json := fun (xs : List Json) (i : Citation) => unique (fun (c : Json) => textEq (strField c "id") i) xs
+def starts : Text -> Text -> Bool := fun (prefix s : Text) => boolAnd (contains prefix s) (textEq (element (textSplit prefix s) 0) "")
+def enumerated : Text -> Text -> Bool := fun (h v : Text) => boolAnd (boolNot (textEq v "")) (has v (textSplit ", " (element (textSplit "]" (element (textSplit "[possible values: " h) 1)) 0)))
+def strength : Bool -> Bool -> Option Coverage := fun (detailed simple : Bool) => boolIf detailed (some threeAbove) (boolIf simple (some excerpt) none)
+def display : Text -> Option Coverage := fun (h : Text) => strength (starts "Show violations with source code and exactly three preceding lines." h) (starts "Show violations with source code." h)
+def setting : Text -> Text -> Option Coverage := fun (d v : Text) => strength (contains "`\"{v}\"` (shows source with exactly three preceding lines)" d) (contains "`\"{v}\"` (shows source)" d)
+def justify : Json -> Fragment -> Option Coverage -> Option Warrant := fun (c : Json) (f : Fragment) (g : Option Coverage) => bind g (fun (x : Coverage) => some (pair (strField c "id") (pair f x)))
+def authorize : Json -> Text -> Option Warrant := fun (c : Json) (v : Text) => boolIf (boolOr (textEq (longFlag (syntax c)) "") (textEq (strField c "id") "")) none (boolIf (textEq v "") (boolIf (textEq (syntax c) (longFlag (syntax c))) (justify c (inl (syntax c)) (display (strField c "help"))) none) (boolIf (boolAnd (contains " <" (syntax c)) (enumerated (strField c "help") v)) (justify c (inr (pair (longFlag (syntax c)) v)) (setting (strField c "description") v)) none))
+def supplied : Json -> Option Warrant := fun (j : Json) => bind (unique (fun (c : Json) => textEq (syntax c) source) (entries j old)) (fun (c : Json) => authorize c "")
+def ground : Json -> Proposal -> Option Alignment := fun (j : Json) (p : Proposal) => bind (supplied j) (fun (a : Warrant) => bind (cite (entries j old) (first p)) (fun (c : Json) => boolIf (textEq (first a) (strField c "id")) (bind (cite (entries j new) (first (second p))) (fun (d : Json) => bind (authorize d (second (second p))) (fun (b : Warrant) => some (pair a b)))) none))

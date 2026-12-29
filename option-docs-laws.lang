@@ -1,0 +1,7 @@
+import "option-docs.lang"
+import "checking.lang" (objectOf)
+
+def specimen : Manual := pair ["  -v, --view <VIEW>", "    Pick one", "    [possible values: a, b]", "  --other", "    Leave unchanged"] (objectOf [pair "properties" (objectOf [pair "view" (objectOf [pair "description" (jsonText "from schema")])])])
+def expected : Json := objectOf [pair "id" (jsonText "A1"), pair "syntax" (jsonText "-v, --view <VIEW>"), pair "help" (jsonText "Pick one [possible values: a, b]"), pair "description" (jsonText "from schema")]
+def selected : Path Json (card specimen (pair "A1" (pair 0 [1, 2]))) expected := refl
+def missing : Path Json (card specimen (pair "A4" (pair 3 [4]))) (objectOf [pair "id" (jsonText "A4"), pair "syntax" (jsonText "--other"), pair "help" (jsonText "Leave unchanged"), pair "description" (jsonText "")]) := refl
