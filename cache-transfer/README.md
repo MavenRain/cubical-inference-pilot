@@ -87,4 +87,6 @@ check one synthetic issue, one input and one pair of implementations.
 No additional language model calls, rankings or attachment searches
 were used.
 
-[Next test](../ROADMAP.md#current-experiment)
+The [follow-up comparison](../cache-state/README.md) used one-call
+observations to distinguish two workers with identical constant tests.
+Ordinary and typed composition both recovered three valid switches.
