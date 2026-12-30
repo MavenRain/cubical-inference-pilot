@@ -1,0 +1,5 @@
+- CLI option `--indent-size`
+- CLI option `--javascript-formatter-indent-size`
+- CLI option `--json-formatter-indent-size`
+
+Use `indentWidth` and its relative CLI options instead.

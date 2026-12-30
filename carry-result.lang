@@ -1,0 +1,9 @@
+import "carry-run.lang" (Study, Schedule, Runs, restore, withSchedule)
+import "carry-grade.lang" (Example, Trial)
+import "carry-compare.lang" (measure)
+import "ticket-files.lang" (withJson, publishJSON, fail, cancel)
+
+def consistent : Example -> Schedule -> Json -> Bool := fun (x : Example) (cs : Schedule) (r : Json) => option false (fun (_ : Runs) => true) (restore (first x) cs r)
+def emit : Trial -> Text -> Script ExitCode := fun (t : Trial) (k : Text) => withJson "carry/full-reply.json" (fun (a : Json) => withJson "carry/keys-reply.json" (fun (b : Json) => publishJSON (measure t k a b)))
+def grade : Study := fun (x : Example) (k : Text) (j : Json) (cs : Schedule) => withJson "carry/runs.json" (fun (r : Json) => boolIf (consistent x cs r) (fun (_ : Unit) => emit (pair x (pair j r)) k) (fun (_ : Unit) => fail "runs disagree with committed jobs") unit)
+def score : Entry := entryOf 8388608 0 (withSchedule grade) cancel

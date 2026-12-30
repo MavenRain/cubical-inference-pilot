@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define alter-input : Crossing Frame Document old-key renamed initial-payload (col6 , (command-id , (otherInput , indentation))) := crossing

@@ -1,0 +1,24 @@
+import "carry-run.lang"
+import "carry-value.lang" (six, two, oldKey)
+import "carry-case.lang" (Caller, describe, indentation)
+import "carry-docs.lang" (before, after)
+import "checking.lang" (objectOf)
+
+def row : Caller := pair six (pair "template" "input")
+def issue : Text -> Text -> Json := fun (v k : Text) => describe v (pair (some (pair k six)) (pair (second row) indentation))
+def wanted : Text := "--indent-width"
+def ticket : Json -> Json := fun (j : Json) => objectOf [pair "indentation" j, pair "sameBytes" jsonNull]
+def ordinary : Case := pair "keysOrdinary" (pair upgraded (some (pair wanted six)))
+def tryOne : Json -> Option Schedule := fun (j : Json) => schedule row wanted "keysOrdinary" j (some nil)
+def accept : Path (List (Option Schedule)) [tryOne (ticket (issue after wanted)), tryOne (ticket jsonNull), tryOne (ticket (issue after oldKey)), tryOne (ticket (describe after (pair none (pair (second row) indentation))))] [some (cons ordinary nil), some nil, some [pair "keysOrdinary" (pair upgraded (some (pair oldKey six)))], some [pair "keysOrdinary" (pair upgraded none)]] := refl
+def altered : Path (List (Option Schedule)) [tryOne (ticket (issue before wanted)), tryOne (ticket (issue after "--write")), tryOne (objectOf []), tryOne (ticket (describe after (pair (some (pair wanted two)) (pair (second row) indentation)))), schedule row wanted "omit" (ticket jsonNull) none] [none, none, none, none, none] := refl
+def oldV : Bytes := b"Version: 1.2.2\n"
+def newV : Bytes := b"Version: 2.0.0\n\n"
+def metadata : Path (List Bool) [versionOK old 1 oldV b"", versionOK upgraded 0 newV b"", versionOK old 0 oldV b"", versionOK upgraded 1 newV b"", versionOK upgraded 0 oldV b"", versionOK old 1 oldV b"error"] [true, true, false, false, false, false] := refl
+def item : Runs := [pair ordinary (pair 0 (pair "doc" ""))]
+def saved : Json := record row item
+def replay : Path (List (Option Runs)) [restore row (cons ordinary nil) saved, restore row nil saved, restore (pair six (pair "other" "document")) (cons ordinary nil) saved, restore row (cons ordinary nil) (objectOf [])] [some item, none, none, none] := refl
+
+def probes : Path (Prod Probe Probe) (pair (probe old) (probe upgraded)) (pair (pair 1 oldV) (pair 0 newV)) := refl
+def refuse : Path (List Bool) [versionOK old 2 oldV b"", versionOK upgraded 0 newV b"warning", versionOK upgraded 0 b"Version: 2.0.0\n" b""] [false, false, false] := refl
+def direct : Path (List Text) (launch (second ordinary)) (listAppend (cli upgraded) ["format", "--indent-style=space", "--indent-width=6", "--stdin-file-path=sample.json"]) := refl

@@ -1,0 +1,38 @@
+#lang rzk-1
+
+#define old-key : OldKey := first keys-map
+#define renamed : NewKey :=
+  rec-Destination NewKey otherNew (\ k s -> k) (second keys-map)
+#define initial-payload : Stable Frame Document := second (second (start keys-map indentation))
+#define command-id : Frame := first (second initial-payload)
+#define attachment : Document := first (second (second initial-payload))
+#define actual : Choice Frame Document := send Frame Document renamed col6 command-id attachment indentation
+#define Answers : U := Σ (_ : Choice Frame Document) , Choice Frame Document
+#define answers : U := Σ (_ : Answers) , Answers
+#define all-decisions :
+  ((full-answer , full-bytes) , (keys-answer , keys-bytes)) =_{answers}
+    ((actual , withhold Frame Document) , (actual , withhold Frame Document)) := refl
+
+-- The actual keys-only archive works for any later width and input.
+#define reusable (F X : U) (n : Width) (f : F) (x : X) :
+  propose F X keys-map (trial F X keys-map n f x indentation)
+    =_{Choice F X} send F X renamed n f x indentation := refl
+#define unsupported (F X : U) (n : Width) (f : F) (x : X) :
+  propose F X keys-map (trial F X keys-map n f x sameBytes)
+    =_{Choice F X} withhold F X := refl
+-- The full archive stores a particular value. A changed width must hold.
+#define no-overwrite (F X : U) (f : F) (x : X) :
+  propose F X full-map (trial F X full-map col4 f x indentation)
+    =_{Choice F X} withhold F X := refl
+
+#define crossing : Crossing Frame Document old-key renamed initial-payload initial-payload :=
+  carry Frame Document old-key renamed initial-payload
+#define proof-on-file : Certificate Frame Document old-key renamed caller initial-payload :=
+  ((refl , refl) , crossing)
+#define checked-on-file :
+  check Frame Document old-key renamed caller initial-payload
+    =_{Review (Certificate Frame Document old-key renamed caller initial-payload)}
+    approved (Certificate Frame Document old-key renamed caller initial-payload) proof-on-file := refl
+#define from-archive : second (crossing 0_I) 0_I =_{OldKey} old-key := refl
+#define from-endpoint : endpoint-choice Frame Document (crossing 1_I)
+    =_{Choice Frame Document} keys-answer := refl

@@ -1,0 +1,9 @@
+import "carry-reference.lang"
+
+def generic : Text := "\"format\"\n\"--line-width\"\n\"10\"\n\"--indent-style\"\n\"space\"\n\"--indent-width\"\n\"8\"\n\"--write\""
+def overrides : Text := "--javascript-formatter-indent-width=8\n--json-formatter-indent-width=2\n--css-formatter-indent-width=6"
+def notice : Text := "CLI option `--indent-size`\nUse `indentWidth`"
+def outer : Text := "f\n        x\n                y"
+def nested : Text := "start\n  \"array\": [\n    \"item\""
+def sample : Text -> Text -> Text -> Text -> Text -> Excerpts := fun (g o a b n : Text) => pair g (pair o (pair a (pair b n)))
+def reads : Path (List (Option Text)) [readKey (sample generic overrides outer nested notice), readKey (sample (textReplace "--indent-width" "--line-width" generic) overrides outer nested notice), readKey (sample generic "" outer nested notice), readKey (sample generic overrides "unindented" nested notice), readKey (sample generic overrides outer "none" notice), readKey (sample generic overrides outer nested "")] [some "--indent-width", none, none, none, none, none] := refl

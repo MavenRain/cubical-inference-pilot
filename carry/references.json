@@ -1,0 +1,79 @@
+{
+  "sources": [
+    {
+      "path": "crates/biome_cli/tests/commands/format.rs",
+      "rev": "978f077d69ff30bfb835e6ca43a892a1b8aae53d",
+      "blob": "9ea57ba7b5fddf34516981c4465d9629779b1f84",
+      "bytes": 97348,
+      "sha256": "3ea0869faf0e17bc7bc6b2e82f2afb1ebdf90e2c8244ec302cefa1c6ee4fec61"
+    },
+    {
+      "path": "crates/biome_cli/tests/snapshots/main_commands_format/applies_custom_configuration.snap",
+      "rev": "978f077d69ff30bfb835e6ca43a892a1b8aae53d",
+      "blob": "08131229b1f255ae35ae9d795866621018f1d873",
+      "bytes": 256,
+      "sha256": "b5070b1e51eb2ad2e1d5dffbdb8b8e0f3a9be0c3232a1d278d6afd59ab39bef8"
+    },
+    {
+      "path": "crates/biome_cli/tests/snapshots/main_commands_format/should_apply_different_formatting_with_cli.snap",
+      "rev": "978f077d69ff30bfb835e6ca43a892a1b8aae53d",
+      "blob": "8ea1924858af13dcdcf09c3196fca3276c329f07",
+      "bytes": 617,
+      "sha256": "764265c7b2a03081dffa1fa9bd4471768cc9e5a97325d2ea43150381cc29d704"
+    },
+    {
+      "path": ".changeset/remove_indentsize_option.md",
+      "rev": "978f077d69ff30bfb835e6ca43a892a1b8aae53d",
+      "blob": "910a9d090c7fab2b86286107f9162e3b40da023a",
+      "bytes": 476,
+      "sha256": "b057f61a4a689970958b76920b1a2eb05cffecffcb5638f7ffc7511110a8e4b7"
+    }
+  ],
+  "excerpts": [
+    {
+      "file": "upstream-generic.txt",
+      "source": "crates/biome_cli/tests/commands/format.rs",
+      "lines": [
+        489,
+        497
+      ],
+      "sha256": "69625fa6b102ea9d2b25fb7cfd73e431d1e2ddbf99e23392e9c7993b9abfe6f7"
+    },
+    {
+      "file": "upstream-overrides.txt",
+      "source": "crates/biome_cli/tests/commands/format.rs",
+      "lines": [
+        2665,
+        2670
+      ],
+      "sha256": "078bf1f8f47ec4fc44718ece061e1f00cf28b3f67540236e3f11b7dc7347b53b"
+    },
+    {
+      "file": "upstream-js.txt",
+      "source": "crates/biome_cli/tests/snapshots/main_commands_format/applies_custom_configuration.snap",
+      "lines": [
+        8,
+        13
+      ],
+      "sha256": "9f75113bf0f5f65412ce876fa946c300a3f6b7f9c579770028d296baa622c49f"
+    },
+    {
+      "file": "upstream-json.txt",
+      "source": "crates/biome_cli/tests/snapshots/main_commands_format/should_apply_different_formatting_with_cli.snap",
+      "lines": [
+        35,
+        45
+      ],
+      "sha256": "658897396f5a0ec22dee5d8300849bfe0649dde9c034ff8f9fb821c09beb842c"
+    },
+    {
+      "file": "upstream-notice.txt",
+      "source": ".changeset/remove_indentsize_option.md",
+      "lines": [
+        11,
+        15
+      ],
+      "sha256": "8458c07394eccc493d57b5da8879a31946d4a9eb64ed17fe3e528f794fb554cc"
+    }
+  ]
+}
