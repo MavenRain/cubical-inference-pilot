@@ -1,0 +1,38 @@
+import "follow-input.lang" (Site, Project, Request, location, directory, projectId, earlier, later, supplied, document)
+import "follow-case.lang" (Verdict, equalWidth)
+import "follow-plan.lang" (Method, Panel, Ticket, Plans, methods, method, pick, archive, withPlans)
+import "follow-compare.lang" (exact, expectedArgv)
+import "carry-value.lang" (Width, four, Setting, command, same)
+import "carry-case.lang" (Caller, attach, source)
+import "carry-observe.lang" (Capture)
+import "carry-run.lang" (Invocation, Case, Release, Runs, Schedule, Next, alias, launch, words, finished, confirm, pinned, record, restore)
+import "ticket-files.lang" (fail, cancel, publishJSON)
+import "frame-route.lang" (project)
+import "checking.lang" (every, objectOf, fieldAt)
+import "logging-docs.lang" (strings)
+
+def Jobs : Type 0 := Prod Ticket Schedule
+def Study : Type 0 := Request -> Jobs -> Jobs -> Script ExitCode
+def reference : Setting := pair "--indent-width" four
+def addJob : Panel -> Method -> Option Schedule -> Option Schedule := fun (p : Panel) (m : Method) (tail : Option Schedule) => option tail (fun (d : Prod Setting Verdict) => boolIf (option false (fun (x : Bool) => x) (exact (some d))) (bind tail (fun (ts : Schedule) => some (cons (pair (method m) (pair later (some (first d)))) ts))) none) (pick m p)
+def schedule : Width -> Panel -> Option Schedule := fun (w : Width) (p : Panel) => boolIf (every [equalWidth w four, same (strings (command reference)) (strings expectedArgv)]) (bind (fold (addJob p) (some nil) methods) (fun (ts : Schedule) => some (cons (pair "source" (pair earlier (some (source w)))) (cons (pair "reference" (pair later (some reference))) ts)))) none
+def jobs : Request -> Ticket -> Option Jobs := fun (r : Request) (t : Ticket) => bind (schedule (supplied r) (second t)) (fun (cs : Schedule) => some (pair t cs))
+def paired : Study -> Request -> Plans -> Script ExitCode := fun (go : Study) (r : Request) (ts : Plans) => option (fail "first schedule") (fun (a : Jobs) => option (fail "second schedule") (go r a) (jobs r (second ts))) (jobs r (first ts))
+def reviewed : Study -> Request -> Plans -> Script ExitCode := fun (go : Study) (r : Request) (ts : Plans) => pinned "follow/answers.json" "da0b1829fc1ca7f46ae73be55a480066d3e03bc855f72fd96aa19610f079a035" (fun (s : Text) => boolIf (textEq s "{jsonPrint (archive r ts)}\n") (paired go) (fun (_ : Request) (_ : Plans) => fail "frozen plans") r ts)
+def withJobs : Study -> Script ExitCode := fun (go : Study) => withPlans (reviewed go)
+
+def caller : Request -> Caller := fun (r : Request) => pair (supplied r) (attach (document r))
+def site : Jobs -> Site := fun (j : Jobs) => first (first (first j))
+def group : Request -> Jobs -> Runs -> Json := fun (r : Request) (j : Jobs) (rs : Runs) => objectOf [pair "projectSha256" (jsonText (projectId (first (first j)))), pair "sourceDirectory" (jsonText (directory (site j) earlier)), pair "targetDirectory" (jsonText (directory (site j) later)), pair "processes" (record (caller r) rs)]
+def combine : Request -> Jobs -> Jobs -> Runs -> Runs -> Json := fun (r : Request) (a b : Jobs) (xs ys : Runs) => objectOf [pair (location (site a)) (group r a xs), pair (location (site b)) (group r b ys)]
+def unpack : Request -> Jobs -> Json -> Option Runs := fun (r : Request) (j : Jobs) (x : Json) => restore (caller r) (second j) (fieldAt (fieldAt x (location (site j))) "processes")
+def recover : Request -> Jobs -> Jobs -> Json -> Option (Prod Runs Runs) := fun (r : Request) (a b : Jobs) (x : Json) => bind (unpack r a x) (fun (xs : Runs) => bind (unpack r b x) (fun (ys : Runs) => boolIf (same x (combine r a b xs ys)) (some (pair xs ys)) none))
+
+-- Switch directories before invoking the original pinned command wrapper.
+def relative : Release -> Text -> Text := fun (v : Release) (s : Text) => boolIf (textEq s "carry/runtime/node_modules/{alias v}/bin/biome") "../../../../{s}" s
+def invoked : Invocation -> List Text := fun (v : Invocation) => project Text Text (relative (first v)) (launch v)
+def rooted : Site -> Invocation -> List Text := fun (i : Site) (v : Invocation) => listAppend ["env", "-C", directory i (first v)] (invoked v)
+def invoke : Site -> Bytes -> Case -> Next -> Next := fun (i : Site) (s : Bytes) (c : Case) (go : Next) (rs : Runs) => option (fail "Biome arguments") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp s) (fun (r : ProcResult) => option (fail "process {location i}/{first c}") (fun (v : Capture) => go (cons (pair c v) rs)) (finished r))) (cmdSpec (words (rooted i (second c))) (durationOf 30000000000) 65536 65536)
+def execute : Request -> Jobs -> Next -> Script ExitCode := fun (r : Request) (j : Jobs) (go : Next) => fold (invoke (site j) (textToBytes (document r))) go (second j) nil
+def live : Study := fun (r : Request) (a b : Jobs) => confirm earlier (fun (_ : Unit) => confirm later (fun (_ : Unit) => execute r a (fun (xs : Runs) => execute r b (fun (ys : Runs) => publishJSON (combine r a b xs ys)))))
+def observe : Entry := entryOf 8388608 0 (withJobs live) cancel

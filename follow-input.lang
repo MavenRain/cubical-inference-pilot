@@ -1,0 +1,36 @@
+import "follow-case.lang" (Local, Basis, specificFirst, configs)
+import "carry-value.lang" (Reading, Width, restore, keys, sourceWidth)
+import "carry-run.lang" (Release, alias, old, upgraded, pinned)
+import "logging-docs.lang" (digest, Digest)
+import "checking.lang" (strField)
+import "ticket-files.lang" (withText, fail)
+
+def Site : Type 0 := Sum Unit Unit
+def clean : Site := inl unit
+def configured : Site := inr unit
+def earlier : Release := old
+def later : Release := upgraded
+def Project : Type 0 := Prod Site Local
+def Request : Type 0 := Prod Reading (Prod Width (Prod Basis Text))
+def Pair : Type 0 := Prod Project Project
+def Study : Type 0 := Request -> Pair -> Script ExitCode
+
+def location : Site -> Text := either (fun (_ : Unit) => "clean") (fun (_ : Unit) => "specific")
+def directory : Site -> Release -> Text := fun (i : Site) (v : Release) => "follow/projects/{location i}/{alias v}"
+def configPath : Site -> Release -> Text := fun (i : Site) (v : Release) => "{directory i v}/biome.json"
+def configStamp : Site -> Release -> Digest := either (fun (_ : Unit) (_ : Release) => "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356") (fun (_ : Unit) => either (fun (_ : Unit) => "3166e00812a60382fe5476f8f992a2ab6a35484e707333ab5aff0ae0e3a2cdf4") (fun (_ : Unit) => "6501d26825bf0a84af1fa1a80727310f3ea9e016bb2802e0d8e188c199e0ef68"))
+def citation : Digest := "7bde677d6b6283ef2088dc74c2699e6170e7676b977a7c83f50ebb7fd55c9d37"
+def projectId : Project -> Digest := fun (x : Project) => digest "{location (first x)}/{configStamp (first x) earlier}/{configStamp (first x) later}/{citation}"
+def profile : Text -> Text -> Option Local := fun (a b : Text) => bind (jsonDecode a) (fun (x : Json) => bind (jsonDecode b) (configs x))
+def basis : Text -> Text -> Option Basis := fun (a b : Text) => boolIf (boolAnd (textEq a "jsonBeforeGlobal") (textEq b "globalWhenAbsent")) (some specificFirst) none
+def rule : Json -> Option Basis := fun (j : Json) => basis (strField j "rule") (strField j "fallback")
+def decodeMap : Text -> Option Reading := fun (s : Text) => boolIf (textEq (digest s) "faae0608d2559a3640f1835469e18faa1e48879aea75b94d6c7f50d05e8a9be0") (bind (jsonDecode s) (restore keys)) none
+def supplied : Request -> Width := fun (r : Request) => first (second r)
+def priority : Request -> Basis := fun (r : Request) => first (second (second r))
+def document : Request -> Text := fun (r : Request) => second (second (second r))
+
+def withProject : Site -> (Project -> Script ExitCode) -> Script ExitCode := fun (i : Site) (go : Project -> Script ExitCode) => pinned (configPath i earlier) (configStamp i earlier) (fun (a : Text) => pinned (configPath i later) (configStamp i later) (fun (b : Text) => option (fail "paired versions") (fun (l : Local) => go (pair i l)) (profile a b)))
+def withProjects : Study -> Reading -> Width -> Basis -> Text -> Script ExitCode := fun (go : Study) (m : Reading) (w : Width) (e : Basis) (s : Text) => withProject clean (fun (a : Project) => withProject configured (fun (b : Project) => go (pair m (pair w (pair e s))) (pair a b)))
+def loadRule : Study -> Reading -> Width -> Script ExitCode := fun (go : Study) (m : Reading) (w : Width) => pinned "follow/evidence.json" citation (fun (e : Text) => option (fail "resolution evidence") (fun (p : Basis) => pinned "follow/fixture.json" "8171d87d0b5cc2ca2fb6a476c38ea6565da7fe72676742101308f4414827e346" (withProjects go m w p)) (bind (jsonDecode e) rule))
+def loadCaller : Study -> Reading -> Script ExitCode := fun (go : Study) (m : Reading) => pinned "follow/caller.json" "e50e4f311e4118eb737b2420681c528551bfcb2a6109a346b07647f669ee9a03" (fun (s : Text) => option (fail "caller") (loadRule go m) (bind (jsonDecode s) sourceWidth))
+def withStudy : Study -> Script ExitCode := fun (go : Study) => withText "carry/keys-map.json" (fun (s : Text) => option (fail "frozen mapping") (loadCaller go) (decodeMap s))

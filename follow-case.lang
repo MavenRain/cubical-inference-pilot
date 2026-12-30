@@ -1,0 +1,27 @@
+import "carry-value.lang" (Width, two, four, six, eight, widthText, Setting, Reading, same, resolve)
+import "checking.lang" (objectOf)
+
+-- The outer Option of configs records an invalid or mismatched pair.
+-- Only an explicitly empty configuration means no JSON setting.
+def Local : Type 0 := Option Width
+def Basis : Type 0 := Sum Unit Unit
+def unknown : Basis := inl unit
+def specificFirst : Basis := inr unit
+def Assertion : Type 0 := Sum Unit Unit
+def assertWidth : Assertion := inl unit
+def withhold : Assertion := inr unit
+def Verdict : Type 0 := Prod (Option Width) Assertion
+def Decision : Type 0 := Option (Prod Setting Verdict)
+
+def columns : Width -> Int := either (either (fun (_ : Unit) => 2) (fun (_ : Unit) => 4)) (either (fun (_ : Unit) => 6) (fun (_ : Unit) => 8))
+def config : Text -> Local -> Json := fun (k : Text) => option (objectOf nil) (fun (n : Width) => objectOf [pair "json" (objectOf [pair "formatter" (objectOf [pair k (jsonInt (columns n))])])])
+def candidates : List Local := [none, some two, some four, some six, some eight]
+def configs : Json -> Json -> Option Local := fun (a b : Json) => fold (fun (l : Local) (rest : Option Local) => boolIf (boolAnd (same a (config "indentSize" l)) (same b (config "indentWidth" l))) (some l) rest) none candidates
+
+def effective : Width -> Local -> Basis -> Option Width := fun (w : Width) (l : Local) (p : Basis) => option (some w) (fun (n : Width) => either (fun (_ : Unit) => none) (fun (_ : Unit) => some n) p) l
+def equalWidth : Width -> Width -> Bool := fun (w n : Width) => textEq (widthText w) (widthText n)
+def verdict : Width -> Option Width -> Verdict := fun (w : Width) (forecast : Option Width) => pair forecast (boolIf (option false (equalWidth w) forecast) assertWidth withhold)
+def judge : Width -> Local -> Basis -> Verdict := fun (w : Width) (l : Local) (p : Basis) => verdict w (effective w l p)
+def issue : Reading -> Width -> Verdict -> Decision := fun (r : Reading) (w : Width) (v : Verdict) => bind (resolve r w) (fun (s : Setting) => some (pair s v))
+def substitute : Reading -> Width -> Decision := fun (r : Reading) (w : Width) => issue r w (pair (some w) assertWidth)
+def ordinary : Reading -> Width -> Local -> Basis -> Decision := fun (r : Reading) (w : Width) (l : Local) (p : Basis) => issue r w (judge w l p)

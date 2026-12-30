@@ -1,0 +1,42 @@
+import "follow-input.lang" (Request, Pair, Project, supplied, document, projectId, citation, priority, withStudy)
+import "follow-case.lang" (Basis, Verdict, Decision, Local, assertWidth, withhold)
+import "carry-value.lang" (Width, ReaderChoice, two, four, six, eight)
+import "carry-case.lang" (attach)
+import "carry-proof.lang" (tag, sourceKey, newKey, destination, guard)
+import "ticket-files.lang" (fail, cancel, withText)
+import "probe-encode.lang" (asRzk)
+import "probe-freeze.lang" (Trace, trace, run)
+import "migration-run.lang" (Mode, defaultMode, classicMode)
+import "migration-input.lang" (inputLines, output)
+
+def Checked : Type 0 := Prod Decision Decision
+def termsFile : Text := "follow/requests.rzk"
+def inputs : List Bytes := [b"tickets/view.rzk", b"carry/terms.rzk", b"carry/transfer.rzk", b"carry/transfer-laws.rzk", b"follow/transfer.rzk", b"follow/transfer-laws.rzk", textToBytes termsFile]
+
+def frame : Request -> Text := fun (r : Request) => "frame-{first (attach (document r))}"
+def fileId : Request -> Text := fun (r : Request) => "file-{second (attach (document r))}"
+def site : Project -> Text := fun (p : Project) => "project-{projectId p}"
+def proof : Basis -> Text := either (fun (_ : Unit) => "(unestablished manual)") (fun (_ : Unit) => "(priority manual manual refl)")
+def context : Basis -> Local -> Text := fun (e : Basis) => option "(plain-project manual)" (fun (n : Width) => "(specific manual {tag n} {proof e})")
+def choice : Request -> Pair -> Text := fun (r : Request) (ps : Pair) => "#define by-site (p : Project) : Profile manual := rec-Project (Profile manual) {context (priority r) (second (first ps))} {context (priority r) (second (second ps))} p"
+def origin : Request -> Text := fun (r : Request) => "#define request (p : Project) : Start Frame Document archived := ({sourceKey} , (refl , ({tag (supplied r)} , (scoped {frame r} p , ({fileId r} , indentation)))))"
+def delivered : Project -> Text -> Text := fun (p : Project) (label : Text) => "#define {label}-command : Choice Frame Document := propose Frame Document archived (request {site p})"
+def impact : Text -> Text := fun (label : Text) => "#define {label}-effect : Effect := conclude Frame Document manual by-frame {label}-command"
+def program : Request -> Pair -> Text := fun (r : Request) (ps : Pair) => asRzk ["#define archived : Archive := ({sourceKey} , {destination (first r)})", "#define manual : Citation := rule-{citation}", "#data Project := {site (first ps)} | {site (second ps)}", "#data Command := {frame r} | otherCommand", "#data Frame := scoped (cmd : Command) (site : Project)", "#data Document := {fileId r} | otherInput", choice r ps, "#define by-frame (f : Frame) : Profile manual := rec-Frame (Profile manual) (\\ cmd site -> by-site site) f", origin r, delivered (first ps) "clean", impact "clean", delivered (second ps) "specific", impact "specific", "#compute-nf clean-command", "#compute-nf clean-effect", "#compute-nf specific-command", "#compute-nf specific-effect"]
+
+-- Decode the two normal forms independently. No resolution rule runs here.
+def endpoint : Request -> Project -> Text -> Text := fun (r : Request) (p : Project) (k : Text) => "send Frame Document {newKey k} {tag (supplied r)} (scoped {frame r} {site p}) {fileId r} indentation"
+def stopped : Text -> Width -> Option Verdict -> Option Verdict := fun (s : Text) (w : Width) (rest : Option Verdict) => boolIf (textEq s "stop-claim (known {tag w})") (some (pair (some w) withhold)) rest
+def parseEffect : Width -> Text -> Option Verdict := fun (n : Width) (s : Text) => boolIf (textEq s "affirm {tag n}") (some (pair (some n) assertWidth)) (boolIf (textEq s "stop-claim unresolved") (some (pair none withhold)) (fold (stopped s) none [two, four, six, eight]))
+def sent : Request -> Project -> Text -> Text -> ReaderChoice -> Option Decision := fun (r : Request) (p : Project) (c e : Text) (k : ReaderChoice) => boolIf (textEq c (endpoint r p (first k))) (bind (parseEffect (supplied r) e) (fun (v : Verdict) => some (some (pair (pair (first k) (supplied r)) v)))) none
+def readDecision : Request -> Project -> Text -> Text -> Option Decision := fun (r : Request) (p : Project) (c e : Text) => boolIf (textEq c "withhold Frame Document") (boolIf (textEq e "stop-claim unresolved") (some none) none) (bind (first r) (sent r p c e))
+def item : Trace -> Nat -> Option Text := fun (xs : Trace) (i : Nat) => bind (listGet xs i) (fun (x : Prod Text Text) => some (second x))
+def at : Request -> Project -> Nat -> Nat -> Trace -> Option Decision := fun (r : Request) (p : Project) (i j : Nat) (xs : Trace) => bind (item xs i) (fun (c : Text) => bind (item xs j) (readDecision r p c))
+def pairAt : Request -> Pair -> Trace -> Option Checked := fun (r : Request) (ps : Pair) (xs : Trace) => bind (at r (first ps) 0 1 xs) (fun (a : Decision) => bind (at r (second ps) 2 3 xs) (fun (b : Decision) => some (pair a b)))
+def decode : Request -> Pair -> List Text -> Option Checked := fun (r : Request) (ps : Pair) (ls : List Text) => bind (trace (fun (n : Text) => n) ["clean-command", "clean-effect", "specific-command", "specific-effect"] ls) (pairAt r ps)
+def valid : Request -> Pair -> List Text -> Bool := fun (r : Request) (ps : Pair) (ls : List Text) => option false (fun (_ : Checked) => true) (decode r ps ls)
+def compute : Mode -> Request -> Pair -> Script ExitCode := fun (m : Mode) (r : Request) (ps : Pair) => guard termsFile (program r ps) (fun (_ : Unit) => run (valid r ps) m inputs)
+def withChecked : Request -> Pair -> (Checked -> Script ExitCode) -> Script ExitCode := fun (r : Request) (ps : Pair) (go : Checked -> Script ExitCode) => withText "follow/normal-forms.txt" (fun (s : Text) => option (fail "checked pair") go (decode r ps (inputLines s)))
+def freeze : Entry := entryOf 1048576 0 (withStudy (fun (r : Request) (ps : Pair) => output (program r ps))) cancel
+def nbe : Entry := entryOf 2097152 0 (withStudy (compute defaultMode)) cancel
+def classic : Entry := entryOf 2097152 0 (withStudy (compute classicMode)) cancel

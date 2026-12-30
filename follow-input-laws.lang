@@ -1,0 +1,11 @@
+import "follow-input.lang"
+import "follow-case.lang" (unknown, specificFirst, Basis, Local, config)
+import "carry-value.lang" (four, eight, setting, keys, Reading)
+import "checking.lang" (objectOf)
+
+def blankConfig : Json := objectOf nil
+def good : Text := "{jsonPrint (objectOf [pair "from" (jsonText "--indent-size"), pair "scope" (jsonText "indentation"), pair "to" (jsonText "--indent-width"), pair "width" (jsonText "caller")])}\n"
+def pinnedMap : Path (List (Option Reading)) [decodeMap good, decodeMap (textTrim good), decodeMap "null"] [some (some (pair "--indent-width" (inr unit))), none, none] := refl
+def seen : Path (List (Option Basis)) [basis "jsonBeforeGlobal" "globalWhenAbsent", basis "" "globalWhenAbsent", basis "jsonBeforeGlobal" "", basis "globalBeforeJson" "globalWhenAbsent"] [some specificFirst, none, none, none] := refl
+def sourceFiles : Path (List Text) [directory clean earlier, directory clean later, directory configured earlier, directory configured later] ["follow/projects/clean/before", "follow/projects/clean/after", "follow/projects/specific/before", "follow/projects/specific/after"] := refl
+def pairings : Path (List (Option Local)) [profile (jsonPrint blankConfig) (jsonPrint blankConfig), profile (jsonPrint (config "indentSize" (some eight))) (jsonPrint (config "indentWidth" (some eight))), profile "[" (jsonPrint blankConfig), profile (jsonPrint blankConfig) "null"] [some none, some (some eight), none, none] := refl

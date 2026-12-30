@@ -1,0 +1,19 @@
+import "follow-case.lang"
+import "carry-value.lang" (Width, four, six, eight, Reading, oldKey)
+import "checking.lang" (objectOf)
+
+def bare : Json := objectOf nil
+def older : Json := objectOf [pair "json" (objectOf [pair "formatter" (objectOf [pair "indentSize" (jsonInt 8)])])]
+def newer : Json := objectOf [pair "json" (objectOf [pair "formatter" (objectOf [pair "indentWidth" (jsonInt 8)])])]
+def matchedConfigs : Path (List (Option Local)) [configs bare bare, configs older newer, configs bare newer, configs older bare, configs newer older, configs older (config "indentWidth" (some four)), configs jsonNull jsonNull] [some none, some (some eight), none, none, none, none, none] := refl
+
+def key : Text := "--other"
+def learned : Reading := some (pair key (inr unit))
+def fixed : Reading := some (pair key (inl six))
+def grant4 : Verdict := pair (some four) assertWidth
+def deny : Verdict := pair (some eight) withhold
+def unsure : Verdict := pair none withhold
+def contexts : Path (List Verdict) [judge four none unknown, judge four (some eight) specificFirst, judge four (some four) specificFirst, judge four (some eight) unknown, judge eight (some four) specificFirst] [grant4, deny, grant4, unsure, pair (some four) withhold] := refl
+def agree : Decision := some (pair (pair key four) grant4)
+def conflict : Decision := some (pair (pair key four) deny)
+def predictions : Path (List Decision) [ordinary learned four none specificFirst, ordinary learned four (some eight) specificFirst, ordinary learned four (some eight) unknown, substitute learned four, ordinary none four none specificFirst, ordinary fixed four none specificFirst] [agree, conflict, some (pair (pair key four) unsure), agree, none, none] := refl

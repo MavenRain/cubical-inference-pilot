@@ -1,0 +1,38 @@
+#lang rzk-1
+
+#define clean-id : Project := project-b35abe15818755cef894145d7d16cbc477537c560f479da8a5e141cdeaf34fe2
+#define specific-id : Project := project-38bea79378f0cade0beb4183ce2b2343bafac06208f012bd0f18291fd8e7ab8f
+#define slot : Command := frame-c890e96688e50fbfb52693ea09493c89645062bb9d83bb852dfffe5c0527fa69
+#define attachment : Document := file-8171d87d0b5cc2ca2fb6a476c38ea6565da7fe72676742101308f4414827e346
+#define renamed : NewKey :=
+  rec-Destination NewKey otherNew (\ k s -> k) (second archived)
+#define payload (p : Project) : Stable Frame Document :=
+  second (second (request p))
+#define crossing (p : Project) :
+    Crossing Frame Document (first archived) renamed (payload p) (payload p) :=
+  carry Frame Document (first archived) renamed (payload p)
+#define target (p : Project) : Choice Frame Document :=
+  send Frame Document renamed col4 (scoped slot p) attachment indentation
+#define same-rename (p : Project) :
+  propose Frame Document archived (request p) =_{Choice Frame Document} target p := refl
+#define through-path (p : Project) :
+  endpoint-choice Frame Document (crossing p 1_I) =_{Choice Frame Document}
+    propose Frame Document archived (request p) := refl
+#define Answer : U := Σ (_ : Choice Frame Document) , Effect
+#define answers :
+    ((clean-command , clean-effect) , (specific-command , specific-effect))
+      =_{Σ (_ : Answer) , Answer}
+    ((target clean-id , affirm col4) , (target specific-id , stop-claim (known col8))) := refl
+
+#define unavailable (f : Frame) : Profile manual :=
+  specific manual col8 (unestablished manual)
+#define unknown-basis :
+  conclude Frame Document manual unavailable specific-command
+    =_{Effect} stop-claim unresolved := refl
+#define no-command :
+  conclude Frame Document manual by-frame (withhold Frame Document)
+    =_{Effect} stop-claim unresolved := refl
+#define requested-bytes (p : Project) :
+  conclude Frame Document manual by-frame
+     (send Frame Document renamed col4 (scoped slot p) attachment sameBytes)
+    =_{Effect} stop-claim unresolved := refl

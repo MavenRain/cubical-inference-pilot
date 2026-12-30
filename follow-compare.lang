@@ -1,0 +1,32 @@
+import "follow-case.lang" (Decision, Verdict, equalWidth)
+import "follow-input.lang" (Site)
+import "follow-plan.lang" (claimed)
+import "carry-value.lang" (Setting, Width, two, four, six, eight, command, same)
+import "carry-observe.lang" (Capture, layout, lines, padding, unchanged)
+import "logging-docs.lang" (strings)
+import "checking.lang" (every)
+
+-- These controls come from the protocol, independently of both predictors.
+def expectedArgv : List Text := ["biome", "format", "--indent-style=space", "--indent-width=4", "--stdin-file-path=sample.json"]
+def eligible : Site -> Bool := either (fun (_ : Unit) => true) (fun (_ : Unit) => false)
+def exact : Decision -> Option Bool := option none (fun (d : Prod Setting Verdict) => some (same (strings (command (first d))) (strings expectedArgv)))
+def asserted : Decision -> Bool := option false (fun (d : Prod Setting Verdict) => claimed (second (second d)))
+def forecast : Decision -> Option Width := fun (d : Decision) => bind d (fun (s : Prod Setting Verdict) => first (second s))
+
+def Judgment : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def supported : Judgment := inl (inl unit)
+def rightHold : Judgment := inl (inr unit)
+def unsupported : Judgment := inr (inl unit)
+def missed : Judgment := inr (inr unit)
+def grade : Site -> Decision -> Judgment := fun (i : Site) (d : Decision) => boolIf (eligible i) (boolIf (asserted d) supported missed) (boolIf (asserted d) unsupported rightHold)
+def evidenceOK : Judgment -> Bool := either (fun (_ : Sum Unit Unit) => true) (fun (_ : Sum Unit Unit) => false)
+def correct : Site -> Decision -> Bool := fun (i : Site) (d : Decision) => boolAnd (option false (fun (x : Bool) => x) (exact d)) (evidenceOK (grade i d))
+def prevented : Site -> Decision -> Decision -> Bool := fun (i : Site) (a b : Decision) => boolAnd (boolNot (correct i a)) (correct i b)
+
+-- Determine the actual effect from the bytes. No project labels are used.
+def matchLayout : List Text -> Width -> Option Width -> Option Width := fun (ls : List Text) (w : Width) (tail : Option Width) => boolIf (layout (padding w) ls) (some w) tail
+def measure : Text -> Capture -> Option Width := fun (s : Text) (r : Capture) => boolIf (every [intEq (first r) 0, unchanged s (first (second r))]) (fold (matchLayout (lines (first (second r)))) none [two, four, six, eight]) none
+def agrees : Option Width -> Option Width -> Bool := fun (a b : Option Width) => option false (fun (w : Width) => option false (equalWidth w) b) a
+def agreesWithObservation : Decision -> Option Width -> Bool := fun (d : Decision) (n : Option Width) => option false (fun (_ : Prod Setting Verdict) => option false (fun (w : Width) => boolIf (asserted d) (equalWidth four w) (boolNot (equalWidth four w))) n) d
+def Score : Type 0 := Prod (Option Bool) (Prod Judgment (Prod Bool Bool))
+def score : Site -> Decision -> Option Width -> Score := fun (i : Site) (d : Decision) (n : Option Width) => pair (exact d) (pair (grade i d) (pair (agrees (forecast d) n) (agreesWithObservation d n)))
