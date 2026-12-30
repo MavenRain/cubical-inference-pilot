@@ -1,0 +1,41 @@
+{
+  "rule": "jsonBeforeGlobal",
+  "fallback": "globalWhenAbsent",
+  "scope": "biome format, space indentation, sample.json stdin, generic width flag, no path overrides or language flags",
+  "manual": "https://biomejs.dev/reference/configuration/#language-specific-options",
+  "manualNote": "A language setting wins over the corresponding global setting. When absent, the global setting applies here.",
+  "sources": [
+    {
+      "version": "1.2.2",
+      "configField": "json.formatter.indentSize",
+      "npmSchema": "carry/runtime/node_modules/before/configuration_schema.json",
+      "schemaSha256": "2e431d6c20d47ea385381c74ca7bf20c720e865f358ddda3aa33178394ecfae6",
+      "cli": {
+        "href": "https://github.com/biomejs/biome/blob/b4dadd8ed0f9e123cfaf7acc9fee8c96e19aa3dc/crates/biome_cli/src/commands/format.rs#L42-L53",
+        "sha256": "6b40d0b6f23e2f47e10e6a6ce03afd3d38bd3cc931ed0282afa32068d87448e3"
+      },
+      "configuration": {
+        "href": "https://github.com/biomejs/biome/blob/b4dadd8ed0f9e123cfaf7acc9fee8c96e19aa3dc/crates/biome_service/src/settings.rs#L124-L128",
+        "sha256": "eb6b9182ffca0eff1c1b77397afe06d98a0b8a5585c0b4013302ca2754235fca"
+      },
+      "resolution": {
+        "href": "https://github.com/biomejs/biome/blob/b4dadd8ed0f9e123cfaf7acc9fee8c96e19aa3dc/crates/biome_service/src/file_handlers/json.rs#L50-L72",
+        "sha256": "8ce6a7966e41b072a74beb4d90aa18f515c77bd0f71ba347321f326e66d21263"
+      }
+    },
+    {
+      "version": "2.0.0",
+      "configField": "json.formatter.indentWidth",
+      "npmSchema": "carry/runtime/node_modules/after/configuration_schema.json",
+      "schemaSha256": "62185c373d6c465112937d84473c6f1cdcc75c18f8d298e44438c0584960d848",
+      "cli": {
+        "href": "https://github.com/biomejs/biome/blob/be9076b2c6714eb5f76ceff59881cdec48475067/crates/biome_cli/src/commands/format.rs#L60-L100",
+        "sha256": "119ef92d85dd6e8d1e2d4510e1fdfc22aa5feab92fc42f5eb97db483d337aca2"
+      },
+      "resolution": {
+        "href": "https://github.com/biomejs/biome/blob/be9076b2c6714eb5f76ceff59881cdec48475067/crates/biome_service/src/file_handlers/json.rs#L134-L150",
+        "sha256": "a16ceb5d04aa91eb98efb6af8ed2c90c68e5903e7c98de633743bd3af7fe827d"
+      }
+    }
+  ]
+}
