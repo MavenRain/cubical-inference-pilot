@@ -1,0 +1,76 @@
+#lang rzk-1
+
+#data Width := col2 | col4 | col6 | col8
+#data Supply := proposed (w : Width) | caller
+#data Claim := indentation | sameBytes
+#data Destination := missing | paired (target : NewKey) (s : Supply)
+#define Archive : U := Σ (source : OldKey) , Destination
+#define Stable (F X : U) : U := Σ (w : Width) , Σ (frame : F) , Σ (file : X) , Claim
+#define Start (F X : U) (m : Archive) : U :=
+  Σ (k : OldKey) , Σ (_ : k =_{OldKey} first m) , Stable F X
+#data Choice (F X : U) :=
+    send (key : NewKey) (w : Width) (f : F) (x : X) (c : Claim)
+  | withhold
+#data Review (T : U) := approved (cert : T) | held
+
+-- The proposed case must supply an equality. The caller case has no
+-- stored width and works by reflexivity for any future width.
+#define supplied (s : Supply) (n : Width) : Width :=
+  rec-Supply Width (\ w -> w) n s
+#define compare-width (u v : Width) : Review (u =_{Width} v) :=
+  ind-Width (\ x -> (y : Width) -> Review (x =_{Width} y))
+    (ind-Width (\ y -> Review (col2 =_{Width} y))
+      (approved (col2 =_{Width} col2) refl) (held (col2 =_{Width} col4))
+      (held (col2 =_{Width} col6)) (held (col2 =_{Width} col8)))
+    (ind-Width (\ y -> Review (col4 =_{Width} y))
+      (held (col4 =_{Width} col2)) (approved (col4 =_{Width} col4) refl)
+      (held (col4 =_{Width} col6)) (held (col4 =_{Width} col8)))
+    (ind-Width (\ y -> Review (col6 =_{Width} y))
+      (held (col6 =_{Width} col2)) (held (col6 =_{Width} col4))
+      (approved (col6 =_{Width} col6) refl) (held (col6 =_{Width} col8)))
+    (ind-Width (\ y -> Review (col8 =_{Width} y))
+      (held (col8 =_{Width} col2)) (held (col8 =_{Width} col4))
+      (held (col8 =_{Width} col6)) (approved (col8 =_{Width} col8) refl))
+    u v
+#define agreement (s : Supply) (n : Width) : Review (supplied s n =_{Width} n) :=
+  ind-Supply (\ p -> Review (supplied p n =_{Width} n))
+    (\ w -> compare-width w n) (approved (n =_{Width} n) refl) s
+
+#define Authority (s : Supply) (n : Width) (c : Claim) : U :=
+  Σ (_ : supplied s n =_{Width} n) , c =_{Claim} indentation
+#define authorize (s : Supply) (n : Width) (c : Claim) : Review (Authority s n c) :=
+  ind-Claim (\ q -> Review (Authority s n q))
+    (rec-Review (supplied s n =_{Width} n) (Review (Authority s n indentation))
+      (\ e -> approved (Authority s n indentation) (e , refl))
+      (held (Authority s n indentation)) (agreement s n))
+    (held (Authority s n sameBytes)) c
+
+-- The old and new option types occur only at their respective faces.
+#define Section (F X : U) (i : II) : U :=
+  Σ (_ : Stable F X) , (k : II | (i === 0_I) \/ (i === 1_I)) ->
+    recOR (i === 0_I |-> OldKey , i === 1_I |-> NewKey)
+#define Crossing (F X : U) (a : OldKey) (b : NewKey) (x y : Stable F X) : U :=
+  PathP (Section F X) (x , \ _ -> a) (y , \ _ -> b)
+#define carry (F X : U) (a : OldKey) (b : NewKey) (x : Stable F X)
+    : Crossing F X a b x x :=
+  \ i -> (x , \ k -> recOR (i === 0_I |-> a , i === 1_I |-> b))
+#define license (F X : U) (s : Supply) (x : Stable F X) : U :=
+  Authority s (first x) (second (second (second x)))
+#define Certificate (F X : U) (a : OldKey) (b : NewKey) (s : Supply) (x : Stable F X) : U :=
+  Σ (_ : license F X s x) , Crossing F X a b x x
+#define check (F X : U) (a : OldKey) (b : NewKey) (s : Supply) (x : Stable F X)
+    : Review (Certificate F X a b s x) :=
+  rec-Review (license F X s x) (Review (Certificate F X a b s x))
+    (\ p -> approved (Certificate F X a b s x) (p , carry F X a b x))
+    (held (Certificate F X a b s x))
+    (authorize s (first x) (second (second (second x))))
+#define endpoint-choice (F X : U) (v : Section F X 1_I) : Choice F X :=
+  send F X ((second v) 1_I) (first (first v)) (first (second (first v)))
+    (first (second (second (first v)))) (second (second (second (first v))))
+#define release (F X : U) (a : OldKey) (b : NewKey) (s : Supply) (x : Stable F X) : Choice F X :=
+  rec-Review (Certificate F X a b s x) (Choice F X)
+    (\ cert -> endpoint-choice F X ((second cert) 1_I))
+    (withhold F X) (check F X a b s x)
+#define propose (F X : U) (m : Archive) (r : Start F X m) : Choice F X :=
+  rec-Destination (Choice F X) (withhold F X)
+    (\ b s -> release F X (first r) b s (second (second r))) (second m)

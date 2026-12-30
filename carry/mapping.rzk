@@ -1,0 +1,4 @@
+#lang rzk-1
+
+#define full-map : Archive := (before-422a15b442aead6a9c1b88fb0d6a90ecc51084d60f11fb98c9821789761f8296 , paired after-1f440b0325e7f6d53b6c4d3a341f32200d3cb78a237bbd10fe7e6e51dbe9a95e (proposed col6))
+#define keys-map : Archive := (before-422a15b442aead6a9c1b88fb0d6a90ecc51084d60f11fb98c9821789761f8296 , paired after-1f440b0325e7f6d53b6c4d3a341f32200d3cb78a237bbd10fe7e6e51dbe9a95e caller)

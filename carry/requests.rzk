@@ -1,0 +1,13 @@
+#lang rzk-1
+
+#data Document := file-3320e451ac67cb30c0949613232a39ec693a95664cb29108ae0eb3e11270a510 | otherInput
+#data Frame := frame-c890e96688e50fbfb52693ea09493c89645062bb9d83bb852dfffe5c0527fa69 | otherFrame
+#define start (m : Archive) (c : Claim) : Start Frame Document m := trial Frame Document m col6 frame-c890e96688e50fbfb52693ea09493c89645062bb9d83bb852dfffe5c0527fa69 file-3320e451ac67cb30c0949613232a39ec693a95664cb29108ae0eb3e11270a510 c
+#define full-answer : Choice Frame Document := propose Frame Document full-map (start full-map indentation)
+#define full-bytes : Choice Frame Document := propose Frame Document full-map (start full-map sameBytes)
+#define keys-answer : Choice Frame Document := propose Frame Document keys-map (start keys-map indentation)
+#define keys-bytes : Choice Frame Document := propose Frame Document keys-map (start keys-map sameBytes)
+#compute-nf full-answer
+#compute-nf full-bytes
+#compute-nf keys-answer
+#compute-nf keys-bytes
