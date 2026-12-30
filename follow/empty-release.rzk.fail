@@ -1,0 +1,3 @@
+#lang rzk-1
+
+#define empty-release : conclude Frame Document manual unavailable specific-command =_{Effect} affirm col4 := refl

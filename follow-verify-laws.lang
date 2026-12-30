@@ -1,0 +1,12 @@
+import "follow-verify.lang"
+import "migration-run.lang" (defaultMode, classicMode)
+import "carry-verify.lang" (Fault)
+import "checking.lang" (fieldAt)
+import "carry-value.lang" (same)
+
+def sample : Fault := pair "counter" (pair "cannot unify term\n  first\nwith term\n  second\n" "cannot unify term\n  x\nwith term\n  y\n")
+def out : Bytes := b"Type Error:\ncannot unify term\n  first\nwith term\n  second\nfollow/counter.rzk.fail (line 3, column 10)"
+def log : Bytes := b"Checking #define counter\n"
+def guardErrors : Path (List Bool) [rejected defaultMode sample 1 out log, rejected classicMode sample 1 out log, rejected defaultMode sample 0 out log, rejected defaultMode sample 2 out log, rejected defaultMode sample 1 out b"Checking #define counter-other\n", rejected defaultMode sample 1 out b"Checking #define counter\nPANIC!", rejected defaultMode sample 1 b"Type Error:" log] [true, false, false, false, false, false, false] := refl
+def diagnostics : Path (List Bool) [conflict defaultMode sample "cannot unify term\n  first\nwith term\n  second\nfollow/counter.rzk.fail (line 3,", conflict defaultMode sample "Type Error:\ncannot unify term\n  first\nwith term\n  second\nfollow/different.rzk.fail (line 3,", conflict defaultMode sample "Type Error:\nPANIC!\ncannot unify term\n  first\nwith term\n  second\nfollow/counter.rzk.fail (line 3,", conflict classicMode sample "Type Error:\nfollow/counter.rzk.fail (line 3,\ncannot unify term\n  x\nwith term\n  y\n"] [false, false, false, true] := refl
+def receipts : Path (List Bool) [same (fieldAt (receipt true) "liveReleases") (jsonInt 2), same (fieldAt (receipt false) "liveReleases") (jsonInt 0), same (fieldAt (receipt false) "falseClaimsRejected") (jsonInt 18), same (fieldAt (receipt false) "replaySteps") (jsonInt 4)] [true, true, true, true] := refl
