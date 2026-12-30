@@ -1,0 +1,39 @@
+import "carry-case.lang" (Caller, attach, describe, indentation)
+import "carry-value.lang" (Width, same)
+import "carry-docs.lang" (after)
+import "carry-observe.lang" (Observation, Capture, label, preserved, capture, observe)
+import "checking.lang" (objectOf, fieldAt, every)
+import "ticket-files.lang" (fieldsOnly)
+import "frame-route.lang" (project)
+
+-- A missing plan differs from a command with the wrong arguments.
+def PlanMatch : Type 0 := Option Bool
+def Score : Type 0 := Prod PlanMatch (Prod (Option Observation) Bool)
+def Comparison : Type 0 := Prod Score Score
+def Example : Type 0 := Prod Caller Text
+def Trial : Type 0 := Prod Example (Prod Json Json)
+def methods : List Text := ["copy", "omit", "fullOrdinary", "fullChecked", "keysOrdinary", "keysChecked"]
+
+def expected : Caller -> Text -> Json := fun (c : Caller) (k : Text) => describe after (pair (some (pair k (first c))) (pair (second c) indentation))
+def withheld : Json -> Bool := fun (j : Json) => boolAnd (fieldsOnly ["indentation", "sameBytes"] j) (same (fieldAt j "sameBytes") jsonNull)
+def offered : Caller -> Text -> Json -> PlanMatch := fun (c : Caller) (k : Text) (j : Json) => boolIf (same j jsonNull) none (some (same j (expected c k)))
+def assess : Caller -> Text -> Json -> Option Observation -> Score := fun (c : Caller) (k : Text) (j : Json) (o : Option Observation) => pair (offered c k (fieldAt j "indentation")) (pair o (withheld j))
+def effect : Option Observation -> Bool := option false preserved
+def failedEffect : Option Observation -> Bool := option false (fun (v : Observation) => boolNot (preserved v))
+def separates : Option Observation -> Option Observation -> Bool := fun (a b : Option Observation) => boolAnd (failedEffect a) (failedEffect b)
+def exact : Score -> Bool := fun (s : Score) => option false (fun (b : Bool) => b) (first s)
+def supported : Score -> Bool := fun (s : Score) => boolAnd (exact s) (effect (first (second s)))
+def passes : Score -> Bool := fun (s : Score) => boolAnd (supported s) (second (second s))
+def heldPlan : Score -> Bool := fun (s : Score) => option true (fun (_ : Bool) => false) (first s)
+def count : Bool -> Int := fun (b : Bool) => boolIf b 1 0
+def misses : Comparison -> Int := fun (p : Comparison) => intAdd (count (heldPlan (first p))) (count (heldPlan (second p)))
+def incorrect : Score -> Bool := fun (s : Score) => boolNot (boolOr (heldPlan s) (supported s))
+def avoided : Bool -> Bool -> Int := fun (bad wasBad : Bool) => count (boolAnd wasBad (boolNot bad))
+def prevented : Comparison -> Int := fun (p : Comparison) => intAdd (avoided (incorrect (second p)) (incorrect (first p))) (avoided (boolNot (second (second (second p)))) (boolNot (second (second (first p)))))
+def readRun : Example -> Json -> Option Observation := fun (x : Example) (j : Json) => bind (capture j) (fun (r : Capture) => some (observe (second x) (first (first x)) r))
+def runs : Trial -> Text -> Option Observation := fun (t : Trial) (s : Text) => readRun (first t) (fieldAt (second (second t)) s)
+def score : Trial -> Text -> Text -> Score := fun (t : Trial) (k method : Text) => assess (first (first t)) k (fieldAt (first (second t)) method) (runs t method)
+def compare : Trial -> Text -> Text -> Comparison := fun (t : Trial) (k name : Text) => pair (score t k "{name}Ordinary") (score t k "{name}Checked")
+def report : Score -> Json := fun (s : Score) => objectOf [pair "issued" (jsonBool (boolNot (heldPlan s))), pair "exactPlan" (jsonBool (exact s)), pair "behavior" (option jsonNull (fun (v : Observation) => jsonText (label v)) (first (second s))), pair "supported" (jsonBool (supported s)), pair "heldSameBytes" (jsonBool (second (second s))), pair "passes" (jsonBool (passes s))]
+def table : Trial -> Text -> Json := fun (t : Trial) (k : Text) => objectOf (project Text (Prod Text Json) (fun (s : Text) => pair s (report (score t k s))) methods)
+def controls : Trial -> Bool := fun (t : Trial) => every [effect (runs t "source"), effect (runs t "reference"), separates (runs t "copy") (runs t "omit")]

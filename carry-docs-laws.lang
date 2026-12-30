@@ -1,0 +1,8 @@
+import "carry-docs.lang"
+
+def mock : Text := "Other text\n        --earlier=NUMBER  Ignored\n\nGeneric options applied to all files\n        --measure=NUMBER  A count of\n                              columns.\n        --style=<x|y>  A style.\n\nSpecific options\n        --measure=NUMBER  Unrelated.\n"
+def measure : ManualEntry := pair "--measure" (pair "NUMBER" "A count of columns.")
+def style : ManualEntry := pair "--style" (pair "<x|y>" "A style.")
+def allGeneric : Path Manual (select mock) [measure, style] := refl
+def missingHeading : Path Manual (select "        --outside=NUMBER  Unrelated.\n") nil := refl
+def dropNotes : Path Manual (parseLine "  a note" [measure]) [measure] := refl

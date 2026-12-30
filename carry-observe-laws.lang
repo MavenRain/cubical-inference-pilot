@@ -1,0 +1,20 @@
+import "carry-observe.lang"
+import "carry-value.lang" (four, two, eight)
+import "checking.lang" (objectOf)
+
+def data : Text := "[[1,2],3]"
+def spaced : Text -> Text -> Text := fun (s d : Text) => "[\n{s}[\n{d}1,\n{d}2\n{s}],\n{s}3\n]\n"
+def exact : Text := spaced "    " "        "
+def shorter : Text := spaced "  " "    "
+def measured : Text -> Observation := fun (o : Text) => observe data four (pair 0 (pair o ""))
+def depths : Path (List Observation) [measured exact, measured shorter, measured (spaced "    " "    "), measured (spaced "  " "        "), measured data, measured (spaced "\t" "\t\t"), measured (spaced "        " "                ")] [requestedWidth, defaultWidth, wrongLayout, wrongLayout, wrongLayout, wrongLayout, wrongLayout] := refl
+def rejects : Path (List Observation) [measured "", measured "[[2,1],3]", observe data four (pair 1 (pair exact "")), observe data four (pair (intSub 0 1) (pair exact "")), observe "broken" four (pair 0 (pair exact ""))] [changedData, changedData, commandFailed, commandFailed, changedData] := refl
+def meaning : Path (List Observation) [observe data two (pair 0 (pair shorter "")), observe data eight (pair 0 (pair shorter "")), measured (textReplace "\n" "\r\n" exact)] [requestedWidth, defaultWidth, requestedWidth] := refl
+def incomplete : Path (List (Option Capture)) [capture (objectOf [pair "exit" (jsonInt 0), pair "stdout" (jsonText exact)]), capture jsonNull] [none, none] := refl
+
+def extraLine : Path (List Bool) [layout "    " (lines exact), layout "    " (lines "{exact}more")] [true, false] := refl
+
+def sample : List Text := lines exact
+def isLayout : List Text -> Bool := layout "    "
+def shape : Path (List Bool) [height sample, height (lines data), height (lines "{exact}more")] [true, false, false] := refl
+def singleLineChanges : Path (List Bool) [isLayout (lines (textReplace "        1," "  1," exact)), isLayout (lines (textReplace "        2" "  2" exact)), isLayout (lines (textReplace "    ]," "  ]," exact)), isLayout (lines (textReplace "    3" "  3" exact)), isLayout (lines (textReplace "[\n    [" "x\n    [" exact)), isLayout (lines (textReplace "    [\n" "    x\n" exact))] [false, false, false, false, false, false] := refl

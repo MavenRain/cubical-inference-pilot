@@ -1,0 +1,21 @@
+import "ticket-schema.lang" (element)
+import "ticket-files.lang" (withText, fail, cancel, publishJSON)
+import "frame-route.lang" (project)
+import "checking.lang" (objectOf)
+import "logging-docs.lang" (digest, Digest)
+
+def before : Text := "1.2.2"
+def after : Text := "2.0.0"
+def ManualEntry : Type 0 := Prod Text (Prod Text Text)
+def Manual : Type 0 := List ManualEntry
+
+def splitItem : Text -> Text -> ManualEntry := fun (s flag : Text) => pair (element (textSplit "=" flag) 0) (pair (element (textSplit "=" flag) 1) (textTrim (textReplace flag "" s)))
+def parseItem : Text -> ManualEntry := fun (s : Text) => splitItem s (element (textSplit " " s) 0)
+def parseLine : Text -> Manual -> Manual := fun (s : Text) (xs : Manual) => boolIf (textStartsWith "--" (textTrim s)) (cons (parseItem (textTrim s)) xs) xs
+def genericSection : Text -> Text := fun (s : Text) => element (textSplit "\n\n" (element (textSplit "Generic options applied to all files\n" s) 1)) 0
+def select : Text -> Manual := fun (s : Text) => fold parseLine nil (textSplit "\n" (textReplace "\n                              " " " (genericSection s)))
+def render : ManualEntry -> Json := fun (x : ManualEntry) => objectOf [pair "key" (jsonText (first x)), pair "type" (jsonText (first (second x))), pair "purpose" (jsonText (second (second x)))]
+def manual : Text -> Json := fun (s : Text) => jsonArray (project ManualEntry Json render (select s))
+def evidence : Text -> Text -> Json := fun (x y : Text) => objectOf [pair before (manual x), pair after (manual y)]
+def checked : Text -> Digest -> (Text -> Script ExitCode) -> Script ExitCode := fun (v : Text) (h : Digest) (go : Text -> Script ExitCode) => withText "carry/materials/{v}.txt" (fun (s : Text) => boolIf (textEq (digest s) h) go (fun (_ : Text) => fail "manual hash {v}") s)
+def extract : Entry := entryOf 1048576 0 (checked before "a723f09c17bee09acf9647b367bc736eb28f065938d46a3509cbfa5711429a6a" (fun (a : Text) => checked after "e0e0d9e43de4cf36e58f391d5ad8224f33c3896148e79cbf1a04bd3272e1a646" (fun (b : Text) => publishJSON (evidence a b)))) cancel

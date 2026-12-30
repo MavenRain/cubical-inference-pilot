@@ -1,0 +1,11 @@
+import "carry-value.lang"
+
+def allWidths : Path (List (Option Width)) [parseWidth (widthText two), parseWidth (widthText four), parseWidth (widthText six), parseWidth (widthText eight), parseWidth "06", parseWidth "-1", parseWidth "12", parseWidth ""] [some two, some four, some six, some eight, none, none, none, none] := refl
+def k : Text := "--amount"
+def sample : Reading := some (pair k (inr unit))
+def generated : Reading := some (pair k (inl four))
+def arrivesLater : Path (List (Option Setting)) [resolve sample two, resolve sample eight, resolve generated four, resolve generated two, resolve none six] [some (pair k two), some (pair k eight), some (pair k four), none, none] := refl
+def caller : Path (Option Width) (sourceWidth (setting six)) (some six) := refl
+def saved : Path (List (Option Reading)) [restore keys (save sample), restore full (save generated), restore full (save sample), restore keys (save generated), restore full (save none)] [some sample, some generated, none, none, some none] := refl
+def assigned : Path (List Text) (invocation (some (pair k eight))) ["biome", "format", "--indent-style=space", "--amount=8", "--stdin-file-path=sample.json"] := refl
+def absent : Path (List Text) (invocation none) ["biome", "format", "--indent-style=space", "--stdin-file-path=sample.json"] := refl

@@ -1,0 +1,41 @@
+import "logging-docs.lang" (strings)
+import "ticket-files.lang" (withJson, fail)
+import "checking.lang" (strField, fieldAt, objectOf)
+
+-- A finite study domain. The default is also representable so a changed
+-- argument is observable even when the replacement key is right.
+def Width : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def two : Width := inl (inl unit)
+def four : Width := inl (inr unit)
+def six : Width := inr (inl unit)
+def eight : Width := inr (inr unit)
+def Task : Type 0 := Sum Unit Unit
+def full : Task := inl unit
+def keys : Task := inr unit
+def Setting : Type 0 := Prod Text Width
+def oldKey : Text := "--indent-size"
+def Supply : Type 0 := Sum Width Unit
+def ReaderChoice : Type 0 := Prod Text Supply
+def Reading : Type 0 := Option ReaderChoice
+
+def widthText : Width -> Text := either (either (fun (_ : Unit) => "2") (fun (_ : Unit) => "4")) (either (fun (_ : Unit) => "6") (fun (_ : Unit) => "8"))
+def parseWidth : Text -> Option Width := fun (s : Text) => fold (fun (n : Width) (tail : Option Width) => boolIf (textEq (widthText n) s) (some n) tail) none [two, four, six, eight]
+def same : Json -> Json -> Bool := fun (a b : Json) => textEq (jsonPrint a) (jsonPrint b)
+def setting : Width -> Json := fun (w : Width) => objectOf [pair "spaces" (jsonText (widthText w))]
+def sourceWidth : Json -> Option Width := fun (j : Json) => bind (parseWidth (strField j "spaces")) (fun (w : Width) => boolIf (same j (setting w)) (some w) none)
+def withWidth : (Width -> Script ExitCode) -> Script ExitCode := fun (f : Width -> Script ExitCode) => withJson "carry/source.json" (fun (j : Json) => option (fail "source width") f (sourceWidth j))
+
+def slot : Text -> Text -> List Text := fun (key s : Text) => (["biome", "format", "--indent-style=space", "{key}={s}", "--stdin-file-path=sample.json"])
+def command : Setting -> List Text := fun (s : Setting) => slot (first s) (widthText (second s))
+def invocation : Option Setting -> List Text := option ["biome", "format", "--indent-style=space", "--stdin-file-path=sample.json"] command
+
+def taskName : Task -> Text := either (fun (_ : Unit) => "full") (fun (_ : Unit) => "keys")
+def bindSupply : Width -> Supply -> Option Width := fun (w : Width) => either (fun (v : Width) => boolIf (textEq (widthText w) (widthText v)) (some v) none) (fun (_ : Unit) => some w)
+def resolve : Reading -> Width -> Option Setting := fun (r : Reading) (w : Width) => bind r (fun (p : ReaderChoice) => bind (bindSupply w (second p)) (fun (v : Width) => some (pair (first p) v)))
+
+def supplied : Supply -> Json := either (fun (w : Width) => setting w) (fun (_ : Unit) => jsonText "caller")
+def save : Reading -> Json := option jsonNull (fun (p : ReaderChoice) => objectOf [pair "from" (jsonText oldKey), pair "to" (jsonText (first p)), pair "scope" (jsonText "indentation"), pair "width" (supplied (second p))])
+def supply : Task -> Json -> Option Supply := either (fun (_ : Unit) (j : Json) => bind (sourceWidth j) (fun (w : Width) => some (inl w))) (fun (_ : Unit) (j : Json) => boolIf (same j (jsonText "caller")) (some (inr unit)) none)
+def readChoice : Task -> Json -> Reading := fun (t : Task) (j : Json) => bind (supply t (fieldAt j "width")) (fun (u : Supply) => boolIf (textStartsWith "--" (strField j "to")) (some (pair (strField j "to") u)) none)
+def canonical : Json -> Reading -> Option Reading := fun (j : Json) (r : Reading) => boolIf (same j (save r)) (some r) none
+def restore : Task -> Json -> Option Reading := fun (t : Task) (j : Json) => canonical j (readChoice t j)

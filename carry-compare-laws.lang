@@ -1,0 +1,20 @@
+import "carry-compare.lang"
+import "carry-reader.lang" (Proposal)
+import "carry-value.lang" (four, oldKey)
+import "carry-grade.lang" (Score, Comparison)
+import "carry-observe.lang" (requestedWidth)
+
+def k : Text := "--density"
+def gen : Option Text -> Option Proposal := fun (a : Option Text) => some (pair (pair oldKey k) a)
+def pairOnly : Option Proposal := gen none
+def lost : Reports := pair (gen (some "2")) pairOnly
+def other : Option Proposal := some (pair (pair "--other" k) none)
+def correct : Reports := pair (gen (some "4")) pairOnly
+def win : Score := pair (some true) (pair (some requestedWidth) true)
+def miss : Score := pair none (pair none true)
+def both : Comparison := pair win win
+def neither : Comparison := pair miss miss
+def candidate : Scores := pair neither both
+def required : Path (List Bool) [credit true k four lost candidate, credit false k four lost candidate, credit true k four correct candidate, credit true k four lost (pair both both), credit true k four lost (pair neither (pair win miss)), credit true k four lost (pair (pair win miss) both), credit true k four (pair (first lost) other) candidate, credit true k four lost (pair neither neither), credit true k four (pair none pairOnly) candidate] [true, false, false, false, false, false, false, false, false] := refl
+def separate : Path (List Int) [wrongKeys k lost, wrongKeys k (pair other other), wrongKeys "--other" (pair pairOnly none), wrongKeys k (pair none none), missingReaders (pair none pairOnly), missingReaders (pair none none)] [0, 2, 1, 0, 1, 2] := refl
+def valueChanged : Path (List Bool) [changed four (first lost), changed four (first correct), changed four none, changed four pairOnly, changed four (gen (some "04"))] [true, false, false, false, true] := refl
