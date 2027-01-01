@@ -1,0 +1,27 @@
+import "catalog-match.lang" (Need, Binding, Args)
+import "catalog-store.lang" (Shelf, ordinary, destination)
+import "catalog-reader.lang" (Row, Rows, Route, routes, policy, pick, name, exactRoute, learned)
+import "catalog-input.lang" (filename, ticketId)
+import "catalog-proof.lang" (bound, extract, withStudy, withTrace)
+import "carry-value.lang" (Width, widthText)
+import "logging-docs.lang" (strings)
+import "probe-freeze.lang" (Trace)
+import "ticket-files.lang" (fail, publishJSON, cancel, collect)
+import "checking.lang" (objectOf)
+import "frame-route.lang" (project)
+
+def Method : Type 0 := Sum Unit Unit
+def direct : Method := inl unit
+def checked : Method := inr unit
+def methods : List Method := [direct, checked]
+def method : Method -> Text := either (fun (_ : Unit) => "ordinary") (fun (_ : Unit) => "checked")
+def Panel : Type 0 := Prod Binding Binding
+def get : Method -> Panel -> Binding := either (fun (_ : Unit) (p : Panel) => first p) (fun (_ : Unit) (p : Panel) => second p)
+def claim : Need -> Text := either (fun (w : Width) => "indent{widthText w}") (either (fun (_ : Unit) => "numberedSource") (fun (_ : Unit) => "warningOnly"))
+def release : Shelf -> Binding -> Json := fun (s : Shelf) => option jsonNull (fun (n : Need) => objectOf [pair "argv" (option jsonNull strings (destination s n)), pair "claim" (jsonText (claim n))])
+def answered : Shelf -> Route -> Row -> Panel -> Json := fun (s : Shelf) (r : Route) (x : Row) (p : Panel) => objectOf [pair "selection" (name (pick r x)), pair (method direct) (release s (get direct p)), pair (method checked) (release s (get checked p))]
+def panel : Shelf -> Trace -> Row -> Route -> Option (Prod Text Json) := fun (s : Shelf) (ts : Trace) (x : Row) (r : Route) => bind (extract ts r x) (fun (d : Binding) => some (pair (policy r) (answered s r x (pair (ordinary s (bound r x)) d))))
+def record : Shelf -> Trace -> Row -> Option (Prod Text Json) := fun (s : Shelf) (ts : Trace) (x : Row) => bind (collect Route (Prod Text Json) (panel s ts x) routes) (fun (ys : List (Prod Text Json)) => some (pair (filename (first x)) (objectOf (cons (pair "ticketSha256" (jsonText (ticketId (first x)))) ys))))
+def plans : Shelf -> Rows -> Trace -> Option Json := fun (s : Shelf) (rs : Rows) (ts : Trace) => bind (collect Row (Prod Text Json) (record s ts) rs) (fun (ys : List (Prod Text Json)) => some (objectOf ys))
+def prepare : Shelf -> Rows -> Script ExitCode := fun (s : Shelf) (rs : Rows) => withTrace rs (fun (ts : Trace) => option (fail "incomplete checked batch") publishJSON (plans s rs ts))
+def freeze : Entry := entryOf 4194304 0 (withStudy prepare) cancel

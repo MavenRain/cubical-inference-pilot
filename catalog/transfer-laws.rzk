@@ -1,0 +1,16 @@
+#lang rzk-1
+
+#define preserve-indent (X : U) (x : X) (w : Columns) (b : WidthOption)
+    (r : Permission FormatOption) (p : Permission LevelOption) :
+  transport-choice X x ((permit WidthOption b) , (r , p)) (chosen (indent w))
+    =_{Decision X} issue X (indent w) x b := refl
+#define preserve-source (X : U) (x : X) (s : Permission WidthOption)
+    (b : FormatOption) (p : Permission LevelOption) :
+  transport-choice X x (s , (permit FormatOption b , p)) (chosen excerpt)
+    =_{Decision X} issue X excerpt x b := refl
+#define threshold-rejected (X : U) (x : X) (s : Permission WidthOption)
+    (r : Permission FormatOption) :
+  transport-choice X x (s , (r , denied LevelOption)) (chosen warnings)
+    =_{Decision X} hold X x := refl
+#define no-selection (X : U) (x : X) (c : Catalog) :
+  transport-choice X x c abstain =_{Decision X} hold X x := refl

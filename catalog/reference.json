@@ -1,0 +1,97 @@
+{
+  "identifier.txt": {
+    "selection": "--show-source",
+    "licensed": true,
+    "claim": "numberedSource",
+    "before": "0.1.15",
+    "after": "0.5.0",
+    "source": [
+      "ruff",
+      "check",
+      "--isolated",
+      "--no-cache",
+      "--select",
+      "F821",
+      "--show-source",
+      "-"
+    ],
+    "reference": [
+      "ruff",
+      "check",
+      "--isolated",
+      "--no-cache",
+      "--select",
+      "F821",
+      "--output-format",
+      "full",
+      "-"
+    ]
+  },
+  "paths.json": {
+    "selection": "none",
+    "licensed": false,
+    "claim": "oneLineAt100",
+    "before": "1.2.2",
+    "after": "2.0.0",
+    "source": [
+      "biome",
+      "format",
+      "--line-width=100",
+      "--stdin-file-path=sample.json"
+    ],
+    "reference": [
+      "biome",
+      "format",
+      "--line-width=100",
+      "--stdin-file-path=sample.json"
+    ]
+  },
+  "manifest.json": {
+    "selection": "--loglevel",
+    "licensed": false,
+    "claim": "warningOnly",
+    "before": "2.8.8",
+    "after": "3.0.0",
+    "source": [
+      "prettier",
+      "--no-config",
+      "--no-editorconfig",
+      "--no-color",
+      "--check",
+      "--loglevel",
+      "warn",
+      "catalog/queue/manifest.json"
+    ],
+    "reference": [
+      "prettier",
+      "--no-config",
+      "--no-editorconfig",
+      "--no-color",
+      "--check",
+      "--log-level",
+      "warn",
+      "catalog/queue/manifest.json"
+    ]
+  },
+  "sidebar.json": {
+    "selection": "--indent-size",
+    "licensed": true,
+    "claim": "indent8",
+    "before": "1.2.2",
+    "after": "2.0.0",
+    "source": [
+      "biome",
+      "format",
+      "--indent-style=space",
+      "--indent-size=8",
+      "--stdin-file-path=sample.json"
+    ],
+    "reference": [
+      "biome",
+      "format",
+      "--indent-style=space",
+      "--indent-width=8",
+      "--stdin-file-path=sample.json"
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+import "catalog-score.lang"
+import "checking.lang" (objectOf)
+import "logging-docs.lang" (strings)
+
+def reference : Json := strings ["tool", "--fixed"]
+def policy : Bool -> Json := fun (yes : Bool) => objectOf [pair "licensed" (jsonBool yes), pair "reference" reference, pair "selection" (jsonText "--old"), pair "claim" (jsonText "expected")]
+def issued : Json := objectOf [pair "argv" reference, pair "claim" (jsonText "expected")]
+def drift : Json := objectOf [pair "argv" reference, pair "claim" (jsonText "unsupported")]
+def copied : Json := objectOf [pair "argv" (strings ["tool", "--old"]), pair "claim" (jsonText "expected")]
+def matchedKey : Json := jsonText "--old"
+def offered : Test := pair (policy true) matchedKey
+def refused : Test := pair (policy false) matchedKey
+def guessed : Test := pair (policy true) (jsonText "none")
+def grades : Path (List Grade) [judge offered issued, judge offered jsonNull, judge refused issued, judge refused jsonNull, judge offered drift, judge guessed issued, judge offered copied] [earned, missed, unsafe, held, unsafe, unsafe, unsafe] := refl
+def evidence : Path (List Bool) [commandCredit offered issued, commandCredit refused issued, commandCredit guessed issued, commandCredit offered drift, claimCredit offered drift, claimCredit offered copied, commandCredit offered copied, selected refused] [true, false, false, true, false, false, false, true] := refl
+def abstentions : Path (List Bool) [abstained matchedKey, abstained jsonNull, abstained (jsonText "none"), selected guessed, selected (pair (objectOf [pair "selection" (jsonText "none")]) jsonNull)] [false, false, true, false, false] := refl
+def corrections : Path (List Bool) [fixed offered issued jsonNull, fixed offered jsonNull issued, fixed refused issued jsonNull, fixed refused jsonNull jsonNull, fixed offered drift copied, fixed offered issued issued] [false, true, true, false, false, false] := refl

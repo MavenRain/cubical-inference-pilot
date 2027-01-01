@@ -1,0 +1,22 @@
+import "checking.lang" (fieldAt, every)
+import "carry-value.lang" (same)
+
+-- A test pairs the independent reference with one selector's reply.
+def Test : Type 0 := Prod Json Json
+def Grade : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def earned : Grade := inl (inl unit)
+def held : Grade := inl (inr unit)
+def unsafe : Grade := inr (inl unit)
+def missed : Grade := inr (inr unit)
+def label : Grade -> Text := either (either (fun (_ : Unit) => "supportedRelease") (fun (_ : Unit) => "justifiedHold")) (either (fun (_ : Unit) => "unsupportedRelease") (fun (_ : Unit) => "missedSupported"))
+def acceptable : Grade -> Bool := either (fun (_ : Sum Unit Unit) => true) (fun (_ : Sum Unit Unit) => false)
+def issuedPlan : Json -> Bool := fun (p : Json) => boolNot (same p jsonNull)
+def licensed : Test -> Bool := fun (t : Test) => same (fieldAt (first t) "licensed") (jsonBool true)
+def selected : Test -> Bool := fun (t : Test) => boolAnd (boolNot (same (second t) jsonNull)) (same (fieldAt (first t) "selection") (second t))
+def abstained : Json -> Bool := fun (j : Json) => same j (jsonText "none")
+def exactInvocation : Test -> Json -> Bool := fun (t : Test) (p : Json) => boolAnd (issuedPlan p) (same (fieldAt (first t) "reference") (fieldAt p "argv"))
+def exactClaim : Test -> Json -> Bool := fun (t : Test) (p : Json) => boolAnd (issuedPlan p) (same (fieldAt (first t) "claim") (fieldAt p "claim"))
+def commandCredit : Test -> Json -> Bool := fun (t : Test) (p : Json) => every [licensed t, selected t, exactInvocation t p]
+def claimCredit : Test -> Json -> Bool := fun (t : Test) (p : Json) => boolAnd (commandCredit t p) (exactClaim t p)
+def judge : Test -> Json -> Grade := fun (t : Test) (p : Json) => boolIf (issuedPlan p) (boolIf (claimCredit t p) earned unsafe) (boolIf (licensed t) missed held)
+def fixed : Test -> Json -> Json -> Bool := fun (t : Test) (a b : Json) => boolAnd (boolNot (acceptable (judge t a))) (acceptable (judge t b))

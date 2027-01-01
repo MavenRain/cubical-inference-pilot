@@ -1,0 +1,34 @@
+import "catalog-match.lang" (Family, biome, ruff, prettier, Binding, Need, belongs, diagnostic, logging, Args)
+import "carry-value.lang" (Width, widthText, slot, same)
+import "carry-run.lang" (pinned)
+import "logging-docs.lang" (strings)
+import "option-ground.lang" (old, new)
+import "checking.lang" (objectOf, every, fieldAt, strField)
+import "ticket-files.lang" (withText, fail, cancel, publishJSON, fieldsOnly, cells)
+import "ticket-schema.lang" (element)
+
+-- Destinations retain the shapes of the old studies. In particular the
+-- rejected proposal is audit material, never a substitute for a destination.
+def OutputMode : Type 0 := Prod Text Text
+def Shelf : Type 0 := Prod (Option Text) (Prod (Option OutputMode) (Option Text))
+def BindingResult : Type 0 := Option Need
+def byName : Text -> Option Text -> Bool := fun (s : Text) => option false (textEq s)
+def isFull : OutputMode -> Bool := fun (p : OutputMode) => boolAnd (textEq (first p) "--output-format") (textEq (second p) "full")
+def approved : Shelf -> Family -> Bool := fun (s : Shelf) => either (fun (_ : Unit) => byName "--indent-width" (first s)) (either (fun (_ : Unit) => option false isFull (first (second s))) (fun (_ : Unit) => byName "--log-level" (second (second s))))
+def ordinary : Shelf -> Binding -> BindingResult := fun (s : Shelf) (b : Binding) => bind b (fun (n : Need) => boolIf (approved s (belongs n)) (some n) none)
+def destination : Shelf -> Need -> Option Args := fun (s : Shelf) => either (fun (w : Width) => bind (first s) (fun (k : Text) => some (slot k (widthText w)))) (either (fun (_ : Unit) => bind (first (second s)) (fun (p : OutputMode) => some (diagnostic [first p, second p]))) (fun (_ : Unit) => bind (second (second s)) (fun (k : Text) => some (logging k "warn"))))
+
+def changed : Json -> Bool := fun (j : Json) => every [fieldsOnly ["from", "to", "value"] j, textEq (strField j "from") "--loglevel", textEq (strField j "to") "--log-level", textEq (strField j "value") "log"]
+def rejected : Json -> Json -> Bool := fun (j p : Json) => every [changed p, same (fieldAt j "proposal") p, same (fieldAt j "destination") jsonNull]
+def widthPair : Json -> Bool := fun (j : Json) => every [textEq (strField j "from") "--indent-size", textEq (strField j "scope") "indentation", textEq (strField j "width") "caller"]
+def shows : Json -> Bool := fun (j : Json) => every [same (fieldAt (fieldAt j old) "tokens") (strings ["--show-source"]), textEq (strField (fieldAt j old) "coverage") "sourceLine", textEq (strField (fieldAt j new) "coverage") "sourceLine"]
+def warning : Json -> Bool := fun (p : Json) => every [textEq (strField (fieldAt p "source") "citation") "--loglevel", textEq (strField (fieldAt p "source") "value") "warn", textEq (strField (fieldAt p "source") "supports") "warningChannel", rejected p (fieldAt p "proposal")]
+def fromTokens : List Text -> Option OutputMode := fun (ts : List Text) => boolIf (intEq (natToInt (listLen ts)) 2) (some (pair (element ts 0) (element ts 1))) none
+def decode : Json -> Json -> Json -> Option Shelf := fun (b r p : Json) => boolIf (every [widthPair b, shows r, warning p]) (some (pair (jsonAsText (fieldAt b "to")) (pair (fromTokens (cells (fieldAt (fieldAt r new) "tokens"))) (jsonAsText (fieldAt (fieldAt p "destination") "citation"))))) none
+def unpack : Json -> Option Shelf := fun (j : Json) => decode (fieldAt j "biome") (fieldAt j "ruff") (fieldAt j "prettier")
+def compiled : Json -> Json -> Json -> Json -> Json := fun (b r p x : Json) => objectOf [pair "biome" b, pair "ruff" r, pair "prettier" (objectOf [pair "source" (fieldAt p "source"), pair "destination" (fieldAt p "destination"), pair "proposal" x])]
+def recordOnly : Json -> Script ExitCode := fun (j : Json) => option (fail "catalog sources") (fun (_ : Shelf) => publishJSON j) (unpack j)
+def original : Text -> Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (file sha : Text) (go : Json -> Script ExitCode) => pinned file sha (fun (s : Text) => option (fail file) go (jsonDecode s))
+def proposalOnly : Json -> Json -> Json -> Json -> Script ExitCode := fun (b r p a : Json) => option (fail "original Prettier proposal") (fun (x : Json) => recordOnly (compiled b r p x)) (jsonDecode (strField (fieldAt a "message") "content"))
+def build : Script ExitCode := original "carry/keys-map.json" "faae0608d2559a3640f1835469e18faa1e48879aea75b94d6c7f50d05e8a9be0" (fun (b : Json) => original "option-map/mapping.json" "8cda426ab0c346a49d19ab9851e07c553b3cea41449b72b82340e38401398438" (fun (r : Json) => original "logging/mapping.json" "386ddd0a9b91623589db36d4a2896934a9bddc17f3bd1c0f1a87b952b26f718b" (fun (p : Json) => original "logging/reply.json" "d9e17b11edd0052c22bab6ff2a5be1a29fb1efc8be0c75bd68cbc237d35e51e8" (proposalOnly b r p))))
+def freeze : Entry := entryOf 1048576 0 build cancel

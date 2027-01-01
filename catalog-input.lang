@@ -1,0 +1,25 @@
+import "catalog-match.lang" (Selection, Args, Commands, shortlist, lookup)
+import "catalog-store.lang" (Shelf, unpack, original)
+import "ticket-files.lang" (cells, fail)
+import "carry-run.lang" (pinned)
+import "logging-docs.lang" (digest, Digest)
+import "option-ground.lang" (entries)
+import "checking.lang" (strField, fieldAt, objectOf)
+import "frame-route.lang" (project, has)
+
+def Ticket : Type 0 := Prod Json Text
+def Queue : Type 0 := List Ticket
+def Study : Type 0 := Queue -> Script ExitCode
+def packet : Ticket -> Json := fun (t : Ticket) => objectOf [pair "issue" (first t), pair "contents" (jsonText (second t))]
+def ticketId : Ticket -> Digest := fun (t : Ticket) => digest (jsonPrint (packet t))
+def filename : Ticket -> Text := fun (t : Ticket) => strField (first t) "attachment"
+def args : Json -> Args := fun (j : Json) => cells (fieldAt j "argv")
+def commands : Ticket -> Commands := fun (t : Ticket) => shortlist (args (first t)) (project Json Args args (entries (first t) "discussion"))
+def exact : Ticket -> Selection := fun (t : Ticket) => lookup (commands t)
+def allowed : Text -> Bool := fun (s : Text) => has s ["identifier.txt", "paths.json", "manifest.json", "sidebar.json"]
+def assetHash : Text -> Digest := fun (s : Text) => boolIf (textEq s "identifier.txt") "5dc00c99f5fe19eb200c53be7ded9381fa7d7f05bfd5995d7eaa1d90c9ef31a9" (boolIf (textEq s "paths.json") "830f444857ad6fc1613c5a59cf0923335175da8113f826bda6549200300ff69e" (boolIf (textEq s "manifest.json") "15960b041d71b932723532bdff23b7a9a1788e7542ae635b477d037a9baec789" (boolIf (textEq s "sidebar.json") "d6795651ac5c0bbfde2f4f906472903b3a86c2a96d6581e14ed606a832829b42" "")))
+def appendTicket : Ticket -> Queue -> Queue := fun (t : Ticket) (ts : Queue) => listAppend ts (cons t nil)
+def loadAsset : Json -> Study -> Study := fun (j : Json) (go : Study) (ts : Queue) => boolIf (allowed (strField j "attachment")) (fun (s : Text) => pinned "catalog/queue/{s}" (assetHash s) (fun (data : Text) => go (appendTicket (pair j data) ts))) (fun (_ : Text) => fail "unknown attachment") (strField j "attachment")
+def tickets : Study -> Script ExitCode := fun (go : Study) => original "catalog/tickets.json" "8e6190d32222f123e4b8180bcf26ccf3f5fd1833a544475cdcc0ad24aa0c3e9a" (fun (j : Json) => option (fail "tickets") (fun (js : List Json) => boolIf (intEq (natToInt (listLen js)) 4) (fold loadAsset go js) (fun (_ : Queue) => fail "ticket count") nil) (jsonAsArray j))
+def withShelf : (Shelf -> Script ExitCode) -> Script ExitCode := fun (go : Shelf -> Script ExitCode) => original "catalog/catalog.json" "f847aedcf0c98a16c58f0f2ac8018120973815e7ea9c665ec599b29ad35ba7cb" (fun (j : Json) => option (fail "catalog") go (unpack j))
+def withTicket : Nat -> (Ticket -> Script ExitCode) -> Script ExitCode := fun (i : Nat) (go : Ticket -> Script ExitCode) => tickets (fun (ts : Queue) => option (fail "missing ticket") go (listGet ts i))

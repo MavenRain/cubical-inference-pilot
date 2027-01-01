@@ -1,0 +1,22 @@
+import "carry-observe.lang" (Capture, unchanged)
+import "carry-value.lang" (eight)
+import "follow-compare.lang" (measure, agrees)
+import "logging-grade.lang" (onlyWarnings, lines)
+import "option-grade.lang" (numbered)
+import "frame-route.lang" (has)
+import "checking.lang" (every)
+
+def Case : Type 0 := Sum (Sum Unit Unit) (Sum Unit Unit)
+def lint : Case := inl (inl unit)
+def wrapping : Case := inl (inr unit)
+def messaging : Case := inr (inl unit)
+def nested : Case := inr (inr unit)
+def cases : List Case := [lint, wrapping, messaging, nested]
+def filename : Case -> Text := either (either (fun (_ : Unit) => "identifier.txt") (fun (_ : Unit) => "paths.json")) (either (fun (_ : Unit) => "manifest.json") (fun (_ : Unit) => "sidebar.json"))
+def sourceLine : Text -> Capture -> Bool := fun (s : Text) (r : Capture) => every [intEq (first r) 1, textEq (second (second r)) "", textStartsWith "-:1:1: F821 Undefined name " (first (second r)), numbered "1 | {textTrim s}" (first (second r))]
+def warnings : Capture -> Bool := fun (r : Capture) => every [intEq (first r) 1, has "[warn] catalog/queue/manifest.json" (lines (second (second r))), onlyWarnings (second r)]
+def range : Int -> Bool := fun (n : Int) => boolAnd (intLt 80 n) (intLe n 100)
+def single : Text -> Bool := fun (s : Text) => every [intEq (natToInt (listLen (textSplit "\n" s))) 1, range (natToInt (bytesLen (textToBytes s)))]
+def oneLine : Text -> Capture -> Bool := fun (s : Text) (r : Capture) => every [intEq (first r) 0, unchanged s (first (second r)), single (textTrim (first (second r)))]
+def depths : Text -> Capture -> Bool := fun (s : Text) (r : Capture) => agrees (some eight) (measure s r)
+def observe : Case -> Text -> Capture -> Bool := either (either (fun (_ : Unit) => sourceLine) (fun (_ : Unit) => oneLine)) (either (fun (_ : Unit) (_ : Text) => warnings) (fun (_ : Unit) => depths))

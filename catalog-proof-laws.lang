@@ -1,0 +1,13 @@
+import "catalog-proof.lang"
+import "catalog-match.lang" (indent, showSource, logWarnings, Binding)
+import "catalog-store.lang" (Shelf)
+import "carry-value.lang" (four, eight)
+
+def s : Shelf := pair (some "--indent-width") (pair (some (pair "--output-format" "full")) none)
+def n : Binding := some (indent eight)
+def sent : Text := "issue Ticket (indent col8) current indent-width"
+def waitForMore : Text := "hold Ticket current"
+def positive : Path (List (Option Binding)) [readNF "current" n sent, readNF "current" n waitForMore, readNF "current" none waitForMore, readNF "current" (some showSource) "issue Ticket excerpt current output-format-full"] [some n, some none, some none, some (some showSource)] := refl
+def refusal : Path (List (Option Binding)) [readNF "other" n sent, readNF "current" (some (indent four)) sent, readNF "current" none sent, readNF "current" (some showSource) sent, readNF "current" n "hold Ticket other", readNF "current" n "noise"] [none, none, none, none, none, none] := refl
+def reified : Path Text (shelfTerm s) "#define archived : Catalog := (permit WidthOption indent-width , (permit FormatOption output-format-full , denied LevelOption))" := refl
+def terms : Path (List Text) [branch none, branch n, branch (some showSource), branch (some logWarnings)] ["abstain", "(chosen (indent col8))", "(chosen excerpt)", "(chosen warnings)"] := refl
