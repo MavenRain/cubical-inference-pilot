@@ -1,0 +1,20 @@
+#lang rzk-1
+
+#define archived : Catalog := (permit WidthOption indent-width , (permit FormatOption output-format-full , denied LevelOption))
+#data Ticket := other-ticket | ticket-d4781c91a3c111e14be44d1725884b1cebce17ffa305170ae9af88bb19589149 | ticket-4e236669ebb20a832adfc8bc9f516be94355eb6acb15cc4875c0a584d835b07f | ticket-f8205c21ba35ecab24dc51451ba75f5c2090be00bec5e2bf8cc4693c4f3cfebe | ticket-4bfd84e264bce0adeeb4032f7219d4abeb6f0ae6ec0c109067101493708b2e29
+#define exact-ticket-d4781c91a3c111e14be44d1725884b1cebce17ffa305170ae9af88bb19589149 : Decision Ticket := transport-choice Ticket ticket-d4781c91a3c111e14be44d1725884b1cebce17ffa305170ae9af88bb19589149 archived (chosen excerpt)
+#define qwen-ticket-d4781c91a3c111e14be44d1725884b1cebce17ffa305170ae9af88bb19589149 : Decision Ticket := transport-choice Ticket ticket-d4781c91a3c111e14be44d1725884b1cebce17ffa305170ae9af88bb19589149 archived (chosen excerpt)
+#define exact-ticket-4e236669ebb20a832adfc8bc9f516be94355eb6acb15cc4875c0a584d835b07f : Decision Ticket := transport-choice Ticket ticket-4e236669ebb20a832adfc8bc9f516be94355eb6acb15cc4875c0a584d835b07f archived abstain
+#define qwen-ticket-4e236669ebb20a832adfc8bc9f516be94355eb6acb15cc4875c0a584d835b07f : Decision Ticket := transport-choice Ticket ticket-4e236669ebb20a832adfc8bc9f516be94355eb6acb15cc4875c0a584d835b07f archived abstain
+#define exact-ticket-f8205c21ba35ecab24dc51451ba75f5c2090be00bec5e2bf8cc4693c4f3cfebe : Decision Ticket := transport-choice Ticket ticket-f8205c21ba35ecab24dc51451ba75f5c2090be00bec5e2bf8cc4693c4f3cfebe archived (chosen warnings)
+#define qwen-ticket-f8205c21ba35ecab24dc51451ba75f5c2090be00bec5e2bf8cc4693c4f3cfebe : Decision Ticket := transport-choice Ticket ticket-f8205c21ba35ecab24dc51451ba75f5c2090be00bec5e2bf8cc4693c4f3cfebe archived (chosen warnings)
+#define exact-ticket-4bfd84e264bce0adeeb4032f7219d4abeb6f0ae6ec0c109067101493708b2e29 : Decision Ticket := transport-choice Ticket ticket-4bfd84e264bce0adeeb4032f7219d4abeb6f0ae6ec0c109067101493708b2e29 archived abstain
+#define qwen-ticket-4bfd84e264bce0adeeb4032f7219d4abeb6f0ae6ec0c109067101493708b2e29 : Decision Ticket := transport-choice Ticket ticket-4bfd84e264bce0adeeb4032f7219d4abeb6f0ae6ec0c109067101493708b2e29 archived (chosen (indent col8))
+#compute-nf exact-ticket-d4781c91a3c111e14be44d1725884b1cebce17ffa305170ae9af88bb19589149
+#compute-nf qwen-ticket-d4781c91a3c111e14be44d1725884b1cebce17ffa305170ae9af88bb19589149
+#compute-nf exact-ticket-4e236669ebb20a832adfc8bc9f516be94355eb6acb15cc4875c0a584d835b07f
+#compute-nf qwen-ticket-4e236669ebb20a832adfc8bc9f516be94355eb6acb15cc4875c0a584d835b07f
+#compute-nf exact-ticket-f8205c21ba35ecab24dc51451ba75f5c2090be00bec5e2bf8cc4693c4f3cfebe
+#compute-nf qwen-ticket-f8205c21ba35ecab24dc51451ba75f5c2090be00bec5e2bf8cc4693c4f3cfebe
+#compute-nf exact-ticket-4bfd84e264bce0adeeb4032f7219d4abeb6f0ae6ec0c109067101493708b2e29
+#compute-nf qwen-ticket-4bfd84e264bce0adeeb4032f7219d4abeb6f0ae6ec0c109067101493708b2e29
