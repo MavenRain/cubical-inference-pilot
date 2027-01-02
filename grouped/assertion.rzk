@@ -1,8 +1,0 @@
-#lang rzk-1
-
--- Attach this new, case-sensitive expectation to the second old column.
-#data SampleTag := MapleQ8 | mapleq8
-#data Expectation := carry (value : SampleTag)
-#define fresh-assertion : Attachment Expectation := (rightSlot , carry MapleQ8)
-#define evaluate : Alternatives -> Answers Expectation :=
-  transport-all Expectation fresh-assertion

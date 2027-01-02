@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- Correcting Paste 3 cannot clear a dispute over Paste 2.
-#define wrong-correction : advance (oldAndUpgraded paste2 unrestricted) amendment
-  =_{History} openRuns to-third := refl

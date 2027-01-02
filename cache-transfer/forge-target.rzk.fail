@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define forge-target : RepeatedTest CacheEvents oldOff oldOff (rebuilt , reused) saved-migration := (refl , (((newOff , (rebuilt , reused)) , refl) , refl))

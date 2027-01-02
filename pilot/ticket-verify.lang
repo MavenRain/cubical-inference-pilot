@@ -1,0 +1,13 @@
+import "checking.lang" (every)
+import "ticket-files.lang" (withText, fail)
+import "ticket-observe.lang" (contains)
+
+def Replay : Type 0 := Prod Text (Prod Text Text)
+def KeepGoing : Type 0 := Unit -> Script ExitCode
+
+def exactBytes : Text -> Nat -> Bytes -> Bytes -> Bool := fun (s : Text) (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, bytesEq out (textToBytes s), bytesEq err b""]
+def asString : Bytes -> Text := fun (b : Bytes) => option "" (fun (s : Text) => s) (bytesToText b)
+def accepted : Nat -> Bytes -> Bytes -> Bool := fun (n : Nat) (out err : Bytes) => every [intEq (natToInt n) 0, textEq (textTrim (asString out)) "Everything is ok!", boolNot (contains "PANIC!" (asString err))]
+def finished : (Nat -> Bytes -> Bytes -> Bool) -> ProcResult -> Bool := fun (p : Nat -> Bytes -> Bytes -> Bool) (r : ProcResult) => fold p (fun (_ : Nat) (_ _ : Bytes) => false) (fun (_ : FsErr) => false) (fun (_ _ : Bytes) => false) false r
+def attempt : Text -> List Bytes -> (Nat -> Bytes -> Bytes -> Bool) -> KeepGoing -> Script ExitCode := fun (name : Text) (args : List Bytes) (p : Nat -> Bytes -> Bytes -> Bool) (k : KeepGoing) => option (fail "command") (fun (sp : CmdSpec) => scriptBind ProcResult ExitCode (procRun sp b"") (fun (r : ProcResult) => boolIf (finished p r) k (fun (_ : Unit) => fail name) unit)) (cmdSpec args (durationOf 120000000000) 131072 131072)
+def rebuild : Replay -> KeepGoing -> KeepGoing := fun (q : Replay) (k : KeepGoing) (_ : Unit) => withText (second (second q)) (fun (s : Text) => attempt (second (second q)) [b"langc", b"run", textToBytes (first q), textToBytes (first (second q))] (exactBytes s) k)

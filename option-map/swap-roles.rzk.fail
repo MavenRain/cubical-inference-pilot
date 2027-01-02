@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define swap-roles : Spelling valued := (otherArgument , otherKey)

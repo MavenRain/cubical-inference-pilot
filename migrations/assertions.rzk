@@ -1,8 +1,0 @@
-#lang rzk-1
-
--- Literal CSV tag values "  green  " and "bLuE" in the synthetic report.
-#data Literal := paddedGreen | mixedBlue
-#data Assertion := retain (literal : Literal)
-
-#define primary : Attachment Assertion := (rightSlot , retain paddedGreen)
-#define control : Attachment Assertion := (leftSlot , retain mixedBlue)

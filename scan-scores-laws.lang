@@ -1,8 +1,0 @@
-import "scan-scores.lang"
-import "reuse-order.lang" (Scores, Similarity)
-import "checking.lang" (asObject)
-
-def low : Similarity := intSub 0 1000000000
-def grid : Scores := [pair "v" [pair "b" low, pair "a" 1000000000], pair "u" [pair "b" 0, pair "a" 3]]
-def read : Text -> Option Scores := fun (s : Text) => align ["b", "a"] ["v", "u"] (asObject s)
-def exact : Path (List (Option Scores)) [read "[[-1000000000,1000000000],[0,3]]", read "[[-1000000001,0],[0,3]]", read "[[0,1000000001],[0,3]]", read "[[0,1],[0]]", read "[[0,1]]", read "[[0,1],[0,3],[]]", read "[[0,1],[0,3,4]]", read "[[0,false],[0,3]]", align ["a", "a"] ["v"] (asObject "[[0,1]]"), align ["a"] ["u", "u"] (asObject "[[0],[1]]")] [some grid, none, none, none, none, none, none, none, none, none] := refl

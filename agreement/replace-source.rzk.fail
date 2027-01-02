@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define replace-source : keep-agreement check-u4-local-d second-check-u4-local-d =_{Decision} check-u4-local-g := refl

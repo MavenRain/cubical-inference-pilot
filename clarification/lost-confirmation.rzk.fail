@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define lost-confirmation : first (ask group-B-clarified-before) =_{Result Assertion} held (Attachment Assertion) := refl

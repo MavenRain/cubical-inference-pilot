@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- The target slot is correct, but the importer silently lowercased the tag.
-#define wrong-value : place parser-P01
-  =_{Result Assertion} ready (Attachment Assertion) (leftSlot , retain kiwi) := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define argument-drift : Crossing Frame Document old-key otherNew original (level-log , fixed) := crossing

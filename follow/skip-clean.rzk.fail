@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define skip-clean : clean-effect =_{Effect} stop-claim unresolved := refl

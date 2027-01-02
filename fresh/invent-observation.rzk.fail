@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define invent-observation : bounded ticket-h ticket-f inspect-j6-remote-model-first-h inspect-j6-remote-model-second-f =_{Receipt} atSecond ticket-h ticket-f (ready (Current Expect) (newOff , reused)) := refl

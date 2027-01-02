@@ -1,4 +1,0 @@
-#lang rzk-1
-
--- Paste 3 remains a possible upgrade even when its contents equal Paste 1.
-#define lost-pair : set-200 =_{Mask} mask omit omit keep omit omit omit := refl

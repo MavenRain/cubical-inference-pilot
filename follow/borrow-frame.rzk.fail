@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define borrow-frame : Crossing Frame Document (first archived) renamed (payload specific-id) (payload clean-id) := crossing specific-id

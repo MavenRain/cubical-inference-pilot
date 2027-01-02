@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define flip-destination : infer-discard-on-off =_{PlanResult} releasePair newOff newOff rebuilt rebuilt := refl

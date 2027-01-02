@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define discard-old-move : first (first (inspect-origin group-B-single-label)) =_{Result Expectation} held (Attachment Expectation) := refl

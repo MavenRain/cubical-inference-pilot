@@ -1,8 +1,0 @@
-#lang rzk-1
-
--- Both orientations must work for arbitrary layouts. The spine remains
--- available at an unconstrained interval point, including in the interior.
-#define oriented (l : Layout) (i : II)
-  : (sweep l teo 0_I 1_I , (sweep l teo i 0_I , sweep teo l 1_I 1_I))
-    =_{Σ (x : Layout) , Σ (y : Layout) , Layout} (l , (teo , l))
-  := refl

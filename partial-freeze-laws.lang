@@ -1,9 +1,0 @@
-import "partial-freeze.lang"
-import "partial-facts.lang" (facts)
-import "select-pair.lang" (one, two, three, p13)
-import "probe-freeze.lang" (ask, program)
-
-def fields : Path (List Text) [cellDef p13, setDef (facts (some two) none none), setDef (facts (some one) (some one) none), setDef (facts none (some one) (some two))] ["#define cells-run-pair13 : Reading := runs pair13", "#define set-200 : Mask := mask omit omit keep keep omit omit", "#define set-110 : Mask := mask omit omit omit omit omit omit", "#define set-012 : Mask := mask omit omit omit omit keep omit"] := refl
-def expectedNames : Path (List Text) names ["run-pair12", "run-pair13", "run-pair21", "run-pair23", "run-pair31", "run-pair32"] := refl
-def sample : Text := program ask names
-def queryLaw : Path (List Bool) [planned ask names sample, planned ask names (textReplace "pair12" "pair21" sample), planned ask names "", planned ask names (textConcat sample sample)] [true, false, false, false] := refl

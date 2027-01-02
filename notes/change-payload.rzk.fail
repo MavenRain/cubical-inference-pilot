@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define change-payload : check-u2-remote-c =_{Checked (Current Expect)} ready (Current Expect) (newOn , reused) := refl

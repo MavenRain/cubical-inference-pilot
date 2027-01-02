@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define missed-second : any-A omit keep =_{Inclusion} omit := refl

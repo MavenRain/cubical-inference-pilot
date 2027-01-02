@@ -1,1 +1,0 @@
-{"argv":["biome","format","--indent-style=space","--indent-width=6","--stdin-file-path=sample.json"],"key":"--indent-width","upstreamGenericJs":8,"upstreamJsonOverride":2}

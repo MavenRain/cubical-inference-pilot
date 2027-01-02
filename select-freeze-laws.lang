@@ -1,9 +1,0 @@
-import "select-freeze.lang"
-import "select-evidence.lang" (names)
-import "probe-freeze.lang" (ask, program)
-
-def complete : Text := program ask names
-def queryLaw : Path (List Bool) [planned ask complete, planned ask (textReplace "fixed-B" "fixed-A" complete), planned ask (textReplace "qwen-C" "qwen-X" complete), planned ask ""] [true, false, false, false] := refl
-def event : Text -> Text := fun (id : Text) => "Computing NF for choice cells-{id}\nheld Order\n"
-def sample : Text := textJoin "" [event "fixed-A", event "fixed-B", event "fixed-C", event "qwen-A", event "qwen-B", event "qwen-C"]
-def validate : Path (List Bool) [traceOK sample, traceOK (textReplace "qwen-B" "qwen-C" sample), traceOK (textReplace "held Order" "missing" sample), traceOK (textConcat sample sample)] [true, false, false, false] := refl

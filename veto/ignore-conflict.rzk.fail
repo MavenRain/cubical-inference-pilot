@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define ignore-conflict : veto-u8-local-ordinary =_{Checked (Current Expect)} check-u8-local-h := refl

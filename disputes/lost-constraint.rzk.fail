@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- Paste 1 is unrelated in C. The correction cannot restore it.
-#define lost-constraint : permitted-runs saved-separate-C-corrected
-  =_{Mask} permitted-runs saved-separate-A-corrected := refl

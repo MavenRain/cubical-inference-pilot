@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define restore-eight : specific-command =_{Choice Frame Document} send Frame Document renamed col8 (scoped slot specific-id) attachment indentation := refl

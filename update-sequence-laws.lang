@@ -1,6 +1,0 @@
-import "update-sequence.lang"
-import "frame-route.lang" (project, unique)
-
-def checkpoints : List Trial := [pair pairReader (pair missing before), pair roleReader (pair disputed label), pair supplied (pair disputed corrected)]
-def projection : Path (List (Prod Text Text)) (project Trial (Prod Text Text) (fun (t : Trial) => pair (trialId t) (request (trialId t))) checkpoints) [pair "pair-E-before" "stage-before initial-pair-E", pair "roles-F-label" "stage-label initial-roles-F", pair "control-F-corrected" "stage-corrected initial-control-F"] := refl
-def coverage : Path (Prod Nat (Prod Bool (List Text))) (pair (listLen names) (pair (unique names) keys)) (pair 18 (pair true ["E-before", "E-label", "E-corrected", "F-before", "F-label", "F-corrected"])) := refl

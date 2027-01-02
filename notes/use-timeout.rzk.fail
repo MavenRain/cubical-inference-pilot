@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define use-timeout : check-u5-local-f =_{Checked (Current Expect)} ready (Current Expect) (newOff , reused) := refl

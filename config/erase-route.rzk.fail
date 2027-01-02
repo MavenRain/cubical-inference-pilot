@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define erase-route : read-change (via preserve) =_{Change} read-change (via reverseFlag) := refl

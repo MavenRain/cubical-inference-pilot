@@ -1,9 +1,0 @@
-#lang rzk-1
-
--- The tag and its case-sensitive regression were chosen after freezing all plans.
-#data Literal := JuniperQ | juniperq
-#data Assertion := retain (value : Literal)
-#define regression : Attachment Assertion := (rightSlot , retain JuniperQ)
-
-#define ask (p : Plan) : Answers Assertion :=
-  answer Assertion regression agreement (frozen (permitted p))

@@ -1,0 +1,1 @@
+def asRzk : List Text -> Text := fun (ls : List Text) => textConcat "#lang rzk-1\n\n" (textConcat (textJoin "\n" ls) "\n")

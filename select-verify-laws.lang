@@ -1,6 +1,0 @@
-import "select-verify.lang"
-
-def reason : Bytes := b"Type Error: pick-qwen-B cited pair13"
-def which : Bytes := b"Checking #define reversed"
-def rejectionLaw : Path (List Bool) [rejected backwards 1 reason which, rejected backwards 0 reason which, rejected backwards 2 reason which, rejected backwards 1 reason (bytesConcat which b"PANIC!"), rejected backwards 1 (bytesConcat reason b"PANIC!") which, rejected backwards 1 b"Type Error: pick-qwen-B" which, rejected backwards 1 b"pick-qwen-B cited pair13" which, rejected backwards 1 reason b"", rejected misread 1 reason which] [true, false, false, false, false, false, false, false, false] := refl
-def consequences : Path (List Bool) [rejected misread 1 b"Type Error: pick-qwen-C unreadable" b"Checking #define not-an-answer", rejected misplaced 1 b"Type Error: place fixed-B rightSlot, retain TeAL" b"Checking #define wrong-column", rejected lowercased 1 b"Type Error: place qwen-B rightSlot, retain teal" b"Checking #define wrong-value", rejected lowercased 1 b"Type Error: place qwen-B rightSlot, retain TeAL" b"Checking #define wrong-value"] [true, true, true, false] := refl

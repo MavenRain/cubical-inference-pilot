@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define unchanged-slot : first (evaluate group-A-extended-before) =_{Result Expectation} ready (Attachment Expectation) (rightSlot , carry JuniperR4) := refl

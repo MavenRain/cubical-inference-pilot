@@ -1,0 +1,4 @@
+import "ticket-files.lang" (say)
+
+def inputLines : Text -> List Text := fun (s : Text) => textSplit "\n" (textTrim s)
+def output : Text -> Script ExitCode := fun (s : Text) => say s (exitCodeOf 0)

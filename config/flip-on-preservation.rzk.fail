@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define flip-on-preservation : transfer Expect (oldOff , rebuilt) trial-p14 =_{Checked (Current Expect)} ready (Current Expect) (newOn , rebuilt) := refl

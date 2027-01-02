@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define trust-first : keep-agreement check-u8-remote-h second-check-u8-remote-h =_{Decision} check-u8-remote-h := refl

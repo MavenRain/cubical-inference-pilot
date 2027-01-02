@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-value : line-answer =_{Choice Frame Document} sendPair Frame Document chosen-key otherArgument fixed-frame sample showLine := refl

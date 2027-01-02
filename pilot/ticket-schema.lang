@@ -1,0 +1,7 @@
+import "frame-route.lang" (has)
+
+def Order : Type 0 := Prod (Sum Unit (Sum Unit Unit)) (Sum Unit Unit)
+def toe : Order := pair (inl unit) (inr unit)
+def element : List Text -> Nat -> Text := fun (xs : List Text) (n : Nat) => option "" (fun (s : Text) => s) (listGet xs n)
+def orderCode : Order -> Text := fun (o : Order) => either (fun (_ : Unit) => either (fun (_ : Unit) => "teo") (fun (_ : Unit) => "toe") (second o)) (either (fun (_ : Unit) => either (fun (_ : Unit) => "eto") (fun (_ : Unit) => "eot") (second o)) (fun (_ : Unit) => either (fun (_ : Unit) => "ote") (fun (_ : Unit) => "oet") (second o))) (first o)
+def parseOrder : Text -> Option Order := fun (s : Text) => boolIf (has s ["teo", "toe", "eto", "eot", "ote", "oet"]) (some (pair (boolIf (has s ["teo", "toe"]) (inl unit) (inr (boolIf (has s ["eto", "eot"]) (inl unit) (inr unit)))) (boolIf (has s ["teo", "eto", "ote"]) (inl unit) (inr unit)))) none

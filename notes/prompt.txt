@@ -1,7 +1,0 @@
-Read one GitHub comment about a preview.flag to render.flag upgrade. Extract what was observed. The old switch is preview.flag. The new switch is render.flag.
-
-Return only a JSON object with exactly two keys, "local" and "remote". These identify the local machine and the remote worker. For each key report the following.
-
-Use an array of histories in the order reported for that machine. Each history is itself an array of runs in the reported order. Each run is one object with exactly two keys, "off" and "on". Each value is the NEW switch state for that OLD switch state, using JSON false for off and true for on. If the note gives the new state first, put it in the correct old state's slot. Both settings in one run belong in one object. Runs report a one-to-one mapping.
-
-Keep separate histories separate, including repeats. Preserve conflicting runs and histories. Do not pick a winner. There can be zero, one or two histories per machine and zero, one or two runs per history. Use [] for no histories and [[]] for one history with no runs. Retain empty histories alongside populated ones. If the machine or its evidence is unclear or incomplete, use null for that machine. Never guess or import evidence from the other machine.

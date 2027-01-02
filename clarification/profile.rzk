@@ -1,7 +1,0 @@
-#lang rzk-1
-
--- Only the destination of a marker and the cited paste are needed
--- to rank questions. This marker has no assertion content.
-#data Marker := marker
-#define profile (h : History) : Answers Marker :=
-  answer Marker (rightSlot , marker) agreement (frozen (permitted-runs h))

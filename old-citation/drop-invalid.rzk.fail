@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define drop-invalid : old-citation group-A-single-label =_{Checked OldExport} ready OldExport (oldExport paste1) := refl

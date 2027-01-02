@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define skip-empty : transfer Expect (oldOff , rebuilt) trial-p10 =_{Checked (Current Expect)} ready (Current Expect) (newOff , rebuilt) := refl

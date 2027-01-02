@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define rewrite-first-result : veto-u7-remote-ordinary =_{Checked (Current Expect)} fresh-veto-u7-remote-ordinary := refl

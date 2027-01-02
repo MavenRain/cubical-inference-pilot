@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define supply-right-flag : fresh-veto-u8-remote-ordinary =_{Checked (Current Expect)} ready (Current Expect) (newOff , reused) := refl

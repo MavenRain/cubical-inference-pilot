@@ -1,8 +1,0 @@
-import "migration-run.lang"
-import "migration-route.lang" (Plan, single)
-
-def planOne : Plan := [single "m02"]
-def queryLog : Text := "Computing NF for move Assertion m02 primary\nready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)\nComputing NF for move Assertion m02 control\nready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)\n"
-def completeLog : Bytes := textToBytes "[ 1 out of 2 ] Computing NF for move Assertion m02 primary\n  ready (Σ (slot : Slot), Assertion) (leftSlot, retain paddedGreen)\n[ 2 out of 2 ] Computing NF for move Assertion m02 control\n  ready (Σ (slot : Slot), Assertion) (rightSlot, retain mixedBlue)\n"
-def traceLaw : Path (List (Option Text)) [validated planOne 0 b"Everything is ok!\n" completeLog, validated planOne 0 b"Everything is ok!\n" b"", validated planOne 1 b"Everything is ok!\n" completeLog, validated planOne 0 b"partial" completeLog, validated [single "m01"] 0 b"Everything is ok!\n" completeLog] [some queryLog, none, none, none, none] := refl
-def scriptLaw : Path (List Bool) [requested planOne "#lang rzk-1\n\n#compute-nf move Assertion m02 primary\n#compute-nf move Assertion m02 control\n", requested planOne "#lang rzk-1\n\n#compute-nf move Assertion m02 primary\n"] [true, false] := refl

@@ -1,7 +1,0 @@
-import "migration-verify.lang"
-
-def badOutput : Bytes := b"Type Error:\nmove Assertion m02 primary\nrightSlot, retain paddedGreen\n"
-def atSlot : Bytes := b"Checking #define wrong-position"
-def badLink : Bytes := b"Type Error:\nLink Assertion (before m02) (after m02) primary primary\nsays ash\n"
-def atStamp : Bytes := b"Checking #define wrong-link"
-def rejectionLaw : Path (List Bool) [rejected destination 1 badOutput atSlot, rejected provenance 1 badLink atStamp, rejected destination 0 badOutput atSlot, rejected destination 1 b"parse failed" atSlot, rejected provenance 1 b"Type Error: unknown name" atStamp, rejected destination 1 badOutput atStamp, rejected provenance 1 badOutput atStamp, rejected destination 1 badOutput b"PANIC! Checking #define wrong-position", rejected provenance 1 badLink b""] [true, true, false, false, false, false, false, false, false] := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define hide-first : bounded ticket-e ticket-f inspect-u5-local-model-first-e inspect-u5-local-model-second-f =_{Receipt} atSecond ticket-h ticket-f inspect-u5-local-model-second-f := refl

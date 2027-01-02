@@ -1,3 +1,0 @@
-A. Paste 3 came from an unrelated run. Paste 1 came from the old importer. Paste 2 came from the upgraded importer.
-B. Paste 2 came from an unrelated run. Paste 3 came from the old importer. Paste 1 came from the upgraded importer.
-C. There was one unrelated run and one run of each importer. The records are missing. The maintainer cannot tell which paste came from which run.

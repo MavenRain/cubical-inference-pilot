@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define single-suffices : first (evaluate group-A-single-before) =_{Result Expectation} ready (Attachment Expectation) (leftSlot , carry JuniperR4) := refl

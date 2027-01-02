@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- The surviving migration swaps the two columns.
-#define wrong-column : first (ask saved-separate-C-corrected)
-  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain AlderV9) := refl

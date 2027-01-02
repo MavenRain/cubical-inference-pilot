@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define forgotten-answer : second (evaluate group-D-extended-corrected) =_{Checked Paste} held Paste := refl

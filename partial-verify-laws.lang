@@ -1,9 +1,0 @@
-import "partial-verify.lang"
-
-def fileMark : Bytes := b"partial/lost-pair.rzk.fail (line 4, column 76):"
-def fault : Bytes := b"Type Error: set-200 mask omit omit keep omit omit omit"
-def broken : Bytes := bytesConcat fault fileMark
-def which : Bytes := b"Checking #define lost-pair"
-def rejectionLaw : Path (List Bool) [rejected lostPair 1 broken which, rejected lostPair 0 broken which, rejected lostPair 2 broken which, rejected lostPair 1 (bytesConcat broken b"PANIC!") which, rejected lostPair 1 broken (bytesConcat which b"PANIC!"), rejected lostPair 1 broken b"", rejected lostPair 1 fault which, rejected lostPair 1 (bytesConcat b"Type Error: set-200" fileMark) which, rejected lostPair 1 (bytesConcat b"Type Error: mask omit omit keep omit omit omit" fileMark) which, rejected lostPair 1 (bytesConcat b"set-200 mask omit omit keep omit omit omit" fileMark) which, rejected guessedColumn 1 broken which] [true, false, false, false, false, false, false, false, false, false, false] := refl
-def fooled : Bytes := b"Type Error: ask agreement set-010 leftSlot, retain CoBaLt partial/guessed-column.rzk.fail (line 4)"
-def distinctions : Path (List Bool) [rejected guessedColumn 1 fooled b"Checking #define guessed-column", rejected skippedFailure 1 fooled b"Checking #define skipped-failure", rejected lowercased 1 b"Type Error: ask agreement set-310 rightSlot, retain CoBaLt partial/wrong-tag.rzk.fail (line 5)" b"Checking #define wrong-tag"] [true, false, false] := refl

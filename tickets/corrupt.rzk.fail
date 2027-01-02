@@ -1,9 +1,0 @@
-#lang rzk-1
-
--- A well-typed assertion for the wrong row must be rejected.
-#define corrupted-destination
-  : direct original ticket-A ticket-C
-    =_{local-row Material ticket-C}
-      (grant Assertion (both a c) ,
-       (grant Fixture (csv a lf b) , grant Excerpt (seen alpha initial a)))
-  := refl

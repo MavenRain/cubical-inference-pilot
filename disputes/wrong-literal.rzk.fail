@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- Changing case corrupts the assertion.
-#define wrong-literal : first (ask saved-separate-A-label)
-  =_{Result Assertion} ready (Attachment Assertion) (leftSlot , retain alderv9) := refl

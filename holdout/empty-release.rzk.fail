@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define empty-release : second (evaluate group-H-extended-corrected) =_{Checked Paste} ready Paste paste3 := refl

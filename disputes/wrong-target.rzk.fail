@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- The correction addresses Paste 2. Paste 1 is still disputed.
-#define wrong-target : saved-separate-E-corrected
-  =_{History} saved-separate-C-corrected := refl

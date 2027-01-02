@@ -1,8 +1,0 @@
-#lang rzk-1
-
-#define checked-run-pair12 : run-pair12 =_{Checked Migration} infer cells-run-pair12 := refl
-#define checked-run-pair13 : run-pair13 =_{Checked Migration} infer cells-run-pair13 := refl
-#define checked-run-pair21 : run-pair21 =_{Checked Migration} infer cells-run-pair21 := refl
-#define checked-run-pair23 : run-pair23 =_{Checked Migration} infer cells-run-pair23 := refl
-#define checked-run-pair31 : run-pair31 =_{Checked Migration} infer cells-run-pair31 := refl
-#define checked-run-pair32 : run-pair32 =_{Checked Migration} infer cells-run-pair32 := refl

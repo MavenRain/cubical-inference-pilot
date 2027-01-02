@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define no-invocation : conclude Frame Document manual by-frame (withhold Frame Document) =_{Effect} affirm col4 := refl

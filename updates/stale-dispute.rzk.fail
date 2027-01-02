@@ -1,4 +1,0 @@
-#lang rzk-1
-
--- A targeted correction changes the state even with the same paste ID.
-#define stale-dispute : saved-control-F-corrected =_{History} saved-control-F-label := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define unsupported : width-answer =_{Choice Frame Document} sendPair Frame Document chosen-key chosen-value fixed-frame sample exactlyThreeAbove := refl

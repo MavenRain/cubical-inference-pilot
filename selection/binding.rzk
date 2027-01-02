@@ -1,8 +1,0 @@
-#lang rzk-1
-
-#define checked-fixed-A : fixed-A =_{Checked Migration} infer cells-fixed-A := refl
-#define checked-fixed-B : fixed-B =_{Checked Migration} infer cells-fixed-B := refl
-#define checked-fixed-C : fixed-C =_{Checked Migration} infer cells-fixed-C := refl
-#define checked-qwen-A : qwen-A =_{Checked Migration} infer cells-qwen-A := refl
-#define checked-qwen-B : qwen-B =_{Checked Migration} infer cells-qwen-B := refl
-#define checked-qwen-C : qwen-C =_{Checked Migration} infer cells-qwen-C := refl

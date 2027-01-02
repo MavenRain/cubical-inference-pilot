@@ -1,0 +1,4 @@
+def Mode : Type 0 := Sum Unit Unit
+def defaultMode : Mode := inl unit
+def classicMode : Mode := inr unit
+def modeName : Mode -> Bytes := either (fun (_ : Unit) => b"nbe") (fun (_ : Unit) => b"classic")

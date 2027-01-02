@@ -1,4 +1,0 @@
-def DisclosureLevel : Type 0 := Sum Unit (Sum Unit Unit)
-def hideName : DisclosureLevel := inl unit
-def showInitials : DisclosureLevel := inr (inl unit)
-def showName : DisclosureLevel := inr (inr unit)

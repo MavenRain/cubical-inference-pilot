@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define skip-empty : check-u1-remote-b =_{Checked (Current Expect)} ready (Current Expect) (newOn , reused) := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define ignored-reply : first (ask group-D-agreement-before) =_{Result Assertion} move-left := refl

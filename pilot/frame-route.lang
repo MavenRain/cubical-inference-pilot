@@ -1,0 +1,2 @@
+def project : (A B : Type 0) -> (A -> B) -> List A -> List B := fun (A B : Type 0) (f : A -> B) (xs : List A) => fold (fun (x : A) (tail : List B) => cons (f x) tail) nil xs
+def has : Text -> List Text -> Bool := fun (s : Text) (xs : List Text) => fold (fun (x : Text) (ok : Bool) => boolOr (textEq s x) ok) false xs

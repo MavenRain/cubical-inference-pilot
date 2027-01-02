@@ -1,9 +1,0 @@
-{
-  "name": "prettier-logging-study",
-  "version": "1.0.0",
-  "private": true,
-  "dependencies": {
-    "before": "npm:prettier@2.8.8",
-    "after": "npm:prettier@3.0.0"
-  }
-}

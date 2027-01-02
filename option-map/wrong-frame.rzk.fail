@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-frame : line-answer =_{Choice Frame Document} sendPair Frame Document chosen-key chosen-value otherFrame sample showLine := refl

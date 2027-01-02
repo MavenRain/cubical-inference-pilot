@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- Correction cannot restore a pair excluded by an independent fact.
-#define restored-option : stage-corrected (oldAndUpgraded paste3 only-23)
-  =_{History} openRuns to-third := refl

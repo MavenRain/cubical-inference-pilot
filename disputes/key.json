@@ -1,8 +1,0 @@
-{
-  "A": {"first":{"old":null,"upgraded":null,"unrelated":null},"second":{"old":null,"upgraded":null,"unrelated":null},"disputedPaste":null,"basis":{"old":null,"upgraded":null,"unrelated":null}},
-  "B": {"first":{"old":1,"upgraded":null,"unrelated":null},"second":{"old":null,"upgraded":2,"unrelated":null},"disputedPaste":null,"basis":{"old":1,"upgraded":2,"unrelated":null}},
-  "C": {"first":{"old":2,"upgraded":null,"unrelated":1},"second":{"old":null,"upgraded":2,"unrelated":null},"disputedPaste":2,"basis":{"old":null,"upgraded":null,"unrelated":1}},
-  "D": {"first":{"old":null,"upgraded":null,"unrelated":1},"second":{"old":null,"upgraded":null,"unrelated":1},"disputedPaste":null,"basis":{"old":null,"upgraded":null,"unrelated":1}},
-  "E": {"first":{"old":null,"upgraded":1,"unrelated":null},"second":{"old":1,"upgraded":null,"unrelated":null},"disputedPaste":1,"basis":{"old":null,"upgraded":null,"unrelated":null}},
-  "F": {"first":{"old":3,"upgraded":null,"unrelated":null},"second":{"old":null,"upgraded":3,"unrelated":null},"disputedPaste":3,"basis":{"old":null,"upgraded":null,"unrelated":null}}
-}

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define approve-on-off : probe-on-off =_{TestOutcome} repeatWith newOff rebuilt rebuilt := refl

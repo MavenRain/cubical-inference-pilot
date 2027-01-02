@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define ignore-history : check-u1-local-a =_{Checked (Current Expect)} ready (Current Expect) (newOff , rebuilt) := refl

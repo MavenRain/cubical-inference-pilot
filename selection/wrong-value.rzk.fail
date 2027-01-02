@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- A right destination with a lowercased tag is still wrong.
-#define wrong-value : place qwen-B
-  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain teal) := refl

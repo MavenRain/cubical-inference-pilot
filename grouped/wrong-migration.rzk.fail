@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-migration : saved-before-D-nnnnn =_{History} openRuns (mask omit omit omit omit omit keep) := refl

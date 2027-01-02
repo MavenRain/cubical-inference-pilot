@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define overpromise : specific-effect =_{Effect} affirm col4 := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define choose-a-log : transfer Expect (oldOff , rebuilt) trial-s3 =_{Checked (Current Expect)} ready (Current Expect) (newOff , rebuilt) := refl

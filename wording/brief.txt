@@ -1,3 +1,0 @@
-Write a short, standalone GitHub issue comment for each numbered set of observations. You are a maintainer sharing results of tests after a setting called preview.flag was replaced by render.flag. Use natural language you would use with another developer. Each comment belongs to its own fictional issue.
-
-L is the local machine and R is the remote worker. Parentheses enclose one recorded history. Commas separate runs within that history. Each run has two observations in old>new notation. Empty parentheses mean a history exists with zero runs. A dash means no history exists. Convey all the observations, including the order, counts, repeats and any missing or empty histories. Leave out the row number and avoid invented details.

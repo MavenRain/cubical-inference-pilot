@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define ambiguous-grid : Correspondence (ciGrid matches matches matches matches) := (preserve , refl)

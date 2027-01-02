@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define borrow-remote : for-profile Expect localProfile (oldOff , rebuilt) control-missing-row =_{Decision} for-profile Expect remoteProfile (oldOff , rebuilt) control-missing-row := refl

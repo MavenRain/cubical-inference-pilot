@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-direction : Correspondence (ciGrid differs matches matches differs) := (preserve , refl)

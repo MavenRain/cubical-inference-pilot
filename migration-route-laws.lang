@@ -1,5 +1,0 @@
-import "migration-route.lang"
-
-def splitLaw : Path (List (Option Route)) [parseRoute "m08", parseRoute "m02+m04", parseRoute "m09+m09", parseRoute "m01+", parseRoute "m01+m02+m03", parseRoute "m00", parseRoute "+m01", parseRoute "m01+m99"] [some (single "m08"), some (chain "m02" "m04"), some (chain "m09" "m09"), none, none, none, none, none] := refl
-def pairLaw : Path (List (Option Plan)) [parseRoutes 2 "m05\nm01+m05\n", parseRoutes 2 "m05\nm05\n", parseRoutes 2 "m05", parseRoutes 2 "m05\nm06\nm07", parseRoutes 2 "m05\nno"] [some [single "m05", chain "m01" "m05"], none, none, none, none] := refl
-def termLaw : Path Text (queries [single "m05", chain "m02" "m04"]) "#lang rzk-1\n\n#compute-nf move Assertion m05 primary\n#compute-nf move Assertion m05 control\n#compute-nf relay Assertion m02 m04 primary\n#compute-nf relay Assertion m02 m04 control\n" := refl

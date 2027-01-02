@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-boundary : After NewSetting test-grid newOn newOff (emptyNode , (refl , ((test-rebuild , cachedNode) , refl))) := (emptyNode , (refl , ((test-rebuild , cachedNode) , refl)))

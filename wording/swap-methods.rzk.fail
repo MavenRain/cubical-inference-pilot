@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define swap-methods : fresh-veto-u7-local-cosine =_{Checked (Current Expect)} veto-u7-local-checked := refl

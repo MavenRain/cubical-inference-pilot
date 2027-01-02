@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- The column is known, but the upgraded paste could be 1 or 3.
-#define guessed-citation : second (ask agreement set-200)
-  =_{Checked Paste} ready Paste paste1 := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define borrow-profile : check-u8-local-h =_{Checked (Current Expect)} ready (Current Expect) (newOff , reused) := refl

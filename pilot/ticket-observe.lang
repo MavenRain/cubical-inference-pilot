@@ -1,0 +1,1 @@
+def contains : Text -> Text -> Bool := fun (part s : Text) => boolNot (textEq (textReplace part "" s) s)

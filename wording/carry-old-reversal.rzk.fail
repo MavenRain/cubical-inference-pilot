@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define carry-old-reversal : fresh-veto-u2-remote-checked =_{Checked (Current Expect)} veto-u2-remote-checked := refl

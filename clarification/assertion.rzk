@@ -1,7 +1,0 @@
-#lang rzk-1
-
--- The assertion was introduced after both selections were frozen.
-#data Literal := SpruceV7 | sprucev7
-#data Assertion := retain (value : Literal)
-#define regression : Attachment Assertion := (rightSlot , retain SpruceV7)
-#define ask : Alternatives -> Answers Assertion := transport-all Assertion regression

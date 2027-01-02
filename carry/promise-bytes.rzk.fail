@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define promise-bytes : keys-bytes =_{Choice Frame Document} send Frame Document renamed col6 command-id attachment sameBytes := refl

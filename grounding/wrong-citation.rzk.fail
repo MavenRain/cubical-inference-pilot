@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- Paste 1 is the only upgraded run after correction.
-#define wrong-citation : second (ask saved-raw-C-corrected)
-  =_{Checked Paste} ready Paste paste3 := refl

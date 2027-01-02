@@ -1,8 +1,0 @@
-#lang rzk-1
-
-#data Literal := CoBaLt | cobalt
-#data Assertion := retain (value : Literal)
-#define regression : Attachment Assertion := (rightSlot , retain CoBaLt)
-
-#define ask (p : Policy) (c : Mask) : Answers Assertion :=
-  answer Assertion regression p (frozen c)

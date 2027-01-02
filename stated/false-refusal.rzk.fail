@@ -1,4 +1,0 @@
-#lang rzk-1
-
--- The all-unknown reading still permits six possibilities.
-#define false-refusal : plan-roles-F =_{Plan} noPlan := refl

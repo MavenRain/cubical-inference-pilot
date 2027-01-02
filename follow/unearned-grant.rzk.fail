@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define unearned-grant : Permission col4 (known col8) := license-width col4 (known col8) col8 refl refl

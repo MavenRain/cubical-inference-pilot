@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define invent-indent : qwen-ticket-4e236669ebb20a832adfc8bc9f516be94355eb6acb15cc4875c0a584d835b07f =_{Decision Ticket} issue Ticket (indent col8) wrap-id indent-width := refl

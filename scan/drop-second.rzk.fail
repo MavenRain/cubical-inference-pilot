@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define drop-second : bounded ticket-e ticket-f inspect-u5-local-model-first-e inspect-u5-local-model-second-f =_{Receipt} atFirst ticket-e (held (Current Expect)) := refl

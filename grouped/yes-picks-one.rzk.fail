@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define yes-picks-one : list-D conflicting-upgrade =_{Inclusion} conflicting-upgrade secondUnrelated := refl

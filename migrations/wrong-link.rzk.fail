@@ -1,6 +1,0 @@
-#lang rzk-1
-
--- The source stamp ash has moved to the left. A link to the right is false.
-#define wrong-link
-  : Link Assertion (before m02) (after m02) primary primary
-  := (ash , (refl , (refl , refl)))

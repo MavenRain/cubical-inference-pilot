@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define after-success : bounded ticket-b ticket-a inspect-j1-remote-model-first-b (held (Current Expect)) =_{Receipt} atSecond ticket-b ticket-a (held (Current Expect)) := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define unrestricted : Mask := enumerate unknown unknown unknown

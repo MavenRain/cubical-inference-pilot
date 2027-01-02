@@ -1,4 +1,0 @@
-#lang rzk-1
-
--- Both forms withhold. Only one records an explicit abstention.
-#define not-an-answer : pick-qwen-C =_{Selection} unreadable := refl

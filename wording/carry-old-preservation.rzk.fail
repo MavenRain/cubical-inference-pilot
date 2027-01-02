@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define carry-old-preservation : fresh-veto-u1-remote-cosine =_{Checked (Current Expect)} veto-u1-remote-cosine := refl

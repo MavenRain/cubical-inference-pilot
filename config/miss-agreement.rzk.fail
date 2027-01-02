@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define miss-agreement : transfer Expect (oldOn , reused) trial-p52 =_{Checked (Current Expect)} held (Current Expect) := refl

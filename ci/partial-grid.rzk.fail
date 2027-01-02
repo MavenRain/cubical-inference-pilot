@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define partial-grid : Correspondence (ciGrid matches differs differs differs) := (preserve , refl)

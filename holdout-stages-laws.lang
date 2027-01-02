@@ -1,6 +1,0 @@
-import "holdout-stages.lang"
-import "clarify-stages.lang" (historyFiles)
-import "clarify-index.lang" (Bank, indexJson)
-import "clarify-stages-laws.lang" (sample)
-def noPartial : Path (Option Bank) (decode (indexJson [sample])) none := refl
-def issueEvents : Path (List Bytes) sources (listAppend historyFiles [b"partial/roles.rzk", b"stated/claims.rzk", b"disputes/compose.rzk", b"grounding/restrict.rzk", b"holdout/histories.rzk", b"disputes/unrestricted.rzk", b"updates/change.rzk", b"holdout/events.rzk"]) := refl

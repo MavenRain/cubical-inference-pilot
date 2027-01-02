@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-expectation : bounded ticket-b ticket-a inspect-u1-local-model-first-b (held (Current Expect)) =_{Receipt} atFirst ticket-b (ready (Current Expect) (newOn , reused)) := refl

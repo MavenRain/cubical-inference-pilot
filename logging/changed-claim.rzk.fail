@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define changed-claim : Crossing Frame Document old-key otherNew original (level-warn , (command-id , (attachment , sameBytes))) := crossing

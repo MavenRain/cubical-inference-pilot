@@ -1,7 +1,0 @@
-Read a single GitHub issue about CSV behavior. Return one JSON object with exactly three string fields named trigger, expected and observed. Use lowercase codes. No explanation.
-
-For trigger choose plain for importing headerless CSV without a final newline, header for importing CSV with a header but no final newline, export for exporting CSV where the presence of a final newline is at issue, or unknown.
-
-For expected give the author's desired behavior. For observed give what actually happened. For either field use keep for including the final data record on import, drop for omitting it on import, newline for writing a final newline on export, bare for writing no final newline on export, or unknown for insufficient information. If the behavior was confirmed correct the two answers may agree.
-
-Report

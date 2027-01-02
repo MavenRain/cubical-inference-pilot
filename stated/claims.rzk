@@ -1,7 +1,0 @@
-#lang rzk-1
-
-#data Claims := malformed | refusal | assignments (old upgraded unrelated : Fact)
-
-#define authorize : Claims -> Plan :=
-  rec-Claims Plan invalidPlan noPlan
-    (\ a b c -> keepPlan (enumerate a b c))

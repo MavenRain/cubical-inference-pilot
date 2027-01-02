@@ -1,7 +1,0 @@
-#lang rzk-1
-
--- A destination predicted solely from the identical outer views.
-#define wrong-position
-  : move Assertion m02 primary =_{Result Assertion}
-      ready (Attachment Assertion) (rightSlot , retain paddedGreen)
-  := refl

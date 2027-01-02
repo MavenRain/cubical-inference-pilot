@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define alter-target : Crossing Frame Document old-key otherNew initial-payload initial-payload := crossing

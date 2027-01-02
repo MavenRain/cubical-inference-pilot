@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define switch-mismatch : conflicting-upgrade secondUpgrade =_{Inclusion} omit := refl

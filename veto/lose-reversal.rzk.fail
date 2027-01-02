@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define lose-reversal : veto-u2-remote-checked =_{Checked (Current Expect)} ready (Current Expect) (newOff , rebuilt) := refl

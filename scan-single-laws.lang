@@ -1,8 +1,0 @@
-import "scan-single.lang"
-import "scan-check-laws.lang" (t, a, b)
-import "scan-route.lang" (Task, Visit, follow)
-import "scan-check.lang" (declaration, plain)
-
-def task : Path (List (Option Task)) [select [t] [b"u1-local-model"], select [t] [b"u1-local-cosine"], select [t] [], select [t] [b"u1-local-model", b"u1-local-model"], select [t, t] [b"u1-local-model"]] [some t, none, none, none, none] := refl
-def allowance : Path (List (Option Visit)) [next (pair a none), next (pair a (plain b)), next (pair b none)] [some (pair follow t), none, none] := refl
-def alone : Path Bytes (program a) (textToBytes "#lang rzk-1\n\n{declaration a}\n#compute-nf inspect-u1-local-model-first-a\n") := refl

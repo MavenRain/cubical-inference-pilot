@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define collapsed-repeat : group-D-extended-before =_{Alternatives} onlyHistory saved-before-D-yy := refl

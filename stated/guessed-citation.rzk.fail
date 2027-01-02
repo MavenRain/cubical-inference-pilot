@@ -1,4 +1,0 @@
-#lang rzk-1
-
--- Agreement on the column cannot identify the upgraded paste.
-#define guessed-citation : second (ask plan-roles-A) =_{Checked Paste} ready Paste paste1 := refl

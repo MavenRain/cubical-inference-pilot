@@ -1,6 +1,0 @@
-{
-  "A":"plain keep drop", "B":"plain keep drop", "C":"plain keep drop",
-  "D":"plain keep drop", "M":"plain keep drop", "V":"plain drop keep",
-  "X":"export newline bare", "R":"plain keep drop", "H":"header keep drop",
-  "S":"plain keep keep", "P":"plain keep drop"
-}

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define lost-alternative : group-E-extended-corrected =_{Alternatives} onlyHistory saved-corrected-E-ny := refl

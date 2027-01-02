@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-origin : Start Frame Document keys-map := (otherOld , (refl , initial-payload))

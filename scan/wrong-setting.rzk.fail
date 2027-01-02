@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-setting : bounded ticket-e ticket-f inspect-u5-local-model-first-e inspect-u5-local-model-second-f =_{Receipt} atSecond ticket-e ticket-f (ready (Current Expect) (newOn , reused)) := refl

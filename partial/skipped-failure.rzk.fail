@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- One of the two retained routes has no checked migration.
-#define skipped-failure : first (answer Assertion regression agreement (damaged set-200))
-  =_{Result Assertion} ready (Attachment Assertion) (leftSlot , retain CoBaLt) := refl

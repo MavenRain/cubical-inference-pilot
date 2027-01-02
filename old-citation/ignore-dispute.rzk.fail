@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define ignore-dispute : old-citation group-C-extended-corrected =_{Checked OldExport} ready OldExport (oldExport paste1) := refl

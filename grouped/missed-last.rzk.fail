@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define missed-last : list-D conflicting-unrelated =_{Inclusion} omit := refl

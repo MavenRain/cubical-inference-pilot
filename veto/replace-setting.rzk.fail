@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define replace-setting : veto-u8-remote-cosine =_{Checked (Current Expect)} ready (Current Expect) (newOff , reused) := refl

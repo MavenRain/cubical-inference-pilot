@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define guess-state : infer-store-off-on-no-new-state =_{PlanResult} releasePair newOn newOff rebuilt rebuilt := refl

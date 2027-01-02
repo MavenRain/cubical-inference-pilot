@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define ignore-run : check-u2-local-c =_{Checked (Current Expect)} ready (Current Expect) (newOff , reused) := refl

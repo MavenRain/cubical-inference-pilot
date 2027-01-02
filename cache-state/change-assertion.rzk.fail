@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define change-assertion : infer-store-off-off =_{PlanResult} releasePair newOn newOn rebuilt rebuilt := refl

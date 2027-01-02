@@ -1,8 +1,0 @@
-import "option-verify.lang"
-import "migration-run.lang" (defaultMode, classicMode)
-
-def fault : Fault := pair "counter" (pair "cannot unify term\n  a\nwith term\n  b\n" "cannot unify term\n  p\nwith term\n  q\n")
-def out : Bytes := b"Type Error:\ncannot unify term\n  a\nwith term\n  b\noption-map/counter.rzk.fail (line 3, column 14)"
-def log : Bytes := b"Checking #define counter\n"
-def exactFailure : Path (List Bool) [rejected defaultMode fault 1 out log, rejected classicMode fault 1 out log, rejected defaultMode fault 0 out log, rejected defaultMode fault 1 out b"", rejected defaultMode fault 1 out b"Checking #define counter\nPANIC!", rejected defaultMode fault 1 b"error" log] [true, false, false, false, false, false] := refl
-def cases : Path (List Bool) [conflict defaultMode fault "cannot unify term\n  a\nwith term\n  b\noption-map/counter.rzk.fail (line 3,", conflict defaultMode fault "Type Error:\ncannot unify term\n  a\nwith term\n  b\nwrong file", conflict defaultMode fault "Type Error:\nPANIC!\ncannot unify term\n  a\nwith term\n  b\noption-map/counter.rzk.fail (line 3,"] [false, false, false] := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define correct-by-hand : keep-agreement check-u1-local-b second-check-u1-local-b =_{Decision} ready (Current Expect) (newOn , rebuilt) := refl

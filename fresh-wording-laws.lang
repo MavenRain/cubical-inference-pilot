@@ -1,9 +1,0 @@
-import "fresh-wording.lang"
-import "notes-links.lang" (Index)
-import "checking.lang" (asObject)
-
-def ids : List Text := ["01", "A"]
-def sheet : Text := "01\tAn issue\nA\tFirst comment\n"
-def shape : Path (List (Option Index)) [decode ids sheet, decode ids "01\tAn issue\n", decode ids "A\tComment\n01\tIssue\n", decode ids "01\tFirst\n01\tSecond\n", decode ids "01\tIssue\nA\t \n", decode ids "01\tIssue\nA\tNote\textra\n", decode ids "{sheet}B\tExtra\n"] [some [pair "01" "An issue", pair "A" "First comment"], none, none, none, none, none, none] := refl
-def table : Index := [pair "01" "Issue one", pair "02" "Issue two", pair "A" "One note"]
-def maps : Path (List (Option Json)) [extract [pair "02" "j4", pair "01" "b"] table, extract [pair "A" "A"] table, extract [pair "B" "B"] table] [some (asObject "\{\"b\":\"Issue one\",\"j4\":\"Issue two\"}"), some (asObject "\{\"A\":\"One note\"}"), none] := refl

@@ -1,7 +1,0 @@
-import "holdout-reader.lang"
-import "ground-reader-laws.lang" (refs, texts, duplicated)
-import "checking.lang" (fieldAt, strField)
-def one : Json -> Text -> Text -> Option Json := fun (r : Json) (p post : Text) => isolated ["V"] ["X", "Y"] p post r texts
-def prompt : Text -> Option Text := fun (id : Text) => bind (one refs "roles" "issue") (fun (j : Json) => some (strField (fieldAt j id) "prompt"))
-def separate : Path (List (Option Text)) [prompt "first-V", prompt "second-V", prompt "together-V"] [some "roles\nissue\n### Maintainer follow-up\n\nleft\n", some "roles\nissue\n### Maintainer follow-up\n\nright\n", some ""] := refl
-def reject : Path (List (Option Json)) [one duplicated "p" "post", one refs "" "post", one refs "p" " "] [none, none, none] := refl

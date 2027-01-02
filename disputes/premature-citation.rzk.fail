@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- Before correction the two incompatible claims still stand.
-#define premature-citation : second (ask saved-separate-C-label)
-  =_{Checked Paste} ready Paste paste2 := refl

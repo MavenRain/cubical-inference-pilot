@@ -1,1 +1,0 @@
-{"model":"qwen3:4b-instruct-2507-q4_K_M","created_at":"2027-01-01T18:49:55.366591Z","message":{"role":"assistant","content":"{\"source\":\"--loglevel\"}"},"done":true,"done_reason":"stop","total_duration":1854297875,"load_duration":2378875,"prompt_eval_count":300,"prompt_eval_cached_count":154,"prompt_eval_duration":666613000,"eval_count":8,"eval_duration":1117752000}

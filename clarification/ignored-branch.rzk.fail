@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define ignored-branch : saved-before-D-nnnny =_{History} saved-before-D-nnnnn := refl

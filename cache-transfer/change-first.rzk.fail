@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define change-first : probe-on-on =_{TestOutcome} repeatWith newOff reused rebuilt := refl

@@ -1,6 +1,0 @@
-import "ci-files.lang"
-import "frame-route.lang" (unique, project)
-
-def roster : Path (Prod Nat Bool) (pair (listLen links) (unique (project Text Text path links))) (pair 24 true) := refl
-def named : Path Text (path "u2/c") "ci/attachments/u2-c.json" := refl
-def select : Path (List (Option Text)) [requested [b"u1/b"], requested [b"u1/z"], requested [b"../u1/b"], requested [], requested [b"u1/b", b"u1/b"]] [some "u1/b", none, none, none, none] := refl

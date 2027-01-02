@@ -1,8 +1,0 @@
-#lang rzk-1
-
--- A declined reading remains distinct from an informative mask with
--- no members, and from one in which all six pairs are still possible.
-#data Plan := invalidPlan | noPlan | keepPlan (members : Mask)
-#define none-kept : Mask := mask omit omit omit omit omit omit
-#define permitted : Plan -> Mask :=
-  rec-Plan Mask none-kept none-kept (\ m -> m)

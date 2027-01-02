@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- The ordinary label cannot resolve the disagreement about Paste 1.
-#define lost-target : saved-grounded-C-label
-  =_{History} saved-grounded-C-corrected := refl

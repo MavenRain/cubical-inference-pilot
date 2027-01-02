@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define change-expectation : keep-agreement check-u1-remote-a second-check-u1-remote-a =_{Decision} ready (Current Expect) (newOn , rebuilt) := refl

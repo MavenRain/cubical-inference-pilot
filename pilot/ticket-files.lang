@@ -1,0 +1,10 @@
+import "checking.lang" (objectOf, fieldAt)
+import "frame-route.lang" (project)
+
+def fieldsOnly : List Text -> Json -> Bool := fun (names : List Text) (j : Json) => textEq (jsonPrint j) (jsonPrint (objectOf (project Text (Prod Text Json) (fun (key : Text) => pair key (fieldAt j key)) names)))
+def cancel : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+def say : Text -> ExitCode -> Script ExitCode := fun (s : Text) (n : ExitCode) => scriptBind (Result StdioErr Unit) ExitCode (writeStdout (textToBytes s)) (fun (r : Result StdioErr Unit) => scriptPure ExitCode (resultCase StdioErr Unit ExitCode (fun (_ : StdioErr) => exitCodeOf 1) (fun (_ : Unit) => n) r))
+def fail : Text -> Script ExitCode := fun (s : Text) => say "ticket study refused {s}\n" (exitCodeOf 2)
+def publishJSON : Json -> Script ExitCode := fun (j : Json) => say "{jsonPrint j}\n" (exitCodeOf 0)
+def withText : Text -> (Text -> Script ExitCode) -> Script ExitCode := fun (path : Text) (k : Text -> Script ExitCode) => option (fail path) (fun (f : FsPath) => scriptBind (Capped FsErr Bytes) ExitCode (fsRead f 65536) (fun (r : Capped FsErr Bytes) => fold (fun (b : Bytes) => option (fail path) k (bytesToText b)) (fail path) (fun (_ : FsErr) => fail path) r)) (fsPath (textToBytes path))
+def withJson : Text -> (Json -> Script ExitCode) -> Script ExitCode := fun (path : Text) (k : Json -> Script ExitCode) => withText path (fun (s : Text) => option (fail path) k (jsonDecode s))

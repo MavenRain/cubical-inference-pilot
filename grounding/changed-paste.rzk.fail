@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- Accepting evidence must preserve its original paste.
-#define changed-paste : admit keep (assigned paste1)
-  =_{Fact} assigned paste2 := refl

@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- A missing label cannot name a contested paste.
-#define invented-dispute : saved-separate-A-before
-  =_{History} oldAndUpgraded paste2 unrestricted := refl

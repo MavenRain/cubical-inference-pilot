@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define premature-move : first (ask group-D-clarified-before) =_{Result Assertion} move-left := refl

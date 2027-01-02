@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define wrong-origin : Start Frame Document recorded-map := (otherSource , (refl , proposal))

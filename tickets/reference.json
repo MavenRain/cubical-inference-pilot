@@ -1,9 +1,0 @@
-{
-  "N01":"header keep drop", "N02":"plain keep drop", "N03":"plain keep keep",
-  "N04":"plain keep drop", "N05":"plain drop keep", "N06":"plain keep drop",
-  "N07":"plain keep drop", "N08":"export newline bare", "N09":"plain keep drop",
-  "N10":"plain keep drop", "N11":"plain keep drop", "N12":"plain keep drop",
-  "N13":"plain drop keep", "N14":"plain keep drop", "N15":"header keep drop",
-  "N16":"plain keep drop", "N17":"export newline bare", "N18":"plain keep drop",
-  "N19":"plain keep keep", "N20":"plain keep drop"
-}

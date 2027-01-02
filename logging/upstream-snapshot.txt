@@ -1,4 +1,0 @@
-exports[`Should use default level logger to log \`--log-level\` error (stderr) 1`] = `
-"[error] Invalid --log-level value. Expected "debug", "error", "log", "silent" or "warn", but received "a-unknown-log-level".
-"
-`;

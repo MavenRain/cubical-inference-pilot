@@ -1,6 +1,0 @@
-#lang rzk-1
-
-#data Original := before-8eaa0d2339405670814ed2ad51744fb369d6d7d0d787e36dba5c8bc4728e7637 | otherSource
-#data Flag := otherFlag
-#data Key := key-eeaf0d76fa8ded547f0fb280109bc95db80940cff241a5b2a9a235927fa2b743 | otherKey
-#data Argument := arg-a18b869b2e81c0c529552a3c4fa5c92ed08b98a4e146aed778d71d27517f83ac | otherArgument

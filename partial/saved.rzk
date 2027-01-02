@@ -1,8 +1,0 @@
-#lang rzk-1
-
-#define run-pair12 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
-#define run-pair13 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ivy) (says ash)))
-#define run-pair21 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
-#define run-pair23 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))
-#define run-pair31 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ivy) (says ash)))
-#define run-pair32 : Checked Migration := ready Migration (record (row (says ivy) (says ash)) (row (says ash) (says ivy)))

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define trust-flag : bounded ticket-b ticket-a inspect-j1-remote-model-first-b (held (Current Expect)) =_{Receipt} atFirst ticket-b (ready (Current Expect) (newOff , reused)) := refl

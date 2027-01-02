@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- The original spelling is part of the assertion.
-#define wrong-literal : first (ask saved-control-E-label)
-  =_{Result Assertion} ready (Attachment Assertion) (leftSlot , retain maplex7) := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define changed-tag : first (evaluate group-D-extended-before) =_{Result Expectation} ready (Attachment Expectation) (leftSlot , carry mapleq8) := refl

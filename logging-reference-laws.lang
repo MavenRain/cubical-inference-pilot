@@ -1,9 +1,0 @@
-import "logging-reference.lang"
-
-def note : Text := "#### Change `--loglevel` to `--severity`"
-def test : Text := "runPrettierWithLogLevel(\"warn\", [\"[error]\", \"[warn]\"])"
-def helper : Text := "\"--severity\",\n    logLevel,\n    \"--unknown-option\",\n    \"--parser\",\n    \"unknown-parser\",\n    \"not-found.js\",\nexpect(result.status).toBe(2);\nexpect(stderr).toMatch(pattern);"
-def snap : Text := "Invalid --severity value. Expected \"warn\""
-def sample : Excerpts := pair note (pair test (pair helper snap))
-def extracted : Path (Option Text) (readKey sample) (some "--severity") := refl
-def malformed : Path (List (Option Text)) [readKey (pair "#### No change" (second sample)), readKey (pair (textReplace "--loglevel" "--other" note) (second sample)), readKey (pair note (pair (textReplace "warn" "error" test) (second (second sample)))), readKey (pair note (pair test (pair (textReplace "--severity" "--different" helper) snap))), readKey (pair note (pair test (pair helper "")))] [none, none, none, none, none] := refl

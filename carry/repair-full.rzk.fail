@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define repair-full : propose Frame Document full-map (trial Frame Document full-map col4 command-id attachment indentation) =_{Choice Frame Document} send Frame Document renamed col4 command-id attachment indentation := refl

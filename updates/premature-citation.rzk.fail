@@ -1,4 +1,0 @@
-#lang rzk-1
-
--- A label alone does not retract the old-run record.
-#define premature-citation : second (ask saved-control-F-label) =_{Checked Paste} ready Paste paste3 := refl

@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define override-hold : exact-ticket-4bfd84e264bce0adeeb4032f7219d4abeb6f0ae6ec0c109067101493708b2e29 =_{Decision Ticket} snapshot := refl

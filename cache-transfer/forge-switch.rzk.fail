@@ -1,3 +1,0 @@
-#lang rzk-1
-
-#define forge-switch : RepeatedTest CacheEvents oldOn oldOff (rebuilt , rebuilt) saved-migration := (refl , (((newOff , (rebuilt , rebuilt)) , refl) , refl))

@@ -1,9 +1,0 @@
-import "state-verify.lang"
-import "migration-run.lang" (defaultMode, classicMode)
-import "ticket-verify.lang" (Replay)
-
-def message : Text := "Type Error:\ncache-state/wrong-boundary.rzk.fail (line 3, column 143):\ncannot unify term\n  emptyNode\nwith term\n  cachedNode\n"
-def site : Bytes := b"[ 1 out of 1 ] Checking #define wrong-boundary\n"
-def checked : Nat -> Text -> Bytes -> Bool := fun (n : Nat) (s : Text) => rejected classicMode boundary n (textToBytes s)
-def reasonOnly : Path (List Bool) [checked 1 message site, checked 0 message site, checked 2 message site, checked 1 "Type Error:" site, checked 1 message b"", checked 1 message b"Checking #define wrong-boundary-2\n", checked 1 message b"Checking #define wrong-boundary\nPANIC!", checked 1 "{message}PANIC!" site, checked 1 (textReplace "line 3," "line 4," message) site, checked 1 (textReplace "cachedNode" "emptyNode" message) site, rejected defaultMode boundary 1 (textToBytes message) site] [true, false, false, false, false, false, false, false, false, false, false] := refl
-def phases : Path (Prod (List Replay) (Prod (List Replay) (List Replay))) (pair preparation (pair predictions execution)) (pair [pair "state-worker.lang" (pair "constants" "cache-state/constants.json"), pair "state-record.lang" (pair "record" "cache-state/observations.json")] (pair [pair "state-proof.lang" (pair "freeze" "cache-state/queries.rzk"), pair "state-proof.lang" (pair "nbe" "cache-state/answers.txt"), pair "state-proof.lang" (pair "classic" "cache-state/answers.txt"), pair "state-plan.lang" (pair "freeze" "cache-state/decisions.json")] [pair "state-reference.lang" (pair "observe" "cache-state/traces.json"), pair "state-grade.lang" (pair "measure" "cache-state/results.json")])) := refl

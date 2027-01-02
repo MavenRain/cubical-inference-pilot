@@ -1,5 +1,0 @@
-{
-  "A": {"pair":[1,2],"destination":"left"},
-  "B": {"pair":[3,1],"destination":"right"},
-  "C": {"pair":[],"destination":"hold"}
-}

@@ -1,0 +1,4 @@
+def objectOf : List (Prod Text Json) -> Json := fun (fields : List (Prod Text Json)) => jsonObject (fold (fun (item : Prod Text Json) (m : Map Text Json) => mapInsert m (first item) (second item)) mapEmpty fields)
+def fieldAt : Json -> Text -> Json := fun (obj : Json) (k : Text) => option jsonNull (fun (v : Json) => v) (jsonField obj k)
+def strField : Json -> Text -> Text := fun (obj : Json) (k : Text) => option "" (fun (v : Text) => v) (jsonAsText (fieldAt obj k))
+def every : List Bool -> Bool := fun (xs : List Bool) => fold (fun (a b : Bool) => boolAnd a b) true xs

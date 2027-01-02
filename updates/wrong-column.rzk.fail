@@ -1,5 +1,0 @@
-#lang rzk-1
-
--- Both remaining routes exchange columns.
-#define wrong-column : first (ask saved-control-F-corrected)
-  =_{Result Assertion} ready (Attachment Assertion) (rightSlot , retain MapleX7) := refl
